@@ -233,6 +233,8 @@ class GenerationController {
     bool generateTitleOnFinish = true,
     ToolImagePolicy? toolImagePolicy,
     SubagentUsageAccumulator? subagentUsage,
+    String? workspacePath,
+    SubagentLaunchConfig? subagentLaunch,
   }) {
     return stream_ctrl.GenerationContext(
       assistantMessage: assistantMessage,
@@ -253,6 +255,8 @@ class GenerationController {
       generateTitleOnFinish: generateTitleOnFinish,
       toolImagePolicy: toolImagePolicy,
       subagentUsage: subagentUsage,
+      workspacePath: workspacePath,
+      subagentLaunch: subagentLaunch,
     );
   }
 }

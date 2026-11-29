@@ -259,6 +259,17 @@ class _AiTeamPageState extends State<AiTeamPage> {
               title: Text(l10n.aiTeamEnable, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: cs.onSurface.withOpacity(0.9))),
               secondary: Icon(Lucide.Users, size: 20, color: cs.primary),
             ),
+            _iosDivider(context),
+            SwitchListTile(
+              value: provider.shareToolResults,
+              onChanged: (v) => provider.setShareToolResults(v),
+              title: Text(l10n.aiTeamShareToolResults, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: cs.onSurface.withValues(alpha: 0.9))),
+              subtitle: Text(
+                l10n.aiTeamShareToolResultsSubtitle,
+                style: TextStyle(fontSize: 12.5, color: cs.onSurface.withValues(alpha: 0.55)),
+              ),
+              secondary: Icon(Lucide.Wrench, size: 20, color: cs.primary),
+            ),
           ]),
           const SizedBox(height: 12),
 
@@ -498,9 +509,12 @@ Widget _iosSectionCard(BuildContext context, {required List<Widget> children}) {
       border: Border.all(color: cs.outlineVariant.withOpacity(isDark ? 0.08 : 0.06), width: 0.6),
     ),
     clipBehavior: Clip.antiAlias,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(children: children),
+    child: Material(
+      type: MaterialType.transparency,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(children: children),
+      ),
     ),
   );
 }

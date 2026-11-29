@@ -668,6 +668,8 @@ class MessageGenerationService {
       generateTitleOnFinish: generateTitleOnFinish,
       toolImagePolicy: prepared.toolImagePolicy,
       subagentUsage: prepared.subagentUsage,
+      workspacePath: prepared.workspacePath,
+      subagentLaunch: prepared.subagentLaunch,
     );
   }
 

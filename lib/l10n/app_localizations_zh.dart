@@ -4810,6 +4810,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aiTeamEnable => '启用 AI 团队';
 
   @override
+  String get aiTeamShareToolResults => '共享工具执行结果';
+
+  @override
+  String get aiTeamShareToolResultsSubtitle =>
+      '将各阶段的工具调用与返回结果作为参考证据传递给后续审计与汇整模型';
+
+  @override
   String get aiTeamProposerCount => '提案模型数量';
 
   @override
@@ -11997,6 +12004,13 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get aiTeamEnable => '启用 AI 团队';
 
   @override
+  String get aiTeamShareToolResults => '共享工具执行结果';
+
+  @override
+  String get aiTeamShareToolResultsSubtitle =>
+      '将各阶段的工具调用与返回结果作为参考证据传递给后续审计与汇整模型';
+
+  @override
   String get aiTeamProposerCount => '提案模型数量';
 
   @override
@@ -19111,6 +19125,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get aiTeamEnable => '啟用 AI 團隊';
+
+  @override
+  String get aiTeamShareToolResults => '共享工具執行結果';
+
+  @override
+  String get aiTeamShareToolResultsSubtitle =>
+      '將各階段的工具呼叫與回傳結果作為參考證據傳遞給後續審計與彙整模型';
 
   @override
   String get aiTeamProposerCount => '提案模型數量';

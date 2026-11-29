@@ -2174,6 +2174,8 @@
   "imageRatioOptionAuto": "Auto (follow source)",
   "aiTeamTitle": "AI Team",
   "aiTeamEnable": "Enable AI Team",
+  "aiTeamShareToolResults": "Share tool results",
+  "aiTeamShareToolResultsSubtitle": "Pass each step's tool calls and outputs as reference evidence to downstream critics and the aggregator",
   "aiTeamProposerCount": "Proposer count",
   "aiTeamProposerModels": "Proposer models",
   "aiTeamAggregatorModel": "Aggregator model",

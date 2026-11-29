@@ -61,6 +61,7 @@ class AiTeamConfig {
   final bool useDefaultChainProposerPrompt;
   final bool useDefaultChainCriticPrompt;
   final bool useDefaultChainAggregatorPrompt;
+  final bool shareToolResults;
 
   const AiTeamConfig({
     this.enabled = false,
@@ -79,6 +80,7 @@ class AiTeamConfig {
     this.useDefaultChainProposerPrompt = true,
     this.useDefaultChainCriticPrompt = true,
     this.useDefaultChainAggregatorPrompt = true,
+    this.shareToolResults = true,
   });
 
   AiTeamConfig copyWith({
@@ -98,6 +100,7 @@ class AiTeamConfig {
     bool? useDefaultChainProposerPrompt,
     bool? useDefaultChainCriticPrompt,
     bool? useDefaultChainAggregatorPrompt,
+    bool? shareToolResults,
   }) {
     return AiTeamConfig(
       enabled: enabled ?? this.enabled,
@@ -116,6 +119,7 @@ class AiTeamConfig {
       useDefaultChainProposerPrompt: useDefaultChainProposerPrompt ?? this.useDefaultChainProposerPrompt,
       useDefaultChainCriticPrompt: useDefaultChainCriticPrompt ?? this.useDefaultChainCriticPrompt,
       useDefaultChainAggregatorPrompt: useDefaultChainAggregatorPrompt ?? this.useDefaultChainAggregatorPrompt,
+      shareToolResults: shareToolResults ?? this.shareToolResults,
     );
   }
 
@@ -138,6 +142,7 @@ class AiTeamConfig {
         'useDefaultChainProposerPrompt': useDefaultChainProposerPrompt,
         'useDefaultChainCriticPrompt': useDefaultChainCriticPrompt,
         'useDefaultChainAggregatorPrompt': useDefaultChainAggregatorPrompt,
+        'shareToolResults': shareToolResults,
       };
 
   static AiTeamConfig fromJson(Map<String, dynamic> json) {
@@ -177,6 +182,7 @@ class AiTeamConfig {
       useDefaultChainProposerPrompt: (json['useDefaultChainProposerPrompt'] as bool?) ?? true,
       useDefaultChainCriticPrompt: (json['useDefaultChainCriticPrompt'] as bool?) ?? true,
       useDefaultChainAggregatorPrompt: (json['useDefaultChainAggregatorPrompt'] as bool?) ?? true,
+      shareToolResults: (json['shareToolResults'] as bool?) ?? true,
     );
   }
 
@@ -226,7 +232,8 @@ class AiTeamConfig {
           chainAggregatorSystemPrompt == other.chainAggregatorSystemPrompt &&
           useDefaultChainProposerPrompt == other.useDefaultChainProposerPrompt &&
           useDefaultChainCriticPrompt == other.useDefaultChainCriticPrompt &&
-          useDefaultChainAggregatorPrompt == other.useDefaultChainAggregatorPrompt;
+          useDefaultChainAggregatorPrompt == other.useDefaultChainAggregatorPrompt &&
+          shareToolResults == other.shareToolResults;
 
   @override
   int get hashCode =>
@@ -244,7 +251,8 @@ class AiTeamConfig {
       chainAggregatorSystemPrompt.hashCode ^
       useDefaultChainProposerPrompt.hashCode ^
       useDefaultChainCriticPrompt.hashCode ^
-      useDefaultChainAggregatorPrompt.hashCode;
+      useDefaultChainAggregatorPrompt.hashCode ^
+      shareToolResults.hashCode;
 
   static bool _listEquals(List<AiTeamModelSlot?> a, List<AiTeamModelSlot?> b) {
     if (a.length != b.length) return false;

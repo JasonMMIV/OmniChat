@@ -4883,6 +4883,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiTeamEnable => 'Enable AI Team';
 
   @override
+  String get aiTeamShareToolResults => 'Share tool results';
+
+  @override
+  String get aiTeamShareToolResultsSubtitle =>
+      'Pass each step\'s tool calls and outputs as reference evidence to downstream critics and the aggregator';
+
+  @override
   String get aiTeamProposerCount => 'Proposer count';
 
   @override

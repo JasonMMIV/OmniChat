@@ -1826,6 +1826,8 @@
   "imageRatioOptionAuto": "自動（依來源）",
   "aiTeamTitle": "AI 團隊",
   "aiTeamEnable": "啟用 AI 團隊",
+  "aiTeamShareToolResults": "共享工具執行結果",
+  "aiTeamShareToolResultsSubtitle": "將各階段的工具呼叫與回傳結果作為參考證據傳遞給後續審計與彙整模型",
   "aiTeamProposerCount": "提案模型數量",
   "aiTeamProposerModels": "提案模型",
   "aiTeamAggregatorModel": "彙整模型",

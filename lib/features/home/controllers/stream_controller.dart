@@ -1509,6 +1509,8 @@ class GenerationContext {
     this.generateTitleOnFinish = true,
     this.toolImagePolicy,
     this.subagentUsage,
+    this.workspacePath,
+    this.subagentLaunch,
   });
 
   final ChatMessage assistantMessage;
@@ -1539,6 +1541,14 @@ class GenerationContext {
   /// P1-4: helper tokens spent during this generation. Folded into the
   /// terminal `totalTokens` only; never into `promptTokens`.
   final SubagentUsageAccumulator? subagentUsage;
+
+  /// Resolved workspace root for this generation (reused by AI Team isolated
+  /// proposer/critic tool handlers).
+  final String? workspacePath;
+
+  /// Snapshot used by `spawn_subagent` (reused by AI Team isolated
+  /// proposer/critic tool handlers).
+  final SubagentLaunchConfig? subagentLaunch;
 }
 
 /// State object for streaming message generation.

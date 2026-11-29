@@ -9162,6 +9162,18 @@ abstract class AppLocalizations {
   /// **'Enable AI Team'**
   String get aiTeamEnable;
 
+  /// No description provided for @aiTeamShareToolResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Share tool results'**
+  String get aiTeamShareToolResults;
+
+  /// No description provided for @aiTeamShareToolResultsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Pass each step\'s tool calls and outputs as reference evidence to downstream critics and the aggregator'**
+  String get aiTeamShareToolResultsSubtitle;
+
   /// No description provided for @aiTeamProposerCount.
   ///
   /// In en, this message translates to:

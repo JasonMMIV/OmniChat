@@ -16,17 +16,20 @@ import '../../../core/providers/ai_team_provider.dart';
 import '../../../core/providers/assistant_provider.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/model_provider.dart';
+import '../../../core/services/ai_team_evidence.dart';
 import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/services/api/learned_context_windows.dart';
 import '../../../core/services/api/native_input_policy.dart';
 import '../../../core/services/api/opencode.dart';
 import '../../../core/services/api/opencode_errors.dart';
+import '../../../core/services/api/tool_result_images.dart';
 import '../../../core/services/api/transient_stream_error.dart';
 import '../../../core/services/auth/oauth_errors.dart';
 import '../../../core/services/auth/oauth_failure.dart';
 import '../../../core/services/auth/oauth_recovery_registry.dart';
 import '../../../core/services/auth/provider_oauth_service.dart';
 import '../../../core/services/agent/approval.dart';
+import '../../../core/services/agent/compaction/context_trim.dart';
 import '../../../core/services/agent/compaction/midrun_compactor.dart';
 import '../../../core/services/background/background_run_monitor.dart';
 import '../../../core/services/shell/shell_run_service.dart';
@@ -3062,8 +3065,23 @@ class ChatActions {
     // Throttle timestamp for reasoning updates during proposer streaming
     DateTime? lastReasoningUpdate;
 
+    // Isolate proposer/critic tool calls from the aggregator's assistant
+    // message id so intermediate tool_events, diffs, image previews, and
+    // pending approval cards do not leak onto the final message or pollute
+    // cross-turn replay (mirrors SubagentRunner).
+    final ToolCallHandler? proposerOnToolCall = ctx.toolDefs.isNotEmpty
+        ? generationController.buildToolCallHandler(
+            ctx.settings,
+            ctx.assistant,
+            conversationId: conversationId,
+            messageId: null,
+            workspacePath: ctx.workspacePath,
+            subagentContext: ctx.subagentLaunch,
+          )
+        : null;
+
     // Run proposers sequentially
-    final List<Map<String, dynamic>> proposals = [];
+    final List<AiTeamStepOutput> stepOutputs = [];
     final activeChainModels = isChain ? aiTeamConfig.activeChainModels : [];
     final activeProposers = isChain
         ? activeChainModels
@@ -3108,19 +3126,28 @@ class ChatActions {
       List<Map<String, dynamic>> stepMessages;
       if (isChain) {
         if (idx == 0) {
-          stepMessages = _cloneForProposer(
+          stepMessages = AiTeamMessageBuilder.cloneForProposer(
             baseApiMessages,
             effectiveChainProposerPrompt,
           );
         } else {
-          stepMessages = _buildChainCriticMessages(
-            baseApiMessages,
-            proposals,
-            effectiveChainCriticPrompt,
+          final criticWindow = aiTeamConfig.shareToolResults
+              ? await _resolveAiTeamTargetContextWindow(
+                  ctx.settings,
+                  slot.providerKey,
+                  slot.modelId,
+                )
+              : null;
+          stepMessages = AiTeamMessageBuilder.buildChainCriticMessages(
+            baseApiMessages: baseApiMessages,
+            steps: stepOutputs,
+            criticPrompt: effectiveChainCriticPrompt,
+            shareToolResults: aiTeamConfig.shareToolResults,
+            targetContextWindowTokens: criticWindow,
           );
         }
       } else {
-        stepMessages = _cloneForProposer(
+        stepMessages = AiTeamMessageBuilder.cloneForProposer(
           baseApiMessages,
           effectiveProposalPrompt,
         );
@@ -3137,12 +3164,23 @@ class ChatActions {
           ? (ctx.assistant?.thinkingBudget ?? ctx.settings.thinkingBudget)
           : 0;
 
-      Map<String, dynamic> proposerResult;
+      final stepToolImagePolicy = ctx.toolImagePolicy == null
+          ? null
+          : ToolImagePolicy(
+              workspaceRoot: ctx.toolImagePolicy!.workspaceRoot,
+              enabled: ctx.toolImagePolicy!.enabled,
+              extraAllowedRoots: ctx.toolImagePolicy!.extraAllowedRoots,
+              maxRawBytes: ctx.toolImagePolicy!.maxRawBytes,
+            );
+
+      AiTeamStepOutput stepOutput;
       try {
-        proposerResult = await _runProposerSilent(
+        stepOutput = await _runProposerSilent(
           conversationId: conversationId,
+          providerKey: slot.providerKey,
           config: propConfig,
           modelId: slot.modelId,
+          label: label,
           apiMessages: stepMessages,
           userImagePaths: ctx.userImagePaths,
           thinkingBudget: propBudget,
@@ -3150,22 +3188,25 @@ class ChatActions {
           topP: ctx.assistant?.topP,
           maxTokens: ctx.assistant?.maxTokens,
           tools: ctx.toolDefs.isEmpty ? null : ctx.toolDefs,
-          onToolCall: ctx.onToolCall,
+          onToolCall: proposerOnToolCall,
           extraHeaders: ctx.extraHeaders,
           extraBody: ctx.extraBody,
           streamOutput: ctx.streamOutput,
+          toolImagePolicy: stepToolImagePolicy,
           onPartialContent: ctx.streamOutput
               ? (content, reasoning, reasoningStartAt) {
                   // Push streaming content to main content area (throttled 60ms)
-                  streamController.scheduleThrottledUpdate(
-                    messageId,
-                    conversationId,
-                    content,
-                    totalTokens: 0,
-                    updateMessageInList: (id, c, tokens) {
-                      onContentUpdated?.call(id, c, tokens);
-                    },
-                  );
+                  if (content.isNotEmpty) {
+                    streamController.scheduleThrottledUpdate(
+                      messageId,
+                      conversationId,
+                      content,
+                      totalTokens: 0,
+                      updateMessageInList: (id, c, tokens) {
+                        onContentUpdated?.call(id, c, tokens);
+                      },
+                    );
+                  }
                   // Push reasoning (throttled to ~60ms)
                   if (reasoning.isNotEmpty) {
                     final now = DateTime.now();
@@ -3185,24 +3226,23 @@ class ChatActions {
         );
       } catch (e) {
         // I1: Per-proposer error — skip, continue
-        proposerResult = {
-          'content': '',
-          'reasoning': '',
-          'toolCalls': <Map<String, dynamic>>[],
-        };
+        stepOutput = AiTeamStepOutput(
+          providerKey: slot.providerKey,
+          modelId: slot.modelId,
+          label: label,
+          content: '',
+          reasoning: '',
+          uiToolCalls: const [],
+          evidenceCalls: const [],
+        );
       }
 
-      proposals.add({
-        'providerKey': slot.providerKey,
-        'modelId': slot.modelId,
-        'content': proposerResult['content'] as String? ?? '',
-        'reasoning': proposerResult['reasoning'] as String? ?? '',
-        'toolCalls': proposerResult['toolCalls'] as List<dynamic>? ?? const [],
-        'label': label,
-      });
+      stepOutputs.add(stepOutput);
 
       // Push partial proposals to streaming UI for real-time display
-      final partialJson = jsonEncode(proposals);
+      final partialJson = jsonEncode([
+        for (final s in stepOutputs) s.toPersistedProposalJson(),
+      ]);
       streamController.streamingContentNotifier.updateProposals(
         messageId,
         partialJson,
@@ -3228,28 +3268,42 @@ class ChatActions {
 
     // If cancelled or all proposals empty, show stopped
     if (_aiTeamCancelled ||
-        proposals.every((p) => (p['content'] as String).isEmpty)) {
-      await _handleAiTeamStopped(ctx.assistantMessage, proposals);
+        stepOutputs.every((s) => s.content.trim().isEmpty)) {
+      await _handleAiTeamStopped(ctx.assistantMessage, stepOutputs);
       return;
     }
 
-    // Build aggregator apiMessages with proposals injected
-    final aggMessages = isChain
-        ? _buildChainAggregatorMessages(
-            baseApiMessages,
-            proposals,
-            effectiveChainCriticPrompt,
-            effectiveChainAggregatorPrompt,
+    final aggWindow = aiTeamConfig.shareToolResults
+        ? await _resolveAiTeamTargetContextWindow(
+            ctx.settings,
+            ctx.providerKey,
+            ctx.modelId,
           )
-        : _buildAggregatorMessages(
-            baseApiMessages,
-            proposals,
-            effectiveAggregatorPrompt,
-            l10n.aiTeamAggregatorUserPrompt,
+        : null;
+
+    // Build aggregator apiMessages with proposals (and optional tool evidence) injected
+    final aggMessages = isChain
+        ? AiTeamMessageBuilder.buildChainAggregatorMessages(
+            baseApiMessages: baseApiMessages,
+            steps: stepOutputs,
+            criticPrompt: effectiveChainCriticPrompt,
+            aggregatorPrompt: effectiveChainAggregatorPrompt,
+            shareToolResults: aiTeamConfig.shareToolResults,
+            targetContextWindowTokens: aggWindow,
+          )
+        : AiTeamMessageBuilder.buildParallelAggregatorMessages(
+            baseApiMessages: baseApiMessages,
+            proposals: stepOutputs,
+            aggregatorSystemPrompt: effectiveAggregatorPrompt,
+            aggregatorUserPrompt: l10n.aiTeamAggregatorUserPrompt,
+            shareToolResults: aiTeamConfig.shareToolResults,
+            targetContextWindowTokens: aggWindow,
           );
 
     // Store pending proposals for persistence after aggregator finishes
-    _aiTeamPendingProposals[messageId] = jsonEncode(proposals);
+    _aiTeamPendingProposals[messageId] = jsonEncode([
+      for (final s in stepOutputs) s.toPersistedProposalJson(),
+    ]);
 
     // Build aggregator context (aggregator can also use tools)
     final aggCtx = stream_ctrl.GenerationContext(
@@ -3270,6 +3324,9 @@ class ChatActions {
       streamOutput: ctx.streamOutput,
       generateTitleOnFinish: ctx.generateTitleOnFinish,
       toolImagePolicy: ctx.toolImagePolicy,
+      subagentUsage: ctx.subagentUsage,
+      workspacePath: ctx.workspacePath,
+      subagentLaunch: ctx.subagentLaunch,
     );
 
     // Execute aggregator generation (standard flow, subscription registered in _conversationStreams per K1)
@@ -3280,14 +3337,41 @@ class ChatActions {
     );
   }
 
-  /// Run a single proposer silently (no UI push), return map with content/reasoning/toolCalls.
+  Future<int?> _resolveAiTeamTargetContextWindow(
+    SettingsProvider settings,
+    String providerKey,
+    String modelId,
+  ) async {
+    try {
+      final cfg = settings.getProviderConfig(providerKey);
+      final overrides = cfg.modelOverrides[modelId];
+      final learned = await LearnedContextWindows.lookup(providerKey, modelId);
+      return resolveContextWindowTokens(
+        modelId,
+        userOverride: ModelRegistry.parseIntOverride(
+          overrides?['contextWindow'],
+        ),
+        learned: learned,
+        providerId: cfg.catalogProviderId,
+        host: cfg.catalogHost,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Run a single proposer silently (no UI push), returning [AiTeamStepOutput]
+  /// with final-round content, accumulated reasoning, UI tool calls, and
+  /// in-memory tool evidence.
   /// R1: Uses Future.any to race stream completion vs cancel signal to prevent deadlock.
   /// [onPartialContent]: optional callback fired (unthrottled) on each chunk with current
   /// buffered content and reasoning. The caller is responsible for throttling UI updates.
-  Future<Map<String, dynamic>> _runProposerSilent({
+  Future<AiTeamStepOutput> _runProposerSilent({
     required String conversationId,
+    required String providerKey,
     required dynamic config,
     required String modelId,
+    required String label,
     required List<Map<String, dynamic>> apiMessages,
     required List<String> userImagePaths,
     required int thinkingBudget,
@@ -3299,16 +3383,13 @@ class ChatActions {
     Map<String, String>? extraHeaders,
     Map<String, dynamic>? extraBody,
     required bool streamOutput,
+    ToolImagePolicy? toolImagePolicy,
     void Function(String content, String reasoning, DateTime? reasoningStartAt)?
     onPartialContent,
   }) async {
-    final completer = Completer<Map<String, dynamic>>();
-    final buffer = StringBuffer();
-    final reasoningBuffer = StringBuffer();
-    final toolCallsList = <Map<String, dynamic>>[];
-    final toolResultsMap = <String, String>{};
+    final completer = Completer<AiTeamStepOutput>();
+    final accumulator = AiTeamStepAccumulator();
     _aiTeamCancelCompleter = Completer<void>();
-    DateTime? reasoningStartAt;
 
     // P0-3: proposers run through the kernel driver; the transport is
     // single-round only and no longer executes tools itself.
@@ -3328,43 +3409,23 @@ class ChatActions {
       streamOutput: streamOutput,
       requestId: '${conversationId}_proposer',
       sessionId: conversationId,
+      toolImagePolicy: toolImagePolicy,
     );
 
     final proposerSub = stream.listen(
       (chunk) {
-        if (chunk.content.isNotEmpty) {
-          buffer.write(chunk.content);
-        }
-        if ((chunk.reasoning ?? '').isNotEmpty) {
-          reasoningBuffer.write(chunk.reasoning);
-          reasoningStartAt ??= DateTime.now();
-        }
-        if ((chunk.toolCalls ?? const []).isNotEmpty) {
-          for (final tc in chunk.toolCalls!) {
-            toolCallsList.add({
-              'id': tc.id,
-              'name': tc.name,
-              'arguments': tc.arguments,
-            });
-          }
-        }
-        if ((chunk.toolResults ?? const []).isNotEmpty) {
-          for (final tr in chunk.toolResults!) {
-            final result = tr.content;
-            // Truncate very long tool results to avoid storage bloat
-            toolResultsMap[tr.id] = result.length > 2000
-                ? '${result.substring(0, 2000)}…'
-                : result;
-          }
-        }
+        accumulator.addChunk(chunk);
         // Push partial content to caller for real-time UI display
-        if (onPartialContent != null &&
-            (buffer.isNotEmpty || reasoningBuffer.isNotEmpty)) {
-          onPartialContent(
-            buffer.toString(),
-            reasoningBuffer.toString(),
-            reasoningStartAt,
-          );
+        if (onPartialContent != null) {
+          final liveContent = accumulator.liveContent;
+          final liveReasoning = accumulator.liveReasoning;
+          if (liveContent.isNotEmpty || liveReasoning.isNotEmpty) {
+            onPartialContent(
+              liveContent,
+              liveReasoning,
+              accumulator.reasoningStartAt,
+            );
+          }
         }
       },
       onError: (e) {
@@ -3374,18 +3435,13 @@ class ChatActions {
       },
       onDone: () {
         if (!completer.isCompleted) {
-          // Merge tool results into tool calls
-          for (final tc in toolCallsList) {
-            final id = tc['id'] as String?;
-            if (id != null && toolResultsMap.containsKey(id)) {
-              tc['result'] = toolResultsMap[id];
-            }
-          }
-          completer.complete({
-            'content': buffer.toString(),
-            'reasoning': reasoningBuffer.toString(),
-            'toolCalls': toolCallsList,
-          });
+          completer.complete(
+            accumulator.buildOutput(
+              providerKey: providerKey,
+              modelId: modelId,
+              label: label,
+            ),
+          );
         }
       },
       cancelOnError: true,
@@ -3397,11 +3453,15 @@ class ChatActions {
       final result = await Future.any([
         completer.future,
         _aiTeamCancelCompleter!.future.then(
-          (_) => {
-            'content': '',
-            'reasoning': '',
-            'toolCalls': <Map<String, dynamic>>[],
-          },
+          (_) => AiTeamStepOutput(
+            providerKey: providerKey,
+            modelId: modelId,
+            label: label,
+            content: '',
+            reasoning: '',
+            uiToolCalls: const [],
+            evidenceCalls: const [],
+          ),
         ),
       ]);
       return result;
@@ -3411,153 +3471,26 @@ class ChatActions {
     }
   }
 
-  /// Clone apiMessages and append proposal system prompt to existing system message (K3).
-  List<Map<String, dynamic>> _cloneForProposer(
-    List<Map<String, dynamic>> apiMessages,
-    String proposalSystemPrompt,
-  ) {
-    final cloned = apiMessages
-        .map((m) => Map<String, dynamic>.from(m))
-        .toList(growable: true);
-
-    if (cloned.isNotEmpty && cloned[0]['role'] == 'system') {
-      final existingSystem = cloned[0]['content'] as String? ?? '';
-      cloned[0] = Map<String, dynamic>.from(cloned[0]);
-      cloned[0]['content'] = '$existingSystem\n\n=====\n$proposalSystemPrompt';
-    } else {
-      cloned.insert(0, {'role': 'system', 'content': proposalSystemPrompt});
-    }
-
-    return cloned;
-  }
-
-  /// Build aggregator apiMessages: append aggregator prompt + inject proposals (I2).
-  /// R4: If a user message exists, insert proposals after it; otherwise append to end.
-  /// Fix: Append a trailing user message after proposals so the last role is 'user'.
-  /// This is required by Mistral API which rejects assistant as the last message.
-  List<Map<String, dynamic>> _buildAggregatorMessages(
-    List<Map<String, dynamic>> baseApiMessages,
-    List<Map<String, dynamic>> proposals,
-    String aggregatorSystemPrompt,
-    String aggregatorUserPrompt,
-  ) {
-    final cloned = baseApiMessages
-        .map((m) => Map<String, dynamic>.from(m))
-        .toList(growable: true);
-
-    // K3: Append aggregatorSystemPrompt to existing system message
-    if (cloned.isNotEmpty && cloned[0]['role'] == 'system') {
-      final existingSystem = cloned[0]['content'] as String? ?? '';
-      cloned[0] = Map<String, dynamic>.from(cloned[0]);
-      cloned[0]['content'] =
-          '$existingSystem\n\n=====\n$aggregatorSystemPrompt';
-    } else {
-      cloned.insert(0, {'role': 'system', 'content': aggregatorSystemPrompt});
-    }
-
-    // I2: Insert proposals as assistant messages after the last user message
-    int lastUserIdx = -1;
-    for (var i = cloned.length - 1; i >= 0; i--) {
-      if (cloned[i]['role'] == 'user') {
-        lastUserIdx = i;
-        break;
-      }
-    }
-
-    final proposalMessages = <Map<String, dynamic>>[];
-    for (var i = 0; i < proposals.length; i++) {
-      final p = proposals[i];
-      final content = p['content'] as String? ?? '';
-      if (content.isEmpty) continue;
-      final providerKey = p['providerKey'] as String? ?? '';
-      final modelId = p['modelId'] as String? ?? '';
-      proposalMessages.add({
-        'role': 'assistant',
-        'content':
-            '=== Proposal ${i + 1} ($providerKey/$modelId) ===\n$content',
-      });
-    }
-
-    if (proposalMessages.isNotEmpty) {
-      if (lastUserIdx >= 0) {
-        cloned.insertAll(lastUserIdx + 1, proposalMessages);
-      } else {
-        cloned.addAll(proposalMessages);
-      }
-      // Append a trailing user message so the last role is 'user'.
-      // Required by Mistral API which rejects assistant as the last message.
-      cloned.add({'role': 'user', 'content': aggregatorUserPrompt});
-    }
-
-    return cloned;
-  }
-
-  /// Build chain critic messages: append proposer output and preceding critic outputs
-  /// separated by the self-audit critic prompt.
-  List<Map<String, dynamic>> _buildChainCriticMessages(
-    List<Map<String, dynamic>> baseApiMessages,
-    List<Map<String, dynamic>> proposals,
-    String criticPrompt,
-  ) {
-    final cloned = baseApiMessages
-        .map((m) => Map<String, dynamic>.from(m))
-        .toList(growable: true);
-
-    for (var i = 0; i < proposals.length; i++) {
-      final p = proposals[i];
-      final content = p['content'] as String? ?? '';
-      if (content.trim().isEmpty) continue;
-      cloned.add({'role': 'assistant', 'content': content});
-      cloned.add({'role': 'user', 'content': criticPrompt});
-    }
-
-    return cloned;
-  }
-
-  /// Build chain aggregator messages: append proposer + critic outputs and final synthesis prompt.
-  List<Map<String, dynamic>> _buildChainAggregatorMessages(
-    List<Map<String, dynamic>> baseApiMessages,
-    List<Map<String, dynamic>> proposals,
-    String criticPrompt,
-    String aggregatorPrompt,
-  ) {
-    final cloned = baseApiMessages
-        .map((m) => Map<String, dynamic>.from(m))
-        .toList(growable: true);
-
-    final validProposals = proposals
-        .where((p) => (p['content'] as String? ?? '').trim().isNotEmpty)
-        .toList(growable: false);
-
-    for (var i = 0; i < validProposals.length; i++) {
-      final p = validProposals[i];
-      final content = p['content'] as String? ?? '';
-      cloned.add({'role': 'assistant', 'content': content});
-      if (i < validProposals.length - 1) {
-        cloned.add({'role': 'user', 'content': criticPrompt});
-      }
-    }
-
-    cloned.add({'role': 'user', 'content': aggregatorPrompt});
-
-    return cloned;
-  }
-
   /// Handle AI Team stopped (cancelled or all proposals failed).
   /// R5: Persists partial proposals if any non-empty content exists.
   Future<void> _handleAiTeamStopped(
     ChatMessage assistantMessage,
-    List<Map<String, dynamic>> proposals,
+    List<AiTeamStepOutput> steps,
   ) async {
     const l10nReason = 'AI Team stopped';
 
     // R5: Persist partial proposals if any non-empty
     String? proposalsJson;
-    final hasNonEmpty = proposals.any(
-      (p) => (p['content'] as String).isNotEmpty,
+    final hasNonEmpty = steps.any(
+      (s) =>
+          s.content.trim().isNotEmpty ||
+          s.reasoning.trim().isNotEmpty ||
+          s.uiToolCalls.isNotEmpty,
     );
     if (hasNonEmpty) {
-      proposalsJson = jsonEncode(proposals);
+      proposalsJson = jsonEncode([
+        for (final s in steps) s.toPersistedProposalJson(),
+      ]);
     }
     _aiTeamPendingProposals.remove(assistantMessage.id);
 

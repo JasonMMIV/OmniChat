@@ -9,6 +9,7 @@ class AiTeamProvider with ChangeNotifier {
 
   AiTeamConfig get config => _config;
   bool get enabled => _config.enabled;
+  bool get shareToolResults => _config.shareToolResults;
   AiTeamMode get mode => _config.mode;
   int get proposerCount => _config.proposerCount;
   int get criticCount => _config.criticCount;
@@ -52,6 +53,10 @@ class AiTeamProvider with ChangeNotifier {
 
   Future<void> setEnabled(bool enabled) async {
     await update((c) => c.copyWith(enabled: enabled));
+  }
+
+  Future<void> setShareToolResults(bool value) async {
+    await update((c) => c.copyWith(shareToolResults: value));
   }
 
   Future<void> setProposerCount(int n) async {

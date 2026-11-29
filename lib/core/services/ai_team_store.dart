@@ -43,6 +43,14 @@ class AiTeamStore {
     await update((c) => c.copyWith(enabled: enabled));
   }
 
+  static Future<void> setShareToolResults(bool value) async {
+    await update((c) => c.copyWith(shareToolResults: value));
+  }
+
+  static void clearCache() {
+    _cache = null;
+  }
+
   static Future<void> setProposerCount(int count) async {
     final clamped = count.clamp(1, 4);
     await update((c) => c.copyWith(proposerCount: clamped));
