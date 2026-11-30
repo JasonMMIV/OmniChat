@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:OmniChat/core/services/agent/agent_loop.dart';
 import 'package:OmniChat/core/services/agent/subagent.dart';
+import 'package:OmniChat/core/services/agent/subagent_context.dart';
+import 'package:OmniChat/core/services/agent/subagent_profiles.dart';
 import 'package:OmniChat/core/services/api/chat_stream_chunk.dart';
 
 ChatStreamChunk _text(String content, {int total = 0}) => ChatStreamChunk(
@@ -755,6 +757,82 @@ void main() {
 
       expect(outcome.timedOut, isTrue);
       expect(abortCount, 1);
+    });
+
+    test('SubagentSpec parses optional agent and allowed_tools cleanly', () {
+      final adHoc = SubagentSpec.fromArguments(<String, dynamic>{
+        'task': 'audit auth',
+        'role': 'Security Auditor',
+        'allowed_tools': [' file_read ', '', null, 'file_grep'],
+      });
+      expect(adHoc.profileId, isNull);
+      expect(adHoc.isAdHoc, isTrue);
+      expect(adHoc.allowedTools, <String>{'file_read', 'file_grep'});
+
+      final pureReasoning = SubagentSpec.fromArguments(<String, dynamic>{
+        'task': 'brainstorm names',
+        'allowed_tools': <dynamic>[],
+      });
+      expect(pureReasoning.isAdHoc, isTrue);
+      expect(pureReasoning.allowedTools, <String>{});
+
+      final preset = SubagentSpec.fromArguments(<String, dynamic>{
+        'task': 'review diff',
+        'agent': 'reviewer',
+      });
+      expect(preset.profileId, 'reviewer');
+      expect(preset.isAdHoc, isFalse);
+      expect(preset.allowedTools, isNull);
+    });
+
+    test('prompts omit [Profile:] for ad-hoc runs and emit read-only / no-tools rules', () {
+      const adHoc = SubagentProfile(
+        id: '',
+        name: '',
+        description: '',
+        readOnly: true,
+        allowedTools: <String>{},
+      );
+      final sysPrompt = buildSubagentSystemPrompt(
+        profile: adHoc,
+        maxSteps: 50,
+        tokenBudget: 20000,
+      );
+      expect(sysPrompt, isNot(contains('[Profile:')));
+      expect(sysPrompt, contains('- Read-only mode:'));
+      expect(sysPrompt, contains('- No tools are available for this task'));
+      expect(sysPrompt, contains('20000 tokens'));
+      expect(sysPrompt, isNot(contains('tool rounds')));
+      expect(sysPrompt, isNot(contains('approval_required')));
+      expect(sysPrompt, isNot(contains('verify with tools')));
+      expect(sysPrompt, isNot(contains('with your own tool calls')));
+
+      final noToolsConvPrompt = buildSubagentSystemPrompt(
+        hasTools: false,
+        contextMode: SubagentContextMode.conversation,
+        maxSteps: 50,
+      );
+      expect(noToolsConvPrompt, contains('- No tools are available for this task'));
+      expect(noToolsConvPrompt, isNot(contains('with your own tools')));
+      expect(noToolsConvPrompt, isNot(contains('tool rounds')));
+      expect(noToolsConvPrompt, isNot(contains('approval_required')));
+
+      final forkMsg = buildSubagentForkTaskMessage(
+        task: 'reason only',
+        profile: adHoc,
+      );
+      expect(forkMsg, isNot(contains('[Profile:')));
+      expect(forkMsg, contains('- Read-only mode:'));
+      expect(forkMsg, contains('- Permitted tools: NONE.'));
+
+      // Narrowing a preset with non-empty instructions still surfaces the
+      // explicit Read-only mode rule.
+      final narrowedCoder = SubagentProfiles.builtIn('coder').copyWith(
+        readOnly: true,
+      );
+      final narrowedPrompt = buildSubagentSystemPrompt(profile: narrowedCoder);
+      expect(narrowedPrompt, contains('[Profile: Coder]'));
+      expect(narrowedPrompt, contains('- Read-only mode:'));
     });
   });
 }

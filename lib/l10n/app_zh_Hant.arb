@@ -2500,8 +2500,12 @@
   "subagentProfileContextMode": "上下文繼承",
   "subagentProfileContextNone": "隔離（不繼承）",
   "subagentProfileContextToolResults": "僅工具執行結果",
+  "subagentProfileContextConversationOnly": "僅對話脈絡",
   "subagentProfileContextConversation": "對話脈絡與工具結果",
+  "subagentProfileContextFull": "完整繼承（Prompt Cache）",
   "subagentProfileContextNoneHint": "完全隔離，僅接收任務說明與工作區簡報。",
   "subagentProfileContextToolResultsHint": "共享父代理的工具執行結果但不含推理文字（最適合審查角色）。",
-  "subagentProfileContextConversationHint": "共享近期對話脈絡與工具結果的預算快照（會消耗更多 token）。"
+  "subagentProfileContextConversationOnlyHint": "僅共享近期對話脈絡的預算快照，不含原始工具輸出。",
+  "subagentProfileContextConversationHint": "共享近期對話脈絡與工具結果的預算快照（會消耗更多 token）。",
+  "subagentProfileContextFullHint": "原樣繼承父對話提示詞、工具與記憶以共享同模型 Prompt Cache（跨模型時自動降級為對話脈絡與工具結果）。"
 }

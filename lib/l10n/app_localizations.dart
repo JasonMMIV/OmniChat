@@ -13926,11 +13926,23 @@ abstract class AppLocalizations {
   /// **'Tool results only'**
   String get subagentProfileContextToolResults;
 
+  /// No description provided for @subagentProfileContextConversationOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation only'**
+  String get subagentProfileContextConversationOnly;
+
   /// No description provided for @subagentProfileContextConversation.
   ///
   /// In en, this message translates to:
-  /// **'Conversation context'**
+  /// **'Conversation + tool results'**
   String get subagentProfileContextConversation;
+
+  /// No description provided for @subagentProfileContextFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Full fork (prompt cache)'**
+  String get subagentProfileContextFull;
 
   /// No description provided for @subagentProfileContextNoneHint.
   ///
@@ -13944,11 +13956,23 @@ abstract class AppLocalizations {
   /// **'Shares recent parent tool outputs without parent reasoning (best for reviewers).'**
   String get subagentProfileContextToolResultsHint;
 
+  /// No description provided for @subagentProfileContextConversationOnlyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Shares a bounded snapshot of recent conversation prose without raw tool outputs.'**
+  String get subagentProfileContextConversationOnlyHint;
+
   /// No description provided for @subagentProfileContextConversationHint.
   ///
   /// In en, this message translates to:
   /// **'Shares a bounded summary of recent conversation and tool outputs (uses more tokens).'**
   String get subagentProfileContextConversationHint;
+
+  /// No description provided for @subagentProfileContextFullHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Inherits the parent prompt, tools, and memory verbatim so same-model runs share prompt cache (cross-model falls back to Conversation + tool results).'**
+  String get subagentProfileContextFullHint;
 }
 
 class _AppLocalizationsDelegate

@@ -2471,8 +2471,12 @@
   "subagentProfileContextMode": "上下文继承",
   "subagentProfileContextNone": "隔离（不继承）",
   "subagentProfileContextToolResults": "仅工具执行结果",
+  "subagentProfileContextConversationOnly": "仅对话脉络",
   "subagentProfileContextConversation": "对话脉络与工具结果",
+  "subagentProfileContextFull": "完整继承（Prompt Cache）",
   "subagentProfileContextNoneHint": "完全隔离，仅接收任务说明与工作区简报。",
   "subagentProfileContextToolResultsHint": "共享父代理的工具执行结果但不含推理文字（最适合审查角色）。",
-  "subagentProfileContextConversationHint": "共享近期对话脉络与工具结果的预算快照（会消耗更多 token）。"
+  "subagentProfileContextConversationOnlyHint": "仅共享近期对话脉络的预算快照，不含原始工具输出。",
+  "subagentProfileContextConversationHint": "共享近期对话脉络与工具结果的预算快照（会消耗更多 token）。",
+  "subagentProfileContextFullHint": "原样继承父对话提示词、工具与记忆以共享同模型 Prompt Cache（跨模型时自动降级为对话脉络与工具结果）。"
 }

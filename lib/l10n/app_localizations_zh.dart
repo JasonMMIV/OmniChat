@@ -7338,7 +7338,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get subagentProfileContextToolResults => '仅工具执行结果';
 
   @override
+  String get subagentProfileContextConversationOnly => '仅对话脉络';
+
+  @override
   String get subagentProfileContextConversation => '对话脉络与工具结果';
+
+  @override
+  String get subagentProfileContextFull => '完整继承（Prompt Cache）';
 
   @override
   String get subagentProfileContextNoneHint => '完全隔离，仅接收任务说明与工作区简报。';
@@ -7348,8 +7354,16 @@ class AppLocalizationsZh extends AppLocalizations {
       '共享父代理的工具执行结果但不含推理文字（最适合审查角色）。';
 
   @override
+  String get subagentProfileContextConversationOnlyHint =>
+      '仅共享近期对话脉络的预算快照，不含原始工具输出。';
+
+  @override
   String get subagentProfileContextConversationHint =>
       '共享近期对话脉络与工具结果的预算快照（会消耗更多 token）。';
+
+  @override
+  String get subagentProfileContextFullHint =>
+      '原样继承父对话提示词、工具与记忆以共享同模型 Prompt Cache（跨模型时自动降级为对话脉络与工具结果）。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -14474,7 +14488,13 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get subagentProfileContextToolResults => '仅工具执行结果';
 
   @override
+  String get subagentProfileContextConversationOnly => '仅对话脉络';
+
+  @override
   String get subagentProfileContextConversation => '对话脉络与工具结果';
+
+  @override
+  String get subagentProfileContextFull => '完整继承（Prompt Cache）';
 
   @override
   String get subagentProfileContextNoneHint => '完全隔离，仅接收任务说明与工作区简报。';
@@ -14484,8 +14504,16 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
       '共享父代理的工具执行结果但不含推理文字（最适合审查角色）。';
 
   @override
+  String get subagentProfileContextConversationOnlyHint =>
+      '仅共享近期对话脉络的预算快照，不含原始工具输出。';
+
+  @override
   String get subagentProfileContextConversationHint =>
       '共享近期对话脉络与工具结果的预算快照（会消耗更多 token）。';
+
+  @override
+  String get subagentProfileContextFullHint =>
+      '原样继承父对话提示词、工具与记忆以共享同模型 Prompt Cache（跨模型时自动降级为对话脉络与工具结果）。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -21709,7 +21737,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get subagentProfileContextToolResults => '僅工具執行結果';
 
   @override
+  String get subagentProfileContextConversationOnly => '僅對話脈絡';
+
+  @override
   String get subagentProfileContextConversation => '對話脈絡與工具結果';
+
+  @override
+  String get subagentProfileContextFull => '完整繼承（Prompt Cache）';
 
   @override
   String get subagentProfileContextNoneHint => '完全隔離，僅接收任務說明與工作區簡報。';
@@ -21719,6 +21753,14 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       '共享父代理的工具執行結果但不含推理文字（最適合審查角色）。';
 
   @override
+  String get subagentProfileContextConversationOnlyHint =>
+      '僅共享近期對話脈絡的預算快照，不含原始工具輸出。';
+
+  @override
   String get subagentProfileContextConversationHint =>
       '共享近期對話脈絡與工具結果的預算快照（會消耗更多 token）。';
+
+  @override
+  String get subagentProfileContextFullHint =>
+      '原樣繼承父對話提示詞、工具與記憶以共享同模型 Prompt Cache（跨模型時自動降級為對話脈絡與工具結果）。';
 }

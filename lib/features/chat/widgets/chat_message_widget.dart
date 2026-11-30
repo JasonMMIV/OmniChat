@@ -4047,6 +4047,16 @@ class _ToolCallItem extends StatelessWidget {
       );
     }
 
+    final subagentTraceSummary =
+        part.toolName == spawnSubagentToolName &&
+            (part.subagentTrace?.isNotEmpty ?? false)
+        ? _subagentTraceSummary(
+            l10n,
+            part.subagentTrace!,
+            arguments: part.arguments,
+          )
+        : '';
+
     return IosCardPress(
       borderRadius: BorderRadius.circular(10),
       baseColor: Colors.transparent,
@@ -4137,16 +4147,18 @@ class _ToolCallItem extends StatelessWidget {
                 // per-tool list. Restored cards get it from persisted extras.
                 if (part.toolName == spawnSubagentToolName &&
                     (part.subagentTrace?.isNotEmpty ?? false)) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    _subagentTraceSummary(l10n, part.subagentTrace!),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: cardTextColor.withOpacity(0.75),
+                  if (subagentTraceSummary.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subagentTraceSummary,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: cardTextColor.withOpacity(0.75),
+                      ),
                     ),
-                  ),
+                  ],
                   SubagentTraceExpander(
                     trace: part.subagentTrace!,
                     color: cardTextColor,
@@ -4211,9 +4223,25 @@ class _ToolCallItem extends StatelessWidget {
   /// P1-2: compact one-line summary shown under the tool title.
   String _subagentTraceSummary(
     AppLocalizations l10n,
-    Map<String, dynamic> trace,
-  ) {
-    final profile = (trace['profile'] ?? '').toString();
+    Map<String, dynamic> trace, {
+    Map<String, dynamic> arguments = const <String, dynamic>{},
+  }) {
+    final profile = (trace['profile'] ?? '').toString().trim();
+    String? leadingLabel;
+    if (profile.isNotEmpty) {
+      leadingLabel = profile;
+    } else {
+      final rawRole = (arguments['role'] ?? '').toString().trim();
+      if (rawRole.isNotEmpty) {
+        final firstLine = rawRole.split('\n').first.trim();
+        if (firstLine.isNotEmpty) {
+          final runes = firstLine.runes.toList(growable: false);
+          leadingLabel = runes.length > 40
+              ? '${String.fromCharCodes(runes.take(40))}…'
+              : firstLine;
+        }
+      }
+    }
     final steps = trace['steps'] is num ? (trace['steps'] as num).toInt() : 0;
     final calls = trace['toolCalls'] is num
         ? (trace['toolCalls'] as num).toInt()
@@ -4223,7 +4251,7 @@ class _ToolCallItem extends StatelessWidget {
         : 0;
     final running = (trace['running'] ?? '').toString();
     return [
-      if (profile.isNotEmpty) profile,
+      if (leadingLabel != null && leadingLabel.isNotEmpty) leadingLabel,
       if (steps > 0) l10n.subagentTraceSteps(steps.toString()),
       if (calls > 0) l10n.subagentTraceToolCalls(calls.toString()),
       if (tokens > 0) l10n.subagentTraceTokens(_formatTokenCount(tokens)),

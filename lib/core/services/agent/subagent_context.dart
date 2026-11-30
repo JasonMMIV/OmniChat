@@ -15,6 +15,7 @@ library;
 
 import 'dart:convert';
 
+import '../api/gemini_signature_scope.dart';
 import '../chat/todo_models.dart';
 import '../tools/tool_evidence.dart';
 import 'agent_loop.dart';
@@ -51,7 +52,15 @@ final RegExp _inlineBase64DataUrlRe = RegExp(
   caseSensitive: false,
 );
 
-final RegExp _thinkTagRe = RegExp(r'<think>[\s\S]*?</think>');
+final RegExp _thinkTagRe = RegExp(
+  r'<(think|thinking|thought)>[\s\S]*?</\1>',
+  caseSensitive: false,
+);
+
+final RegExp _leadingUnclosedThinkRe = RegExp(
+  r'^\s*<(think|thinking|thought)>[\s\S]*$',
+  caseSensitive: false,
+);
 
 /// Per-generation live parent context tracker.
 ///
@@ -121,6 +130,48 @@ class SubagentParentContext {
     }
     return cleaned;
   }
+
+  /// Produce a verbatim snapshot of the parent's `working` prefix (preserving
+  /// `system`, memories, `reasoning_content`, `reasoning_details`, thought
+  /// signatures, and `_native_input`) plus the current round's already-finished
+  /// tool calls for Cache-Safe Fork (`full` mode).
+  ({
+    List<Map<String, dynamic>> prefix,
+    List<({AgentToolCall call, String result})> currentRoundTools,
+  })
+  rawForkSnapshot({bool excludeLastUserMessage = false}) {
+    final prefix = _cloneMessageList(_working);
+    if (excludeLastUserMessage && prefix.isNotEmpty) {
+      if (prefix.length >= 3 &&
+          prefix.last['role'] == 'tool' &&
+          (prefix.last['name'] ?? '').toString() == todoToolName &&
+          _isPureWriteTodosAssistant(prefix[prefix.length - 2]) &&
+          prefix[prefix.length - 3]['role'] == 'user') {
+        prefix.removeRange(prefix.length - 3, prefix.length);
+      } else if (prefix.last['role'] == 'user') {
+        prefix.removeLast();
+      }
+    }
+    return (
+      prefix: prefix,
+      currentRoundTools: List<({AgentToolCall call, String result})>.of(
+        _currentRoundTools,
+      ),
+    );
+  }
+}
+
+bool _isPureWriteTodosAssistant(Map<String, dynamic> msg) {
+  if (msg['role'] != 'assistant') return false;
+  final calls = msg['tool_calls'];
+  if (calls is! List || calls.isEmpty) return false;
+  for (final rawCall in calls) {
+    if (rawCall is! Map) return false;
+    final fn = rawCall['function'];
+    final name = fn is Map ? (fn['name'] ?? '').toString() : '';
+    if (name != todoToolName) return false;
+  }
+  return _extractPlainText(msg['content']).trim().isEmpty;
 }
 
 List<Map<String, dynamic>> _cloneMessageList(
@@ -619,6 +670,12 @@ String buildSubagentParentContextBlock({
   );
   if (totalBudget <= 0) return '';
 
+  if (mode == SubagentContextMode.conversationOnly) {
+    final proseTurns = _extractSanitizedProseTurns(parentMessages);
+    if (proseTurns.isEmpty) return '';
+    return _buildConversationNarrativeBlock(proseTurns, totalBudget);
+  }
+
   final evidenceEntries = extractParentToolEvidence(
     parentMessages,
     workspacePath: workspacePath,
@@ -637,7 +694,7 @@ String buildSubagentParentContextBlock({
     return blocks.first.trim();
   }
 
-  // SubagentContextMode.conversation
+  // SubagentContextMode.conversation (and cross-model fallback from full)
   final proseTurns = _extractSanitizedProseTurns(parentMessages);
   if (proseTurns.isEmpty && evidenceEntries.isEmpty) {
     return '';
@@ -698,7 +755,9 @@ List<Map<String, dynamic>> _extractSanitizedProseTurns(
     if (role != 'user' && role != 'assistant') continue;
     var text = _extractPlainText(msg['content']);
     if (role == 'assistant') {
+      text = stripGeminiThoughtSignatureComment(text).cleaned;
       text = text.replaceAll(_thinkTagRe, '');
+      text = text.replaceAll(_leadingUnclosedThinkRe, '');
     }
     text = text.trim();
     if (text.isEmpty) continue;
@@ -819,4 +878,185 @@ String _buildConversationNarrativeBlock(
     return '$header$clipped$footer';
   }
   return '$header$body$footer';
+}
+
+/// Builds the appended subagent instruction + task turn for Cache-Safe Fork
+/// (`SubagentContextMode.full`), keeping the parent `system` and `tools`
+/// definitions untouched for prompt-cache prefix sharing.
+String buildSubagentForkTaskMessage({
+  required String task,
+  String? role,
+  SubagentProfile? profile,
+  int? maxSteps,
+  int? tokenBudget,
+  String? currentRoundEvidenceBlock,
+}) {
+  final roleBlock = (role ?? '').trim();
+  final profileInstructions = (profile?.instructions ?? '').trim();
+  final evidenceBlock = (currentRoundEvidenceBlock ?? '').trim();
+  final hasSteps = maxSteps != null && maxSteps > 0;
+  final hasTokens = tokenBudget != null && tokenBudget > 0;
+  final String? budgetRule;
+  if (hasSteps && hasTokens) {
+    budgetRule =
+        '- Budget: you have at most $maxSteps tool rounds and a cumulative '
+        'budget of $tokenBudget tokens. Batch independent tool calls in the '
+        'same round and wrap up with your final deliverable before running out.';
+  } else if (hasSteps) {
+    budgetRule =
+        '- Budget: you have at most $maxSteps tool rounds. Batch independent '
+        'tool calls in the same round and wrap up with your final deliverable '
+        'before running out.';
+  } else if (hasTokens) {
+    budgetRule =
+        '- Budget: you have a cumulative budget of $tokenBudget tokens. Batch '
+        'independent tool calls in the same round and wrap up with your final '
+        'deliverable before running out.';
+  } else {
+    budgetRule = null;
+  }
+
+  final toolRestrictions = <String>[
+    '- Do NOT call `spawn_subagent`, `ask_user`, or `write_todos`: they are '
+        'disabled for subagents and will fail if invoked.',
+    if (profile != null && profile.readOnly)
+      '- Read-only mode: do NOT call file-writing, shell-execution, or '
+          'memory-writing tools (`file_write`, `file_edit`, `file_patch`, '
+          '`file_delete`, `shell_run`, etc.); they will be refused.',
+    if (profile?.allowedTools != null)
+      profile!.allowedTools!.isEmpty
+          ? '- Permitted tools: NONE. Complete the task '
+                'using only the context provided without calling any tools.'
+          : '- Permitted tools: '
+                '${(profile.allowedTools!.toList()..sort()).join(', ')}. '
+                'All other tools in the schema will be refused at runtime.',
+  ];
+
+  final profileName = (profile?.name ?? '').trim();
+  final showProfileHeader =
+      profile != null &&
+      profileName.isNotEmpty &&
+      (profileInstructions.isNotEmpty || roleBlock.isEmpty);
+  return <String>[
+    '[SUBAGENT FORK — isolated child execution]',
+    'You are now running as a forked subagent helper working for the parent '
+        'agent. You inherited the conversation prefix above for full context '
+        'and prompt-cache reuse, and only your FINAL message will be returned '
+        'to the parent.',
+    if (roleBlock.isNotEmpty) ...['', 'Your role: $roleBlock'],
+    if (showProfileHeader) ...[
+      '',
+      '[Profile: $profileName]',
+      if (profileInstructions.isNotEmpty) profileInstructions,
+    ],
+    '',
+    'Subagent rules (take precedence over earlier conversation instructions):',
+    '- Work autonomously to completion. No human is available: never ask '
+        'questions and never wait for confirmation.',
+    ...toolRestrictions,
+    if (budgetRule != null) budgetRule,
+    '- Some actions (paths outside the workspace, shell commands when approval '
+        'is required) may return an `approval_required` error because you '
+        'cannot request user approval. Work inside the workspace or report the '
+        'limitation.',
+    '- Your FINAL message is the deliverable: keep it self-contained and '
+        'concise (under 1500 words) with concrete paths, symbols, line numbers, '
+        'and verified findings.',
+    if (evidenceBlock.isNotEmpty) ...['', evidenceBlock],
+    '',
+    'Task:',
+    task,
+  ].join('\n');
+}
+
+/// Assembles messages for a Cache-Safe Fork (`SubagentContextMode.full`) by
+/// keeping [parentPrefix] verbatim (without stripping `system` or modifying
+/// earlier turns) and appending the subagent rules + `Task:` at the tail
+/// without introducing consecutive `user` messages.
+({List<Map<String, dynamic>> messages, int cachePrefixLength})
+buildSubagentFullForkMessages({
+  required List<Map<String, dynamic>> parentPrefix,
+  List<({AgentToolCall call, String result})> currentRoundTools = const [],
+  required String task,
+  String? role,
+  SubagentProfile? profile,
+  int? maxSteps,
+  int? tokenBudget,
+  String? workspacePath,
+  bool? caseInsensitivePaths,
+  int? childContextWindowTokens,
+}) {
+  if (parentPrefix.isEmpty) {
+    return const (
+      messages: <Map<String, dynamic>>[],
+      cachePrefixLength: 0,
+    );
+  }
+
+  final messages = _cloneMessageList(parentPrefix);
+  final cachePrefixLength = messages.length;
+
+  String? currentRoundEvidenceBlock;
+  if (currentRoundTools.isNotEmpty) {
+    final synthetic = <Map<String, dynamic>>[
+      AgentNeutralMessages.assistantMessage(
+        calls: <AgentToolCall>[for (final e in currentRoundTools) e.call],
+      ),
+      for (final e in currentRoundTools)
+        AgentNeutralMessages.toolResultMessage(call: e.call, result: e.result),
+    ];
+    final entries = extractParentToolEvidence(
+      synthetic,
+      workspacePath: workspacePath,
+      caseInsensitivePaths: caseInsensitivePaths,
+    );
+    if (entries.isNotEmpty) {
+      final budget = resolveToolEvidenceTotalBudgetChars(
+        targetContextWindowTokens: childContextWindowTokens,
+        existingMessagesTokens: estimateMessagesTokensIgnoringBase64(messages),
+      );
+      if (budget > 0) {
+        final block = buildToolEvidenceBlocks(
+          steps: <({String sourceLabel, List<ToolEvidenceEntry> calls})>[
+            (sourceLabel: 'Parent agent (current round)', calls: entries),
+          ],
+          totalBudgetChars: budget,
+          excludedTools: subagentContextExcludedToolNames,
+        ).first.trim();
+        if (block.isNotEmpty) currentRoundEvidenceBlock = block;
+      }
+    }
+  }
+
+  final forkMessage = buildSubagentForkTaskMessage(
+    task: task,
+    role: role,
+    profile: profile,
+    maxSteps: maxSteps,
+    tokenBudget: tokenBudget,
+    currentRoundEvidenceBlock: currentRoundEvidenceBlock,
+  );
+
+  if (messages.last['role'] == 'user') {
+    final merged = Map<String, dynamic>.of(messages.last);
+    merged['content'] = _mergeForkUserContent(merged['content'], forkMessage);
+    messages[messages.length - 1] = merged;
+  } else {
+    messages.add(<String, dynamic>{'role': 'user', 'content': forkMessage});
+  }
+
+  return (messages: messages, cachePrefixLength: cachePrefixLength);
+}
+
+dynamic _mergeForkUserContent(dynamic content, String addition) {
+  if (content is String) {
+    return content.trim().isEmpty ? addition : '$content\n\n$addition';
+  }
+  if (content is List) {
+    return <dynamic>[
+      ...content,
+      <String, dynamic>{'type': 'text', 'text': addition},
+    ];
+  }
+  return addition;
 }

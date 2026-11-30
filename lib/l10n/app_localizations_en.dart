@@ -7517,7 +7517,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subagentProfileContextToolResults => 'Tool results only';
 
   @override
-  String get subagentProfileContextConversation => 'Conversation context';
+  String get subagentProfileContextConversationOnly => 'Conversation only';
+
+  @override
+  String get subagentProfileContextConversation =>
+      'Conversation + tool results';
+
+  @override
+  String get subagentProfileContextFull => 'Full fork (prompt cache)';
 
   @override
   String get subagentProfileContextNoneHint =>
@@ -7528,6 +7535,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Shares recent parent tool outputs without parent reasoning (best for reviewers).';
 
   @override
+  String get subagentProfileContextConversationOnlyHint =>
+      'Shares a bounded snapshot of recent conversation prose without raw tool outputs.';
+
+  @override
   String get subagentProfileContextConversationHint =>
       'Shares a bounded summary of recent conversation and tool outputs (uses more tokens).';
+
+  @override
+  String get subagentProfileContextFullHint =>
+      'Inherits the parent prompt, tools, and memory verbatim so same-model runs share prompt cache (cross-model falls back to Conversation + tool results).';
 }

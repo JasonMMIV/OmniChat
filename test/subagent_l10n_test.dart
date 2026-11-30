@@ -42,10 +42,14 @@ void main() {
       'subagentProfileContextMode',
       'subagentProfileContextNone',
       'subagentProfileContextToolResults',
+      'subagentProfileContextConversationOnly',
       'subagentProfileContextConversation',
+      'subagentProfileContextFull',
       'subagentProfileContextNoneHint',
       'subagentProfileContextToolResultsHint',
+      'subagentProfileContextConversationOnlyHint',
       'subagentProfileContextConversationHint',
+      'subagentProfileContextFullHint',
     ];
     for (final key in required) {
       expect(en[key], isA<String>(), reason: 'en.$key');

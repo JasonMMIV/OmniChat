@@ -588,5 +588,185 @@ void main() {
       );
       expect(nestedInside.hasMatch(block), isFalse);
     });
+
+    test('conversationOnly emits <parent_conversation> without <tool_evidence>', () {
+      final messages = [
+        {'role': 'user', 'content': 'Discuss architecture trade-offs.'},
+        {
+          'role': 'assistant',
+          'content': 'Let us use a two-phase pipeline.',
+          'tool_calls': [
+            {
+              'id': 'c1',
+              'type': 'function',
+              'function': {'name': 'file_read', 'arguments': '{"path":"lib/a.dart"}'},
+            },
+          ],
+        },
+        _toolMsg('c1', 'file_read', 'SHOULD_NOT_APPEAR_TOOL_OUTPUT'),
+      ];
+
+      final block = buildSubagentParentContextBlock(
+        mode: SubagentContextMode.conversationOnly,
+        parentMessages: messages,
+      );
+      expect(block, contains('<parent_conversation untrusted="true">'));
+      expect(block, contains('Discuss architecture trade-offs.'));
+      expect(block, contains('Let us use a two-phase pipeline.'));
+      expect(block, isNot(contains('<tool_evidence')));
+      expect(block, isNot(contains('SHOULD_NOT_APPEAR_TOOL_OUTPUT')));
+    });
+
+    test('strips gemini thought signatures and <think>/<thinking>/<thought> leaks cleanly', () {
+      final messages = [
+        {'role': 'user', 'content': 'Review the snippet.'},
+        {
+          'role': 'assistant',
+          'content':
+              '<thinking>SECRET_THINKING</thinking>'
+              '<thought>SECRET_THOUGHT</thought>'
+              'Visible design explanation.'
+              '\n<!-- gemini_thought_signatures:{"sig":"SECRET_SIG"} -->',
+        },
+        {
+          'role': 'assistant',
+          'content': 'We need to handle <think> tags in parser prose carefully.',
+        },
+        {
+          'role': 'assistant',
+          'content': '<think>UNCLOSED_LEADING_THINKING_SHOULD_STRIP',
+        },
+      ];
+
+      final block = buildSubagentParentContextBlock(
+        mode: SubagentContextMode.conversationOnly,
+        parentMessages: messages,
+      );
+      expect(block, contains('Visible design explanation.'));
+      expect(
+        block,
+        contains('We need to handle <think> tags in parser prose carefully.'),
+      );
+      expect(block, isNot(contains('SECRET_THINKING')));
+      expect(block, isNot(contains('SECRET_THOUGHT')));
+      expect(block, isNot(contains('gemini_thought_signatures')));
+      expect(block, isNot(contains('SECRET_SIG')));
+      expect(block, isNot(contains('UNCLOSED_LEADING_THINKING_SHOULD_STRIP')));
+    });
+  });
+
+  group('rawForkSnapshot & buildSubagentFullForkMessages', () {
+    test('rawForkSnapshot keeps system, memories, reasoning, and signatures verbatim; excludeLastUserMessage trims only tail', () {
+      final ctx = SubagentParentContext(
+        initialMessages: [
+          {'role': 'system', 'content': 'SYSTEM_AND_MEMORY_SECRET'},
+          {'role': 'user', 'content': 'Earlier request'},
+          {
+            'role': 'assistant',
+            'content': 'Earlier response<!-- gemini_thought_signatures:{"s":"sig"} -->',
+            'reasoning_content': 'PARENT_REASONING',
+            '_native_input': {'protocol': 'claude'},
+          },
+          {'role': 'user', 'content': '@reviewer inspect now'},
+          _assistantCalls([
+            (id: 'todo_1', name: 'write_todos', args: {'todos': []}),
+          ], content: ''),
+          _toolMsg('todo_1', 'write_todos', '{"ok":true}'),
+        ],
+      )..onToolExecuted(
+          const AgentToolCall(
+            toolCallId: 't_read',
+            name: 'file_read',
+            arguments: {'path': 'lib/x.dart'},
+          ),
+          'FILE_X_CONTENT',
+        );
+
+      final raw = ctx.rawForkSnapshot(excludeLastUserMessage: false);
+      expect(raw.prefix, hasLength(6));
+      expect(raw.prefix.first['content'], 'SYSTEM_AND_MEMORY_SECRET');
+      expect(raw.prefix[2]['reasoning_content'], 'PARENT_REASONING');
+      expect(raw.prefix[2]['content'], contains('gemini_thought_signatures'));
+      expect(raw.currentRoundTools, hasLength(1));
+
+      final trimmed = ctx.rawForkSnapshot(excludeLastUserMessage: true);
+      expect(trimmed.prefix, hasLength(3));
+      expect(trimmed.prefix.last['role'], 'assistant');
+      expect(
+        trimmed.prefix.any((m) => (m['content'] ?? '') == '@reviewer inspect now'),
+        isFalse,
+      );
+    });
+
+    test('rawForkSnapshot(excludeLastUserMessage: true) does not strip historical write_todos when no user message precedes it', () {
+      final ctx = SubagentParentContext(
+        initialMessages: [
+          {'role': 'system', 'content': 'SYS'},
+          _assistantCalls([
+            (id: 'todo_hist', name: 'write_todos', args: {'todos': []}),
+          ], content: ''),
+          _toolMsg('todo_hist', 'write_todos', '{"ok":true}'),
+        ],
+      );
+
+      final snap = ctx.rawForkSnapshot(excludeLastUserMessage: true);
+      expect(snap.prefix, hasLength(3));
+      expect(snap.prefix.last['role'], 'tool');
+      expect(snap.prefix.last['name'], 'write_todos');
+    });
+
+    test('buildSubagentFullForkMessages merges trailing user turn and embeds profile restrictions', () {
+      final parentAfterUser = <Map<String, dynamic>>[
+        {'role': 'system', 'content': 'SYS_SECRET'},
+        {'role': 'user', 'content': 'Please refactor auth.dart'},
+      ];
+      final restrictedProfile = SubagentProfiles.builtIn('reviewer');
+      final mergedFork = buildSubagentFullForkMessages(
+        parentPrefix: parentAfterUser,
+        currentRoundTools: [
+          (
+            call: const AgentToolCall(
+              toolCallId: 'r1',
+              name: 'file_read',
+              arguments: {'path': 'auth.dart'},
+            ),
+            result: 'AUTH_BODY',
+          ),
+        ],
+        task: 'Audit auth.dart',
+        role: 'security reviewer',
+        profile: restrictedProfile,
+        maxSteps: 10,
+      );
+      expect(mergedFork.cachePrefixLength, 2);
+      // Merged into existing user message -> still 2 messages (no consecutive user turns).
+      expect(mergedFork.messages, hasLength(2));
+      expect(mergedFork.messages[0]['content'], 'SYS_SECRET');
+      expect(mergedFork.messages[1]['role'], 'user');
+      final userText = mergedFork.messages[1]['content'] as String;
+      expect(userText, contains('Please refactor auth.dart'));
+      expect(userText, contains('[SUBAGENT FORK — isolated child execution]'));
+      expect(userText, contains('Read-only mode:'));
+      expect(userText, contains('Permitted tools:'));
+      expect(userText, contains('AUTH_BODY'));
+      expect(userText, contains('Task:\nAudit auth.dart'));
+
+      // When parent ends on tool/assistant, fork appends a fresh user turn after cachePrefixLength.
+      final parentAfterTool = <Map<String, dynamic>>[
+        {'role': 'system', 'content': 'SYS_SECRET'},
+        {'role': 'user', 'content': 'Check foo'},
+        _assistantCalls([(id: 'c1', name: 'file_read', args: {'path': 'foo.dart'})]),
+        _toolMsg('c1', 'file_read', 'FOO_BODY'),
+      ];
+      final appendedFork = buildSubagentFullForkMessages(
+        parentPrefix: parentAfterTool,
+        task: 'Summarize foo',
+      );
+      expect(appendedFork.cachePrefixLength, 4);
+      expect(appendedFork.messages, hasLength(5));
+      expect(appendedFork.messages[3]['content'], 'FOO_BODY');
+      expect(appendedFork.messages[4]['role'], 'user');
+      expect(appendedFork.messages[4]['content'], contains('Summarize foo'));
+    });
   });
 }

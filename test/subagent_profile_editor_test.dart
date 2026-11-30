@@ -423,14 +423,28 @@ void main() {
       const ValueKey('subagent-profile-context-mode-field'),
     );
     await _tapVisible(tester, dropdown);
-    await tester.tap(find.text('Conversation context').last);
+    expect(find.text('Conversation only'), findsWidgets);
+    expect(find.text('Full fork (prompt cache)'), findsWidgets);
+    await tester.tap(find.text('Conversation only').last);
     await tester.pumpAndSettle();
     await _save(tester);
 
-    final updatedReviewer = settings.subagentProfiles.firstWhere(
+    final convOnlyReviewer = settings.subagentProfiles.firstWhere(
       (p) => p.id == 'reviewer',
     );
-    expect(updatedReviewer.contextMode, SubagentContextMode.conversation);
+    expect(convOnlyReviewer.contextMode, SubagentContextMode.conversationOnly);
+
+    await tester.tap(find.text('Reviewer'));
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, dropdown);
+    await tester.tap(find.text('Full fork (prompt cache)').last);
+    await tester.pumpAndSettle();
+    await _save(tester);
+
+    final fullReviewer = settings.subagentProfiles.firstWhere(
+      (p) => p.id == 'reviewer',
+    );
+    expect(fullReviewer.contextMode, SubagentContextMode.full);
 
     // Reset reviewer back to built-in default (toolResults).
     await tester.tap(find.text('Reviewer'));

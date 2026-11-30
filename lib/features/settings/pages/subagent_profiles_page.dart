@@ -93,8 +93,11 @@ class _ProfileRow extends StatelessWidget {
     final contextLabel = switch (profile.contextMode) {
       SubagentContextMode.none => null,
       SubagentContextMode.toolResults => l10n.subagentProfileContextToolResults,
+      SubagentContextMode.conversationOnly =>
+        l10n.subagentProfileContextConversationOnly,
       SubagentContextMode.conversation =>
         l10n.subagentProfileContextConversation,
+      SubagentContextMode.full => l10n.subagentProfileContextFull,
     };
     final model = profile.followsConversationModel
         ? l10n.subagentProfileFollowConversation
@@ -559,8 +562,11 @@ class _SubagentProfileEditorPageState
       SubagentContextMode.none => l10n.subagentProfileContextNoneHint,
       SubagentContextMode.toolResults =>
         l10n.subagentProfileContextToolResultsHint,
+      SubagentContextMode.conversationOnly =>
+        l10n.subagentProfileContextConversationOnlyHint,
       SubagentContextMode.conversation =>
         l10n.subagentProfileContextConversationHint,
+      SubagentContextMode.full => l10n.subagentProfileContextFullHint,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -586,9 +592,23 @@ class _SubagentProfileEditorPageState
               ),
             ),
             DropdownMenuItem<SubagentContextMode>(
+              value: SubagentContextMode.conversationOnly,
+              child: Text(
+                l10n.subagentProfileContextConversationOnly,
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+            DropdownMenuItem<SubagentContextMode>(
               value: SubagentContextMode.conversation,
               child: Text(
                 l10n.subagentProfileContextConversation,
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+            DropdownMenuItem<SubagentContextMode>(
+              value: SubagentContextMode.full,
+              child: Text(
+                l10n.subagentProfileContextFull,
                 style: const TextStyle(fontSize: 13),
               ),
             ),

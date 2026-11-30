@@ -144,11 +144,31 @@ void main() {
           ToolHandlerService.buildSubagentToolDefinitions(_SubagentSettings())
                   .single['function']
               as Map;
-      final properties = (fn['parameters'] as Map)['properties'] as Map;
+      final params = fn['parameters'] as Map;
+      final properties = params['properties'] as Map;
+      expect(params['required'], ['task']);
       expect(
         properties.keys,
-        containsAll(['task', 'agent', 'session_id', 'max_steps', 'token_budget']),
+        containsAll([
+          'task',
+          'role',
+          'agent',
+          'read_only',
+          'allowed_tools',
+          'context_mode',
+          'session_id',
+          'max_steps',
+          'token_budget',
+        ]),
       );
+      expect((properties['read_only'] as Map)['type'], 'boolean');
+      expect((properties['allowed_tools'] as Map)['type'], 'array');
+      expect(fn['description'].toString(), contains('Custom ad-hoc subagent'));
+      expect(fn['description'].toString(), isNot(contains('base for custom roles')));
+      final roleDesc = (properties['role'] as Map)['description'].toString();
+      expect(roleDesc, contains('security auditor'));
+      expect(roleDesc, isNot(contains('"code reviewer"')));
+      expect(roleDesc, isNot(contains('"researcher"')));
       expect(
         (properties['max_steps'] as Map)['description'].toString(),
         contains('default 50'),
@@ -243,6 +263,68 @@ void main() {
       expect((jsonDecode(result) as Map)['error'], 'tool_not_allowed');
     });
 
+    testWidgets('distinguishes read_only_subagent vs tool_not_allowed and custom ad-hoc message', (
+      tester,
+    ) async {
+      final service = await _buildService(tester);
+      const roListProfile = SubagentProfile(
+        id: 'ro-list',
+        name: 'RO List',
+        description: 'd',
+        readOnly: true,
+        allowedTools: {'file_read'},
+      );
+      final presetHandler = service.buildToolCallHandler(
+        _SubagentSettings(),
+        null,
+        subagentContext: const SubagentLaunchConfig(
+          providerKey: 'p',
+          modelId: 'm',
+          tools: <Map<String, dynamic>>[],
+          profile: roListProfile,
+          depth: 1,
+        ),
+      )!;
+
+      final writeBlocked =
+          jsonDecode(
+            await presetHandler('file_write', {'path': 'a.txt', 'content': 'x'}),
+          ) as Map;
+      expect(writeBlocked['error'], 'read_only_subagent');
+
+      final nonWriteBlocked =
+          jsonDecode(await presetHandler('web_fetch', {'url': 'https://a'}))
+              as Map;
+      expect(nonWriteBlocked['error'], 'tool_not_allowed');
+
+      const adHocProfile = SubagentProfile(
+        id: '',
+        name: '',
+        description: '',
+        allowedTools: {'file_read'},
+      );
+      final adHocHandler = service.buildToolCallHandler(
+        _SubagentSettings(),
+        null,
+        subagentContext: const SubagentLaunchConfig(
+          providerKey: 'p',
+          modelId: 'm',
+          tools: <Map<String, dynamic>>[],
+          profile: adHocProfile,
+          depth: 1,
+        ),
+      )!;
+
+      final adHocBlocked =
+          jsonDecode(await adHocHandler('web_fetch', {'url': 'https://a'}))
+              as Map;
+      expect(adHocBlocked['error'], 'tool_not_allowed');
+      expect(
+        adHocBlocked['message'],
+        'This custom subagent does not permit "web_fetch".',
+      );
+    });
+
     testWidgets('the parent launch has no profile and is not restricted', (
       tester,
     ) async {
@@ -284,6 +366,11 @@ void main() {
       final json = jsonDecode(result) as Map;
       expect(json['error'], 'unknown_agent');
       expect(json['message'], contains('general'));
+      expect(json['message'], contains('custom ad-hoc subagent'));
+      expect(json['message'], contains('omit "agent"'));
+      expect(json['message'], contains('"role"'));
+      expect(json['message'], contains('"context_mode"'));
+      expect(json['message'], contains('"allowed_tools"'));
     });
 
     testWidgets('reports an unknown or expired session before any request', (
@@ -381,6 +468,27 @@ void main() {
 
       final result = await handler(spawnSubagentToolName, {'task': '   '});
       expect((jsonDecode(result) as Map)['error'], 'invalid_task');
+    });
+
+    testWidgets('rejects non-list allowed_tools fail-closed', (tester) async {
+      final service = await _buildService(tester);
+      final handler = service.buildToolCallHandler(
+        _SubagentSettings(),
+        null,
+        subagentContext: const SubagentLaunchConfig(
+          providerKey: 'p',
+          modelId: 'm',
+          tools: <Map<String, dynamic>>[],
+        ),
+      )!;
+
+      final result = await handler(spawnSubagentToolName, {
+        'task': 'read file',
+        'allowed_tools': 'file_read',
+      });
+      final json = jsonDecode(result) as Map;
+      expect(json['error'], 'invalid_allowed_tools');
+      expect(json['message'], contains('JSON array'));
     });
 
     testWidgets('reports a missing provider/model instead of throwing', (

@@ -366,6 +366,50 @@ void main() {
         SubagentProfile.tryFromJson(encoded)?.contextMode,
         SubagentContextMode.conversation,
       );
+
+      for (final mode in SubagentContextMode.values) {
+        final json = SubagentProfile(
+          id: 'mode_${mode.wireName}',
+          name: mode.wireName,
+          description: 'd',
+          contextMode: mode,
+        ).toJson();
+        expect(json['contextMode'], mode.wireName);
+        expect(SubagentProfile.tryFromJson(json)?.contextMode, mode);
+        expect(SubagentContextMode.tryParse(mode.wireName), mode);
+      }
+    });
+
+    test('5-tier capability lattice clampTo narrows without cross-dimension escalation', () {
+      const m = SubagentContextMode.values;
+      for (final ceiling in m) {
+        expect(SubagentContextMode.full.clampTo(ceiling), ceiling);
+        expect(SubagentContextMode.none.clampTo(ceiling), SubagentContextMode.none);
+      }
+      expect(
+        SubagentContextMode.conversation.clampTo(SubagentContextMode.toolResults),
+        SubagentContextMode.toolResults,
+      );
+      expect(
+        SubagentContextMode.conversation.clampTo(SubagentContextMode.conversationOnly),
+        SubagentContextMode.conversationOnly,
+      );
+      expect(
+        SubagentContextMode.toolResults.clampTo(SubagentContextMode.conversationOnly),
+        SubagentContextMode.none,
+      );
+      expect(
+        SubagentContextMode.conversationOnly.clampTo(SubagentContextMode.toolResults),
+        SubagentContextMode.none,
+      );
+      expect(
+        SubagentContextMode.conversationOnly.clampTo(SubagentContextMode.full),
+        SubagentContextMode.conversationOnly,
+      );
+      expect(
+        SubagentContextMode.toolResults.clampTo(SubagentContextMode.conversation),
+        SubagentContextMode.toolResults,
+      );
     });
   });
 }

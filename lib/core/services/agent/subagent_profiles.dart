@@ -39,27 +39,57 @@ const Set<String> subagentWriteToolNames = <String>{
 
 /// How much parent-conversation context a helper inherits on a fresh spawn.
 ///
-/// Ordered monotonically from strictest (`none`) to broadest (`conversation`):
-/// callers may narrow exposure below the profile setting, never escalate past it.
+/// Ordered from strictest (`none`) to broadest (`full` cache-safe fork).
+/// Callers may narrow exposure below the profile setting (bitwise intersection
+/// via [clampTo]), never escalate past it or cross between orthogonal
+/// dimensions (`tool_results` vs `conversation_only`).
 enum SubagentContextMode {
   none,
   toolResults,
-  conversation;
+  conversationOnly,
+  conversation,
+  full;
 
   String get wireName => switch (this) {
     SubagentContextMode.none => 'none',
     SubagentContextMode.toolResults => 'tool_results',
+    SubagentContextMode.conversationOnly => 'conversation_only',
     SubagentContextMode.conversation => 'conversation',
+    SubagentContextMode.full => 'full',
   };
 
-  int get rank => index;
+  /// Bitmask over capability dimensions:
+  /// - bit 0 (1): bounded parent `<tool_evidence>`
+  /// - bit 1 (2): bounded parent `<parent_conversation>` prose
+  /// - bit 2 (4): verbatim cache-safe fork (same model + parent system/tools)
+  int get _mask => switch (this) {
+    SubagentContextMode.none => 0,
+    SubagentContextMode.toolResults => 1,
+    SubagentContextMode.conversationOnly => 2,
+    SubagentContextMode.conversation => 3,
+    SubagentContextMode.full => 7,
+  };
+
+  bool get includesToolResults => (_mask & 1) != 0;
+  bool get includesConversation => (_mask & 2) != 0;
+  bool get isFullFork => this == SubagentContextMode.full;
+
+  static SubagentContextMode _fromMask(int mask) => switch (mask) {
+    7 => SubagentContextMode.full,
+    3 => SubagentContextMode.conversation,
+    2 => SubagentContextMode.conversationOnly,
+    1 => SubagentContextMode.toolResults,
+    _ => SubagentContextMode.none,
+  };
 
   static SubagentContextMode? tryParse(Object? raw) {
     final key = (raw ?? '').toString().trim().toLowerCase();
     return switch (key) {
       'none' => SubagentContextMode.none,
       'tool_results' => SubagentContextMode.toolResults,
+      'conversation_only' => SubagentContextMode.conversationOnly,
       'conversation' => SubagentContextMode.conversation,
+      'full' => SubagentContextMode.full,
       _ => null,
     };
   }
@@ -67,7 +97,7 @@ enum SubagentContextMode {
   /// Governance clamp: a caller may narrow context exposure, never escalate
   /// past [ceiling].
   SubagentContextMode clampTo(SubagentContextMode ceiling) =>
-      rank <= ceiling.rank ? this : ceiling;
+      _fromMask(_mask & ceiling._mask);
 }
 
 /// One named helper profile.

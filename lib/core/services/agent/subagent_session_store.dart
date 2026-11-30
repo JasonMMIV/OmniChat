@@ -17,6 +17,9 @@ class SubagentSession {
     required this.profileId,
     required this.messages,
     this.totalTokens = 0,
+    this.isFullFork = false,
+    this.readOnly = false,
+    this.allowedTools,
     DateTime? createdAt,
     DateTime? lastUsedAt,
   }) : createdAt = createdAt ?? DateTime.now(),
@@ -24,6 +27,10 @@ class SubagentSession {
 
   final String id;
   final String conversationId;
+
+  /// Preset profile id (e.g. `'explore'`), or `''` for a custom ad-hoc
+  /// subagent session (cannot collide with valid profile ids matching
+  /// `^[a-z][a-z0-9_-]{0,39}$`).
   final String profileId;
 
   /// Neutral OpenAI-format transcript (system prompt included, so a resume
@@ -32,6 +39,21 @@ class SubagentSession {
 
   /// Cumulative tokens across every run of this session (display only).
   int totalTokens;
+
+  /// Whether this session was started as a Cache-Safe Fork (`full` mode).
+  /// Preserved across resumes so follow-up turns ignore `context_mode` and
+  /// keep the original wire shape.
+  final bool isFullFork;
+
+  /// Whether this session was launched read-only (either by the profile or by
+  /// `read_only: true`). Preserved across resumes so follow-ups cannot relax
+  /// back to read-write.
+  final bool readOnly;
+
+  /// Tool allowlist resolved when the session started (from a preset profile
+  /// and/or caller-supplied `allowed_tools`). Preserved across resumes so
+  /// follow-ups cannot widen tool access. `null` = all eligible child tools.
+  final Set<String>? allowedTools;
 
   final DateTime createdAt;
   DateTime lastUsedAt;
