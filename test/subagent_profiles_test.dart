@@ -100,11 +100,23 @@ void main() {
             id: 'x',
             name: 'X',
             description: 'd',
-            maxSteps: 41,
+            maxSteps: 0,
           ),
           isNew: true,
         ),
         'max_steps_out_of_range',
+      );
+      expect(
+        SubagentProfiles.validate(
+          const SubagentProfile(
+            id: 'x',
+            name: 'X',
+            description: 'd',
+            maxSteps: 1000,
+          ),
+          isNew: true,
+        ),
+        isNull,
       );
       expect(
         SubagentProfiles.validate(
@@ -119,6 +131,19 @@ void main() {
         ),
         isNull,
       );
+    });
+
+    test('tryFromJson preserves high maxSteps without clamping to 40', () {
+      final profile = SubagentProfile.tryFromJson(<String, dynamic>{
+        'id': 'deep',
+        'name': 'Deep',
+        'description': 'd',
+        'maxSteps': 1000,
+        'tokenBudget': 500000,
+      });
+      expect(profile, isNotNull);
+      expect(profile!.maxSteps, 1000);
+      expect(profile.tokenBudget, 500000);
     });
 
     test('followsConversationModel is true unless both fields are set', () {

@@ -354,6 +354,102 @@ void main() {
       },
     );
 
+    test(
+      'multiple cumulative usage chunks in one round take per-round max',
+      () async {
+        final transport = _FakeRoundTransport(<List<ChatStreamChunk>>[
+          <ChatStreamChunk>[
+            _usage(const TokenUsage(totalTokens: 8000)),
+            _usage(const TokenUsage(totalTokens: 8000)),
+            _usage(const TokenUsage(totalTokens: 8050)),
+            _tools(<ToolCallInfo>[_call('c1', 'file_read')]),
+            _done(),
+          ],
+          <ChatStreamChunk>[
+            _usage(const TokenUsage(totalTokens: 9000)),
+            _usage(const TokenUsage(totalTokens: 9100)),
+            _text('done'),
+            _done(),
+          ],
+        ]);
+
+        final events = await runAgentLoop(
+          messages: <Map<String, dynamic>>[
+            <String, dynamic>{'role': 'user', 'content': 'go'},
+          ],
+          sendRound: transport.send,
+          onToolCall: (_) async => 'ok',
+          options: const AgentLoopOptions(tokenBudget: 20000),
+        ).toList();
+
+        // Round 0 max = 8050, Round 1 max = 9100 → total = 17150 < 20000.
+        expect(transport.calls, 2);
+        final end = events.whereType<AgentRunFinishedEvent>().single;
+        expect(end.reason, AgentRunStopReason.finished);
+        expect(end.tokensUsed, 17150);
+      },
+    );
+
+    test(
+      'L1 retry resets the current round usage tally',
+      () async {
+        final transport = _FakeRoundTransport(<List<ChatStreamChunk>>[
+          <ChatStreamChunk>[
+            _usage(const TokenUsage(totalTokens: 9500)),
+            ChatStreamChunk(
+              content: '',
+              isDone: false,
+              totalTokens: 0,
+              errorKind: 'transient_retry',
+            ),
+            _usage(const TokenUsage(totalTokens: 4000)),
+            _text('recovered'),
+            _done(),
+          ],
+        ]);
+
+        final events = await runAgentLoop(
+          messages: <Map<String, dynamic>>[
+            <String, dynamic>{'role': 'user', 'content': 'go'},
+          ],
+          sendRound: transport.send,
+          onToolCall: (_) async => 'ok',
+          options: const AgentLoopOptions(tokenBudget: 10000),
+        ).toList();
+
+        final end = events.whereType<AgentRunFinishedEvent>().single;
+        expect(end.reason, AgentRunStopReason.finished);
+        expect(end.tokensUsed, 4000);
+      },
+    );
+
+    test(
+      'zero usage chunk does not mask subsequent non-zero totalTokens',
+      () async {
+        final transport = _FakeRoundTransport(<List<ChatStreamChunk>>[
+          <ChatStreamChunk>[
+            _usage(const TokenUsage(totalTokens: 0)),
+            ChatStreamChunk(content: 'ok', isDone: false, totalTokens: 320),
+            _text('done'),
+            _done(),
+          ],
+        ]);
+
+        final events = await runAgentLoop(
+          messages: <Map<String, dynamic>>[
+            <String, dynamic>{'role': 'user', 'content': 'go'},
+          ],
+          sendRound: transport.send,
+          onToolCall: (_) async => 'ok',
+          options: const AgentLoopOptions(tokenBudget: 1000),
+        ).toList();
+
+        final end = events.whereType<AgentRunFinishedEvent>().single;
+        expect(end.reason, AgentRunStopReason.finished);
+        expect(end.tokensUsed, 320);
+      },
+    );
+
     test('emitCalls=false suppresses synthetic result chunks', () async {
       final transport = _FakeRoundTransport(<List<ChatStreamChunk>>[
         <ChatStreamChunk>[

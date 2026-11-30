@@ -7402,7 +7402,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subagentProfileMaxSteps => 'Max steps';
 
   @override
+  String get subagentProfileMaxStepsHint =>
+      'Default 50 (leave empty for default)';
+
+  @override
   String get subagentProfileTokenBudget => 'Token budget';
+
+  @override
+  String get subagentProfileTokenBudgetHint =>
+      'Unlimited (leave empty for no limit)';
 
   @override
   String get subagentProfileDelete => 'Delete';
@@ -7467,7 +7475,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subagentProfileMaxStepsRange =>
-      'Max steps must be between 1 and 40.';
+      'Max steps must be a positive number.';
 
   @override
   String get subagentProfileTokenBudgetRange =>

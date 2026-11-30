@@ -13728,11 +13728,23 @@ abstract class AppLocalizations {
   /// **'Max steps'**
   String get subagentProfileMaxSteps;
 
+  /// No description provided for @subagentProfileMaxStepsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Default 50 (leave empty for default)'**
+  String get subagentProfileMaxStepsHint;
+
   /// No description provided for @subagentProfileTokenBudget.
   ///
   /// In en, this message translates to:
   /// **'Token budget'**
   String get subagentProfileTokenBudget;
+
+  /// No description provided for @subagentProfileTokenBudgetHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlimited (leave empty for no limit)'**
+  String get subagentProfileTokenBudgetHint;
 
   /// No description provided for @subagentProfileDelete.
   ///
@@ -13845,7 +13857,7 @@ abstract class AppLocalizations {
   /// No description provided for @subagentProfileMaxStepsRange.
   ///
   /// In en, this message translates to:
-  /// **'Max steps must be between 1 and 40.'**
+  /// **'Max steps must be a positive number.'**
   String get subagentProfileMaxStepsRange;
 
   /// No description provided for @subagentProfileTokenBudgetRange.

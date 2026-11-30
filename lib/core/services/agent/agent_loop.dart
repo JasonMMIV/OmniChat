@@ -266,8 +266,7 @@ Stream<AgentLoopEvent> runAgentLoop({
   var stepIndex = 0;
   var executedCallCount = 0;
   var tokensUsed = 0;
-  var usageSeenThisRound = false;
-  var maxTokensThisRound = 0;
+  var roundMaxTokens = 0;
 
   bool budgetExceeded() =>
       options.tokenBudget != null && tokensUsed >= options.tokenBudget!;
@@ -300,8 +299,7 @@ Stream<AgentLoopEvent> runAgentLoop({
     }
 
     // === One round = one transport request (its own L1 retry) ===
-    usageSeenThisRound = false;
-    maxTokensThisRound = 0;
+    roundMaxTokens = 0;
     final calls = <AgentToolCall>[];
     // Transport-owned provider extras (reasoning echo policy) to merge onto
     // the follow-up assistant message; last non-null chunk wins (the toolCalls
@@ -309,11 +307,16 @@ Stream<AgentLoopEvent> runAgentLoop({
     Map<String, dynamic>? roundExtras;
     final round = await sendRound(working);
     await for (final chunk in round) {
-      if (chunk.usage != null) {
-        usageSeenThisRound = true;
-        tokensUsed += chunk.usage!.totalTokens;
-      } else if (chunk.totalTokens > maxTokensThisRound) {
-        maxTokensThisRound = chunk.totalTokens;
+      if (chunk.errorKind != null) {
+        roundMaxTokens = 0;
+      } else {
+        final chunkTokens =
+            (chunk.usage != null && chunk.usage!.totalTokens > 0)
+            ? chunk.usage!.totalTokens
+            : chunk.totalTokens;
+        if (chunkTokens > roundMaxTokens) {
+          roundMaxTokens = chunkTokens;
+        }
       }
       if (chunk.assistantExtras != null) {
         // Merge (not replace): a round may surface several tool-call chunks
@@ -342,8 +345,8 @@ Stream<AgentLoopEvent> runAgentLoop({
       }
       yield AgentStreamEvent(chunk);
     }
-    if (!usageSeenThisRound && maxTokensThisRound > 0) {
-      tokensUsed += maxTokensThisRound;
+    if (roundMaxTokens > 0) {
+      tokensUsed += roundMaxTokens;
     }
 
     if (calls.isEmpty) {

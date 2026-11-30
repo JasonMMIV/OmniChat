@@ -269,8 +269,11 @@ class SubagentSpec {
     this.role,
     this.profileId = 'general',
     this.maxSteps = defaultMaxSteps,
-    this.tokenBudget = defaultTokenBudget,
+    this.maxStepsExplicit = false,
+    this.tokenBudget,
     this.timeout = defaultTimeout,
+    this.roundIdleTimeout = defaultRoundIdleTimeout,
+    this.toolTimeout = defaultToolTimeout,
     this.wrapUpTimeout = defaultWrapUpTimeout,
     this.contextWindowTokens,
     this.maxOutputTokens,
@@ -292,11 +295,20 @@ class SubagentSpec {
   /// Tool rounds the helper may dispatch (independent of the parent).
   final int maxSteps;
 
-  /// Soft budget over the helper's cumulative token usage.
-  final int tokenBudget;
+  /// Whether [maxSteps] was explicitly provided by the caller (`fromArguments`).
+  final bool maxStepsExplicit;
+
+  /// Optional soft budget over the helper's cumulative token usage (`null` = unlimited).
+  final int? tokenBudget;
 
   /// Wall-clock deadline for the whole helper run (wrap-up included).
   final Duration timeout;
+
+  /// Per-round inactivity/stall timeout (`Duration.zero` disables it).
+  final Duration roundIdleTimeout;
+
+  /// Per-tool execution timeout (`Duration.zero` disables it).
+  final Duration toolTimeout;
 
   /// Budget for the forced wrap-up round. `Duration.zero` disables it.
   final Duration wrapUpTimeout;
@@ -316,10 +328,10 @@ class SubagentSpec {
   /// Per-run transport request id (main run id + `_subagent_<seq>`).
   final String? requestId;
 
-  static const int defaultMaxSteps = 16;
-  static const int maxStepsLimit = 40;
-  static const int defaultTokenBudget = 120000;
-  static const Duration defaultTimeout = Duration(minutes: 10);
+  static const int defaultMaxSteps = 50;
+  static const Duration defaultTimeout = Duration(minutes: 30);
+  static const Duration defaultRoundIdleTimeout = Duration(minutes: 5);
+  static const Duration defaultToolTimeout = Duration(minutes: 3);
   static const Duration defaultWrapUpTimeout = Duration(seconds: 90);
   static const Duration defaultToolSettleGrace = Duration(seconds: 5);
 
@@ -330,9 +342,31 @@ class SubagentSpec {
   /// Role cap: a line or two, not a second task description.
   static const int maxRoleChars = 2000;
 
-  /// Budget clamps for model-supplied arguments.
+  /// Minimum token budget clamp for model-supplied arguments.
   static const int minTokenBudget = 1000;
-  static const int maxTokenBudget = 400000;
+
+  /// Resolve effective step and token budgets against a user profile.
+  ///
+  /// Rules:
+  /// - Profile unset: use caller's value (or default 50 / null unlimited).
+  /// - Profile set & caller omitted: use profile's value (allows raising above 50 or setting any positive token budget).
+  /// - Both set: take min(caller, profile) so the caller may request less but never exceed the user's profile ceiling.
+  ({int maxSteps, int? tokenBudget}) resolveBudgets({
+    int? profileMaxSteps,
+    int? profileTokenBudget,
+  }) {
+    final resolvedSteps = profileMaxSteps == null
+        ? maxSteps
+        : (maxStepsExplicit
+              ? math.min(maxSteps, profileMaxSteps)
+              : profileMaxSteps);
+    final resolvedTokens = profileTokenBudget == null
+        ? tokenBudget
+        : (tokenBudget == null
+              ? profileTokenBudget
+              : math.min(tokenBudget!, profileTokenBudget));
+    return (maxSteps: resolvedSteps, tokenBudget: resolvedTokens);
+  }
 
   /// Normalize model-supplied arguments (clamping, trimming, truncation).
   factory SubagentSpec.fromArguments(Map<String, dynamic> args) {
@@ -341,19 +375,28 @@ class SubagentSpec {
     final agent = (args['agent'] ?? '').toString().trim();
     final session = (args['session_id'] ?? '').toString().trim();
     final rawSteps = args['max_steps'];
-    var steps = defaultMaxSteps;
-    if (rawSteps is num) {
-      steps = rawSteps.toInt();
+    int? parsedSteps;
+    if (rawSteps is num && rawSteps.isFinite) {
+      parsedSteps = rawSteps.toInt();
     } else if (rawSteps is String) {
-      steps = int.tryParse(rawSteps) ?? defaultMaxSteps;
+      parsedSteps = int.tryParse(rawSteps.trim());
     }
+    final maxStepsExplicit = parsedSteps != null;
+    final steps = parsedSteps != null
+        ? math.max(1, parsedSteps)
+        : defaultMaxSteps;
+
     final rawBudget = args['token_budget'];
-    var budget = defaultTokenBudget;
-    if (rawBudget is num) {
-      budget = rawBudget.toInt();
+    int? parsedBudget;
+    if (rawBudget is num && rawBudget.isFinite) {
+      parsedBudget = rawBudget.toInt();
     } else if (rawBudget is String) {
-      budget = int.tryParse(rawBudget) ?? defaultTokenBudget;
+      parsedBudget = int.tryParse(rawBudget.trim());
     }
+    final budget = parsedBudget != null && parsedBudget > 0
+        ? math.max(minTokenBudget, parsedBudget)
+        : null;
+
     return SubagentSpec(
       task: task.length > maxTaskChars ? task.substring(0, maxTaskChars) : task,
       role: role.isEmpty
@@ -362,8 +405,9 @@ class SubagentSpec {
                 ? role.substring(0, maxRoleChars)
                 : role),
       profileId: agent.isEmpty ? 'general' : agent,
-      maxSteps: steps.clamp(1, maxStepsLimit).toInt(),
-      tokenBudget: budget.clamp(minTokenBudget, maxTokenBudget).toInt(),
+      maxSteps: steps,
+      maxStepsExplicit: maxStepsExplicit,
+      tokenBudget: budget,
       sessionId: session.isEmpty ? null : session,
     );
   }
@@ -916,6 +960,8 @@ class SubagentRunner {
             role: spec.role,
             profile: profile,
             brief: brief,
+            maxSteps: spec.maxSteps,
+            tokenBudget: spec.tokenBudget,
           ),
         },
         <String, dynamic>{'role': 'user', 'content': 'Task:\n${spec.task}'},
@@ -948,6 +994,7 @@ class SubagentRunner {
     var idle = Completer<void>()..complete();
 
     var aborted = false;
+    var currentStepIndex = 0;
 
     final window = spec.contextWindowTokens ?? unknownModelContextFallback;
     final outputReserve = spec.maxOutputTokens ?? 8192;
@@ -1052,13 +1099,47 @@ class SubagentRunner {
     ) async {
       if (aborted || cancelled()) throw const SubagentAborted('cancelled');
       final guarded = guard(request.messages);
-      var prepared = request.copyWith(messages: guarded);
+      lastRequestMessages = <Map<String, dynamic>>[
+        for (final m in guarded) Map<String, dynamic>.of(m),
+      ];
+      final outbound = _withLowStepReminder(
+        guarded,
+        stepIndex: currentStepIndex,
+        maxSteps: spec.maxSteps,
+      );
+      var prepared = request.copyWith(messages: outbound);
       final decorate = decorateRequest;
       if (decorate != null) prepared = decorate(prepared);
-      lastRequestMessages = <Map<String, dynamic>>[
-        for (final m in prepared.messages) Map<String, dynamic>.of(m),
-      ];
-      return sendRound(prepared);
+      if (spec.roundIdleTimeout <= Duration.zero) {
+        return sendRound(prepared);
+      }
+      final stream = await Future<Stream<ChatStreamChunk>>.sync(
+        () => sendRound(prepared),
+      ).timeout(
+        spec.roundIdleTimeout,
+        onTimeout: () {
+          FlutterLogger.log(
+            'subagent_round_idle_timeout timeout=${spec.roundIdleTimeout.inSeconds}s',
+            tag: 'subagent',
+          );
+          onAbort?.call();
+          throw TimeoutException(
+            'subagent round idle timeout',
+            spec.roundIdleTimeout,
+          );
+        },
+      );
+      return _withIdleTimeout(
+        stream,
+        spec.roundIdleTimeout,
+        onTimeout: () {
+          FlutterLogger.log(
+            'subagent_round_idle_timeout timeout=${spec.roundIdleTimeout.inSeconds}s',
+            tag: 'subagent',
+          );
+          onAbort?.call();
+        },
+      );
     }
 
     Future<String> guardedToolCall(AgentToolCall call) async {
@@ -1072,15 +1153,63 @@ class SubagentRunner {
       }
       inFlightTools++;
       if (inFlightTools == 1) idle = Completer<void>();
+      var settled = false;
+      void markSettled() {
+        if (settled) return;
+        settled = true;
+        inFlightTools--;
+        if (inFlightTools == 0 && !idle.isCompleted) idle.complete();
+      }
       final watch = Stopwatch()..start();
       var resultChars = 0;
+      var timedOutTool = false;
       try {
         try {
           onToolStart?.call(call.name);
         } catch (_) {
           // UI progress is best-effort; never fail the tool because of it.
         }
-        final result = await onToolCall(call);
+        // Pin runtime type to Future<String>: a throwing lambda/mock can
+        // return a covariant Future<Never>, whose `.timeout(onTimeout:)`
+        // rejects `() => String` at runtime.
+        final callFuture = Future<String>.sync(
+          () => onToolCall(call),
+        ).then<String>((value) => value);
+        final String result;
+        if (spec.toolTimeout > Duration.zero) {
+          result = await callFuture.timeout(
+            spec.toolTimeout,
+            onTimeout: () {
+              timedOutTool = true;
+              // Track late completion (and swallow late errors) so
+              // `_waitForToolIdle` still accounts for the zombie tool before
+              // releasing the gate.
+              callFuture.then(
+                (_) => markSettled(),
+                onError: (_) => markSettled(),
+              );
+              FlutterLogger.log(
+                'subagent_tool_timeout tool=${call.name} '
+                'timeout=${spec.toolTimeout.inSeconds}s',
+                tag: 'subagent',
+              );
+              final secs = spec.toolTimeout.inSeconds;
+              final label = secs > 0
+                  ? '${secs}s'
+                  : '${spec.toolTimeout.inMilliseconds}ms';
+              return jsonEncode(<String, dynamic>{
+                'type': 'tool_error',
+                'error': 'tool_timeout',
+                'message':
+                    'Tool "${call.name}" timed out after $label. Try a different '
+                    'approach, reduce scope, or proceed without this result.',
+                'tool': call.name,
+              });
+            },
+          );
+        } else {
+          result = await callFuture;
+        }
         resultChars = result.length;
         return result;
       } finally {
@@ -1097,8 +1226,7 @@ class SubagentRunner {
         } catch (_) {
           // UI progress is best-effort; never fail the tool because of it.
         }
-        inFlightTools--;
-        if (inFlightTools == 0 && !idle.isCompleted) idle.complete();
+        if (!timedOutTool) markSettled();
       }
     }
 
@@ -1122,7 +1250,8 @@ class SubagentRunner {
         emitCalls: false,
       ),
       hooks: AgentLoopHooks(
-        onRoundStart: (_, __, ___) async {
+        onRoundStart: (stepIndex, __, ___) async {
+          currentStepIndex = stepIndex;
           if (cancelled()) {
             aborted = true;
             onAbort?.call();
@@ -1618,10 +1747,33 @@ String buildSubagentSystemPrompt({
   String? role,
   SubagentProfile? profile,
   String? brief,
+  int? maxSteps,
+  int? tokenBudget,
 }) {
   final roleBlock = (role ?? '').trim();
   final profileInstructions = (profile?.instructions ?? '').trim();
   final briefBlock = (brief ?? '').trim();
+  final hasSteps = maxSteps != null && maxSteps > 0;
+  final hasTokens = tokenBudget != null && tokenBudget > 0;
+  final String? budgetRule;
+  if (hasSteps && hasTokens) {
+    budgetRule =
+        '- Budget: you have at most $maxSteps tool rounds and a cumulative '
+        'budget of $tokenBudget tokens. Batch independent tool calls in the '
+        'same round and wrap up with your final deliverable before running out.';
+  } else if (hasSteps) {
+    budgetRule =
+        '- Budget: you have at most $maxSteps tool rounds. Batch independent '
+        'tool calls in the same round and wrap up with your final deliverable '
+        'before running out.';
+  } else if (hasTokens) {
+    budgetRule =
+        '- Budget: you have a cumulative budget of $tokenBudget tokens. Batch '
+        'independent tool calls in the same round and wrap up with your final '
+        'deliverable before running out.';
+  } else {
+    budgetRule = null;
+  }
   return [
     'You are a subagent — an isolated helper agent working for a parent agent.',
     '',
@@ -1641,6 +1793,7 @@ String buildSubagentSystemPrompt({
         'questions and never wait for confirmation.',
     '- Tool results are visible only to you. Keep working until the task is '
         'done or you are certain it cannot be completed.',
+    if (budgetRule != null) budgetRule,
     '- Some actions (paths outside the workspace, shell commands when approval '
         'is required) may return an `approval_required` error because you '
         'cannot request user approval. Work inside the workspace, use the '
@@ -1653,6 +1806,45 @@ String buildSubagentSystemPrompt({
     '- Keep the summary concise (under 1500 words) and never claim work you '
         'did not verify with tools.',
   ].join('\n');
+}
+
+/// Append a lightweight step-budget reminder to the last outbound message when
+/// only 1 or 2 rounds remain (`stepIndex > 0`).
+///
+/// Mutates neither [messages] nor any of its inner maps/lists, preserving
+/// `working`, `lastRequestMessages`, and earlier prompt-cache prefixes.
+List<Map<String, dynamic>> _withLowStepReminder(
+  List<Map<String, dynamic>> messages, {
+  required int stepIndex,
+  required int maxSteps,
+}) {
+  if (stepIndex <= 0 || maxSteps <= 0 || messages.isEmpty) return messages;
+  final remaining = maxSteps - stepIndex;
+  if (remaining <= 0 || remaining > 2) return messages;
+
+  final reminder = remaining == 1
+      ? '\n\n[Step budget reminder: This is your final round '
+            '($maxSteps/$maxSteps). Avoid unnecessary tool calls and provide '
+            'your complete final deliverable now.]'
+      : '\n\n[Step budget reminder: 2 rounds remaining before the step limit '
+            '($maxSteps max). Finish any critical checks in this round so you '
+            'can deliver your final answer next round.]';
+
+  final copy = List<Map<String, dynamic>>.of(messages);
+  final last = Map<String, dynamic>.of(copy.last);
+  final content = last['content'];
+  if (content is String) {
+    last['content'] = '$content$reminder';
+  } else if (content is List) {
+    last['content'] = <dynamic>[
+      ...content,
+      <String, dynamic>{'type': 'text', 'text': reminder.trimLeft()},
+    ];
+  } else {
+    return messages;
+  }
+  copy[copy.length - 1] = last;
+  return copy;
 }
 
 /// Wrap [source] with a wall-clock deadline: on timeout the inner subscription
@@ -1686,6 +1878,67 @@ Stream<T> _withDeadline<T>(
       sub = source.listen(
         controller.add,
         onError: controller.addError,
+        onDone: () {
+          timer?.cancel();
+          if (!controller.isClosed) controller.close();
+        },
+        cancelOnError: true,
+      );
+    },
+    onPause: () => sub?.pause(),
+    onResume: () => sub?.resume(),
+    onCancel: () {
+      timer?.cancel();
+      return sub?.cancel();
+    },
+  );
+  return controller.stream;
+}
+
+/// Wrap [source] with a per-event inactivity timeout: resets on each emitted
+/// item. If [idleTimeout] elapses with no data, cancels the inner subscription
+/// (non-blocking), invokes [onTimeout] (transport abort), and emits a
+/// [TimeoutException].
+Stream<T> _withIdleTimeout<T>(
+  Stream<T> source,
+  Duration idleTimeout, {
+  void Function()? onTimeout,
+}) {
+  late StreamController<T> controller;
+  StreamSubscription<T>? sub;
+  Timer? timer;
+
+  void armTimer() {
+    timer?.cancel();
+    if (controller.isClosed) return;
+    timer = Timer(idleTimeout, () {
+      try {
+        onTimeout?.call();
+      } catch (_) {}
+      final pending = sub;
+      sub = null;
+      pending?.cancel();
+      if (controller.isClosed) return;
+      controller.addError(
+        TimeoutException('subagent round idle timeout', idleTimeout),
+      );
+      controller.close();
+    });
+  }
+
+  controller = StreamController<T>(
+    onListen: () {
+      armTimer();
+      sub = source.listen(
+        (data) {
+          if (controller.isClosed) return;
+          armTimer();
+          controller.add(data);
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          timer?.cancel();
+          if (!controller.isClosed) controller.addError(error, stackTrace);
+        },
         onDone: () {
           timer?.cancel();
           if (!controller.isClosed) controller.close();

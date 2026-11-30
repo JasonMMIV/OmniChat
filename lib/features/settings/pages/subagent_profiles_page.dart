@@ -383,12 +383,13 @@ class _SubagentProfileEditorPageState
               l10n.subagentProfileMaxSteps,
               _maxSteps,
               keyboardType: TextInputType.number,
-              hint: '1–40',
+              hint: l10n.subagentProfileMaxStepsHint,
             ),
             _field(
               l10n.subagentProfileTokenBudget,
               _tokenBudget,
               keyboardType: TextInputType.number,
+              hint: l10n.subagentProfileTokenBudgetHint,
             ),
             const SizedBox(height: 12),
             if (!_isNew && !_base.builtIn)

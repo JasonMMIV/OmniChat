@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:path/path.dart' as path;
 import 'package:flutter/widgets.dart';
@@ -575,7 +574,16 @@ class ToolHandlerService {
             'max_steps': {
               'type': 'integer',
               'description':
-                  'Maximum tool rounds the helper may use (1-40, default 16).',
+                  'Maximum tool rounds the helper may use (default 50; if '
+                  'the chosen profile sets a limit, it cannot be exceeded).',
+            },
+            'token_budget': {
+              'type': 'integer',
+              'description':
+                  'Optional cumulative token budget across all helper rounds '
+                  '(minimum 1000). Normally omit this so the profile setting '
+                  '(unlimited by default) applies; set only when you '
+                  'explicitly need to cap spend.',
             },
           },
           'required': ['task'],
@@ -1449,17 +1457,20 @@ class ToolHandlerService {
     final seq = ++_subagentRunSeq;
     final runId = '${conversationId ?? 'subagent'}_subagent_$seq';
     final resolvedSessionId = session?.id ?? runId;
+    final budgets = spec.resolveBudgets(
+      profileMaxSteps: profile.maxSteps,
+      profileTokenBudget: profile.tokenBudget,
+    );
     final runSpec = SubagentSpec(
       task: spec.task,
       role: spec.role,
       profileId: spec.profileId,
-      maxSteps: profile.maxSteps == null
-          ? spec.maxSteps
-          : math.min(spec.maxSteps, profile.maxSteps!),
-      tokenBudget: profile.tokenBudget == null
-          ? spec.tokenBudget
-          : math.min(spec.tokenBudget, profile.tokenBudget!),
+      maxSteps: budgets.maxSteps,
+      maxStepsExplicit: spec.maxStepsExplicit,
+      tokenBudget: budgets.tokenBudget,
       timeout: spec.timeout,
+      roundIdleTimeout: spec.roundIdleTimeout,
+      toolTimeout: spec.toolTimeout,
       wrapUpTimeout: spec.wrapUpTimeout,
       toolSettleGrace: spec.toolSettleGrace,
       sessionId: resolvedSessionId,
@@ -1489,8 +1500,11 @@ class ToolHandlerService {
       role: runSpec.role,
       profileId: runSpec.profileId,
       maxSteps: runSpec.maxSteps,
+      maxStepsExplicit: runSpec.maxStepsExplicit,
       tokenBudget: runSpec.tokenBudget,
       timeout: runSpec.timeout,
+      roundIdleTimeout: runSpec.roundIdleTimeout,
+      toolTimeout: runSpec.toolTimeout,
       wrapUpTimeout: runSpec.wrapUpTimeout,
       contextWindowTokens: contextWindow,
       maxOutputTokens: effectiveLaunch.maxTokens ?? 8192,

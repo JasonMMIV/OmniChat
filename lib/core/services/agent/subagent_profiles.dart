@@ -71,7 +71,8 @@ class SubagentProfile {
   final String? providerKey;
   final String? modelId;
 
-  /// Optional ceiling; a profile can only LOWER the model-requested budget.
+  /// Optional default & ceiling; a profile sets the value when omitted by the
+  /// caller, and caps any higher model-requested value.
   final int? maxSteps;
   final int? tokenBudget;
 
@@ -191,7 +192,7 @@ class SubagentProfile {
       readOnly: readOnly,
       providerKey: hasModel ? provider : null,
       modelId: hasModel ? model : null,
-      maxSteps: positiveInt(map['maxSteps'])?.clamp(1, 40),
+      maxSteps: positiveInt(map['maxSteps']),
       tokenBudget: positiveInt(map['tokenBudget']),
       builtIn: SubagentProfiles.builtInIds.contains(id),
     );
@@ -358,8 +359,7 @@ abstract final class SubagentProfiles {
     final provider = (profile.providerKey ?? '').trim();
     final model = (profile.modelId ?? '').trim();
     if (provider.isEmpty != model.isEmpty) return 'model_pair_required';
-    if (profile.maxSteps != null &&
-        (profile.maxSteps! < 1 || profile.maxSteps! > 40)) {
+    if (profile.maxSteps != null && profile.maxSteps! < 1) {
       return 'max_steps_out_of_range';
     }
     if (profile.tokenBudget != null && profile.tokenBudget! <= 0) {

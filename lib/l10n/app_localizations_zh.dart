@@ -7235,7 +7235,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get subagentProfileMaxSteps => '最大步数';
 
   @override
+  String get subagentProfileMaxStepsHint => '默认 50（留空使用默认值）';
+
+  @override
   String get subagentProfileTokenBudget => 'Token 预算';
+
+  @override
+  String get subagentProfileTokenBudgetHint => '不限制（留空为不限）';
 
   @override
   String get subagentProfileDelete => '删除';
@@ -7292,7 +7298,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get subagentProfileModelUnavailable => '此模型已停用，请选择其他模型。';
 
   @override
-  String get subagentProfileMaxStepsRange => '最大步数必须介于 1 到 40。';
+  String get subagentProfileMaxStepsRange => '最大步数必须是正整数。';
 
   @override
   String get subagentProfileTokenBudgetRange => 'Token 预算必须是正整数。';
@@ -14342,7 +14348,13 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get subagentProfileMaxSteps => '最大步数';
 
   @override
+  String get subagentProfileMaxStepsHint => '默认 50（留空使用默认值）';
+
+  @override
   String get subagentProfileTokenBudget => 'Token 预算';
+
+  @override
+  String get subagentProfileTokenBudgetHint => '不限制（留空为不限）';
 
   @override
   String get subagentProfileDelete => '删除';
@@ -14399,7 +14411,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get subagentProfileModelUnavailable => '此模型已停用，请选择其他模型。';
 
   @override
-  String get subagentProfileMaxStepsRange => '最大步数必须介于 1 到 40。';
+  String get subagentProfileMaxStepsRange => '最大步数必须是正整数。';
 
   @override
   String get subagentProfileTokenBudgetRange => 'Token 预算必须是正整数。';
@@ -21548,7 +21560,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get subagentProfileMaxSteps => '最大步數';
 
   @override
+  String get subagentProfileMaxStepsHint => '預設 50（留空使用預設值）';
+
+  @override
   String get subagentProfileTokenBudget => 'Token 預算';
+
+  @override
+  String get subagentProfileTokenBudgetHint => '不限制（留空為不限）';
 
   @override
   String get subagentProfileDelete => '刪除';
@@ -21605,7 +21623,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get subagentProfileModelUnavailable => '此模型已停用，請選擇其他模型。';
 
   @override
-  String get subagentProfileMaxStepsRange => '最大步數必須介於 1 到 40。';
+  String get subagentProfileMaxStepsRange => '最大步數必須是正整數。';
 
   @override
   String get subagentProfileTokenBudgetRange => 'Token 預算必須是正整數。';

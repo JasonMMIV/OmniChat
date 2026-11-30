@@ -145,7 +145,14 @@ void main() {
                   .single['function']
               as Map;
       final properties = (fn['parameters'] as Map)['properties'] as Map;
-      expect(properties.keys, containsAll(['task', 'agent', 'session_id']));
+      expect(
+        properties.keys,
+        containsAll(['task', 'agent', 'session_id', 'max_steps', 'token_budget']),
+      );
+      expect(
+        (properties['max_steps'] as Map)['description'].toString(),
+        contains('default 50'),
+      );
       expect(properties.containsKey('provider'), isFalse);
       expect(properties.containsKey('providerKey'), isFalse);
       expect(properties.containsKey('model'), isFalse);
