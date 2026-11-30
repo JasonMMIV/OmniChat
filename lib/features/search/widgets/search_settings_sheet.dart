@@ -36,6 +36,7 @@ class _SearchSettingsSheet extends StatelessWidget {
   String? _statusOf(BuildContext context, SearchServiceOptions s) {
     final l10n = AppLocalizations.of(context)!;
     if (s is BingLocalOptions) return null;
+    // ignore: deprecated_member_use_from_same_package
     if (s is DuckDuckGoOptions) return l10n.searchServicesPageConfiguredStatus;
     if (s is TavilyOptions)
       return s.apiKey.isNotEmpty
@@ -1189,6 +1190,7 @@ class _BrandBadge extends StatelessWidget {
 
   static String _nameForService(SearchServiceOptions s) {
     if (s is BingLocalOptions) return 'bing';
+    // ignore: deprecated_member_use_from_same_package
     if (s is DuckDuckGoOptions) return 'duckduckgo';
     if (s is TavilyOptions) return 'tavily';
     if (s is ExaOptions) return 'exa';

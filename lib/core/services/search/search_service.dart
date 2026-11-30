@@ -69,7 +69,9 @@ abstract class SearchService<T extends SearchServiceOptions> {
         return BochaSearchService() as SearchService;
       case PerplexityOptions:
         return PerplexitySearchService() as SearchService;
+      // ignore: deprecated_member_use_from_same_package
       case DuckDuckGoOptions:
+        // ignore: deprecated_member_use_from_same_package
         return DuckDuckGoSearchService() as SearchService;
       case GoogleOptions:
         return GoogleSearchService() as SearchService;
@@ -239,6 +241,7 @@ abstract class SearchServiceOptions {
       case 'bocha':
         return BochaOptions.fromJson(json);
       case 'duckduckgo':
+        // ignore: deprecated_member_use_from_same_package
         return DuckDuckGoOptions.fromJson(json);
       case 'perplexity':
         return PerplexityOptions.fromJson(json);
@@ -487,6 +490,10 @@ class JinaOptions extends SearchServiceOptions {
       JinaOptions(id: json['id'], apiKey: json['apiKey']);
 }
 
+@Deprecated(
+  'Retained only for legacy settings migration; pruned on load by '
+  'SettingsProvider.',
+)
 class DuckDuckGoOptions extends SearchServiceOptions {
   final String region;
 

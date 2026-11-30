@@ -1259,8 +1259,14 @@ class SettingsProvider extends ChangeNotifier {
       } catch (_) {}
     }
     bool academicMigrated = false;
+    bool deprecatedSearchPruned = false;
     final migratedServices = <SearchServiceOptions>[];
     for (final s in _searchServices) {
+      // ignore: deprecated_member_use_from_same_package
+      if (s is DuckDuckGoOptions) {
+        deprecatedSearchPruned = true;
+        continue;
+      }
       if (s is PubMedOptions) {
         if (_academicConfig.pubmedApiKey.isEmpty && s.apiKey.isNotEmpty) {
           _academicConfig = _academicConfig.copyWith(pubmedApiKey: s.apiKey);
@@ -1290,20 +1296,10 @@ class SettingsProvider extends ChangeNotifier {
       }
       migratedServices.add(s);
     }
-    if (academicMigrated) {
+    if (academicMigrated || deprecatedSearchPruned) {
       _searchServices = migratedServices.isEmpty
           ? [SearchServiceOptions.defaultOption]
           : migratedServices;
-      if (_searchServiceSelected >= _searchServices.length) {
-        _searchServiceSelected = _searchServices.isEmpty
-            ? 0
-            : _searchServices.length - 1;
-      }
-      await prefs.setString(
-        _searchServicesKey,
-        jsonEncode(_searchServices.map((e) => e.toJson()).toList()),
-      );
-      await prefs.setInt(_searchSelectedKey, _searchServiceSelected);
       // Keep the multi-selection consistent with the pruned service list.
       final migratedIds = _searchServices.map((e) => e.id).toSet();
       _searchSelectedProviders = _searchSelectedProviders
@@ -1312,14 +1308,22 @@ class SettingsProvider extends ChangeNotifier {
       if (_searchSelectedProviders.isEmpty && _searchServices.isNotEmpty) {
         _searchSelectedProviders = <String>[_searchServices.first.id];
       }
+      _searchServiceSelected = searchServiceSelected;
+      await prefs.setString(
+        _searchServicesKey,
+        jsonEncode(_searchServices.map((e) => e.toJson()).toList()),
+      );
+      await prefs.setInt(_searchSelectedKey, _searchServiceSelected);
       await prefs.setStringList(
         _searchSelectedProvidersKey,
         _searchSelectedProviders,
       );
-      await prefs.setString(
-        _academicConfigKey,
-        jsonEncode(_academicConfig.toJson()),
-      );
+      if (academicMigrated) {
+        await prefs.setString(
+          _academicConfigKey,
+          jsonEncode(_academicConfig.toJson()),
+        );
+      }
     }
 
     // load global proxy
@@ -4000,12 +4004,11 @@ Synthesize your reasoning and research into a final response. The structure shou
 
   // Search service settings
   Future<void> setSearchServices(List<SearchServiceOptions> services) async {
-    _searchServices = List.from(services);
-    if (_searchServiceSelected >= _searchServices.length) {
-      _searchServiceSelected = _searchServices.isNotEmpty
-          ? _searchServices.length - 1
-          : 0;
-    }
+    // ignore: deprecated_member_use_from_same_package
+    final filtered = services.where((s) => s is! DuckDuckGoOptions).toList();
+    _searchServices = (services.isNotEmpty && filtered.isEmpty)
+        ? [SearchServiceOptions.defaultOption]
+        : filtered;
     // Prune the multi-selection so ids never dangle after delete/reorder and
     // normalize it to the (new) service-list order = priority order. Never
     // leave the selected set empty while at least one service exists.
@@ -4017,6 +4020,7 @@ Synthesize your reasoning and research into a final response. The structure shou
     if (_searchSelectedProviders.isEmpty && _searchServices.isNotEmpty) {
       _searchSelectedProviders = <String>[_searchServices.first.id];
     }
+    _searchServiceSelected = searchServiceSelected;
     // A pinned web-fetch provider can be deleted or changed to a service
     // without an extract adapter. Never leave the in-memory source dangling
     // until the next app launch.

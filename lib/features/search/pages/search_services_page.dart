@@ -892,6 +892,7 @@ class _SearchServicesPageState extends State<SearchServicesPage> {
 
   IconData _getServiceIcon(SearchServiceOptions service) {
     if (service is BingLocalOptions) return Lucide.Search;
+    // ignore: deprecated_member_use_from_same_package
     if (service is DuckDuckGoOptions) return Lucide.Search;
     if (service is TavilyOptions) return Lucide.Sparkles;
     if (service is ExaOptions) return Lucide.Brain;
@@ -925,6 +926,7 @@ class _SearchServicesPageState extends State<SearchServicesPage> {
   String? _getServiceStatus(SearchServiceOptions service) {
     final l10n = AppLocalizations.of(context)!;
     if (service is BingLocalOptions) return null;
+    // ignore: deprecated_member_use_from_same_package
     if (service is DuckDuckGoOptions)
       return l10n.searchServicesPageConfiguredStatus;
     if (service is TavilyOptions)
@@ -1045,6 +1047,7 @@ class _BrandBadge extends StatelessWidget {
 
   static String _nameForService(SearchServiceOptions s) {
     if (s is BingLocalOptions) return 'bing';
+    // ignore: deprecated_member_use_from_same_package
     if (s is DuckDuckGoOptions) return 'duckduckgo';
     if (s is TavilyOptions) return 'tavily';
     if (s is ExaOptions) return 'exa';
@@ -1292,7 +1295,6 @@ class _AddServiceBottomSheetState extends State<_AddServiceBottomSheet> {
     final l10n = AppLocalizations.of(context)!;
     final services = [
       {'type': 'bing_local', 'name': l10n.searchServiceNameBingLocal},
-      {'type': 'duckduckgo', 'name': l10n.searchServiceNameDuckDuckGo},
       {'type': 'tavily', 'name': l10n.searchServiceNameTavily},
       {'type': 'exa', 'name': l10n.searchServiceNameExa},
       {'type': 'exa_mcp', 'name': l10n.searchServiceNameExaMcp},
@@ -1353,8 +1355,6 @@ class _AddServiceBottomSheetState extends State<_AddServiceBottomSheet> {
     switch (type) {
       case 'bing_local':
         return l10n.searchServiceNameBingLocal;
-      case 'duckduckgo':
-        return l10n.searchServiceNameDuckDuckGo;
       case 'tavily':
         return l10n.searchServiceNameTavily;
       case 'exa':
@@ -1516,15 +1516,6 @@ class _AddServiceBottomSheetState extends State<_AddServiceBottomSheet> {
                 ),
               ],
             ),
-          ),
-        ];
-      case 'duckduckgo':
-        return [
-          _buildTextField(
-            key: 'region',
-            label: l10n.searchServicesAddDialogRegionOptional,
-            hint: 'us-en',
-            initialValue: 'us-en',
           ),
         ];
       case 'tavily':
@@ -1870,12 +1861,6 @@ class _AddServiceBottomSheetState extends State<_AddServiceBottomSheet> {
     switch (_selectedType) {
       case 'bing_local':
         return BingLocalOptions(id: id);
-      case 'duckduckgo':
-        final region = (_controllers['region']?.text ?? 'us-en').trim();
-        return DuckDuckGoOptions(
-          id: id,
-          region: region.isEmpty ? 'us-en' : region,
-        );
       case 'tavily':
         return TavilyOptions(id: id, apiKey: _controllers['apiKey']!.text);
       case 'exa':
@@ -2022,8 +2007,6 @@ class _EditServiceSheetState extends State<_EditServiceSheet> {
     final service = widget.service;
     if (service is TavilyOptions) {
       _controllers['apiKey'] = TextEditingController(text: service.apiKey);
-    } else if (service is DuckDuckGoOptions) {
-      _controllers['region'] = TextEditingController(text: service.region);
     } else if (service is ExaOptions) {
       _controllers['apiKey'] = TextEditingController(text: service.apiKey);
     } else if (service is ExaMcpOptions) {
@@ -2251,14 +2234,6 @@ class _EditServiceSheetState extends State<_EditServiceSheet> {
 
     if (service is BingLocalOptions) {
       return [Text(l10n.searchServicesEditDialogBingLocalNoConfig)];
-    } else if (service is DuckDuckGoOptions) {
-      return [
-        _buildTextField(
-          key: 'region',
-          label: l10n.searchServicesEditDialogRegionOptional,
-          hint: 'us-en',
-        ),
-      ];
     } else if (service is ExaMcpOptions) {
       return [
         _buildTextField(key: 'apiKey', label: 'API Key (Optional)'),
@@ -2592,12 +2567,6 @@ class _EditServiceSheetState extends State<_EditServiceSheet> {
       return TavilyOptions(
         id: service.id,
         apiKey: _controllers['apiKey']!.text,
-      );
-    } else if (service is DuckDuckGoOptions) {
-      final region = (_controllers['region']?.text ?? service.region).trim();
-      return DuckDuckGoOptions(
-        id: service.id,
-        region: region.isEmpty ? 'us-en' : region,
       );
     } else if (service is ExaOptions) {
       return ExaOptions(id: service.id, apiKey: _controllers['apiKey']!.text);

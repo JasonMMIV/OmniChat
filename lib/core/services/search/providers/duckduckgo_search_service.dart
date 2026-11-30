@@ -1,8 +1,12 @@
-import 'package:ddgs/ddgs.dart';
 import 'package:flutter/material.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../search_service.dart';
 
+@Deprecated(
+  'DuckDuckGo web search was retired due to DuckDuckGo anti-bot '
+  '(HTTP 202 CAPTCHA) restrictions.',
+)
+// ignore: deprecated_member_use_from_same_package
 class DuckDuckGoSearchService extends SearchService<DuckDuckGoOptions> {
   @override
   String get name => 'DuckDuckGo';
@@ -20,42 +24,12 @@ class DuckDuckGoSearchService extends SearchService<DuckDuckGoOptions> {
   Future<SearchResult> search({
     required String query,
     required SearchCommonOptions commonOptions,
+    // ignore: deprecated_member_use_from_same_package
     required DuckDuckGoOptions serviceOptions,
   }) async {
-    final ddgs = DDGS(timeout: Duration(milliseconds: commonOptions.timeout));
-    final region = serviceOptions.region.trim().isNotEmpty
-        ? serviceOptions.region.trim()
-        : 'us-en';
-
-    try {
-      final results = await ddgs.text(
-        query,
-        region: region,
-        maxResults: commonOptions.resultSize,
-        backend: 'duckduckgo',
-      );
-
-      final items = <SearchResultItem>[];
-      for (final item in results) {
-        if (item is! Map) continue;
-        final map = Map<String, dynamic>.from(item as Map);
-        final title = map['title']?.toString() ?? '';
-        final url = map['href']?.toString() ?? map['url']?.toString() ?? '';
-        final snippet =
-            map['body']?.toString() ??
-            map['description']?.toString() ??
-            map['snippet']?.toString() ??
-            map['content']?.toString() ??
-            '';
-        if (title.isEmpty && url.isEmpty && snippet.isEmpty) continue;
-        items.add(SearchResultItem(title: title, url: url, text: snippet));
-      }
-
-      return SearchResult(items: items);
-    } catch (e) {
-      throw Exception('DuckDuckGo search failed: $e');
-    } finally {
-      ddgs.close();
-    }
+    throw UnsupportedError(
+      'DuckDuckGo web search has been retired due to DuckDuckGo anti-bot '
+      'restrictions. Please switch to another search provider.',
+    );
   }
 }
