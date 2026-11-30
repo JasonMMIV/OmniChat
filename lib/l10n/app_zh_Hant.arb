@@ -2496,5 +2496,12 @@
   "addonsSubagentEnable": "啟用子代理",
   "addonsSubagentProfileCount": "{count} 個子代理",
   "@addonsSubagentProfileCount": { "placeholders": { "count": { "type": "String" } } },
-  "addonsSubagentPickHint": "選擇子代理以插入 @提及。"
+  "addonsSubagentPickHint": "選擇子代理以插入 @提及。",
+  "subagentProfileContextMode": "上下文繼承",
+  "subagentProfileContextNone": "隔離（不繼承）",
+  "subagentProfileContextToolResults": "僅工具執行結果",
+  "subagentProfileContextConversation": "對話脈絡與工具結果",
+  "subagentProfileContextNoneHint": "完全隔離，僅接收任務說明與工作區簡報。",
+  "subagentProfileContextToolResultsHint": "共享父代理的工具執行結果但不含推理文字（最適合審查角色）。",
+  "subagentProfileContextConversationHint": "共享近期對話脈絡與工具結果的預算快照（會消耗更多 token）。"
 }

@@ -39,6 +39,13 @@ void main() {
       'addonsSubagentProfileCount',
       'addonsSubagentPickHint',
       'composerSendNowDelegationHint',
+      'subagentProfileContextMode',
+      'subagentProfileContextNone',
+      'subagentProfileContextToolResults',
+      'subagentProfileContextConversation',
+      'subagentProfileContextNoneHint',
+      'subagentProfileContextToolResultsHint',
+      'subagentProfileContextConversationHint',
     ];
     for (final key in required) {
       expect(en[key], isA<String>(), reason: 'en.$key');

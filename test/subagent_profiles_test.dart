@@ -310,5 +310,62 @@ void main() {
         isNull,
       );
     });
+
+    test('contextMode defaults to toolResults only for reviewer built-in', () {
+      expect(
+        SubagentProfiles.builtIn('reviewer').contextMode,
+        SubagentContextMode.toolResults,
+      );
+      for (final id in <String>['general', 'explore', 'researcher', 'coder']) {
+        expect(
+          SubagentProfiles.builtIn(id).contextMode,
+          SubagentContextMode.none,
+        );
+      }
+    });
+
+    test('contextMode round-trips and migrates legacy built-in JSON safely', () {
+      final explicitNone = SubagentProfile.tryFromJson(<String, dynamic>{
+        'id': 'reviewer',
+        'name': 'Reviewer',
+        'description': 'd',
+        'contextMode': 'none',
+      });
+      expect(explicitNone?.contextMode, SubagentContextMode.none);
+
+      final legacyReviewer = SubagentProfile.tryFromJson(<String, dynamic>{
+        'id': 'reviewer',
+        'name': 'Reviewer',
+        'description': 'd',
+      });
+      expect(legacyReviewer?.contextMode, SubagentContextMode.toolResults);
+
+      final legacyCustom = SubagentProfile.tryFromJson(<String, dynamic>{
+        'id': 'custom_helper',
+        'name': 'Custom',
+        'description': 'd',
+      });
+      expect(legacyCustom?.contextMode, SubagentContextMode.none);
+
+      final unknownMode = SubagentProfile.tryFromJson(<String, dynamic>{
+        'id': 'custom_helper',
+        'name': 'Custom',
+        'description': 'd',
+        'contextMode': 'bogus_value',
+      });
+      expect(unknownMode?.contextMode, SubagentContextMode.none);
+
+      final encoded = const SubagentProfile(
+        id: 'conv',
+        name: 'Conv',
+        description: 'd',
+        contextMode: SubagentContextMode.conversation,
+      ).toJson();
+      expect(encoded['contextMode'], 'conversation');
+      expect(
+        SubagentProfile.tryFromJson(encoded)?.contextMode,
+        SubagentContextMode.conversation,
+      );
+    });
   });
 }

@@ -681,23 +681,66 @@ class ChatActions {
             workspacePath: prepared.workspacePath,
             messageId: messageId,
             toolCallId: toolCallId,
+            excludeLastUserMessage: true,
           );
       if (_cancelledDelegatedSubagentIds.remove(messageId)) {
         cancelledExternally = true;
-        await _finishDelegatedToolCard(
-          messageId: messageId,
-          toolCallId: toolCallId,
-          resultJson: jsonEncode(<String, dynamic>{
+        final cancelledOutcome = result.outcome;
+        final cancelledTrace =
+            cancelledOutcome?.toTraceJson() ??
+            buildSubagentTraceJson(
+              status: 'stopped',
+              profileId: profile.id,
+              trace: const <SubagentTraceStep>[],
+            );
+        cancelledTrace['status'] = 'stopped';
+        final cancelledTokens = cancelledOutcome?.tokensUsed ?? 0;
+        final String cancelledJson;
+        if (cancelledOutcome != null && cancelledOutcome.cancelled) {
+          cancelledJson = result.json;
+        } else if (cancelledOutcome != null) {
+          cancelledJson = jsonEncode(<String, dynamic>{
+            'type': 'subagent_result',
+            'status': 'stopped',
+            'summary': '(the subagent was stopped)',
+            'summary_source': 'none',
+            'partial': false,
+            'context_trimmed': cancelledOutcome.contextTrimmed,
+            'steps': cancelledOutcome.steps,
+            'tool_calls': cancelledOutcome.toolCallCount,
+            'tokens': cancelledTokens,
+            if (cancelledOutcome.sessionId != null &&
+                cancelledOutcome.sessionId!.isNotEmpty)
+              'session_id': cancelledOutcome.sessionId,
+            if (cancelledOutcome.profileId != null &&
+                cancelledOutcome.profileId!.isNotEmpty)
+              'profile': cancelledOutcome.profileId,
+            'untrusted': true,
+          });
+        } else {
+          cancelledJson = jsonEncode(<String, dynamic>{
             'type': 'tool_error',
             'error': 'subagent_cancelled',
             'message': 'The delegated helper was stopped.',
             'tool': delegateSubagentToolName,
-          }),
-          trace: buildSubagentTraceJson(
-            status: 'stopped',
-            profileId: profile.id,
-            trace: const <SubagentTraceStep>[],
-          ),
+          });
+        }
+        await chatService.upsertToolEvent(
+          messageId,
+          id: toolCallId,
+          name: delegateSubagentToolName,
+          arguments: toolArgs,
+          content: cancelledJson,
+          extras: <String, dynamic>{
+            'subagentTrace': cancelledTrace,
+            if (cancelledOutcome != null) 'subagentTokens': cancelledTokens,
+          },
+        );
+        await _finishDelegatedToolCard(
+          messageId: messageId,
+          toolCallId: toolCallId,
+          resultJson: cancelledJson,
+          trace: cancelledTrace,
           interrupted: true,
         );
         return;
@@ -2217,7 +2260,11 @@ class ChatActions {
             }
           }
         }
+        ctx.subagentLaunch?.parentContext?.onRoundStart(messages);
         return true;
+      },
+      onToolExecuted: (call, result) async {
+        ctx.subagentLaunch?.parentContext?.onToolExecuted(call, result);
       },
       onRoundEnd: (stepIndex, executed) => journal.onRoundEnd(stepIndex),
     );
@@ -2234,12 +2281,18 @@ class ChatActions {
   ) {
     return stream_ctrl.AgentLoopHooks(
       onRoundStart: (stepIndex, messages, tokensSoFar) async {
-        if (stepIndex == 0) return true;
+        if (stepIndex == 0) {
+          state.ctx.subagentLaunch?.parentContext?.onRoundStart(messages);
+          return true;
+        }
         final pending = await _resolvePendingTools(state.messageId);
         // Unknown is not "none": a revision must not dispatch another round
         // while a pending card may still be unresolved.
         if (!pending.isKnown) return false;
-        if (!pending.hasPending) return true;
+        if (!pending.hasPending) {
+          state.ctx.subagentLaunch?.parentContext?.onRoundStart(messages);
+          return true;
+        }
         // The revision is abandoned (the driver fail-opens to the original
         // draft). Deny the pending calls now instead of leaving live approval
         // cards whose approval would execute side effects for a revision that
@@ -2262,6 +2315,9 @@ class ChatActions {
           } catch (_) {}
         }
         return false;
+      },
+      onToolExecuted: (call, result) async {
+        state.ctx.subagentLaunch?.parentContext?.onToolExecuted(call, result);
       },
     );
   }
@@ -3076,7 +3132,7 @@ class ChatActions {
             conversationId: conversationId,
             messageId: null,
             workspacePath: ctx.workspacePath,
-            subagentContext: ctx.subagentLaunch,
+            subagentContext: ctx.subagentLaunch?.withoutParentContext(),
           )
         : null;
 

@@ -90,11 +90,18 @@ class _ProfileRow extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     final toolCount = profile.allowedTools?.length;
+    final contextLabel = switch (profile.contextMode) {
+      SubagentContextMode.none => null,
+      SubagentContextMode.toolResults => l10n.subagentProfileContextToolResults,
+      SubagentContextMode.conversation =>
+        l10n.subagentProfileContextConversation,
+    };
     final model = profile.followsConversationModel
         ? l10n.subagentProfileFollowConversation
         : '${profile.providerKey} / ${profile.modelId}';
     final detail = [
       if (profile.readOnly) l10n.subagentProfileReadOnly,
+      if (contextLabel != null) contextLabel,
       if (toolCount != null) l10n.subagentProfileToolsCount('$toolCount'),
       model,
     ].join(' · ');
@@ -186,6 +193,8 @@ class _SubagentProfileEditorPageState
   };
   late bool _restrictTools = widget.initial?.allowedTools != null;
   late bool _readOnly = widget.initial?.readOnly ?? false;
+  late SubagentContextMode _contextMode =
+      widget.initial?.contextMode ?? SubagentContextMode.none;
   String? _providerKey;
   String? _modelId;
   String? _error;
@@ -340,6 +349,9 @@ class _SubagentProfileEditorPageState
                 }
               }),
             ),
+            const Divider(height: 20),
+            _sectionLabel(context, l10n.subagentProfileContextMode),
+            _contextModePicker(context, l10n),
             const Divider(height: 20),
             _sectionLabel(context, l10n.subagentProfileModel),
             _modelPicker(
@@ -532,11 +544,77 @@ class _SubagentProfileEditorPageState
                 .toSet()
           : null,
       readOnly: _readOnly,
+      contextMode: _contextMode,
       providerKey: _providerKey,
       modelId: _providerKey == null ? null : _modelId,
       maxSteps: int.tryParse(_maxSteps.text.trim()),
       tokenBudget: int.tryParse(_tokenBudget.text.trim()),
       builtIn: builtIn,
+    );
+  }
+
+  Widget _contextModePicker(BuildContext context, AppLocalizations l10n) {
+    final cs = Theme.of(context).colorScheme;
+    final hint = switch (_contextMode) {
+      SubagentContextMode.none => l10n.subagentProfileContextNoneHint,
+      SubagentContextMode.toolResults =>
+        l10n.subagentProfileContextToolResultsHint,
+      SubagentContextMode.conversation =>
+        l10n.subagentProfileContextConversationHint,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DropdownButtonFormField<SubagentContextMode>(
+          key: const ValueKey('subagent-profile-context-mode-field'),
+          initialValue: _contextMode,
+          isExpanded: true,
+          decoration: _inputDecoration(l10n.subagentProfileContextMode),
+          items: [
+            DropdownMenuItem<SubagentContextMode>(
+              value: SubagentContextMode.none,
+              child: Text(
+                l10n.subagentProfileContextNone,
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+            DropdownMenuItem<SubagentContextMode>(
+              value: SubagentContextMode.toolResults,
+              child: Text(
+                l10n.subagentProfileContextToolResults,
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+            DropdownMenuItem<SubagentContextMode>(
+              value: SubagentContextMode.conversation,
+              child: Text(
+                l10n.subagentProfileContextConversation,
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+          ],
+          onChanged: (value) {
+            if (value == null) return;
+            setState(() {
+              _draftTouched = true;
+              _contextMode = value;
+              _liveError = _computeLiveError();
+            });
+          },
+        ),
+        const SizedBox(height: 6),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Text(
+            hint,
+            style: TextStyle(
+              fontSize: 11.5,
+              height: 1.35,
+              color: cs.onSurface.withValues(alpha: 0.55),
+            ),
+          ),
+        ),
+      ],
     );
   }
 

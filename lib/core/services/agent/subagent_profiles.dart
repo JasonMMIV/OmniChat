@@ -37,6 +37,39 @@ const Set<String> subagentWriteToolNames = <String>{
   'write_todos',
 };
 
+/// How much parent-conversation context a helper inherits on a fresh spawn.
+///
+/// Ordered monotonically from strictest (`none`) to broadest (`conversation`):
+/// callers may narrow exposure below the profile setting, never escalate past it.
+enum SubagentContextMode {
+  none,
+  toolResults,
+  conversation;
+
+  String get wireName => switch (this) {
+    SubagentContextMode.none => 'none',
+    SubagentContextMode.toolResults => 'tool_results',
+    SubagentContextMode.conversation => 'conversation',
+  };
+
+  int get rank => index;
+
+  static SubagentContextMode? tryParse(Object? raw) {
+    final key = (raw ?? '').toString().trim().toLowerCase();
+    return switch (key) {
+      'none' => SubagentContextMode.none,
+      'tool_results' => SubagentContextMode.toolResults,
+      'conversation' => SubagentContextMode.conversation,
+      _ => null,
+    };
+  }
+
+  /// Governance clamp: a caller may narrow context exposure, never escalate
+  /// past [ceiling].
+  SubagentContextMode clampTo(SubagentContextMode ceiling) =>
+      rank <= ceiling.rank ? this : ceiling;
+}
+
 /// One named helper profile.
 class SubagentProfile {
   const SubagentProfile({
@@ -46,6 +79,7 @@ class SubagentProfile {
     this.instructions = '',
     this.allowedTools,
     this.readOnly = false,
+    this.contextMode = SubagentContextMode.none,
     this.providerKey,
     this.modelId,
     this.maxSteps,
@@ -65,6 +99,9 @@ class SubagentProfile {
 
   /// Second line of defense: write/shell tools are refused at execution time.
   final bool readOnly;
+
+  /// Default & ceiling for parent context inherited on a fresh spawn.
+  final SubagentContextMode contextMode;
 
   /// Pre-bound provider/model chosen in settings (A5). Both null = follow the
   /// conversation's model; a model without a provider is invalid.
@@ -98,6 +135,7 @@ class SubagentProfile {
     String? instructions,
     Set<String>? allowedTools,
     bool? readOnly,
+    SubagentContextMode? contextMode,
     String? providerKey,
     String? modelId,
     int? maxSteps,
@@ -117,6 +155,7 @@ class SubagentProfile {
           ? null
           : (allowedTools ?? this.allowedTools),
       readOnly: readOnly ?? this.readOnly,
+      contextMode: contextMode ?? this.contextMode,
       providerKey: clearModel ? null : (providerKey ?? this.providerKey),
       modelId: clearModel ? null : (modelId ?? this.modelId),
       maxSteps: clearMaxSteps ? null : (maxSteps ?? this.maxSteps),
@@ -133,6 +172,7 @@ class SubagentProfile {
     if (allowedTools != null)
       'allowedTools': allowedTools!.toList(growable: false),
     'readOnly': readOnly,
+    'contextMode': contextMode.wireName,
     if (providerKey != null && providerKey!.trim().isNotEmpty)
       'providerKey': providerKey,
     if (modelId != null && modelId!.trim().isNotEmpty) 'modelId': modelId,
@@ -183,6 +223,18 @@ class SubagentProfile {
       allowed.removeWhere(subagentWriteToolNames.contains);
     }
 
+    final isBuiltIn = SubagentProfiles.builtInIds.contains(id);
+    final SubagentContextMode contextMode;
+    if (map.containsKey('contextMode')) {
+      contextMode =
+          SubagentContextMode.tryParse(map['contextMode']) ??
+          SubagentContextMode.none;
+    } else if (isBuiltIn) {
+      contextMode = SubagentProfiles.builtIn(id).contextMode;
+    } else {
+      contextMode = SubagentContextMode.none;
+    }
+
     return SubagentProfile(
       id: id,
       name: name,
@@ -190,11 +242,12 @@ class SubagentProfile {
       instructions: (map['instructions'] ?? '').toString(),
       allowedTools: allowed,
       readOnly: readOnly,
+      contextMode: contextMode,
       providerKey: hasModel ? provider : null,
       modelId: hasModel ? model : null,
       maxSteps: positiveInt(map['maxSteps']),
       tokenBudget: positiveInt(map['tokenBudget']),
-      builtIn: SubagentProfiles.builtInIds.contains(id),
+      builtIn: isBuiltIn,
     );
   }
 }
@@ -258,6 +311,7 @@ abstract final class SubagentProfiles {
         'get_console_errors',
       },
       readOnly: true,
+      contextMode: SubagentContextMode.toolResults,
       builtIn: true,
     ),
     SubagentProfile(

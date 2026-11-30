@@ -7327,6 +7327,29 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get addonsSubagentPickHint => '选择子代理以插入 @提及。';
+
+  @override
+  String get subagentProfileContextMode => '上下文继承';
+
+  @override
+  String get subagentProfileContextNone => '隔离（不继承）';
+
+  @override
+  String get subagentProfileContextToolResults => '仅工具执行结果';
+
+  @override
+  String get subagentProfileContextConversation => '对话脉络与工具结果';
+
+  @override
+  String get subagentProfileContextNoneHint => '完全隔离，仅接收任务说明与工作区简报。';
+
+  @override
+  String get subagentProfileContextToolResultsHint =>
+      '共享父代理的工具执行结果但不含推理文字（最适合审查角色）。';
+
+  @override
+  String get subagentProfileContextConversationHint =>
+      '共享近期对话脉络与工具结果的预算快照（会消耗更多 token）。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -14440,6 +14463,29 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get addonsSubagentPickHint => '选择子代理以插入 @提及。';
+
+  @override
+  String get subagentProfileContextMode => '上下文继承';
+
+  @override
+  String get subagentProfileContextNone => '隔离（不继承）';
+
+  @override
+  String get subagentProfileContextToolResults => '仅工具执行结果';
+
+  @override
+  String get subagentProfileContextConversation => '对话脉络与工具结果';
+
+  @override
+  String get subagentProfileContextNoneHint => '完全隔离，仅接收任务说明与工作区简报。';
+
+  @override
+  String get subagentProfileContextToolResultsHint =>
+      '共享父代理的工具执行结果但不含推理文字（最适合审查角色）。';
+
+  @override
+  String get subagentProfileContextConversationHint =>
+      '共享近期对话脉络与工具结果的预算快照（会消耗更多 token）。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -21652,4 +21698,27 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get addonsSubagentPickHint => '選擇子代理以插入 @提及。';
+
+  @override
+  String get subagentProfileContextMode => '上下文繼承';
+
+  @override
+  String get subagentProfileContextNone => '隔離（不繼承）';
+
+  @override
+  String get subagentProfileContextToolResults => '僅工具執行結果';
+
+  @override
+  String get subagentProfileContextConversation => '對話脈絡與工具結果';
+
+  @override
+  String get subagentProfileContextNoneHint => '完全隔離，僅接收任務說明與工作區簡報。';
+
+  @override
+  String get subagentProfileContextToolResultsHint =>
+      '共享父代理的工具執行結果但不含推理文字（最適合審查角色）。';
+
+  @override
+  String get subagentProfileContextConversationHint =>
+      '共享近期對話脈絡與工具結果的預算快照（會消耗更多 token）。';
 }

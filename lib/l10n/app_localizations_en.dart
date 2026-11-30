@@ -7506,4 +7506,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get addonsSubagentPickHint => 'Pick a profile to insert an @mention.';
+
+  @override
+  String get subagentProfileContextMode => 'Context inheritance';
+
+  @override
+  String get subagentProfileContextNone => 'Isolated (none)';
+
+  @override
+  String get subagentProfileContextToolResults => 'Tool results only';
+
+  @override
+  String get subagentProfileContextConversation => 'Conversation context';
+
+  @override
+  String get subagentProfileContextNoneHint =>
+      'Starts fresh with only the task and workspace brief.';
+
+  @override
+  String get subagentProfileContextToolResultsHint =>
+      'Shares recent parent tool outputs without parent reasoning (best for reviewers).';
+
+  @override
+  String get subagentProfileContextConversationHint =>
+      'Shares a bounded summary of recent conversation and tool outputs (uses more tokens).';
 }

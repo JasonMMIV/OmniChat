@@ -12,6 +12,7 @@ import '../../../core/providers/model_provider.dart';
 import '../../../core/providers/skills_provider.dart';
 import '../../../core/services/agent/compaction/compaction_trigger.dart';
 import '../../../core/services/agent/subagent.dart';
+import '../../../core/services/agent/subagent_context.dart';
 import 'context_usage_service.dart';
 import '../../../core/services/api/chat_stream_chunk.dart' show ToolCallHandler;
 import '../../../core/services/api/learned_context_windows.dart';
@@ -527,6 +528,7 @@ class MessageGenerationService {
     // into the terminal usage by the orchestrator (totalTokens only; the
     // context ring must not move).
     final subagentUsage = SubagentUsageAccumulator();
+    final parentContext = SubagentParentContext(initialMessages: apiMessages);
     // Built even when the parent model has no tool support: a direct
     // `@profile` delegation must still be able to run a text-only helper.
     final subagentLaunch = SubagentLaunchConfig(
@@ -542,6 +544,7 @@ class MessageGenerationService {
       toolImagesEnabled: sendToolImages,
       projectInstructions: assistant?.systemPrompt,
       workspaceFileMap: workspaceFileMap,
+      parentContext: parentContext,
       onUsage: subagentUsage.add,
     );
     final onToolCall = toolDefs.isNotEmpty

@@ -248,18 +248,18 @@ void main() {
     await tester.enterText(find.byType(TextField).first, 'Live Agent');
     final steps = find.widgetWithText(TextField, 'Max steps');
     await _scrollTo(tester, steps);
-    await tester.enterText(steps, '99');
+    await tester.enterText(steps, '0');
     await tester.pump();
 
-    expect(find.text('Max steps must be between 1 and 40.'), findsOneWidget);
+    expect(find.text('Max steps must be a positive number.'), findsOneWidget);
 
     await tester.enterText(steps, 'abc');
     await tester.pump();
-    expect(find.text('Max steps must be between 1 and 40.'), findsOneWidget);
+    expect(find.text('Max steps must be a positive number.'), findsOneWidget);
 
-    await tester.enterText(steps, '10');
+    await tester.enterText(steps, '99');
     await tester.pump();
-    expect(find.text('Max steps must be between 1 and 40.'), findsNothing);
+    expect(find.text('Max steps must be a positive number.'), findsNothing);
   });
 
   testWidgets('deletes a custom profile after confirmation', (tester) async {
@@ -407,5 +407,39 @@ void main() {
     );
     expect(profile.providerKey, 'p1');
     expect(profile.modelId, 'm1');
+  });
+
+  testWidgets('edits, duplicates, and resets profile context inheritance mode', (
+    tester,
+  ) async {
+    final settings = _FakeSettings();
+    await _pumpPage(tester, settings);
+
+    // Edit reviewer (defaults to Tool results only) and switch to Conversation.
+    await tester.tap(find.text('Reviewer'));
+    await tester.pumpAndSettle();
+
+    final dropdown = find.byKey(
+      const ValueKey('subagent-profile-context-mode-field'),
+    );
+    await _tapVisible(tester, dropdown);
+    await tester.tap(find.text('Conversation context').last);
+    await tester.pumpAndSettle();
+    await _save(tester);
+
+    final updatedReviewer = settings.subagentProfiles.firstWhere(
+      (p) => p.id == 'reviewer',
+    );
+    expect(updatedReviewer.contextMode, SubagentContextMode.conversation);
+
+    // Reset reviewer back to built-in default (toolResults).
+    await tester.tap(find.text('Reviewer'));
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('Reset to default'));
+
+    final resetReviewer = settings.subagentProfiles.firstWhere(
+      (p) => p.id == 'reviewer',
+    );
+    expect(resetReviewer.contextMode, SubagentContextMode.toolResults);
   });
 }

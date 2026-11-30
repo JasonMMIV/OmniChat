@@ -13907,6 +13907,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Pick a profile to insert an @mention.'**
   String get addonsSubagentPickHint;
+
+  /// No description provided for @subagentProfileContextMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Context inheritance'**
+  String get subagentProfileContextMode;
+
+  /// No description provided for @subagentProfileContextNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Isolated (none)'**
+  String get subagentProfileContextNone;
+
+  /// No description provided for @subagentProfileContextToolResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Tool results only'**
+  String get subagentProfileContextToolResults;
+
+  /// No description provided for @subagentProfileContextConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation context'**
+  String get subagentProfileContextConversation;
+
+  /// No description provided for @subagentProfileContextNoneHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Starts fresh with only the task and workspace brief.'**
+  String get subagentProfileContextNoneHint;
+
+  /// No description provided for @subagentProfileContextToolResultsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Shares recent parent tool outputs without parent reasoning (best for reviewers).'**
+  String get subagentProfileContextToolResultsHint;
+
+  /// No description provided for @subagentProfileContextConversationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Shares a bounded summary of recent conversation and tool outputs (uses more tokens).'**
+  String get subagentProfileContextConversationHint;
 }
 
 class _AppLocalizationsDelegate

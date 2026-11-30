@@ -3181,5 +3181,12 @@
   "addonsSubagentEnable": "Enable subagents",
   "addonsSubagentProfileCount": "{count} profiles",
   "@addonsSubagentProfileCount": { "placeholders": { "count": { "type": "String" } } },
-  "addonsSubagentPickHint": "Pick a profile to insert an @mention."
+  "addonsSubagentPickHint": "Pick a profile to insert an @mention.",
+  "subagentProfileContextMode": "Context inheritance",
+  "subagentProfileContextNone": "Isolated (none)",
+  "subagentProfileContextToolResults": "Tool results only",
+  "subagentProfileContextConversation": "Conversation context",
+  "subagentProfileContextNoneHint": "Starts fresh with only the task and workspace brief.",
+  "subagentProfileContextToolResultsHint": "Shares recent parent tool outputs without parent reasoning (best for reviewers).",
+  "subagentProfileContextConversationHint": "Shares a bounded summary of recent conversation and tool outputs (uses more tokens)."
 }
