@@ -1,14 +1,17 @@
 // Current-plan UI (Phase 3 of docs/write_todos_improvement_plan.md).
 //
-// - [TodoPlanSheet] — read-only view of the projected plan (the latest
-//   successful `write_todos` event), with a user-initiated clear that appends
-//   a real `write_todos(todos: [])` event to the conversation.
-// - [TodoPlanLiveDock] — compact composer-adjacent dock backed by the active
-//   branch's latest successful plan. It stays visible while that plan has an
-//   incomplete item (during a run AND while idle) and hides once every item
-//   is completed, the plan is cleared, or no plan exists.
+// - [TodoPlanSheet] — read-only modal view of the projected plan (kept for
+//   compatibility/tests), with a user-initiated clear that appends a real
+//   `write_todos(todos: [])` event to the conversation.
+// - [TodoPlanLiveDock] — in-place expandable/collapsible dock above the
+//   composer on both mobile and desktop, backed by the active branch's latest
+//   successful plan. It stays visible while that plan has an incomplete item
+//   (during a run AND while idle), updates live via `toolRevision`, exposes
+//   inline clear confirmation, and auto-collapses when the soft keyboard opens.
 //
 // Both read the same [TodoState] projection; there is no local todo store.
+
+import 'dart:ui' show FlutterView;
 
 import 'package:flutter/material.dart';
 
@@ -177,39 +180,31 @@ class _TodoPlanSheetState extends State<TodoPlanSheet> {
 
   Future<void> _confirmClear() async {
     final clearPlan = widget.clearPlan;
-    if (clearPlan == null || _clearing) return;
+    if (clearPlan == null || _clearing || widget.isRunning) return;
     final l10n = AppLocalizations.of(context)!;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.todoPlanClearConfirmTitle),
-        content: Text(l10n.todoPlanClearConfirmBody),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(l10n.homePageCancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(
-              foregroundColor: Theme.of(ctx).colorScheme.error,
-            ),
-            child: Text(l10n.todoPlanClear),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    final confirmed = await _confirmClearTodoPlanDialog(context);
+    if (confirmed != true || !mounted || widget.isRunning) return;
 
     setState(() => _clearing = true);
-    final ok = await clearPlan();
-    if (!mounted) return;
-    setState(() {
-      _clearing = false;
-      if (ok) {
-        _state = const TodoState(items: <TodoItem>[], hasExplicitState: true);
+    var ok = false;
+    try {
+      ok = await clearPlan();
+    } catch (_) {
+      ok = false;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _clearing = false;
+          if (ok) {
+            _state = const TodoState(
+              items: <TodoItem>[],
+              hasExplicitState: true,
+            );
+          }
+        });
       }
-    });
+    }
+    if (!mounted) return;
     showAppSnackBar(
       context,
       message: ok ? l10n.todoPlanClearedSnack : l10n.todoPlanClearFailed,
@@ -430,37 +425,11 @@ class _TodoPlanSheetState extends State<TodoPlanSheet> {
     }
 
     final items = state.items;
-    final inProgress = <int>[];
-    final pending = <int>[];
-    final completed = <int>[];
-    for (var i = 0; i < items.length; i++) {
-      final item = items[i];
-      if (item.isCompleted) {
-        completed.add(i);
-      } else if (item.isInProgress) {
-        inProgress.add(i);
-      } else {
-        pending.add(i);
-      }
-    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (inProgress.isNotEmpty) ...[
-          _SectionLabel(l10n.todoPlanInProgressSection),
-          for (final i in inProgress) _buildItem(context, i, items[i]),
-          const SizedBox(height: 10),
-        ],
-        if (pending.isNotEmpty) ...[
-          _SectionLabel(l10n.todoPlanPendingSection),
-          for (final i in pending) _buildItem(context, i, items[i]),
-          const SizedBox(height: 10),
-        ],
-        if (completed.isNotEmpty) ...[
-          _SectionLabel(l10n.todoPlanCompletedSection),
-          for (final i in completed) _buildItem(context, i, items[i]),
-        ],
+        for (var i = 0; i < items.length; i++) _buildItem(context, i, items[i]),
         if (state.updatedAt != null) ...[
           const SizedBox(height: 14),
           Row(
@@ -488,77 +457,18 @@ class _TodoPlanSheetState extends State<TodoPlanSheet> {
   }
 
   Widget _buildItem(BuildContext context, int index, TodoItem item) {
-    final cs = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context)!;
-    final expanded = _expandedItems.contains(index);
-    final longContent = item.content.length > 160;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: Icon(
-              item.isCompleted
-                  ? Lucide.CheckCircle
-                  : item.isInProgress
-                  ? Lucide.circleDot
-                  : Lucide.Circle,
-              size: 16,
-              color: item.isCompleted
-                  ? cs.onSurface.withValues(alpha: 0.4)
-                  : item.isInProgress
-                  ? cs.primary
-                  : cs.onSurface.withValues(alpha: 0.55),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.content,
-                  maxLines: expanded ? null : 4,
-                  overflow: expanded ? null : TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    height: 1.35,
-                    color: item.isCompleted
-                        ? cs.onSurface.withValues(alpha: 0.5)
-                        : cs.onSurface,
-                    decoration: item.isCompleted
-                        ? TextDecoration.lineThrough
-                        : null,
-                  ),
-                ),
-                if (longContent)
-                  GestureDetector(
-                    onTap: () => setState(() {
-                      if (expanded) {
-                        _expandedItems.remove(index);
-                      } else {
-                        _expandedItems.add(index);
-                      }
-                    }),
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 3),
-                      child: Text(
-                        expanded ? l10n.todoPlanCollapse : l10n.todoPlanExpand,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w500,
-                          color: cs.primary.withValues(alpha: 0.8),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    return _TodoChecklistItemRow(
+      item: item,
+      fontSize: 13.5,
+      verticalPadding: 5,
+      expanded: _expandedItems.contains(index),
+      onToggleExpand: () => setState(() {
+        if (_expandedItems.contains(index)) {
+          _expandedItems.remove(index);
+        } else {
+          _expandedItems.add(index);
+        }
+      }),
     );
   }
 
@@ -568,29 +478,6 @@ class _TodoPlanSheetState extends State<TodoPlanSheet> {
     final date = material.formatShortDate(local);
     final time = material.formatTimeOfDay(TimeOfDay.fromDateTime(local));
     return '$date $time';
-  }
-}
-
-class _SectionLabel extends StatelessWidget {
-  const _SectionLabel(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Text(
-        text.toUpperCase(),
-        style: TextStyle(
-          fontSize: 10.5,
-          letterSpacing: 0.5,
-          fontWeight: FontWeight.w600,
-          color: cs.onSurface.withValues(alpha: 0.4),
-        ),
-      ),
-    );
   }
 }
 
@@ -636,8 +523,128 @@ class _EmptyPlan extends StatelessWidget {
   }
 }
 
-/// Compact plan dock above the composer, backed by the conversation rather
-/// than a single streaming message.
+Future<bool?> _confirmClearTodoPlanDialog(BuildContext context) {
+  final l10n = AppLocalizations.of(context)!;
+  return showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(l10n.todoPlanClearConfirmTitle),
+      content: Text(l10n.todoPlanClearConfirmBody),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: Text(l10n.homePageCancel),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(true),
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(ctx).colorScheme.error,
+          ),
+          child: Text(l10n.todoPlanClear),
+        ),
+      ],
+    ),
+  );
+}
+
+class _TodoChecklistItemRow extends StatelessWidget {
+  const _TodoChecklistItemRow({
+    required this.item,
+    required this.fontSize,
+    required this.verticalPadding,
+    required this.expanded,
+    required this.onToggleExpand,
+  });
+
+  final TodoItem item;
+  final double fontSize;
+  final double verticalPadding;
+  final bool expanded;
+  final VoidCallback onToggleExpand;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final completedCheckColor = isDark
+        ? const Color(0xFF22C55E)
+        : const Color(0xFF15803D);
+    final completedTextColor = cs.onSurface.withValues(alpha: 0.5);
+    final firstLineHeight =
+        MediaQuery.textScalerOf(context).scale(fontSize) * 1.35;
+    final iconBoxHeight = firstLineHeight > 18.0 ? firstLineHeight : 18.0;
+    final longContent = item.content.length > 160;
+
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: verticalPadding),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 18,
+            height: iconBoxHeight,
+            child: Center(
+              child: item.isCompleted
+                  ? Icon(
+                      Lucide.Check,
+                      size: fontSize >= 13.5 ? 16 : 15,
+                      color: completedCheckColor,
+                    )
+                  : Icon(
+                      Lucide.Circle,
+                      size: fontSize >= 13.5 ? 15 : 14,
+                      color: cs.onSurface.withValues(alpha: 0.45),
+                    ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.content,
+                  maxLines: expanded ? null : 4,
+                  overflow: expanded ? null : TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: fontSize,
+                    height: 1.35,
+                    color: item.isCompleted ? completedTextColor : cs.onSurface,
+                    decoration: item.isCompleted
+                        ? TextDecoration.lineThrough
+                        : null,
+                    decorationColor: item.isCompleted
+                        ? completedTextColor
+                        : null,
+                  ),
+                ),
+                if (longContent)
+                  GestureDetector(
+                    onTap: onToggleExpand,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 3),
+                      child: Text(
+                        expanded ? l10n.todoPlanCollapse : l10n.todoPlanExpand,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: cs.primary.withValues(alpha: 0.8),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// In-place expandable plan dock above the composer, backed by the
+/// conversation rather than a single streaming message.
 ///
 /// Visibility contract:
 /// - shows whenever the active branch's latest successful plan has at least
@@ -647,39 +654,195 @@ class _EmptyPlan extends StatelessWidget {
 ///
 /// Tool-part changes rebuild it through
 /// [StreamingContentNotifier.toolRevision], so user clears and late results
-/// are reflected even while the conversation is idle.
-class TodoPlanLiveDock extends StatelessWidget {
+/// are reflected live while the dock stays expanded or collapsed.
+class TodoPlanLiveDock extends StatefulWidget {
   const TodoPlanLiveDock({
     super.key,
+    this.conversationId,
     required this.messages,
     required this.versionSelections,
     required this.toolParts,
     required this.notifier,
-    this.onTap,
+    this.clearPlan,
+    this.isRunning = false,
+    this.initiallyExpanded = true,
   });
 
+  final String? conversationId;
   final List<ChatMessage> messages;
   final Map<String, int> versionSelections;
   final Map<String, List<ToolUIPart>> toolParts;
   final StreamingContentNotifier? notifier;
-  final VoidCallback? onTap;
+  final Future<bool> Function()? clearPlan;
+  final bool isRunning;
+  final bool initiallyExpanded;
 
   @override
-  Widget build(BuildContext context) {
-    final contentNotifier = notifier;
-    if (contentNotifier == null) return _buildDock(context);
-    return ValueListenableBuilder<int>(
-      valueListenable: contentNotifier.toolRevision,
-      builder: (context, _, __) => _buildDock(context),
+  State<TodoPlanLiveDock> createState() => _TodoPlanLiveDockState();
+}
+
+class _TodoPlanLiveDockState extends State<TodoPlanLiveDock>
+    with WidgetsBindingObserver {
+  late bool _expanded;
+  bool _clearing = false;
+  final Set<int> _expandedItems = <int>{};
+  FlutterView? _view;
+  double _mediaQueryBottomInset = 0;
+  double _lastScreenHeight = 0;
+  double? _lastAppliedMaxListHeight;
+  bool _wasKeyboardVisible = false;
+  bool _hadIncompletePlan = false;
+  String? _lastSourceMessageId;
+
+  @override
+  void initState() {
+    super.initState();
+    _expanded = widget.initiallyExpanded;
+    WidgetsBinding.instance.addObserver(this);
+    widget.notifier?.toolRevision.addListener(_onToolRevisionChanged);
+    _syncPlanTransition(forceRebuild: false);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _view = View.maybeOf(context);
+    _mediaQueryBottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    _lastScreenHeight = MediaQuery.sizeOf(context).height;
+    _handleKeyboardVisibility(
+      (_view?.viewInsets.bottom ?? 0) > 0 || _mediaQueryBottomInset > 0,
+      notify: false,
     );
   }
 
-  Widget _buildDock(BuildContext context) {
-    final state = latestTodoStateFromMessages(
-      messages: messages,
-      versionSelections: versionSelections,
-      toolParts: toolParts,
+  @override
+  void didUpdateWidget(covariant TodoPlanLiveDock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.notifier != oldWidget.notifier) {
+      oldWidget.notifier?.toolRevision.removeListener(_onToolRevisionChanged);
+      widget.notifier?.toolRevision.addListener(_onToolRevisionChanged);
+    }
+    if (widget.conversationId != oldWidget.conversationId) {
+      _expanded = widget.initiallyExpanded && !_wasKeyboardVisible;
+      _expandedItems.clear();
+    }
+    _syncPlanTransition(forceRebuild: false);
+  }
+
+  @override
+  void didChangeMetrics() {
+    if (!mounted) return;
+    _handleKeyboardVisibility(
+      (_view?.viewInsets.bottom ?? 0) > 0 || _mediaQueryBottomInset > 0,
+      notify: true,
     );
+    if (_expanded && _lastScreenHeight > 0) {
+      final nextMax = _computeMaxListHeight(_lastScreenHeight);
+      if (_lastAppliedMaxListHeight == null ||
+          (nextMax - _lastAppliedMaxListHeight!).abs() > 1.0) {
+        setState(() {});
+      }
+    }
+  }
+
+  void _handleKeyboardVisibility(bool visible, {required bool notify}) {
+    final shouldCollapse = visible && !_wasKeyboardVisible && _expanded;
+    _wasKeyboardVisible = visible;
+    if (!shouldCollapse) return;
+    if (notify && mounted) {
+      setState(() => _expanded = false);
+    } else {
+      _expanded = false;
+    }
+  }
+
+  void _onToolRevisionChanged() {
+    _syncPlanTransition(forceRebuild: true);
+  }
+
+  TodoState? _currentPlanState() => latestTodoStateFromMessages(
+    messages: widget.messages,
+    versionSelections: widget.versionSelections,
+    toolParts: widget.toolParts,
+  );
+
+  void _syncPlanTransition({required bool forceRebuild}) {
+    final state = _currentPlanState();
+    final hasIncomplete =
+        state != null && state.items.any((item) => !item.isCompleted);
+    final sourceId = state?.sourceMessageId;
+
+    if (!_hadIncompletePlan && hasIncomplete) {
+      _expanded = widget.initiallyExpanded && !_wasKeyboardVisible;
+      _expandedItems.clear();
+    } else if (!hasIncomplete || sourceId != _lastSourceMessageId) {
+      _expandedItems.clear();
+    }
+
+    _hadIncompletePlan = hasIncomplete;
+    _lastSourceMessageId = sourceId;
+    if (forceRebuild && mounted) {
+      setState(() {});
+    }
+  }
+
+  double _computeMaxListHeight(double screenHeight) {
+    final view = _view;
+    final rawInsetBottom = view != null && view.devicePixelRatio > 0
+        ? view.viewInsets.bottom / view.devicePixelRatio
+        : 0.0;
+    final effectiveBottomInset = rawInsetBottom > _mediaQueryBottomInset
+        ? rawInsetBottom
+        : _mediaQueryBottomInset;
+    final visibleHeight = (screenHeight - effectiveBottomInset).clamp(
+      240.0,
+      double.infinity,
+    );
+    return (visibleHeight * 0.28).clamp(110.0, 240.0);
+  }
+
+  @override
+  void dispose() {
+    widget.notifier?.toolRevision.removeListener(_onToolRevisionChanged);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> _confirmClear() async {
+    final clearPlan = widget.clearPlan;
+    if (clearPlan == null || _clearing || widget.isRunning) return;
+    final targetConversationId = widget.conversationId;
+    final l10n = AppLocalizations.of(context)!;
+    final confirmed = await _confirmClearTodoPlanDialog(context);
+    if (confirmed != true ||
+        !mounted ||
+        widget.conversationId != targetConversationId ||
+        widget.isRunning) {
+      return;
+    }
+
+    setState(() => _clearing = true);
+    var ok = false;
+    try {
+      ok = await clearPlan();
+    } catch (_) {
+      ok = false;
+    } finally {
+      if (mounted) {
+        setState(() => _clearing = false);
+      }
+    }
+    if (!mounted) return;
+    showAppSnackBar(
+      context,
+      message: ok ? l10n.todoPlanClearedSnack : l10n.todoPlanClearFailed,
+      type: ok ? NotificationType.success : NotificationType.error,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = _currentPlanState();
     final hasIncomplete =
         state != null && state.items.any((item) => !item.isCompleted);
     return AnimatedSize(
@@ -687,26 +850,19 @@ class TodoPlanLiveDock extends StatelessWidget {
       curve: Curves.easeOutCubic,
       alignment: Alignment.bottomCenter,
       child: hasIncomplete
-          ? _TodoPlanDockCard(state: state, onTap: onTap)
+          ? _buildCard(context, state)
           : const SizedBox(width: double.infinity),
     );
   }
-}
 
-class _TodoPlanDockCard extends StatelessWidget {
-  const _TodoPlanDockCard({required this.state, this.onTap});
-
-  final TodoState state;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildCard(BuildContext context, TodoState state) {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final items = state.items;
     final total = items.length;
     final completed = items.where((t) => t.isCompleted).length;
+
     TodoItem? current;
     for (final item in items) {
       if (item.isInProgress) {
@@ -723,6 +879,17 @@ class _TodoPlanDockCard extends StatelessWidget {
       }
     }
 
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    _lastScreenHeight = screenHeight;
+    final maxListHeight = _computeMaxListHeight(screenHeight);
+    if (_expanded) {
+      _lastAppliedMaxListHeight = maxListHeight;
+    } else {
+      _lastAppliedMaxListHeight = null;
+    }
+
+    final showClearButton = _expanded && widget.clearPlan != null;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
       child: Center(
@@ -733,74 +900,174 @@ class _TodoPlanDockCard extends StatelessWidget {
                 ? Colors.white.withValues(alpha: 0.06)
                 : Colors.black.withValues(alpha: 0.035),
             borderRadius: BorderRadius.circular(14),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
-                child: Row(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
                   children: [
-                    SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.2,
-                        value: total == 0 ? 0 : completed / total,
-                        backgroundColor: cs.onSurface.withValues(alpha: 0.1),
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          cs.primary.withValues(alpha: 0.8),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => setState(() => _expanded = !_expanded),
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            12,
+                            9,
+                            showClearButton ? 4 : 8,
+                            9,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Lucide.ListChecks,
+                                size: 17,
+                                color: cs.onSurface.withValues(alpha: 0.6),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            l10n.todoPlanTitle,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: cs.onSurface.withValues(
+                                                alpha: 0.88,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          '$completed/$total',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: cs.onSurface.withValues(
+                                              alpha: 0.5,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (!_expanded && current != null) ...[
+                                      const SizedBox(height: 1),
+                                      Text(
+                                        current.content,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          height: 1.25,
+                                          color: cs.onSurface.withValues(
+                                            alpha: 0.65,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                              if (!showClearButton) ...[
+                                const SizedBox(width: 2),
+                                Icon(
+                                  _expanded
+                                      ? Icons.expand_less
+                                      : Icons.expand_more,
+                                  size: 18,
+                                  color: cs.onSurface.withValues(alpha: 0.5),
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
+                    if (showClearButton) ...[
+                      IconButton(
+                        key: const ValueKey('todo-dock-clear-button'),
+                        tooltip: l10n.todoPlanClear,
+                        visualDensity: VisualDensity.compact,
+                        constraints: const BoxConstraints.tightFor(
+                          width: 36,
+                          height: 36,
+                        ),
+                        padding: EdgeInsets.zero,
+                        style: const ButtonStyle(
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        onPressed: _clearing || widget.isRunning
+                            ? null
+                            : _confirmClear,
+                        icon: _clearing
+                            ? SizedBox(
+                                width: 13,
+                                height: 13,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.8,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    cs.error,
+                                  ),
+                                ),
+                              )
+                            : Icon(
+                                Lucide.Eraser,
+                                size: 14.5,
+                                color: widget.isRunning
+                                    ? cs.onSurface.withValues(alpha: 0.25)
+                                    : cs.onSurface.withValues(alpha: 0.5),
+                              ),
+                      ),
+                      InkWell(
+                        onTap: () => setState(() => _expanded = !_expanded),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(2, 9, 8, 9),
+                          child: Icon(
+                            Icons.expand_less,
+                            size: 18,
+                            color: cs.onSurface.withValues(alpha: 0.5),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                if (_expanded)
+                  ConstrainedBox(
+                    key: const ValueKey('todo-dock-list-box'),
+                    constraints: BoxConstraints(maxHeight: maxListHeight),
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 9),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            l10n.todoPlanTitle,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.3,
-                              color: cs.onSurface.withValues(alpha: 0.5),
+                          for (var i = 0; i < items.length; i++)
+                            _TodoChecklistItemRow(
+                              item: items[i],
+                              fontSize: 13,
+                              verticalPadding: 3.5,
+                              expanded: _expandedItems.contains(i),
+                              onToggleExpand: () => setState(() {
+                                if (_expandedItems.contains(i)) {
+                                  _expandedItems.remove(i);
+                                } else {
+                                  _expandedItems.add(i);
+                                }
+                              }),
                             ),
-                          ),
-                          const SizedBox(height: 1),
-                          Text(
-                            current?.content ??
-                                l10n.todoCardCompleted(completed, total),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              height: 1.25,
-                              fontWeight: FontWeight.w500,
-                              color: cs.onSurface.withValues(alpha: 0.85),
-                            ),
-                          ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '$completed/$total',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: cs.onSurface.withValues(alpha: 0.55),
-                      ),
-                    ),
-                    const SizedBox(width: 2),
-                    Icon(
-                      Lucide.ChevronRight,
-                      size: 15,
-                      color: cs.onSurface.withValues(alpha: 0.4),
-                    ),
-                  ],
-                ),
-              ),
+                  ),
+              ],
             ),
           ),
         ),

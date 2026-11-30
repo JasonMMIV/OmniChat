@@ -4337,24 +4337,6 @@ abstract class AppLocalizations {
   /// **'In progress'**
   String get todoPlanRunning;
 
-  /// No description provided for @todoPlanInProgressSection.
-  ///
-  /// In en, this message translates to:
-  /// **'In progress'**
-  String get todoPlanInProgressSection;
-
-  /// No description provided for @todoPlanPendingSection.
-  ///
-  /// In en, this message translates to:
-  /// **'Up next'**
-  String get todoPlanPendingSection;
-
-  /// No description provided for @todoPlanCompletedSection.
-  ///
-  /// In en, this message translates to:
-  /// **'Completed'**
-  String get todoPlanCompletedSection;
-
   /// No description provided for @todoPlanExpand.
   ///
   /// In en, this message translates to:

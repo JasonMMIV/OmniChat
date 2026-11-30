@@ -651,19 +651,6 @@ class _HomePageState extends State<HomePage>
         .push(MaterialPageRoute(builder: (context) => VoiceChatScreen()));
   }
 
-  /// Phase 3: the live dock opens the current-plan sheet. The sheet loads the
-  /// projection on open; a missing plan renders an explicit empty state
-  /// rather than a stale local copy.
-  Future<void> _openTodoPlan() async {
-    if (_controller.currentConversation == null) return;
-    await TodoPlanSheet.show(
-      context,
-      isRunning: _controller.isCurrentConversationLoading,
-      loadPlan: _controller.loadTodoPlan,
-      clearPlan: _controller.clearTodoPlan,
-    );
-  }
-
   Future<void> _openWorkspace() async {
     if (_controller.currentConversation == null) {
       await _controller.createNewConversationAnimated();
@@ -798,14 +785,9 @@ class _HomePageState extends State<HomePage>
                 ),
               ),
               // Live plan dock: conversation-backed, stays while the latest
-              // plan has an incomplete item (running or idle).
-              TodoPlanLiveDock(
-                messages: _controller.messages,
-                versionSelections: _controller.versionSelections,
-                toolParts: _controller.toolParts,
-                notifier: _controller.streamingContentNotifier,
-                onTap: _openTodoPlan,
-              ),
+              // plan has an incomplete item (running or idle), expands
+              // in-place above the composer.
+              _buildTodoPlanLiveDock(),
               // Turn queue dock (plan §4.2): only for the current conversation
               // with queued items; the pause banner exposes Resume.
               _buildMessageQueueDock(),
@@ -915,13 +897,7 @@ class _HomePageState extends State<HomePage>
               ),
               // Live plan dock (Phase 3), same idle-persistent contract as
               // mobile: hide only when the plan is complete/cleared/absent.
-              TodoPlanLiveDock(
-                messages: _controller.messages,
-                versionSelections: _controller.versionSelections,
-                toolParts: _controller.toolParts,
-                notifier: _controller.streamingContentNotifier,
-                onTap: _openTodoPlan,
-              ),
+              _buildTodoPlanLiveDock(),
               // Turn queue dock (plan §4.2), same contract as the mobile layout.
               _buildMessageQueueDock(),
               NotificationListener<SizeChangedLayoutNotification>(
@@ -1145,6 +1121,20 @@ class _HomePageState extends State<HomePage>
             );
           },
       onContinueSubagent: _continueSubagentSession,
+    );
+  }
+
+  /// In-place expandable todo plan dock above the composer. Renders nothing
+  /// when no plan exists, all items are completed, or the plan is cleared.
+  Widget _buildTodoPlanLiveDock() {
+    return TodoPlanLiveDock(
+      conversationId: _controller.currentConversation?.id,
+      messages: _controller.messages,
+      versionSelections: _controller.versionSelections,
+      toolParts: _controller.toolParts,
+      notifier: _controller.streamingContentNotifier,
+      isRunning: _controller.isCurrentConversationLoading,
+      clearPlan: _controller.clearTodoPlan,
     );
   }
 

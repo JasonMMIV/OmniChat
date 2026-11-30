@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 import 'package:OmniChat/core/providers/settings_provider.dart';
 import 'package:OmniChat/core/services/chat/todo_models.dart';
 import 'package:OmniChat/features/chat/widgets/cowork_tool_cards.dart';
+import 'package:OmniChat/icons/lucide_adapter.dart';
 import 'package:OmniChat/l10n/app_localizations.dart';
 
 /// IosCardPress reads the haptics preference on tap; a minimal double keeps
@@ -23,9 +24,15 @@ class _CardSettings extends ChangeNotifier implements SettingsProvider {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Widget _wrap(Widget child) => MaterialApp(
+Widget _wrap(Widget child, {TextScaler? textScaler}) => MaterialApp(
   localizationsDelegates: AppLocalizations.localizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
+  builder: textScaler == null
+      ? null
+      : (context, appChild) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+          child: appChild!,
+        ),
   home: ChangeNotifierProvider<SettingsProvider>.value(
     value: _CardSettings(),
     child: Scaffold(body: child),
@@ -223,4 +230,102 @@ void main() {
     expect(find.text('Done A'), findsNothing);
     expect(find.textContaining('2/2'), findsOneWidget);
   });
+
+  testWidgets(
+    'renders items in order with checkmark + strikethrough for completed and circle for incomplete',
+    (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          TodoPlanCard(
+            arguments: _args([
+              {'content': 'Done step', 'status': 'completed'},
+              {'content': 'Active step', 'status': 'in_progress'},
+              {'content': 'Next step', 'status': 'pending'},
+            ]),
+            content: null,
+            status: 'completed',
+          ),
+        ),
+      );
+
+      final y0 = tester.getTopLeft(find.text('Done step')).dy;
+      final y1 = tester.getTopLeft(find.text('Active step')).dy;
+      final y2 = tester.getTopLeft(find.text('Next step')).dy;
+      expect(y0, lessThan(y1));
+      expect(y1, lessThan(y2));
+
+      void expectRowIcon(String label, IconData expectedIcon) {
+        final rowFinder = find.ancestor(
+          of: find.text(label),
+          matching: find.byType(Row),
+        );
+        expect(rowFinder, findsOneWidget);
+        expect(
+          find.descendant(of: rowFinder, matching: find.byIcon(expectedIcon)),
+          findsOneWidget,
+        );
+      }
+
+      expectRowIcon('Done step', Lucide.Check);
+      expectRowIcon('Active step', Lucide.Circle);
+      expectRowIcon('Next step', Lucide.Circle);
+
+      expect(find.byIcon(Lucide.Check), findsOneWidget);
+      expect(find.byIcon(Lucide.Circle), findsNWidgets(2));
+      // Lucide.CheckCircle and Lucide.circleDot share the same IconData.
+      expect(find.byIcon(Lucide.CheckCircle), findsNothing);
+
+      expect(
+        tester.widget<Text>(find.text('Done step')).style?.decoration,
+        TextDecoration.lineThrough,
+      );
+      expect(
+        tester.widget<Text>(find.text('Active step')).style?.decoration,
+        isNull,
+      );
+      expect(
+        tester.widget<Text>(find.text('Next step')).style?.decoration,
+        isNull,
+      );
+    },
+  );
+
+  testWidgets(
+    'centers row icons vertically against scaled first-line text',
+    (tester) async {
+      await tester.pumpWidget(
+        _wrap(
+          TodoPlanCard(
+            arguments: _args([
+              {'content': 'Short done', 'status': 'completed'},
+              {'content': 'Short active', 'status': 'in_progress'},
+            ]),
+            content: null,
+            status: 'completed',
+          ),
+          textScaler: const TextScaler.linear(2.0),
+        ),
+      );
+
+      void expectAligned(String label, IconData expectedIcon) {
+        final textFinder = find.text(label);
+        final rowFinder = find.ancestor(
+          of: textFinder,
+          matching: find.byType(Row),
+        );
+        final iconFinder = find.descendant(
+          of: rowFinder,
+          matching: find.byIcon(expectedIcon),
+        );
+        expect(
+          (tester.getCenter(iconFinder).dy - tester.getCenter(textFinder).dy)
+              .abs(),
+          lessThanOrEqualTo(2.0),
+        );
+      }
+
+      expectAligned('Short done', Lucide.Check);
+      expectAligned('Short active', Lucide.Circle);
+    },
+  );
 }

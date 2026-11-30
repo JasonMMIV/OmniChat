@@ -17,12 +17,24 @@ import 'package:OmniChat/features/chat/widgets/chat_message_widget.dart'
     show ToolUIPart;
 import 'package:OmniChat/features/chat/widgets/todo_plan_sheet.dart';
 import 'package:OmniChat/features/home/controllers/streaming_content_notifier.dart';
+import 'package:OmniChat/icons/lucide_adapter.dart';
 import 'package:OmniChat/l10n/app_localizations.dart';
 import 'package:OmniChat/shared/widgets/snackbar.dart';
 
-Widget _wrap(Widget child) => MaterialApp(
+Widget _wrap(
+  Widget child, {
+  Brightness brightness = Brightness.light,
+  TextScaler? textScaler,
+}) => MaterialApp(
+  theme: ThemeData(brightness: brightness),
   localizationsDelegates: AppLocalizations.localizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
+  builder: textScaler == null
+      ? null
+      : (context, appChild) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+          child: appChild!,
+        ),
   home: Scaffold(body: child),
 );
 
@@ -99,24 +111,177 @@ void main() {
       expect(find.text('Clear plan'), findsNothing);
     });
 
-    testWidgets('renders sections, progress and clear action', (tester) async {
-      await tester.pumpWidget(
-        _wrap(
-          TodoPlanSheet(
-            loadPlan: () async => _state(),
-            clearPlan: () async => true,
+    testWidgets(
+      'renders items in order without category sections, with progress and clear action',
+      (tester) async {
+        await tester.pumpWidget(
+          _wrap(
+            TodoPlanSheet(
+              loadPlan: () async => _state(),
+              clearPlan: () async => true,
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(find.text('Current plan'), findsOneWidget);
-      expect(find.textContaining('1/3'), findsWidgets);
-      expect(find.text('Draft the plan'), findsOneWidget);
-      expect(find.text('Implement the feature'), findsOneWidget);
-      expect(find.text('Validate the build'), findsOneWidget);
-      expect(find.text('Clear plan'), findsOneWidget);
-    });
+        expect(find.text('Current plan'), findsOneWidget);
+        expect(find.textContaining('1/3'), findsWidgets);
+        expect(find.text('Draft the plan'), findsOneWidget);
+        expect(find.text('Implement the feature'), findsOneWidget);
+        expect(find.text('Validate the build'), findsOneWidget);
+        expect(find.text('Clear plan'), findsOneWidget);
+
+        expect(find.text('IN PROGRESS'), findsNothing);
+        expect(find.text('UP NEXT'), findsNothing);
+        expect(find.text('COMPLETED'), findsNothing);
+        expect(find.text('In progress'), findsNothing);
+        expect(find.text('Up next'), findsNothing);
+        expect(find.text('Completed'), findsNothing);
+
+        final y0 = tester.getTopLeft(find.text('Draft the plan')).dy;
+        final y1 = tester.getTopLeft(find.text('Implement the feature')).dy;
+        final y2 = tester.getTopLeft(find.text('Validate the build')).dy;
+        expect(y0, lessThan(y1));
+        expect(y1, lessThan(y2));
+      },
+    );
+
+    testWidgets(
+      'preserves interleaved order and renders checkmark + strikethrough only for completed items',
+      (tester) async {
+        final interleaved = _state(
+          items: const [
+            TodoItem(content: 'Pending first', status: todoStatusPending),
+            TodoItem(content: 'Done second', status: todoStatusCompleted),
+            TodoItem(
+              content: 'Working third',
+              status: todoStatusInProgress,
+            ),
+            TodoItem(content: 'Done fourth', status: todoStatusCompleted),
+          ],
+        );
+
+        Future<void> verifyForBrightness(
+          Brightness brightness,
+          Color expectedCheckColor,
+        ) async {
+          await tester.pumpWidget(
+            _wrap(
+              TodoPlanSheet(loadPlan: () async => interleaved),
+              brightness: brightness,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final y0 = tester.getTopLeft(find.text('Pending first')).dy;
+          final y1 = tester.getTopLeft(find.text('Done second')).dy;
+          final y2 = tester.getTopLeft(find.text('Working third')).dy;
+          final y3 = tester.getTopLeft(find.text('Done fourth')).dy;
+          expect(y0, lessThan(y1));
+          expect(y1, lessThan(y2));
+          expect(y2, lessThan(y3));
+
+          void expectRowIcon(
+            String label,
+            IconData expectedIcon, {
+            Color? expectedColor,
+          }) {
+            final rowFinder = find.ancestor(
+              of: find.text(label),
+              matching: find.byType(Row),
+            );
+            expect(rowFinder, findsOneWidget);
+            final iconFinder = find.descendant(
+              of: rowFinder,
+              matching: find.byIcon(expectedIcon),
+            );
+            expect(iconFinder, findsOneWidget);
+            if (expectedColor != null) {
+              expect(tester.widget<Icon>(iconFinder).color, expectedColor);
+            }
+          }
+
+          expectRowIcon('Pending first', Lucide.Circle);
+          expectRowIcon(
+            'Done second',
+            Lucide.Check,
+            expectedColor: expectedCheckColor,
+          );
+          expectRowIcon('Working third', Lucide.Circle);
+          expectRowIcon(
+            'Done fourth',
+            Lucide.Check,
+            expectedColor: expectedCheckColor,
+          );
+
+          expect(find.byIcon(Lucide.Check), findsNWidgets(2));
+          expect(find.byIcon(Lucide.Circle), findsNWidgets(2));
+          // Lucide.CheckCircle and Lucide.circleDot share the same IconData.
+          expect(find.byIcon(Lucide.CheckCircle), findsNothing);
+
+          expect(
+            tester.widget<Text>(find.text('Pending first')).style?.decoration,
+            isNull,
+          );
+          expect(
+            tester.widget<Text>(find.text('Done second')).style?.decoration,
+            TextDecoration.lineThrough,
+          );
+          expect(
+            tester.widget<Text>(find.text('Working third')).style?.decoration,
+            isNull,
+          );
+          expect(
+            tester.widget<Text>(find.text('Done fourth')).style?.decoration,
+            TextDecoration.lineThrough,
+          );
+        }
+
+        await verifyForBrightness(Brightness.light, const Color(0xFF15803D));
+        await verifyForBrightness(Brightness.dark, const Color(0xFF22C55E));
+      },
+    );
+
+    testWidgets(
+      'centers row icons vertically against scaled first-line text',
+      (tester) async {
+        await tester.pumpWidget(
+          _wrap(
+            TodoPlanSheet(
+              loadPlan: () async => _state(
+                items: const [
+                  TodoItem(content: 'Short done', status: todoStatusCompleted),
+                  TodoItem(content: 'Short todo', status: todoStatusPending),
+                ],
+              ),
+            ),
+            textScaler: const TextScaler.linear(2.0),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        void expectAligned(String label, IconData expectedIcon) {
+          final textFinder = find.text(label);
+          final rowFinder = find.ancestor(
+            of: textFinder,
+            matching: find.byType(Row),
+          );
+          final iconFinder = find.descendant(
+            of: rowFinder,
+            matching: find.byIcon(expectedIcon),
+          );
+          expect(
+            (tester.getCenter(iconFinder).dy -
+                    tester.getCenter(textFinder).dy)
+                .abs(),
+            lessThanOrEqualTo(2.0),
+          );
+        }
+
+        expectAligned('Short done', Lucide.Check);
+        expectAligned('Short todo', Lucide.Circle);
+      },
+    );
 
     testWidgets('clear asks for confirmation and shows the cleared state', (
       tester,
@@ -408,6 +573,572 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Current plan'), findsNothing);
     });
+
+    testWidgets(
+      'defaults to expanded ordered checklist with per-row icons and strikethrough',
+      (tester) async {
+        final notifier = StreamingContentNotifier();
+        final parts = _partsWith('m1', [
+          _todoPart(
+            todos: const [
+              {'content': 'Pending first', 'status': 'pending'},
+              {'content': 'Done second', 'status': 'completed'},
+              {'content': 'Working third', 'status': 'in_progress'},
+              {'content': 'Done fourth', 'status': 'completed'},
+            ],
+          ),
+        ]);
+
+        Future<void> verifyForBrightness(
+          Brightness brightness,
+          Color expectedCheckColor,
+        ) async {
+          await tester.pumpWidget(
+            _wrap(
+              TodoPlanLiveDock(
+                messages: [_assistantMessage('m1')],
+                versionSelections: const <String, int>{},
+                toolParts: parts,
+                notifier: notifier,
+              ),
+              brightness: brightness,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final y0 = tester.getTopLeft(find.text('Pending first')).dy;
+          final y1 = tester.getTopLeft(find.text('Done second')).dy;
+          final y2 = tester.getTopLeft(find.text('Working third')).dy;
+          final y3 = tester.getTopLeft(find.text('Done fourth')).dy;
+          expect(y0, lessThan(y1));
+          expect(y1, lessThan(y2));
+          expect(y2, lessThan(y3));
+
+          void expectRowIcon(
+            String label,
+            IconData expectedIcon, {
+            Color? expectedColor,
+          }) {
+            final rowFinder = find.ancestor(
+              of: find.text(label),
+              matching: find.byType(Row),
+            );
+            expect(rowFinder, findsOneWidget);
+            final iconFinder = find.descendant(
+              of: rowFinder,
+              matching: find.byIcon(expectedIcon),
+            );
+            expect(iconFinder, findsOneWidget);
+            if (expectedColor != null) {
+              expect(tester.widget<Icon>(iconFinder).color, expectedColor);
+            }
+          }
+
+          expectRowIcon('Pending first', Lucide.Circle);
+          expectRowIcon(
+            'Done second',
+            Lucide.Check,
+            expectedColor: expectedCheckColor,
+          );
+          expectRowIcon('Working third', Lucide.Circle);
+          expectRowIcon(
+            'Done fourth',
+            Lucide.Check,
+            expectedColor: expectedCheckColor,
+          );
+
+          expect(find.byIcon(Lucide.CheckCircle), findsNothing);
+          expect(
+            tester.widget<Text>(find.text('Pending first')).style?.decoration,
+            isNull,
+          );
+          expect(
+            tester.widget<Text>(find.text('Done second')).style?.decoration,
+            TextDecoration.lineThrough,
+          );
+          expect(
+            tester.widget<Text>(find.text('Working third')).style?.decoration,
+            isNull,
+          );
+          expect(
+            tester.widget<Text>(find.text('Done fourth')).style?.decoration,
+            TextDecoration.lineThrough,
+          );
+        }
+
+        await verifyForBrightness(Brightness.light, const Color(0xFF15803D));
+        await verifyForBrightness(Brightness.dark, const Color(0xFF22C55E));
+      },
+    );
+
+    testWidgets('collapses and re-expands in-place on header tap', (
+      tester,
+    ) async {
+      final notifier = StreamingContentNotifier();
+      final parts = _partsWith('m1', [
+        _todoPart(
+          todos: const [
+            {'content': 'First step', 'status': 'completed'},
+            {'content': 'Second step', 'status': 'in_progress'},
+            {'content': 'Third step', 'status': 'pending'},
+          ],
+        ),
+      ]);
+      await tester.pumpWidget(
+        _wrap(
+          TodoPlanLiveDock(
+            messages: [_assistantMessage('m1')],
+            versionSelections: const <String, int>{},
+            toolParts: parts,
+            notifier: notifier,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('First step'), findsOneWidget);
+      expect(find.text('Second step'), findsOneWidget);
+      expect(find.text('Third step'), findsOneWidget);
+      expect(find.byIcon(Icons.expand_less), findsOneWidget);
+
+      await tester.tap(find.text('Current plan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('First step'), findsNothing);
+      expect(find.text('Third step'), findsNothing);
+      expect(find.text('Second step'), findsOneWidget);
+      expect(find.byIcon(Icons.expand_more), findsOneWidget);
+
+      await tester.tap(find.text('Current plan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('First step'), findsOneWidget);
+      expect(find.text('Second step'), findsOneWidget);
+      expect(find.text('Third step'), findsOneWidget);
+      expect(find.byIcon(Icons.expand_less), findsOneWidget);
+    });
+
+    testWidgets('updates item checkmarks and progress live via toolRevision', (
+      tester,
+    ) async {
+      final notifier = StreamingContentNotifier();
+      final parts = _partsWith('m1', [
+        _todoPart(
+          todos: const [
+            {'content': 'First step', 'status': 'completed'},
+            {'content': 'Second step', 'status': 'in_progress'},
+            {'content': 'Third step', 'status': 'pending'},
+          ],
+        ),
+      ]);
+      await tester.pumpWidget(
+        _wrap(
+          TodoPlanLiveDock(
+            messages: [_assistantMessage('m1')],
+            versionSelections: const <String, int>{},
+            toolParts: parts,
+            notifier: notifier,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('1/3'), findsOneWidget);
+      expect(
+        tester.widget<Text>(find.text('Second step')).style?.decoration,
+        isNull,
+      );
+
+      parts['m1'] = [
+        _todoPart(
+          todos: const [
+            {'content': 'First step', 'status': 'completed'},
+            {'content': 'Second step', 'status': 'completed'},
+            {'content': 'Third step', 'status': 'in_progress'},
+          ],
+        ),
+      ];
+      notifier.notifyToolPartsUpdated('m1');
+      await tester.pumpAndSettle();
+
+      expect(find.text('2/3'), findsOneWidget);
+      final secondRow = find.ancestor(
+        of: find.text('Second step'),
+        matching: find.byType(Row),
+      );
+      expect(
+        find.descendant(of: secondRow, matching: find.byIcon(Lucide.Check)),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<Text>(find.text('Second step')).style?.decoration,
+        TextDecoration.lineThrough,
+      );
+    });
+
+    testWidgets(
+      'auto-collapses when soft keyboard opens inside resizeToAvoidBottomInset Scaffold and respects manual re-expand',
+      (tester) async {
+        addTearDown(tester.view.resetViewInsets);
+        final notifier = StreamingContentNotifier();
+        final parts = _partsWith('m1', [
+          _todoPart(
+            todos: const [
+              {'content': 'First step', 'status': 'completed'},
+              {'content': 'Second step', 'status': 'in_progress'},
+              {'content': 'Third step', 'status': 'pending'},
+            ],
+          ),
+        ]);
+
+        await tester.pumpWidget(
+          _wrap(
+            Column(
+              children: [
+                const Expanded(child: SizedBox()),
+                TodoPlanLiveDock(
+                  messages: [_assistantMessage('m1')],
+                  versionSelections: const <String, int>{},
+                  toolParts: parts,
+                  notifier: notifier,
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('First step'), findsOneWidget);
+        expect(find.byIcon(Icons.expand_less), findsOneWidget);
+
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await tester.pumpAndSettle();
+
+        expect(find.text('First step'), findsNothing);
+        expect(find.byIcon(Icons.expand_more), findsOneWidget);
+
+        await tester.tap(find.text('Current plan'));
+        await tester.pumpAndSettle();
+        expect(find.text('First step'), findsOneWidget);
+        expect(find.byIcon(Icons.expand_less), findsOneWidget);
+
+        tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+        await tester.pumpAndSettle();
+        expect(find.text('First step'), findsOneWidget);
+        expect(find.byIcon(Icons.expand_less), findsOneWidget);
+
+        final listBoxFinder = find.byKey(const ValueKey('todo-dock-list-box'));
+        final kbMaxHeight = tester
+            .widget<ConstrainedBox>(listBoxFinder)
+            .constraints
+            .maxHeight;
+
+        // Dismissing keyboard dynamically restores the expanded list's maxHeight.
+        tester.view.viewInsets = FakeViewPadding.zero;
+        await tester.pumpAndSettle();
+        expect(find.text('First step'), findsOneWidget);
+        final restoredMaxHeight = tester
+            .widget<ConstrainedBox>(listBoxFinder)
+            .constraints
+            .maxHeight;
+        expect(restoredMaxHeight, greaterThan(kbMaxHeight));
+
+        // Re-opening keyboard triggers auto-collapse again.
+        tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+        await tester.pumpAndSettle();
+        expect(find.text('First step'), findsNothing);
+        expect(find.byIcon(Icons.expand_more), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'inline clear button is disabled while running without collapsing header and clears plan when idle',
+      (tester) async {
+        final notifier = StreamingContentNotifier();
+        final parts = _partsWith('m1', [_todoPart(todos: _incompletePlan())]);
+        var cleared = 0;
+
+        Widget buildDock({required bool isRunning}) => _wrap(
+          TodoPlanLiveDock(
+            messages: [_assistantMessage('m1')],
+            versionSelections: const <String, int>{},
+            toolParts: parts,
+            notifier: notifier,
+            isRunning: isRunning,
+            clearPlan: () async {
+              cleared++;
+              parts['m1'] = [
+                ...parts['m1']!,
+                _todoPart(
+                  todos: const [],
+                  id: 'user_clear_dock',
+                  content: buildTodoResultContent(
+                    items: const <TodoItem>[],
+                    changed: true,
+                    cleared: true,
+                  ),
+                ),
+              ];
+              notifier.notifyToolPartsUpdated('m1');
+              return true;
+            },
+          ),
+        );
+
+        await tester.pumpWidget(buildDock(isRunning: true));
+        await tester.pumpAndSettle();
+
+        final clearFinder = find.byKey(const ValueKey('todo-dock-clear-button'));
+        expect(clearFinder, findsOneWidget);
+        expect(tester.widget<IconButton>(clearFinder).onPressed, isNull);
+
+        // Tapping disabled clear icon must not collapse the dock header.
+        await tester.tap(clearFinder);
+        await tester.pumpAndSettle();
+        expect(find.text('First step'), findsOneWidget);
+        expect(find.byIcon(Icons.expand_less), findsOneWidget);
+        expect(find.text('Clear this plan?'), findsNothing);
+
+        await tester.pumpWidget(buildDock(isRunning: false));
+        await tester.pumpAndSettle();
+        expect(tester.widget<IconButton>(clearFinder).onPressed, isNotNull);
+
+        await tester.tap(clearFinder);
+        await tester.pumpAndSettle();
+        expect(find.text('Clear this plan?'), findsOneWidget);
+
+        await tester.tap(find.text('Clear plan'));
+        await tester.pumpAndSettle();
+
+        expect(cleared, 1);
+        expect(find.text('Current plan'), findsNothing);
+
+        await tester.pump(const Duration(seconds: 4));
+        AppSnackBarManager().dismissAll();
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets('recovers clearing spinner when clearPlan throws', (
+      tester,
+    ) async {
+      final notifier = StreamingContentNotifier();
+      final parts = _partsWith('m1', [_todoPart(todos: _incompletePlan())]);
+
+      await tester.pumpWidget(
+        _wrap(
+          TodoPlanLiveDock(
+            messages: [_assistantMessage('m1')],
+            versionSelections: const <String, int>{},
+            toolParts: parts,
+            notifier: notifier,
+            clearPlan: () async => throw StateError('boom'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('todo-dock-clear-button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear plan'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byIcon(Lucide.Eraser), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.byKey(const ValueKey('todo-dock-clear-button')),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(
+        AppSnackBarManager().activeToasts.any(
+          (entry) =>
+              entry.notification.message == "Couldn't clear the plan" &&
+              entry.notification.type == NotificationType.error,
+        ),
+        isTrue,
+      );
+
+      await tester.pump(const Duration(seconds: 4));
+      AppSnackBarManager().dismissAll();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets(
+      'aborts pending clear if conversationId switches while dialog is open',
+      (tester) async {
+        final notifier = StreamingContentNotifier();
+        final convId = ValueNotifier<String>('c1');
+        addTearDown(convId.dispose);
+        final parts = _partsWith('m1', [_todoPart(todos: _incompletePlan())]);
+        var cleared = 0;
+
+        await tester.pumpWidget(
+          _wrap(
+            ValueListenableBuilder<String>(
+              valueListenable: convId,
+              builder: (context, cid, _) => TodoPlanLiveDock(
+                conversationId: cid,
+                messages: [_assistantMessage('m1')],
+                versionSelections: const <String, int>{},
+                toolParts: parts,
+                notifier: notifier,
+                clearPlan: () async {
+                  cleared++;
+                  return true;
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const ValueKey('todo-dock-clear-button')));
+        await tester.pumpAndSettle();
+        expect(find.text('Clear this plan?'), findsOneWidget);
+
+        convId.value = 'c2';
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Clear plan'));
+        await tester.pumpAndSettle();
+
+        expect(cleared, 0);
+      },
+    );
+
+    testWidgets(
+      'resets collapsed state when a new plan starts after previous plan completed in same conversation',
+      (tester) async {
+        final notifier = StreamingContentNotifier();
+        final parts = _partsWith('m1', [_todoPart(todos: _incompletePlan())]);
+
+        await tester.pumpWidget(
+          _wrap(
+            TodoPlanLiveDock(
+              conversationId: 'c1',
+              messages: [_assistantMessage('m1')],
+              versionSelections: const <String, int>{},
+              toolParts: parts,
+              notifier: notifier,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Current plan'));
+        await tester.pumpAndSettle();
+        expect(find.text('First step'), findsNothing);
+
+        parts['m1'] = [_todoPart(todos: _completedPlan(), id: 'call_done')];
+        notifier.notifyToolPartsUpdated('m1');
+        await tester.pumpAndSettle();
+        expect(find.text('Current plan'), findsNothing);
+
+        parts['m1'] = [
+          ...parts['m1']!,
+          _todoPart(
+            todos: const [
+              {'content': 'Plan two first', 'status': 'completed'},
+              {'content': 'Plan two second', 'status': 'in_progress'},
+            ],
+            id: 'call_plan2',
+          ),
+        ];
+        notifier.notifyToolPartsUpdated('m1');
+        await tester.pumpAndSettle();
+
+        expect(find.text('Plan two first'), findsOneWidget);
+        expect(find.text('Plan two second'), findsOneWidget);
+        expect(find.byIcon(Icons.expand_less), findsOneWidget);
+      },
+    );
+
+    testWidgets('conversation switch resets collapsed dock back to expanded', (
+      tester,
+    ) async {
+      final notifier = StreamingContentNotifier();
+      final parts = _partsWith('m1', [
+        _todoPart(
+          todos: const [
+            {'content': 'First step', 'status': 'completed'},
+            {'content': 'Second step', 'status': 'in_progress'},
+          ],
+        ),
+      ]);
+
+      Widget buildDock(String conversationId) => _wrap(
+        TodoPlanLiveDock(
+          conversationId: conversationId,
+          messages: [_assistantMessage('m1')],
+          versionSelections: const <String, int>{},
+          toolParts: parts,
+          notifier: notifier,
+        ),
+      );
+
+      await tester.pumpWidget(buildDock('c1'));
+      await tester.pumpAndSettle();
+      expect(find.text('First step'), findsOneWidget);
+
+      await tester.tap(find.text('Current plan'));
+      await tester.pumpAndSettle();
+      expect(find.text('First step'), findsNothing);
+
+      await tester.pumpWidget(buildDock('c2'));
+      await tester.pumpAndSettle();
+      expect(find.text('First step'), findsOneWidget);
+    });
+
+    testWidgets(
+      'centers dock row icons vertically against scaled first-line text',
+      (tester) async {
+        final notifier = StreamingContentNotifier();
+        await tester.pumpWidget(
+          _wrap(
+            TodoPlanLiveDock(
+              messages: [_assistantMessage('m1')],
+              versionSelections: const <String, int>{},
+              toolParts: _partsWith('m1', [
+                _todoPart(
+                  todos: const [
+                    {'content': 'Short done', 'status': 'completed'},
+                    {'content': 'Short todo', 'status': 'pending'},
+                  ],
+                ),
+              ]),
+              notifier: notifier,
+            ),
+            textScaler: const TextScaler.linear(2.0),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        void expectAligned(String label, IconData expectedIcon) {
+          final textFinder = find.text(label);
+          final rowFinder = find.ancestor(
+            of: textFinder,
+            matching: find.byType(Row),
+          );
+          final iconFinder = find.descendant(
+            of: rowFinder,
+            matching: find.byIcon(expectedIcon),
+          );
+          expect(
+            (tester.getCenter(iconFinder).dy -
+                    tester.getCenter(textFinder).dy)
+                .abs(),
+            lessThanOrEqualTo(2.0),
+          );
+        }
+
+        expectAligned('Short done', Lucide.Check);
+        expectAligned('Short todo', Lucide.Circle);
+      },
+    );
   });
 
   group('todoStateFromToolParts', () {

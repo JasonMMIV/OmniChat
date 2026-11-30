@@ -2236,15 +2236,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get todoPlanRunning => 'In progress';
 
   @override
-  String get todoPlanInProgressSection => 'In progress';
-
-  @override
-  String get todoPlanPendingSection => 'Up next';
-
-  @override
-  String get todoPlanCompletedSection => 'Completed';
-
-  @override
   String get todoPlanExpand => 'Show more';
 
   @override

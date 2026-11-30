@@ -927,9 +927,6 @@
     }
   },
   "todoPlanRunning": "In progress",
-  "todoPlanInProgressSection": "In progress",
-  "todoPlanPendingSection": "Up next",
-  "todoPlanCompletedSection": "Completed",
   "todoPlanExpand": "Show more",
   "todoPlanCollapse": "Show less",
   "askUserCardTitle": "Questions",

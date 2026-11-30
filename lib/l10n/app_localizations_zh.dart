@@ -2214,15 +2214,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get todoPlanRunning => '进行中';
 
   @override
-  String get todoPlanInProgressSection => '进行中';
-
-  @override
-  String get todoPlanPendingSection => '待办';
-
-  @override
-  String get todoPlanCompletedSection => '已完成';
-
-  @override
   String get todoPlanExpand => '展开';
 
   @override
@@ -9469,15 +9460,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get todoPlanRunning => '进行中';
 
   @override
-  String get todoPlanInProgressSection => '进行中';
-
-  @override
-  String get todoPlanPendingSection => '待办';
-
-  @override
-  String get todoPlanCompletedSection => '已完成';
-
-  @override
   String get todoPlanExpand => '展开';
 
   @override
@@ -16622,15 +16604,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get todoPlanRunning => '進行中';
-
-  @override
-  String get todoPlanInProgressSection => '進行中';
-
-  @override
-  String get todoPlanPendingSection => '待辦';
-
-  @override
-  String get todoPlanCompletedSection => '已完成';
 
   @override
   String get todoPlanExpand => '展開';

@@ -2,7 +2,7 @@
 // kelivo `ask_user_input_v0` + the write_todos plan card):
 //
 // - [TodoPlanCard] — renders the `write_todos` tool call as a plan card:
-//   header (icon + title + N/M pill + collapse), three-state checklist,
+//   header (icon + title + N/M pill + collapse), ordered checklist,
 //   auto-collapse to a summary once every item is completed.
 // - [AskUserCard] — renders `ask_user`: interactive single/multi answer form
 //   with an auto-added Other free-text field and Skip; collapses to an
@@ -157,6 +157,8 @@ class _TodoPlanCardState extends State<TodoPlanCard> {
     final cardTextColor = isDark
         ? const Color(0xFF9E9EA4)
         : const Color(0xFF7E7F83);
+    final firstLineHeight = MediaQuery.textScalerOf(context).scale(13) * 1.3;
+    final iconBoxHeight = firstLineHeight > 18.0 ? firstLineHeight : 18.0;
     final expanded = _expandedItems.contains(index);
     final longContent = t.content.length > 160;
     return Padding(
@@ -166,13 +168,13 @@ class _TodoPlanCardState extends State<TodoPlanCard> {
         children: [
           SizedBox(
             width: 18,
-            height: 18,
+            height: iconBoxHeight,
             child: Center(
-              child: t.isCompleted
-                  ? Icon(Lucide.CheckCircle, size: 15, color: cardTextColor)
-                  : t.isInProgress
-                  ? Icon(Lucide.circleDot, size: 15, color: cardTextColor)
-                  : Icon(Lucide.Circle, size: 15, color: cardTextColor),
+              child: Icon(
+                t.isCompleted ? Lucide.Check : Lucide.Circle,
+                size: t.isCompleted ? 15 : 14,
+                color: cardTextColor,
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -192,6 +194,9 @@ class _TodoPlanCardState extends State<TodoPlanCard> {
                         : cardTextColor,
                     decoration: t.isCompleted
                         ? TextDecoration.lineThrough
+                        : null,
+                    decorationColor: t.isCompleted
+                        ? cardTextColor.withValues(alpha: 0.7)
                         : null,
                   ),
                 ),
