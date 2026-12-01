@@ -2507,5 +2507,7 @@
   "subagentProfileContextToolResultsHint": "共享父代理的工具執行結果但不含推理文字（最適合審查角色）。",
   "subagentProfileContextConversationOnlyHint": "僅共享近期對話脈絡的預算快照，不含原始工具輸出。",
   "subagentProfileContextConversationHint": "共享近期對話脈絡與工具結果的預算快照（會消耗更多 token）。",
-  "subagentProfileContextFullHint": "原樣繼承父對話提示詞、工具與記憶以共享同模型 Prompt Cache（跨模型時自動降級為對話脈絡與工具結果）。"
+  "subagentProfileContextFullHint": "原樣繼承父對話提示詞、工具與記憶以共享同模型 Prompt Cache（跨模型時自動降級為對話脈絡與工具結果）。",
+  "composerAutocompleteNoSkills": "找不到符合的技能",
+  "composerAutocompleteNoSubagents": "找不到符合的子代理"
 }

@@ -126,6 +126,8 @@ class _HomePageState extends State<HomePage>
   /// composer send and carried on [ChatInputData].
   String? _pendingSubagentSessionId;
   String? _pendingSubagentProfileId;
+  String? _lastAutocompleteConversationId;
+  int _autocompleteSkillsRefreshSeq = 0;
 
   // ============================================================================
   // Page Controller (manages all business logic and state)
@@ -226,6 +228,13 @@ class _HomePageState extends State<HomePage>
   }
 
   void _onControllerChanged() {
+    if (_chatInitialized) {
+      final currentConvId = _controller.currentConversation?.id;
+      if (currentConvId != _lastAutocompleteConversationId) {
+        _lastAutocompleteConversationId = currentConvId;
+        unawaited(_refreshAutocompleteSkills());
+      }
+    }
     if (mounted) setState(() {});
   }
 
@@ -268,8 +277,10 @@ class _HomePageState extends State<HomePage>
       );
       if (!mounted) return;
       _chatInitialized = true;
+      _lastAutocompleteConversationId = _controller.currentConversation?.id;
       _drainIncomingShares();
       _drainPendingBackgroundOpen();
+      unawaited(_refreshAutocompleteSkills());
     } catch (_) {
       // Chat storage status/overlay is the source of truth and offers Retry.
     }
@@ -1205,6 +1216,7 @@ class _HomePageState extends State<HomePage>
             .push(MaterialPageRoute(builder: (_) => const ProvidersPage()));
       },
       onOpenAddons: () {
+        _mediaController.dismissAutocomplete();
         // The Add-ons menu replaces the old MCP-only button: MCP server
         // selection, the write_todos / ask_user toggles and Self-Review all
         // live here (2026-11-10). The plan sheet is opened from the live dock.
@@ -1298,6 +1310,7 @@ class _HomePageState extends State<HomePage>
       onUploadFiles: _controller.onPickFiles,
       onToggleInstructionInjection: _openInstructionInjectionPopover,
       onOpenSkills: _openSkillsMenu,
+      onRequestRefreshSkills: () => unawaited(_refreshAutocompleteSkills()),
       onLongPressInstruction: _showInstructionPromptSheet,
       onVoiceChat: _startVoiceChat,
       onToggleAiTeam: _openAiTeamSettings,
@@ -1432,6 +1445,7 @@ class _HomePageState extends State<HomePage>
   // ============================================================================
 
   void _openSearchSettings() {
+    _mediaController.dismissAutocomplete();
     if (PlatformUtils.isDesktop) {
       showDesktopSearchProviderPopover(context, anchorKey: _inputBarKey);
     } else {
@@ -1463,6 +1477,7 @@ class _HomePageState extends State<HomePage>
   }
 
   Future<void> _showQuickPhraseMenu() async {
+    _mediaController.dismissAutocomplete();
     final ap = context.read<AssistantProvider>();
     final provider = context.read<QuickPhraseProvider>();
     final assistant = ap.currentAssistant;
@@ -1497,6 +1512,7 @@ class _HomePageState extends State<HomePage>
   }
 
   void _openInstructionInjectionPopover() async {
+    _mediaController.dismissAutocomplete();
     final ap = context.read<AssistantProvider>();
     final assistantId = ap.currentAssistant?.id;
     final provider = context.read<InstructionInjectionProvider>();
@@ -1522,31 +1538,49 @@ class _HomePageState extends State<HomePage>
   }
 
   /// Agent Skills menu: refresh the global scan, merge the current
+  Future<String?> _resolveCurrentWorkspacePath() async {
+    final conv = _controller.currentConversation;
+    if (conv == null) return null;
+    try {
+      final settings = context.read<SettingsProvider>();
+      final assistant = context.read<AssistantProvider>().currentAssistant;
+      final chatService = context.read<ChatService>();
+      final resolution = await WorkspaceResolver.resolve(
+        conversation: conv,
+        project: assistant,
+        conversationConfig: chatService.getConversationWorkspaceConfig(conv.id),
+        defaultConfig: settings.defaultWorkspaceConfig,
+      );
+      return resolution.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _refreshAutocompleteSkills() async {
+    if (!mounted) return;
+    final seq = ++_autocompleteSkillsRefreshSeq;
+    final expectedConvId = _controller.currentConversation?.id;
+    final provider = context.read<SkillsProvider>();
+    final workspacePath = await _resolveCurrentWorkspacePath();
+    if (!mounted ||
+        seq != _autocompleteSkillsRefreshSeq ||
+        _controller.currentConversation?.id != expectedConvId) {
+      return;
+    }
+    await provider.refreshForWorkspace(workspacePath);
+  }
+
+  /// Refreshes global skills, merges the active
   /// conversation's project skills, show the platform-appropriate picker and
   /// insert `/skill <name> ` at the cursor (PLAN_AGENT_SKILLS.md §8.4).
   Future<void> _openSkillsMenu() async {
+    _mediaController.dismissAutocomplete();
     final provider = context.read<SkillsProvider>();
     await provider.refresh();
     if (!mounted) return;
 
-    String? workspacePath;
-    final conv = _controller.currentConversation;
-    if (conv != null) {
-      try {
-        final settings = context.read<SettingsProvider>();
-        final assistant = context.read<AssistantProvider>().currentAssistant;
-        final chatService = context.read<ChatService>();
-        final resolution = await WorkspaceResolver.resolve(
-          conversation: conv,
-          project: assistant,
-          conversationConfig: chatService.getConversationWorkspaceConfig(
-            conv.id,
-          ),
-          defaultConfig: settings.defaultWorkspaceConfig,
-        );
-        workspacePath = resolution.path;
-      } catch (_) {}
-    }
+    final workspacePath = await _resolveCurrentWorkspacePath();
     if (!mounted) return;
 
     final skills =

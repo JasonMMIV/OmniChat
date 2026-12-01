@@ -7546,4 +7546,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get subagentProfileContextFullHint =>
       'Inherits the parent prompt, tools, and memory verbatim so same-model runs share prompt cache (cross-model falls back to Conversation + tool results).';
+
+  @override
+  String get composerAutocompleteNoSkills => 'No matching skills';
+
+  @override
+  String get composerAutocompleteNoSubagents => 'No matching subagents';
 }

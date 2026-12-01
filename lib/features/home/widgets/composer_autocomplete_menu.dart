@@ -1,0 +1,670 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+
+import '../../../core/models/skill.dart';
+import '../../../core/services/agent/subagent_profiles.dart';
+import '../../../icons/lucide_adapter.dart';
+import '../../../l10n/app_localizations.dart';
+import '../../../shared/widgets/subagent_profile_icon.dart';
+import '../utils/composer_autocomplete.dart';
+
+/// Floating autocomplete panel rendered directly above `ChatInputBar` when `/`
+/// (Skills) or `@` (Subagents) is typed.
+///
+/// Visual style is adopted directly from `skills_popover.dart` (desktop glass
+/// panel & single-line rows) and `skills_sheet.dart` (mobile 2-line row
+/// anatomy), wrapped in [TextFieldTapRegion] so interacting with the menu never
+/// steals focus from the composer or dismisses the soft keyboard.
+class ComposerAutocompleteMenu extends StatefulWidget {
+  const ComposerAutocompleteMenu({
+    super.key,
+    required this.kind,
+    required this.query,
+    required this.skills,
+    required this.subagents,
+    required this.selectedIndex,
+    required this.isMobileLayout,
+    required this.maxHeight,
+    required this.onHoverIndex,
+    required this.onSelectSkill,
+    required this.onSelectSubagent,
+  });
+
+  final ComposerAutocompleteKind kind;
+  final String query;
+  final List<SkillDefinition> skills;
+  final List<SubagentProfile> subagents;
+  final int selectedIndex;
+  final bool isMobileLayout;
+  final double maxHeight;
+  final ValueChanged<int> onHoverIndex;
+  final ValueChanged<SkillDefinition> onSelectSkill;
+  final ValueChanged<SubagentProfile> onSelectSubagent;
+
+  @override
+  State<ComposerAutocompleteMenu> createState() =>
+      _ComposerAutocompleteMenuState();
+}
+
+class _ComposerAutocompleteMenuState extends State<ComposerAutocompleteMenu> {
+  final ScrollController _scrollController = ScrollController();
+  final Map<int, GlobalKey> _itemKeys = <int, GlobalKey>{};
+
+  int get _itemCount => widget.kind == ComposerAutocompleteKind.skill
+      ? widget.skills.length
+      : widget.subagents.length;
+
+  GlobalKey _keyForIndex(int index) =>
+      _itemKeys.putIfAbsent(index, GlobalKey.new);
+
+  @override
+  void didUpdateWidget(covariant ComposerAutocompleteMenu oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_itemCount == 0) {
+      _itemKeys.clear();
+      return;
+    }
+    final selectionChanged =
+        oldWidget.selectedIndex != widget.selectedIndex ||
+        oldWidget.kind != widget.kind;
+    if (selectionChanged) {
+      final movingUp =
+          oldWidget.kind == widget.kind &&
+          widget.selectedIndex < oldWidget.selectedIndex;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final ctx = _itemKeys[widget.selectedIndex]?.currentContext;
+        if (ctx == null) return;
+        Scrollable.ensureVisible(
+          ctx,
+          alignmentPolicy: movingUp
+              ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+              : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          duration: const Duration(milliseconds: 80),
+        );
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final count = _itemCount;
+
+    return TextFieldTapRegion(
+      key: const ValueKey('composer-autocomplete-menu'),
+      child: _GlassPanel(
+        isMobileLayout: widget.isMobileLayout,
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 2),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: widget.maxHeight),
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+              child: count == 0
+                  ? _EmptyState(
+                      text: widget.kind == ComposerAutocompleteKind.skill
+                          ? l10n.composerAutocompleteNoSkills
+                          : l10n.composerAutocompleteNoSubagents,
+                    )
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < count; i++)
+                          Padding(
+                            key: _keyForIndex(i),
+                            padding: const EdgeInsets.only(bottom: 1),
+                            child: widget.kind == ComposerAutocompleteKind.skill
+                                ? _SkillItemRow(
+                                    skill: widget.skills[i],
+                                    query: widget.query,
+                                    selected: i == widget.selectedIndex,
+                                    isMobileLayout: widget.isMobileLayout,
+                                    onHover: () => widget.onHoverIndex(i),
+                                    onTap: () => widget.onSelectSkill(
+                                      widget.skills[i],
+                                    ),
+                                  )
+                                : _SubagentItemRow(
+                                    profile: widget.subagents[i],
+                                    query: widget.query,
+                                    selected: i == widget.selectedIndex,
+                                    isMobileLayout: widget.isMobileLayout,
+                                    onHover: () => widget.onHoverIndex(i),
+                                    onTap: () => widget.onSelectSubagent(
+                                      widget.subagents[i],
+                                    ),
+                                  ),
+                          ),
+                      ],
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassPanel extends StatelessWidget {
+  const _GlassPanel({required this.isMobileLayout, required this.child});
+
+  final bool isMobileLayout;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
+    final bgColor = isMobileLayout
+        ? cs.surface.withValues(alpha: isDark ? 0.92 : 0.96)
+        : (isDark ? Colors.black : Colors.white).withValues(
+            alpha: isDark ? 0.28 : 0.56,
+          );
+    final topBorderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : cs.outline.withValues(alpha: 0.14);
+    final sideBorderColor = isDark
+        ? Colors.white.withValues(alpha: 0.08)
+        : cs.outline.withValues(alpha: 0.14);
+
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: bgColor,
+            border: Border(
+              top: BorderSide(color: topBorderColor, width: 0.7),
+              left: BorderSide(color: sideBorderColor, width: 0.6),
+              right: BorderSide(color: sideBorderColor, width: 0.6),
+            ),
+          ),
+          child: Material(type: MaterialType.transparency, child: child),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      key: const ValueKey('composer-autocomplete-empty'),
+      padding: const EdgeInsets.all(10),
+      child: Center(
+        child: Text(
+          text,
+          style: TextStyle(
+            fontSize: 12,
+            color: cs.onSurface.withValues(alpha: 0.65),
+            decoration: TextDecoration.none,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SkillItemRow extends StatelessWidget {
+  const _SkillItemRow({
+    required this.skill,
+    required this.query,
+    required this.selected,
+    required this.isMobileLayout,
+    required this.onHover,
+    required this.onTap,
+  });
+
+  final SkillDefinition skill;
+  final String query;
+  final bool selected;
+  final bool isMobileLayout;
+  final VoidCallback onHover;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final cs = Theme.of(context).colorScheme;
+    final scopeLabel = skill.scope == SkillScope.project
+        ? l10n.skillScopeProject
+        : l10n.skillScopeGlobal;
+
+    return _InteractiveRowShell(
+      rowKey: ValueKey('composer-autocomplete-skill-${skill.name}'),
+      selected: selected,
+      isMobileLayout: isMobileLayout,
+      onHover: onHover,
+      onTap: onTap,
+      child: isMobileLayout
+          ? Row(
+              children: [
+                Icon(Lucide.WandSparkles, size: 18, color: cs.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _HighlightedText(
+                        text: skill.name,
+                        query: query,
+                        baseStyle: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: cs.onSurface,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                      if (skill.description.isNotEmpty)
+                        _HighlightedText(
+                          text: skill.description,
+                          query: query,
+                          baseStyle: TextStyle(
+                            fontSize: 12,
+                            color: cs.onSurface.withValues(alpha: 0.7),
+                            decoration: TextDecoration.none,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                _ScopePill(label: scopeLabel, isMobile: true),
+              ],
+            )
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                final maxNameWidth =
+                    (constraints.maxWidth * 0.55).clamp(80.0, 320.0);
+                return Row(
+                  children: [
+                    Icon(
+                      Lucide.WandSparkles,
+                      size: 16,
+                      color: cs.primary.withValues(alpha: 0.8),
+                    ),
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: maxNameWidth),
+                      child: _HighlightedText(
+                        text: skill.name,
+                        query: query,
+                        baseStyle: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w400,
+                          color: cs.onSurface,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _HighlightedText(
+                        text: skill.description,
+                        query: query,
+                        textAlign: TextAlign.right,
+                        baseStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w400,
+                          color: cs.onSurface.withValues(alpha: 0.7),
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _ScopePill(label: scopeLabel, isMobile: false),
+                  ],
+                );
+              },
+            ),
+    );
+  }
+}
+
+class _SubagentItemRow extends StatelessWidget {
+  const _SubagentItemRow({
+    required this.profile,
+    required this.query,
+    required this.selected,
+    required this.isMobileLayout,
+    required this.onHover,
+    required this.onTap,
+  });
+
+  final SubagentProfile profile;
+  final String query;
+  final bool selected;
+  final bool isMobileLayout;
+  final VoidCallback onHover;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final cs = Theme.of(context).colorScheme;
+    final pills = <String>[
+      if (!profile.builtIn) l10n.subagentProfileCustom,
+      if (profile.readOnly) l10n.subagentProfileReadOnly,
+    ];
+
+    return _InteractiveRowShell(
+      rowKey: ValueKey('composer-autocomplete-subagent-${profile.id}'),
+      selected: selected,
+      isMobileLayout: isMobileLayout,
+      onHover: onHover,
+      onTap: onTap,
+      child: isMobileLayout
+          ? Row(
+              children: [
+                SubagentProfileIcon(
+                  profile: profile,
+                  size: 18,
+                  color: cs.primary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            flex: 3,
+                            child: _HighlightedText(
+                              text: profile.name,
+                              query: query,
+                              baseStyle: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                                color: cs.onSurface,
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            flex: 2,
+                            child: _HighlightedText(
+                              text: '@${profile.id}',
+                              query: query,
+                              baseStyle: TextStyle(
+                                fontSize: 12,
+                                color: cs.onSurface.withValues(alpha: 0.5),
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (profile.description.isNotEmpty)
+                        _HighlightedText(
+                          text: profile.description,
+                          query: query,
+                          baseStyle: TextStyle(
+                            fontSize: 12,
+                            color: cs.onSurface.withValues(alpha: 0.7),
+                            decoration: TextDecoration.none,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (pills.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  _PillGroup(labels: pills, isMobile: true),
+                ],
+              ],
+            )
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                final maxIdentityWidth =
+                    (constraints.maxWidth * 0.50).clamp(80.0, 300.0);
+                return Row(
+                  children: [
+                    SubagentProfileIcon(
+                      profile: profile,
+                      size: 16,
+                      color: cs.primary.withValues(alpha: 0.8),
+                    ),
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: maxIdentityWidth),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            flex: 3,
+                            child: _HighlightedText(
+                              text: profile.name,
+                              query: query,
+                              baseStyle: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w400,
+                                color: cs.onSurface,
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            flex: 2,
+                            child: _HighlightedText(
+                              text: '@${profile.id}',
+                              query: query,
+                              baseStyle: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w400,
+                                color: cs.onSurface.withValues(alpha: 0.5),
+                                decoration: TextDecoration.none,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _HighlightedText(
+                        text: profile.description,
+                        query: query,
+                        textAlign: TextAlign.right,
+                        baseStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w400,
+                          color: cs.onSurface.withValues(alpha: 0.7),
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                    ),
+                    if (pills.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      _PillGroup(labels: pills, isMobile: false),
+                    ],
+                  ],
+                );
+              },
+            ),
+    );
+  }
+}
+
+class _InteractiveRowShell extends StatelessWidget {
+  const _InteractiveRowShell({
+    required this.rowKey,
+    required this.selected,
+    required this.isMobileLayout,
+    required this.onHover,
+    required this.onTap,
+    required this.child,
+  });
+
+  final Key rowKey;
+  final bool selected;
+  final bool isMobileLayout;
+  final VoidCallback onHover;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final hoverBg = (isDark ? Colors.white : Colors.black).withValues(
+      alpha: isDark ? 0.12 : 0.10,
+    );
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => onHover(),
+      child: GestureDetector(
+        key: rowKey,
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          constraints: isMobileLayout
+              ? const BoxConstraints(minHeight: 48)
+              : const BoxConstraints(),
+          padding: isMobileLayout
+              ? const EdgeInsets.symmetric(horizontal: 10, vertical: 8)
+              : const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            color: selected ? hoverBg : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
+
+class _PillGroup extends StatelessWidget {
+  const _PillGroup({required this.labels, required this.isMobile});
+
+  final List<String> labels;
+  final bool isMobile;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < labels.length; i++) ...[
+          if (i > 0) const SizedBox(width: 4),
+          _ScopePill(label: labels[i], isMobile: isMobile),
+        ],
+      ],
+    );
+  }
+}
+
+class _ScopePill extends StatelessWidget {
+  const _ScopePill({required this.label, required this.isMobile});
+
+  final String label;
+  final bool isMobile;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: isMobile
+          ? const EdgeInsets.symmetric(horizontal: 8, vertical: 2)
+          : const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: cs.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: isMobile ? 11 : 10,
+          color: cs.primary.withValues(alpha: 0.85),
+          decoration: TextDecoration.none,
+        ),
+      ),
+    );
+  }
+}
+
+class _HighlightedText extends StatelessWidget {
+  const _HighlightedText({
+    required this.text,
+    required this.query,
+    required this.baseStyle,
+    this.textAlign,
+  });
+
+  final String text;
+  final String query;
+  final TextStyle baseStyle;
+  final TextAlign? textAlign;
+
+  @override
+  Widget build(BuildContext context) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) {
+      return Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: textAlign,
+        style: baseStyle,
+      );
+    }
+
+    final idx = text.toLowerCase().indexOf(q);
+    if (idx < 0) {
+      return Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: textAlign,
+        style: baseStyle,
+      );
+    }
+
+    final cs = Theme.of(context).colorScheme;
+    return Text.rich(
+      TextSpan(
+        style: baseStyle,
+        children: [
+          if (idx > 0) TextSpan(text: text.substring(0, idx)),
+          TextSpan(
+            text: text.substring(idx, idx + q.length),
+            style: baseStyle.copyWith(
+              color: cs.primary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (idx + q.length < text.length)
+            TextSpan(text: text.substring(idx + q.length)),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: textAlign,
+    );
+  }
+}

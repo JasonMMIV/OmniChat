@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'dart:ui' as ui;
 import 'dart:math' as math;
@@ -24,6 +25,9 @@ import 'dart:typed_data';
 import 'dart:io';
 
 import '../../../core/models/chat_input_data.dart';
+import '../../../core/models/skill.dart';
+import '../../../core/services/agent/subagent.dart';
+import '../../../core/services/agent/subagent_profiles.dart';
 import '../../../core/services/chat/turn_queue/send_gate.dart';
 import '../../../utils/clipboard_images.dart';
 import '../../../core/providers/settings_provider.dart';
@@ -43,7 +47,9 @@ import 'package:super_clipboard/super_clipboard.dart';
 import '../../../desktop/desktop_context_menu.dart';
 import '../../../core/services/haptics.dart';
 import '../utils/chat_input_button_catalog.dart';
+import '../utils/composer_autocomplete.dart';
 import '../services/context_usage_service.dart';
+import 'composer_autocomplete_menu.dart';
 import 'context_usage_ring.dart';
 
 // Desktop context menu actions for right-click on the input field
@@ -108,6 +114,10 @@ class ChatInputBarController {
     if (id.isEmpty) return;
     _state?._insertSubagentMention(id);
   }
+
+  /// Dismisses the active `/` or `@` autocomplete overlay (e.g. before
+  /// opening another composer popover).
+  void dismissAutocomplete() => _state?._dismissAutocomplete();
 
   /// Whether the composer currently holds an audio attachment. Lets the
   /// parent resolve the (non-trivial) audio policy only when it matters.
@@ -176,6 +186,8 @@ class ChatInputBar extends StatefulWidget {
     this.onCancelEdit,
     this.audioInputSupported = true,
     this.contextUsage,
+    this.autocompleteSkills = const <SkillDefinition>[],
+    this.onRequestRefreshSkills,
   });
 
   final ValueChanged<ChatInputData>? onSend;
@@ -261,6 +273,15 @@ class ChatInputBar extends StatefulWidget {
   /// chip; send-time stripping is independent.
   final bool audioInputSupported;
 
+  /// Cached skills (global + active workspace project skills) used by `/`
+  /// autocomplete. Passed in from the parent so widgets/tests without a
+  /// `SkillsProvider` in scope stay decoupled.
+  final List<SkillDefinition> autocompleteSkills;
+
+  /// Invoked once when the user starts typing `/` so project-only workspaces
+  /// can discover skills on demand.
+  final VoidCallback? onRequestRefreshSkills;
+
   @override
   State<ChatInputBar> createState() => _ChatInputBarState();
 }
@@ -288,6 +309,26 @@ class _ChatInputBarState extends State<ChatInputBar>
   );
   // Suppress context menu briefly after app resume to avoid flickering
   bool _suppressContextMenu = false;
+
+  // Composer `/` (Skills) and `@` (Subagents) autocomplete state
+  final OverlayPortalController _autocompleteOverlayController =
+      OverlayPortalController();
+  final LayerLink _composerLayerLink = LayerLink();
+  final GlobalKey _composerAnchorKey = GlobalKey(
+    debugLabel: 'composer-autocomplete-anchor',
+  );
+  FocusNode? _ownedFocusNode;
+  FocusNode? _wrappedFocusNode;
+  FocusOnKeyEventCallback? _previousFocusOnKeyEvent;
+  SettingsProvider? _settingsProvider;
+  ComposerAutocompleteTrigger? _autocompleteTrigger;
+  int _autocompleteIndex = 0;
+  String? _dismissedAutocompleteKey;
+  bool _slashRefreshRequested = false;
+  bool _autocompleteSyncScheduled = false;
+
+  FocusNode get _effectiveFocusNode =>
+      widget.focusNode ?? (_ownedFocusNode ??= FocusNode());
 
   // Instance method for onChanged to avoid recreating the callback on every build
   void _onTextChanged(String _) => setState(() {});
@@ -366,9 +407,25 @@ class _ChatInputBarState extends State<ChatInputBar>
   void initState() {
     super.initState();
     _controller = widget.controller ?? TextEditingController();
+    _controller.addListener(_onComposerControllerChanged);
+    _attachFocusNode(_effectiveFocusNode);
     widget.mediaController?._bind(this);
     _searchEnabled = widget.searchEnabled;
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    SettingsProvider? nextSettings;
+    try {
+      nextSettings = context.read<SettingsProvider>();
+    } catch (_) {}
+    if (!identical(_settingsProvider, nextSettings)) {
+      _settingsProvider?.removeListener(_onSettingsChanged);
+      _settingsProvider = nextSettings;
+      _settingsProvider?.addListener(_onSettingsChanged);
+    }
   }
 
   @override
@@ -378,7 +435,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     if (state == AppLifecycleState.resumed) {
       _suppressContextMenu = true;
       // Also unfocus to reset any stuck toolbar state
-      widget.focusNode?.unfocus();
+      _effectiveFocusNode.unfocus();
       // Re-enable context menu after a short delay
       Future.delayed(const Duration(milliseconds: 300), () {
         if (mounted) {
@@ -389,7 +446,7 @@ class _ChatInputBarState extends State<ChatInputBar>
         state == AppLifecycleState.paused) {
       // When going to background, hide any open toolbar
       _suppressContextMenu = true;
-      widget.focusNode?.unfocus();
+      _effectiveFocusNode.unfocus();
     }
   }
 
@@ -402,6 +459,10 @@ class _ChatInputBarState extends State<ChatInputBar>
       } catch (_) {}
     });
     _repeatTimers.clear();
+    _controller.removeListener(_onComposerControllerChanged);
+    _settingsProvider?.removeListener(_onSettingsChanged);
+    _detachFocusNode();
+    _ownedFocusNode?.dispose();
     widget.mediaController?._unbind(this);
     if (widget.controller == null) {
       _controller.dispose();
@@ -414,6 +475,27 @@ class _ChatInputBarState extends State<ChatInputBar>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.searchEnabled != widget.searchEnabled) {
       _searchEnabled = widget.searchEnabled;
+    }
+    if (!identical(oldWidget.controller, widget.controller)) {
+      _controller.removeListener(_onComposerControllerChanged);
+      if (oldWidget.controller == null) {
+        _controller.dispose();
+      }
+      _controller = widget.controller ?? TextEditingController();
+      _controller.addListener(_onComposerControllerChanged);
+      _scheduleAutocompleteSync();
+    }
+    if (!identical(oldWidget.focusNode, widget.focusNode)) {
+      _detachFocusNode();
+      if (widget.focusNode != null && _ownedFocusNode != null) {
+        _ownedFocusNode!.dispose();
+        _ownedFocusNode = null;
+      }
+      _attachFocusNode(_effectiveFocusNode);
+      _scheduleAutocompleteSync();
+    }
+    if (!identical(oldWidget.autocompleteSkills, widget.autocompleteSkills)) {
+      _scheduleAutocompleteSync();
     }
   }
 
@@ -486,13 +568,282 @@ class _ChatInputBarState extends State<ChatInputBar>
     _controller.clear();
     _images.clear();
     _docs.clear();
+    _dismissAutocomplete();
+  }
+
+  void _dismissAutocomplete() {
+    _dismissedAutocompleteKey = null;
+    _slashRefreshRequested = false;
+    _hideAutocomplete();
+  }
+
+  VoidCallback? _wrapToolbarTap(VoidCallback? callback) {
+    if (callback == null) return null;
+    return () {
+      _dismissAutocomplete();
+      callback();
+    };
+  }
+
+  void _attachFocusNode(FocusNode node) {
+    node.addListener(_onComposerFocusChanged);
+    _wrappedFocusNode = node;
+    _previousFocusOnKeyEvent = node.onKeyEvent;
+    node.onKeyEvent = _handleFocusKeyEvent;
+  }
+
+  void _detachFocusNode() {
+    final node = _wrappedFocusNode;
+    if (node == null) return;
+    node.removeListener(_onComposerFocusChanged);
+    if (identical(node.onKeyEvent, _handleFocusKeyEvent)) {
+      node.onKeyEvent = _previousFocusOnKeyEvent;
+    }
+    _wrappedFocusNode = null;
+    _previousFocusOnKeyEvent = null;
+  }
+
+  void _onComposerControllerChanged() => _syncAutocomplete();
+
+  void _onComposerFocusChanged() => _syncAutocomplete();
+
+  void _onSettingsChanged() => _syncAutocomplete();
+
+  void _scheduleAutocompleteSync() {
+    if (_autocompleteSyncScheduled || !mounted) return;
+    _autocompleteSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _autocompleteSyncScheduled = false;
+      if (mounted) _syncAutocomplete();
+    });
+  }
+
+  void _hideAutocomplete() {
+    final hadTrigger = _autocompleteTrigger != null;
+    final wasShowing = _autocompleteOverlayController.isShowing;
+    _autocompleteTrigger = null;
+    _autocompleteIndex = 0;
+    if (wasShowing) {
+      _autocompleteOverlayController.hide();
+    }
+    if ((hadTrigger || wasShowing) && mounted) {
+      setState(() {});
+    }
+  }
+
+  int _filteredAutocompleteCount(
+    ComposerAutocompleteTrigger trigger,
+    SettingsProvider settings,
+  ) {
+    return switch (trigger.kind) {
+      ComposerAutocompleteKind.skill => filterAutocompleteSkills(
+        widget.autocompleteSkills,
+        trigger.query,
+      ).length,
+      ComposerAutocompleteKind.subagent => filterAutocompleteSubagents(
+        settings.subagentProfiles,
+        trigger.query,
+      ).length,
+    };
+  }
+
+  void _syncAutocomplete() {
+    if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      _scheduleAutocompleteSync();
+      return;
+    }
+
+    final selection = _controller.selection;
+    final text = _controller.text;
+    if (!_effectiveFocusNode.hasFocus ||
+        !selection.isValid ||
+        !selection.isCollapsed) {
+      _slashRefreshRequested = false;
+      _hideAutocomplete();
+      return;
+    }
+
+    final caret = selection.extentOffset;
+    if (isSlashSkillPromptStart(text, caret)) {
+      if (!_slashRefreshRequested) {
+        _slashRefreshRequested = true;
+        widget.onRequestRefreshSkills?.call();
+      }
+    } else {
+      _slashRefreshRequested = false;
+    }
+
+    final settings = context.read<SettingsProvider>();
+    final subagentsEnabled = settings.isWorkspaceToolEnabled(
+      spawnSubagentToolName,
+    );
+    final trigger = detectComposerAutocomplete(
+      text,
+      caret,
+      subagentsEnabled: subagentsEnabled,
+      hasSkills: widget.autocompleteSkills.isNotEmpty,
+    );
+
+    if (trigger == null) {
+      _dismissedAutocompleteKey = null;
+      _hideAutocomplete();
+      return;
+    }
+
+    if (_dismissedAutocompleteKey == trigger.dismissalKey) {
+      _hideAutocomplete();
+      return;
+    }
+    if (_dismissedAutocompleteKey != null &&
+        _dismissedAutocompleteKey != trigger.dismissalKey) {
+      _dismissedAutocompleteKey = null;
+    }
+
+    final itemsCount = _filteredAutocompleteCount(trigger, settings);
+    final prev = _autocompleteTrigger;
+    final sameQuery =
+        prev != null &&
+        prev.kind == trigger.kind &&
+        prev.query == trigger.query;
+    final nextIndex = itemsCount == 0
+        ? 0
+        : (sameQuery ? _autocompleteIndex.clamp(0, itemsCount - 1) : 0);
+
+    final changed =
+        _autocompleteTrigger != trigger ||
+        _autocompleteIndex != nextIndex ||
+        !_autocompleteOverlayController.isShowing;
+
+    _autocompleteTrigger = trigger;
+    _autocompleteIndex = nextIndex;
+    if (!_autocompleteOverlayController.isShowing) {
+      _autocompleteOverlayController.show();
+    }
+    if (changed) {
+      setState(() {});
+    }
+  }
+
+  KeyEventResult _handleFocusKeyEvent(FocusNode node, KeyEvent event) {
+    final trigger = _autocompleteTrigger;
+    if (trigger != null) {
+      final composing = _controller.value.composing;
+      final composingActive = composing.isValid && !composing.isCollapsed;
+      if (!composingActive &&
+          (event is KeyDownEvent || event is KeyRepeatEvent)) {
+        final key = event.logicalKey;
+        if (key == LogicalKeyboardKey.escape && event is KeyDownEvent) {
+          _dismissedAutocompleteKey = trigger.dismissalKey;
+          _hideAutocomplete();
+          return KeyEventResult.handled;
+        }
+
+        final settings = context.read<SettingsProvider>();
+        final itemsCount = _filteredAutocompleteCount(trigger, settings);
+        if (itemsCount > 0) {
+          if (key == LogicalKeyboardKey.arrowDown) {
+            setState(() {
+              _autocompleteIndex = (_autocompleteIndex + 1) % itemsCount;
+            });
+            return KeyEventResult.handled;
+          }
+          if (key == LogicalKeyboardKey.arrowUp) {
+            setState(() {
+              _autocompleteIndex =
+                  (_autocompleteIndex - 1 + itemsCount) % itemsCount;
+            });
+            return KeyEventResult.handled;
+          }
+          final hw = HardwareKeyboard.instance;
+          final hasModifier =
+              hw.isShiftPressed ||
+              hw.isControlPressed ||
+              hw.isMetaPressed ||
+              hw.isAltPressed;
+          if (!hasModifier &&
+              event is KeyDownEvent &&
+              (key == LogicalKeyboardKey.tab ||
+                  key == LogicalKeyboardKey.enter ||
+                  key == LogicalKeyboardKey.numpadEnter)) {
+            _acceptAutocompleteSelection();
+            return KeyEventResult.handled;
+          }
+        }
+      }
+    }
+    return _previousFocusOnKeyEvent?.call(node, event) ??
+        KeyEventResult.ignored;
+  }
+
+  void _acceptAutocompleteSelection() {
+    final trigger = _autocompleteTrigger;
+    if (trigger == null) return;
+    final settings = context.read<SettingsProvider>();
+    if (trigger.kind == ComposerAutocompleteKind.skill) {
+      final list = filterAutocompleteSkills(
+        widget.autocompleteSkills,
+        trigger.query,
+      );
+      if (list.isEmpty) return;
+      _selectAutocompleteSkill(list[_autocompleteIndex.clamp(0, list.length - 1)]);
+    } else {
+      final list = filterAutocompleteSubagents(
+        settings.subagentProfiles,
+        trigger.query,
+      );
+      if (list.isEmpty) return;
+      _selectAutocompleteSubagent(
+        list[_autocompleteIndex.clamp(0, list.length - 1)],
+      );
+    }
+  }
+
+  void _selectAutocompleteSkill(SkillDefinition skill) =>
+      _applyAutocompleteInsertion(
+        ComposerAutocompleteKind.skill,
+        '/skill ${skill.name} ',
+      );
+
+  void _selectAutocompleteSubagent(SubagentProfile profile) =>
+      _applyAutocompleteInsertion(
+        ComposerAutocompleteKind.subagent,
+        '@${profile.id} ',
+      );
+
+  void _applyAutocompleteInsertion(
+    ComposerAutocompleteKind expectedKind,
+    String insertion,
+  ) {
+    final trigger = _autocompleteTrigger;
+    if (trigger == null || trigger.kind != expectedKind) return;
+    final applied = applyAutocompleteSelection(
+      text: _controller.text,
+      trigger: trigger,
+      insertion: insertion,
+    );
+    _dismissedAutocompleteKey = null;
+    _autocompleteTrigger = null;
+    _autocompleteIndex = 0;
+    if (_autocompleteOverlayController.isShowing) {
+      _autocompleteOverlayController.hide();
+    }
+    _controller.value = TextEditingValue(
+      text: applied.text,
+      selection: TextSelection.collapsed(offset: applied.cursor),
+      composing: TextRange.empty,
+    );
+    _effectiveFocusNode.requestFocus();
+    setState(() {});
+    _ensureCaretVisible();
   }
 
   void _insertSubagentMention(String profileId) {
     final mention = '@$profileId';
     final text = _controller.text;
     if (text.trimLeft().toLowerCase().startsWith(mention)) {
-      widget.focusNode?.requestFocus();
+      _effectiveFocusNode.requestFocus();
       return;
     }
     // Replace an existing leading mention instead of stacking two of them
@@ -507,7 +858,7 @@ class _ChatInputBarState extends State<ChatInputBar>
         selection: TextSelection.collapsed(offset: next.length),
       );
       setState(() {});
-      widget.focusNode?.requestFocus();
+      _effectiveFocusNode.requestFocus();
       return;
     }
     final value = _controller.value;
@@ -528,14 +879,14 @@ class _ChatInputBarState extends State<ChatInputBar>
       selection: TextSelection.collapsed(offset: cursor),
     );
     setState(() {});
-    widget.focusNode?.requestFocus();
+    _effectiveFocusNode.requestFocus();
   }
 
   // Keep focus on desktop so user can continue typing.
   void _refocusAfterSend() {
     try {
       if (Platform.isMacOS || Platform.isWindows || Platform.isLinux) {
-        widget.focusNode?.requestFocus();
+        _effectiveFocusNode.requestFocus();
       }
     } catch (_) {}
   }
@@ -595,8 +946,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     try {
       final selection = _controller.selection;
       if (!selection.isValid) return;
-      final focusNode = widget.focusNode ?? Focus.maybeOf(context);
-      final focusContext = focusNode?.context;
+      final focusContext = _effectiveFocusNode.context;
       if (focusContext == null) return;
       final editable = focusContext
           .findAncestorStateOfType<EditableTextState>();
@@ -1371,13 +1721,14 @@ class _ChatInputBarState extends State<ChatInputBar>
                 id: 'search',
                 width: normalButtonW,
                 builder: () {
+                  final openSearchTap = _wrapToolbarTap(widget.onOpenSearch);
                   // Not enabled at all -> default globe
                   if (!appSearchEnabled && !builtinSearchActive) {
                     return _CompactIconButton(
                       tooltip: l10n.chatInputBarOnlineSearchTooltip,
                       icon: Lucide.Globe,
                       active: false,
-                      onTap: widget.onOpenSearch,
+                      onTap: openSearchTap,
                     );
                   }
                   // Built-in search -> magnifier icon in theme color
@@ -1386,7 +1737,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                       tooltip: l10n.chatInputBarOnlineSearchTooltip,
                       icon: Lucide.Search,
                       active: true,
-                      onTap: widget.onOpenSearch,
+                      onTap: openSearchTap,
                     );
                   }
                   // External provider search -> brand icon
@@ -1394,7 +1745,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                     tooltip: l10n.chatInputBarOnlineSearchTooltip,
                     icon: Lucide.Globe,
                     active: true,
-                    onTap: widget.onOpenSearch,
+                    onTap: openSearchTap,
                     childBuilder: (c) {
                       final asset = brandAsset;
                       if (asset != null) {
@@ -1410,32 +1761,33 @@ class _ChatInputBarState extends State<ChatInputBar>
                   );
                 },
                 menu: () {
+                  final openSearchTap = _wrapToolbarTap(widget.onOpenSearch);
                   // Prefer vector icon if brandAsset is svg, otherwise pick reasonable default
                   if (!appSearchEnabled && !builtinSearchActive) {
                     return DesktopContextMenuItem(
                       icon: Lucide.Globe,
                       label: l10n.chatInputBarOnlineSearchTooltip,
-                      onTap: widget.onOpenSearch,
+                      onTap: openSearchTap,
                     );
                   }
                   if (builtinSearchActive) {
                     return DesktopContextMenuItem(
                       icon: Lucide.Search,
                       label: l10n.chatInputBarOnlineSearchTooltip,
-                      onTap: widget.onOpenSearch,
+                      onTap: openSearchTap,
                     );
                   }
                   if (brandAsset != null && brandAsset.endsWith('.svg')) {
                     return DesktopContextMenuItem(
                       svgAsset: brandAsset,
                       label: l10n.chatInputBarOnlineSearchTooltip,
-                      onTap: widget.onOpenSearch,
+                      onTap: openSearchTap,
                     );
                   }
                   return DesktopContextMenuItem(
                     icon: Lucide.Globe,
                     label: l10n.chatInputBarOnlineSearchTooltip,
-                    onTap: widget.onOpenSearch,
+                    onTap: openSearchTap,
                   );
                 }(),
               ),
@@ -1453,13 +1805,13 @@ class _ChatInputBarState extends State<ChatInputBar>
                 tooltip: l10n.chatInputBarAddonsTooltip,
                 icon: Lucide.Shapes,
                 active: widget.addonsActive,
-                onTap: widget.onOpenAddons,
-                onLongPress: widget.onLongPressAddons,
+                onTap: _wrapToolbarTap(widget.onOpenAddons),
+                onLongPress: _wrapToolbarTap(widget.onLongPressAddons),
               ),
               menu: DesktopContextMenuItem(
                 icon: Lucide.Shapes,
                 label: l10n.chatInputBarAddonsTooltip,
-                onTap: widget.onOpenAddons,
+                onTap: _wrapToolbarTap(widget.onOpenAddons),
               ),
             ),
           );
@@ -1472,13 +1824,13 @@ class _ChatInputBarState extends State<ChatInputBar>
                 builder: () => _CompactIconButton(
                   tooltip: l10n.chatInputBarQuickPhraseTooltip,
                   icon: Lucide.Zap,
-                  onTap: widget.onQuickPhrase,
-                  onLongPress: widget.onLongPressQuickPhrase,
+                  onTap: _wrapToolbarTap(widget.onQuickPhrase),
+                  onLongPress: _wrapToolbarTap(widget.onLongPressQuickPhrase),
                 ),
                 menu: DesktopContextMenuItem(
                   icon: Lucide.Zap,
                   label: l10n.chatInputBarQuickPhraseTooltip,
-                  onTap: widget.onQuickPhrase,
+                  onTap: _wrapToolbarTap(widget.onQuickPhrase),
                 ),
               ),
             );
@@ -1615,13 +1967,13 @@ class _ChatInputBarState extends State<ChatInputBar>
                   tooltip: l10n.instructionInjectionTitle,
                   icon: Lucide.Layers,
                   active: widget.instructionInjectionActive,
-                  onTap: widget.onToggleInstructionInjection,
-                  onLongPress: widget.onLongPressInstruction,
+                  onTap: _wrapToolbarTap(widget.onToggleInstructionInjection),
+                  onLongPress: _wrapToolbarTap(widget.onLongPressInstruction),
                 ),
                 menu: DesktopContextMenuItem(
                   icon: Lucide.Layers,
                   label: l10n.instructionInjectionTitle,
-                  onTap: widget.onToggleInstructionInjection,
+                  onTap: _wrapToolbarTap(widget.onToggleInstructionInjection),
                 ),
               ),
             );
@@ -1635,12 +1987,12 @@ class _ChatInputBarState extends State<ChatInputBar>
                 builder: () => _CompactIconButton(
                   tooltip: l10n.chatInputBarSkillsTooltip,
                   icon: Lucide.WandSparkles,
-                  onTap: widget.onOpenSkills,
+                  onTap: _wrapToolbarTap(widget.onOpenSkills),
                 ),
                 menu: DesktopContextMenuItem(
                   icon: Lucide.WandSparkles,
                   label: l10n.chatInputBarSkillsTooltip,
-                  onTap: widget.onOpenSkills,
+                  onTap: _wrapToolbarTap(widget.onOpenSkills),
                 ),
               ),
             );
@@ -1868,6 +2220,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                           icon: Lucide.Plus,
                           active: widget.moreOpen,
                           onTap: () {
+                            _dismissAutocomplete();
                             widget.onMore?.call(menuItems);
                           },
                           childBuilder: (c) => AnimatedSwitcher(
@@ -2174,6 +2527,85 @@ class _ChatInputBarState extends State<ChatInputBar>
     setState(() {});
   }
 
+  Widget _buildAutocompleteOverlay(BuildContext context) {
+    final trigger = _autocompleteTrigger;
+    if (trigger == null) return const SizedBox.shrink();
+
+    final settings = context.watch<SettingsProvider>();
+    final subagentsEnabled = settings.isWorkspaceToolEnabled(
+      spawnSubagentToolName,
+    );
+    if (trigger.kind == ComposerAutocompleteKind.subagent &&
+        !subagentsEnabled) {
+      return const SizedBox.shrink();
+    }
+
+    final skills = trigger.kind == ComposerAutocompleteKind.skill
+        ? filterAutocompleteSkills(widget.autocompleteSkills, trigger.query)
+        : const <SkillDefinition>[];
+    final subagents = trigger.kind == ComposerAutocompleteKind.subagent
+        ? filterAutocompleteSubagents(settings.subagentProfiles, trigger.query)
+        : const <SubagentProfile>[];
+
+    final media = MediaQuery.of(context);
+    final screen = media.size;
+    final isMobileLayout = screen.width < AppBreakpoints.tablet;
+
+    final box =
+        _composerAnchorKey.currentContext?.findRenderObject() as RenderBox?;
+    double anchorWidth = screen.width;
+    double topY = screen.height * 0.6;
+    if (box != null && box.hasSize) {
+      anchorWidth = box.size.width;
+      topY = box.localToGlobal(Offset.zero).dy;
+    }
+
+    final double width = (anchorWidth - 16)
+        .clamp(260.0, 720.0)
+        .clamp(0.0, math.max(0.0, screen.width - 16.0))
+        .toDouble();
+    final availableAbove = topY - media.padding.top - 12.0;
+    final maxHeight = isMobileLayout
+        ? math.min(240.0, math.max(96.0, availableAbove))
+        : math.min(260.0, math.max(120.0, availableAbove));
+
+    final itemsCount = trigger.kind == ComposerAutocompleteKind.skill
+        ? skills.length
+        : subagents.length;
+    final clampedIndex = itemsCount == 0
+        ? 0
+        : _autocompleteIndex.clamp(0, itemsCount - 1);
+
+    return Align(
+      alignment: Alignment.topLeft,
+      child: CompositedTransformFollower(
+        link: _composerLayerLink,
+        showWhenUnlinked: false,
+        targetAnchor: Alignment.topCenter,
+        followerAnchor: Alignment.bottomCenter,
+        child: SizedBox(
+          width: width,
+          child: ComposerAutocompleteMenu(
+            kind: trigger.kind,
+            query: trigger.query,
+            skills: skills,
+            subagents: subagents,
+            selectedIndex: clampedIndex,
+            isMobileLayout: isMobileLayout,
+            maxHeight: maxHeight,
+            onHoverIndex: (index) {
+              if (_autocompleteIndex != index && mounted) {
+                setState(() => _autocompleteIndex = index);
+              }
+            },
+            onSelectSkill: _selectAutocompleteSkill,
+            onSelectSubagent: _selectAutocompleteSubagent,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -2220,9 +2652,15 @@ class _ChatInputBarState extends State<ChatInputBar>
           AppSpacing.sm,
           AppSpacing.sm,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+        child: OverlayPortal(
+          controller: _autocompleteOverlayController,
+          overlayChildBuilder: _buildAutocompleteOverlay,
+          child: CompositedTransformTarget(
+            link: _composerLayerLink,
+            key: _composerAnchorKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
             // File attachments (if any)
             if (hasDocs) ...[
               SizedBox(
@@ -2510,7 +2948,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                                       // },
                                       child: TextField(
                                         controller: _controller,
-                                        focusNode: widget.focusNode,
+                                        focusNode: _effectiveFocusNode,
                                         onChanged: _onTextChanged,
                                         contentInsertionConfiguration:
                                             ContentInsertionConfiguration(
@@ -2612,7 +3050,9 @@ class _ChatInputBarState extends State<ChatInputBar>
                 ),
               ),
             ),
-          ],
+              ],
+            ),
+          ),
         ),
       ),
     );

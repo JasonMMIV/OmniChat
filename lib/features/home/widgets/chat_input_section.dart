@@ -71,6 +71,7 @@ class ChatInputSection extends StatelessWidget {
     this.onUploadFiles,
     this.onToggleInstructionInjection,
     this.onOpenSkills,
+    this.onRequestRefreshSkills,
     this.onLongPressInstruction,
     this.onVoiceChat,
     this.onToggleAiTeam,
@@ -123,6 +124,7 @@ class ChatInputSection extends StatelessWidget {
   final VoidCallback? onUploadFiles;
   final VoidCallback? onToggleInstructionInjection;
   final VoidCallback? onOpenSkills;
+  final VoidCallback? onRequestRefreshSkills;
   final VoidCallback? onLongPressInstruction;
   final VoidCallback? onVoiceChat;
   final VoidCallback? onToggleAiTeam;
@@ -260,6 +262,8 @@ class ChatInputSection extends StatelessWidget {
       onOpenSkills: context.watch<SkillsProvider>().hasAnyKnownSkills
           ? onOpenSkills
           : null,
+      autocompleteSkills: context.watch<SkillsProvider>().cachedSkillsForInput,
+      onRequestRefreshSkills: onRequestRefreshSkills,
       onLongPressInstruction: isTablet ? onLongPressInstruction : null,
       onVoiceChat: onVoiceChat,
       instructionInjectionActive: isTablet

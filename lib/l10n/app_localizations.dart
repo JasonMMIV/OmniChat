@@ -13973,6 +13973,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Inherits the parent prompt, tools, and memory verbatim so same-model runs share prompt cache (cross-model falls back to Conversation + tool results).'**
   String get subagentProfileContextFullHint;
+
+  /// No description provided for @composerAutocompleteNoSkills.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching skills'**
+  String get composerAutocompleteNoSkills;
+
+  /// No description provided for @composerAutocompleteNoSubagents.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching subagents'**
+  String get composerAutocompleteNoSubagents;
 }
 
 class _AppLocalizationsDelegate

@@ -7365,6 +7365,12 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get subagentProfileContextFullHint =>
       '原样继承父对话提示词、工具与记忆以共享同模型 Prompt Cache（跨模型时自动降级为对话脉络与工具结果）。';
+
+  @override
+  String get composerAutocompleteNoSkills => '没有匹配的技能';
+
+  @override
+  String get composerAutocompleteNoSubagents => '没有匹配的子代理';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -14516,6 +14522,12 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   @override
   String get subagentProfileContextFullHint =>
       '原样继承父对话提示词、工具与记忆以共享同模型 Prompt Cache（跨模型时自动降级为对话脉络与工具结果）。';
+
+  @override
+  String get composerAutocompleteNoSkills => '没有匹配的技能';
+
+  @override
+  String get composerAutocompleteNoSubagents => '没有匹配的子代理';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -21766,4 +21778,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get subagentProfileContextFullHint =>
       '原樣繼承父對話提示詞、工具與記憶以共享同模型 Prompt Cache（跨模型時自動降級為對話脈絡與工具結果）。';
+
+  @override
+  String get composerAutocompleteNoSkills => '找不到符合的技能';
+
+  @override
+  String get composerAutocompleteNoSubagents => '找不到符合的子代理';
 }

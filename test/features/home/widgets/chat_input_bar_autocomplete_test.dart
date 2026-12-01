@@ -1,0 +1,389 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:OmniChat/core/models/chat_input_data.dart';
+import 'package:OmniChat/core/models/skill.dart';
+import 'package:OmniChat/core/providers/assistant_provider.dart';
+import 'package:OmniChat/core/providers/settings_provider.dart';
+import 'package:OmniChat/core/services/agent/subagent.dart';
+import 'package:OmniChat/core/services/agent/subagent_profiles.dart';
+import 'package:OmniChat/features/home/widgets/chat_input_bar.dart';
+import 'package:OmniChat/l10n/app_localizations.dart';
+
+SkillDefinition _skill(
+  String name, {
+  String description = 'desc',
+  SkillScope scope = SkillScope.global,
+}) {
+  return SkillDefinition(
+    name: name,
+    description: description,
+    content: '# $name',
+    filePath: '/skills/$name/SKILL.md',
+    scope: scope,
+  );
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
+
+  Future<
+    ({
+      SettingsProvider settings,
+      TextEditingController controller,
+      ChatInputBarController mediaController,
+    })
+  >
+  pumpComposer(
+    WidgetTester tester, {
+    Size size = const Size(1200, 900),
+    List<SkillDefinition> skills = const <SkillDefinition>[],
+    bool loading = false,
+    ValueChanged<ChatInputData>? onSend,
+    ValueChanged<ChatInputData>? onQueue,
+    ValueChanged<String>? onSendNow,
+    VoidCallback? onRequestRefreshSkills,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final settings = SettingsProvider();
+    final controller = TextEditingController();
+    final mediaController = ChatInputBarController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<SettingsProvider>.value(value: settings),
+          ChangeNotifierProvider(create: (_) => AssistantProvider()),
+        ],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: ChatInputBar(
+                controller: controller,
+                mediaController: mediaController,
+                loading: loading,
+                autocompleteSkills: skills,
+                onRequestRefreshSkills: onRequestRefreshSkills,
+                onSend: onSend,
+                onQueue: onQueue,
+                onSendNow: onSendNow,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    return (
+      settings: settings,
+      controller: controller,
+      mediaController: mediaController,
+    );
+  }
+
+  testWidgets('typing / opens skills menu, filters, and inserts /skill <name> on tap', (
+    tester,
+  ) async {
+    var refreshCalls = 0;
+    final skills = [
+      _skill('deep-research', description: 'Multi-angle research', scope: SkillScope.project),
+      _skill('tw-translator', description: 'Traditional Chinese translation'),
+    ];
+    final env = await pumpComposer(
+      tester,
+      skills: skills,
+      onRequestRefreshSkills: () => refreshCalls++,
+    );
+
+    await tester.enterText(find.byType(TextField), '/');
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('composer-autocomplete-menu')), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer-autocomplete-skill-deep-research')), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer-autocomplete-skill-tw-translator')), findsOneWidget);
+    expect(refreshCalls, 1);
+
+    await tester.enterText(find.byType(TextField), '/tw');
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('composer-autocomplete-skill-deep-research')), findsNothing);
+    expect(find.byKey(const ValueKey('composer-autocomplete-skill-tw-translator')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('composer-autocomplete-skill-tw-translator')));
+    await tester.pump();
+
+    expect(env.controller.text, '/skill tw-translator ');
+    expect(env.controller.selection.baseOffset, '/skill tw-translator '.length);
+    expect(find.byKey(const ValueKey('composer-autocomplete-menu')), findsNothing);
+  });
+
+  testWidgets('typing @ opens subagent menu with Read-only and Custom pills and inserts @id', (
+    tester,
+  ) async {
+    final env = await pumpComposer(tester);
+    await env.settings.setSubagentProfiles([
+      ...SubagentProfiles.builtIns,
+      const SubagentProfile(
+        id: 'architect',
+        name: 'Architect',
+        description: 'System design advisor',
+        readOnly: true,
+        builtIn: false,
+      ),
+    ]);
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), '@');
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('composer-autocomplete-menu')), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer-autocomplete-subagent-general')), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer-autocomplete-subagent-explore')), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer-autocomplete-subagent-architect')), findsOneWidget);
+    expect(find.text('Read-only'), findsWidgets);
+    expect(find.text('Custom'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '@arch');
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('composer-autocomplete-subagent-architect')), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer-autocomplete-subagent-general')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('composer-autocomplete-subagent-architect')));
+    await tester.pump();
+
+    expect(env.controller.text, '@architect ');
+    expect(find.byKey(const ValueKey('composer-autocomplete-menu')), findsNothing);
+  });
+
+  testWidgets('typing @ does not open menu when subagent master toggle is OFF', (
+    tester,
+  ) async {
+    final env = await pumpComposer(tester);
+    await env.settings.setWorkspaceToolEnabled(spawnSubagentToolName, false);
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), '@');
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('composer-autocomplete-menu')), findsNothing);
+
+    // Turning it back ON restores the menu when @ is typed.
+    await env.settings.setWorkspaceToolEnabled(spawnSubagentToolName, true);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('composer-autocomplete-menu')), findsOneWidget);
+
+    // Turning it OFF while open hides it immediately.
+    await env.settings.setWorkspaceToolEnabled(spawnSubagentToolName, false);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('composer-autocomplete-menu')), findsNothing);
+  });
+
+  testWidgets('keyboard ArrowDown/ArrowUp/Enter/Tab/Escape control autocomplete without triggering send', (
+    tester,
+  ) async {
+    ChatInputData? sent;
+    final skills = [
+      _skill('alpha'),
+      _skill('beta'),
+      _skill('gamma'),
+    ];
+    final env = await pumpComposer(
+      tester,
+      skills: skills,
+      onSend: (data) => sent = data,
+    );
+
+    await tester.enterText(find.byType(TextField), '/');
+    await tester.pump();
+
+    // ArrowDown moves selection from alpha (0) -> beta (1); Enter accepts beta without sending.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+
+    expect(sent, isNull);
+    expect(env.controller.text, '/skill beta ');
+
+    // Test ArrowUp wrap-around (0 -> last) + Tab acceptance.
+    await tester.enterText(find.byType(TextField), '/');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+
+    expect(env.controller.text, '/skill gamma ');
+
+    // Test Escape dismissal, then typing updates dismissal key cleanly.
+    await tester.enterText(find.byType(TextField), '/a');
+    await tester.pump();
+    expect(find.byKey(const ValueKey('composer-autocomplete-menu')), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('composer-autocomplete-menu')), findsNothing);
+  });
+
+  testWidgets('Ctrl+Enter while running steers instead of accepting autocomplete', (
+    tester,
+  ) async {
+    String? steered;
+    ChatInputData? queued;
+    final env = await pumpComposer(
+      tester,
+      loading: true,
+      onQueue: (d) => queued = d,
+      onSendNow: (text) => steered = text,
+    );
+
+    await tester.enterText(find.byType(TextField), '@exp');
+    await tester.pump();
+    expect(find.byKey(const ValueKey('composer-autocomplete-menu')), findsOneWidget);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+
+    // @exp is a leading delegation -> falls back to queue per SendNow gate, NOT autocomplete insert.
+    expect(steered, isNull);
+    expect(queued?.text, '@exp');
+    expect(env.controller.text, isEmpty);
+  });
+
+  testWidgets('narrow mobile layout renders inline menu and shows empty states', (
+    tester,
+  ) async {
+    final env = await pumpComposer(
+      tester,
+      size: const Size(390, 844),
+      skills: [_skill('deep-research', description: 'Research helper')],
+    );
+
+    await tester.enterText(find.byType(TextField), '/zzz');
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('composer-autocomplete-menu')), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer-autocomplete-empty')), findsOneWidget);
+    expect(find.text('No matching skills'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '@zzz');
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('composer-autocomplete-empty')), findsOneWidget);
+    expect(find.text('No matching subagents'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '@explore');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('composer-autocomplete-subagent-explore')));
+    await tester.pump();
+    expect(env.controller.text, '@explore ');
+  });
+
+  testWidgets('long skill names and long custom subagent ids render without overflow on narrow tablet and mobile', (
+    tester,
+  ) async {
+    final longSkill = _skill(
+      'very-long-skill-name-exceeding-normal-width-for-overflow-check-60',
+      description: 'Very detailed description that should truncate cleanly on narrow viewports',
+      scope: SkillScope.project,
+    );
+    const longSubagent = SubagentProfile(
+      id: 'very_long_custom_subagent_profile_35',
+      name: 'Extremely Long Custom Subagent Profile Name For Testing Overflow',
+      description: 'Another long description that should truncate cleanly',
+      readOnly: true,
+      builtIn: false,
+    );
+
+    // Narrow tablet/desktop layout (480px < AppBreakpoints.tablet? Check 640px for desktop row)
+    final desktopEnv = await pumpComposer(
+      tester,
+      size: const Size(640, 800),
+      skills: [longSkill],
+    );
+    await desktopEnv.settings.setSubagentProfiles([longSubagent]);
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), '/');
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(
+      find.byKey(ValueKey('composer-autocomplete-skill-${longSkill.name}')),
+      findsOneWidget,
+    );
+
+    await tester.enterText(find.byType(TextField), '@');
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(
+      find.byKey(ValueKey('composer-autocomplete-subagent-${longSubagent.id}')),
+      findsOneWidget,
+    );
+
+    // Narrow mobile layout (360px)
+    final mobileEnv = await pumpComposer(
+      tester,
+      size: const Size(360, 800),
+      skills: [longSkill],
+    );
+    await mobileEnv.settings.setSubagentProfiles([longSubagent]);
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), '/');
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    await tester.enterText(find.byType(TextField), '@');
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('dismissAutocomplete hides menu and description matches highlight in rich text', (
+    tester,
+  ) async {
+    final skills = [
+      _skill(
+        'alpha',
+        description: 'Performs specialized quantum diagnostics',
+      ),
+    ];
+    final env = await pumpComposer(tester, skills: skills);
+
+    await tester.enterText(find.byType(TextField), '/quant');
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('composer-autocomplete-menu')), findsOneWidget);
+    // Description match uses Text.rich to highlight `quant`.
+    final richMatches = tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byKey(const ValueKey('composer-autocomplete-skill-alpha')),
+            matching: find.byType(Text),
+          ),
+        )
+        .where((t) => t.textSpan != null)
+        .toList();
+    expect(richMatches, isNotEmpty);
+
+    env.mediaController.dismissAutocomplete();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('composer-autocomplete-menu')), findsNothing);
+  });
+}

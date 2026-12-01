@@ -641,4 +641,91 @@ void main() {
       expect(notified, 0);
     });
   });
+
+  group('SkillsProvider.refreshForWorkspace & cachedSkillsForInput', () {
+    late Directory home;
+
+    setUp(() async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      home = await Directory.systemTemp.createTemp('refresh_ws_home_');
+      SkillService.debugHomeDirectoryOverride = home.path;
+      SkillService.debugResetGlobalRootCache();
+    });
+
+    tearDown(() async {
+      SkillService.debugHomeDirectoryOverride = null;
+      SkillService.debugResetGlobalRootCache();
+      try {
+        await home.delete(recursive: true);
+      } catch (_) {}
+    });
+
+    test('project skill shadows global in cachedSkillsForInput while keeping globalSkills intact, and clears when switching away', () async {
+      final globalSkillDir = Directory('${home.path}/.agents/skills/shared')
+        ..createSync(recursive: true);
+      File('${globalSkillDir.path}/SKILL.md').writeAsStringSync(
+        '---\nname: shared\ndescription: global version\n---\n\nGlobal.\n',
+      );
+      final globalOnlyDir = Directory('${home.path}/.agents/skills/alpha')
+        ..createSync(recursive: true);
+      File('${globalOnlyDir.path}/SKILL.md').writeAsStringSync(
+        '---\nname: alpha\ndescription: global only\n---\n\nAlpha.\n',
+      );
+
+      final wsWithProject = await Directory.systemTemp.createTemp('ws_proj_');
+      final wsEmpty = await Directory.systemTemp.createTemp('ws_empty_');
+      addTearDown(() async {
+        await wsWithProject.delete(recursive: true);
+        await wsEmpty.delete(recursive: true);
+      });
+
+      final projShadowDir =
+          Directory('${wsWithProject.path}/.agents/skills/shared')
+            ..createSync(recursive: true);
+      File('${projShadowDir.path}/SKILL.md').writeAsStringSync(
+        '---\nname: shared\ndescription: project override\n---\n\nProj.\n',
+      );
+      final projOnlyDir =
+          Directory('${wsWithProject.path}/.agents/skills/zeta-local')
+            ..createSync(recursive: true);
+      File('${projOnlyDir.path}/SKILL.md').writeAsStringSync(
+        '---\nname: zeta-local\ndescription: local only\n---\n\nZeta.\n',
+      );
+
+      final provider = SkillsProvider();
+      await provider.refreshForWorkspace(wsWithProject.path);
+
+      // globalSkills preserves the global `shared` entry.
+      expect(
+        provider.globalSkills.map((s) => '${s.name}:${s.description}'),
+        ['alpha:global only', 'shared:global version'],
+      );
+
+      // cachedSkillsForInput merges project over global, sorted alphabetically.
+      expect(
+        provider.cachedSkillsForInput.map(
+          (s) => '${s.name}:${s.scope.name}:${s.description}',
+        ),
+        [
+          'alpha:global:global only',
+          'shared:project:project override',
+          'zeta-local:project:local only',
+        ],
+      );
+
+      var notified = 0;
+      provider.addListener(() => notified++);
+
+      // Switching to a workspace with no project skills drops project entries
+      // and restores the global `shared` entry.
+      await provider.refreshForWorkspace(wsEmpty.path);
+      expect(notified, 1);
+      expect(
+        provider.cachedSkillsForInput.map(
+          (s) => '${s.name}:${s.scope.name}:${s.description}',
+        ),
+        ['alpha:global:global only', 'shared:global:global version'],
+      );
+    });
+  });
 }

@@ -36,6 +36,8 @@ class SkillsProvider extends ChangeNotifier {
   /// read-only project skill (the input-bar menu merges project over global).
   String? _lastWorkspacePath;
 
+  int _workspaceRefreshSeq = 0;
+
   static const String _seededFlagKey = 'skills_example_seeded_v1';
 
   List<SkillDefinition> get globalSkills =>
@@ -52,6 +54,78 @@ class SkillsProvider extends ChangeNotifier {
   /// project skills). The popover/sheet refreshes at open time.
   bool get hasAnyKnownSkills =>
       _globalSkills.isNotEmpty || _lastProjectSkills.isNotEmpty;
+
+  /// Merged global + last-known project skills (project overrides global on
+  /// name collisions), sorted alphabetically for composer autocomplete.
+  List<SkillDefinition> get cachedSkillsForInput {
+    if (_globalSkills.isEmpty && _lastProjectSkills.isEmpty) {
+      return const <SkillDefinition>[];
+    }
+    final merged = <String, SkillDefinition>{
+      for (final s in _globalSkills) s.name: s,
+      for (final s in _lastProjectSkills) s.name: s,
+    };
+    final list = merged.values.toList(growable: false)
+      ..sort((a, b) => a.name.compareTo(b.name));
+    return List<SkillDefinition>.unmodifiable(list);
+  }
+
+  /// Refreshes global and project skills silently for [workspacePath] without
+  /// toggling [_loading] or throwing on IO errors (used by composer
+  /// autocomplete on conversation switch and `/` prompt start).
+  Future<void> refreshForWorkspace(String? workspacePath) async {
+    final seq = ++_workspaceRefreshSeq;
+    try {
+      final globalRoot =
+          _globalRootPath ?? await SkillService.globalSkillsRoot();
+      if (seq != _workspaceRefreshSeq) return;
+      _globalRootPath ??= globalRoot;
+      _lastWorkspacePath = workspacePath;
+
+      final globalMap = SkillService.loadSkills(globalRoot: globalRoot);
+      final nextGlobal =
+          globalMap.values
+              .where((s) => s.scope == SkillScope.global)
+              .toList(growable: false)
+            ..sort((a, b) => a.name.compareTo(b.name));
+
+      final projectMap = SkillService.skillsForContext(
+        workspacePath: workspacePath,
+        globalRoot: null,
+      );
+      final nextProject = projectMap.values.toList(growable: false)
+        ..sort((a, b) => a.name.compareTo(b.name));
+
+      final changed =
+          !_skillListsEqual(_globalSkills, nextGlobal) ||
+          !_skillListsEqual(_lastProjectSkills, nextProject);
+      _globalSkills = nextGlobal;
+      _lastProjectSkills = nextProject;
+      if (changed) {
+        notifyListeners();
+      }
+    } catch (_) {
+      // Best-effort silent refresh for autocomplete.
+    }
+  }
+
+  static bool _skillListsEqual(
+    List<SkillDefinition> a,
+    List<SkillDefinition> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final left = a[i];
+      final right = b[i];
+      if (left.name != right.name ||
+          left.description != right.description ||
+          left.scope != right.scope ||
+          left.filePath != right.filePath) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   Future<void> initialize() async {
     try {
