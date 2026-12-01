@@ -58,6 +58,21 @@ void main() {
       expect(out, contains('Re-run the tool with narrower parameters'));
     });
 
+    test('spawn_subagent gets the 68 KB window aligned with shell_run', () {
+      final inline = 'u' * (64 * 1024);
+      expect(
+        ToolResultCaps.cap(toolName: 'spawn_subagent', result: inline),
+        inline,
+      );
+
+      final oversized = 'u' * (100 * 1024);
+      final out = ToolResultCaps.cap(
+        toolName: 'spawn_subagent',
+        result: oversized,
+      );
+      expect(out.length, lessThanOrEqualTo(ToolResultCaps.subagentCapChars));
+    });
+
     test(
       'other file tools keep the default 32 KB budget and file guidance',
       () {

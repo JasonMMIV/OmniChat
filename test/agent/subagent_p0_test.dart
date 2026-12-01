@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:OmniChat/core/services/agent/agent_loop.dart';
 import 'package:OmniChat/core/services/agent/compaction/context_trim.dart';
+import 'package:OmniChat/core/services/agent/compaction/tool_result_pruner.dart';
 import 'package:OmniChat/core/services/agent/subagent.dart';
 import 'package:OmniChat/core/services/agent/subagent_profiles.dart';
 import 'package:OmniChat/core/services/agent/subagent_request.dart';
@@ -463,35 +464,39 @@ void main() {
     });
   });
 
-  group('P1-5 replay compaction', () {
-    test('a 24k summary becomes a small valid stub', () {
+  group('L0 JSON-aware subagent_result pruning & image neutralization', () {
+    test('a 24k summary becomes a valid JSON stub under the L0 threshold', () {
       final content = jsonEncode({
         'type': 'subagent_result',
         'status': 'max_steps',
-        'summary': 's' * 24000,
+        'summary': '<subagent_summary>\nHEAD_${'s' * 24000}_TAIL\n</subagent_summary>',
         'session_id': 'sub_1',
         'untrusted': true,
       });
-      final compact = compactSubagentReplay(content);
-      expect(compact.length, lessThan(2500));
-      final parsed = jsonDecode(compact) as Map;
+      final pruned = pruneToolResultText(content)!;
+      expect(pruned.length, lessThanOrEqualTo(toolResultPruneThresholdChars));
+      final parsed = jsonDecode(pruned) as Map;
       expect(parsed['status'], 'max_steps');
       expect(parsed['session_id'], 'sub_1');
-      expect(parsed['replay_truncated'], isTrue);
       expect(parsed['untrusted'], isTrue);
+      expect(parsed['summary'], contains('HEAD_'));
+      expect(parsed['summary'], contains('_TAIL'));
+      expect(parsed['summary'], contains(toolResultPruneMarker.trim()));
+      expect(pruneToolResultText(pruned), isNull);
     });
 
     test('a short payload passes through unchanged', () {
       const content = '{"type":"subagent_result","status":"finished"}';
-      expect(compactSubagentReplay(content), content);
+      expect(pruneToolResultText(content), isNull);
     });
 
-    test('malformed JSON is clipped safely', () {
-      final compact = compactSubagentReplay('z' * 5000);
-      expect(compact.length, lessThan(2500));
+    test('malformed huge text falls back to raw pruning safely', () {
+      final pruned = pruneToolResultText('z' * 15000)!;
+      expect(pruned.length, lessThanOrEqualTo(toolResultPruneThresholdChars));
+      expect(pruned, contains(toolResultPruneMarker.trim()));
     });
 
-    test('image markers are neutralized in live results and replay', () {
+    test('image markers are neutralized in live results and helper', () {
       final outcome = SubagentOutcome(
         summary: 'saw [image:/tmp/a.png]',
         stopReason: AgentRunStopReason.finished,
@@ -500,7 +505,7 @@ void main() {
       expect(json['summary'], contains('[image-ref: '));
       expect(json['summary'], isNot(contains('[image:')));
       expect(
-        compactSubagentReplay(outcome.toToolResultJson()),
+        replaceSubagentImageMarkers(outcome.toToolResultJson()),
         isNot(contains('[image:')),
       );
     });

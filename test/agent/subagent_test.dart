@@ -8,6 +8,7 @@ import 'package:OmniChat/core/services/agent/subagent.dart';
 import 'package:OmniChat/core/services/agent/subagent_context.dart';
 import 'package:OmniChat/core/services/agent/subagent_profiles.dart';
 import 'package:OmniChat/core/services/api/chat_stream_chunk.dart';
+import 'package:OmniChat/core/services/tools/tool_result_caps.dart';
 
 ChatStreamChunk _text(String content, {int total = 0}) => ChatStreamChunk(
   content: content,
@@ -392,19 +393,37 @@ void main() {
   });
 
   test('clips an oversized summary without corrupting the JSON contract', () {
+    final largeButAllowed = SubagentOutcome(
+      summary: 'y' * 50000,
+      stopReason: AgentRunStopReason.finished,
+    );
+    final largeRaw = largeButAllowed.toToolResultJson();
+    final largeJson = jsonDecode(largeRaw) as Map;
+    expect(largeJson['summary_truncated'], isNull);
+    expect(
+      ToolResultCaps.cap(toolName: spawnSubagentToolName, result: largeRaw),
+      largeRaw,
+    );
+
     final outcome = SubagentOutcome(
       summary: 'x' * (SubagentOutcome.maxSummaryChars + 500),
       stopReason: AgentRunStopReason.finished,
     );
 
-    final json = jsonDecode(outcome.toToolResultJson()) as Map;
+    final raw = outcome.toToolResultJson();
+    final json = jsonDecode(raw) as Map;
     expect(json['status'], 'finished');
     expect(json['summary_truncated'], isTrue);
     final summary = json['summary'] as String;
     expect(summary, contains('summary truncated'));
-    // The whole payload must stay inside the 32 KB tool cap, so the transport
-    // backstop never cuts the encoded JSON itself.
-    expect(outcome.toToolResultJson().length, lessThan(32768));
+    // The whole payload must stay inside the spawn_subagent 68 KB tool cap, so
+    // neither handler nor transport caps ever cut the encoded JSON itself.
+    expect(raw.length, lessThanOrEqualTo(SubagentOutcome.maxEncodedChars));
+    expect(raw.length, lessThanOrEqualTo(ToolResultCaps.subagentCapChars));
+    expect(
+      ToolResultCaps.cap(toolName: spawnSubagentToolName, result: raw),
+      raw,
+    );
   });
 
   test('system prompt demands a self-contained final summary', () {
@@ -419,9 +438,11 @@ void main() {
     expect(prompt, contains('200000 tokens'));
     expect(prompt, contains('FINAL message is the deliverable'));
     expect(prompt, contains('approval_required'));
+    expect(prompt, isNot(contains('1500')));
     final bare = buildSubagentSystemPrompt();
     expect(bare, isNot(contains('Your role:')));
     expect(bare, isNot(contains('Budget:')));
+    expect(bare, isNot(contains('1500')));
   });
 
   test('injects lightweight low-step reminder only on last 2 rounds without '
@@ -806,6 +827,7 @@ void main() {
       expect(sysPrompt, isNot(contains('approval_required')));
       expect(sysPrompt, isNot(contains('verify with tools')));
       expect(sysPrompt, isNot(contains('with your own tool calls')));
+      expect(sysPrompt, isNot(contains('1500')));
 
       final noToolsConvPrompt = buildSubagentSystemPrompt(
         hasTools: false,
@@ -816,6 +838,7 @@ void main() {
       expect(noToolsConvPrompt, isNot(contains('with your own tools')));
       expect(noToolsConvPrompt, isNot(contains('tool rounds')));
       expect(noToolsConvPrompt, isNot(contains('approval_required')));
+      expect(noToolsConvPrompt, isNot(contains('1500')));
 
       final forkMsg = buildSubagentForkTaskMessage(
         task: 'reason only',
@@ -824,6 +847,7 @@ void main() {
       expect(forkMsg, isNot(contains('[Profile:')));
       expect(forkMsg, contains('- Read-only mode:'));
       expect(forkMsg, contains('- Permitted tools: NONE.'));
+      expect(forkMsg, isNot(contains('1500')));
 
       // Narrowing a preset with non-empty instructions still surfaces the
       // explicit Read-only mode rule.

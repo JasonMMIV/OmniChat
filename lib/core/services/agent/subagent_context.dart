@@ -87,9 +87,8 @@ class SubagentParentContext {
   /// [runAgentLoop] appends the round's follow-up messages to `working`.
   ///
   /// Only `delegate_subagent` (top-level UI delegation) is skipped; completed
-  /// sibling `spawn_subagent` calls are recorded for consistency with
-  /// cross-round `working` and compacted via `compactSubagentReplay` inside
-  /// [extractParentToolEvidence].
+  /// sibling `spawn_subagent` calls are recorded and bounded uniformly by
+  /// `tool_evidence` water-filling inside [extractParentToolEvidence].
   void onToolExecuted(AgentToolCall call, String result) {
     if (call.name == delegateSubagentToolName) {
       return;
@@ -571,11 +570,7 @@ List<ToolEvidenceEntry> extractParentToolEvidence(
 
   final out = <ToolEvidenceEntry>[];
   for (final rec in active) {
-    var result = rec.result!;
-    if (rec.name == spawnSubagentToolName) {
-      result = compactSubagentReplay(result);
-    }
-    result = replaceSubagentImageMarkers(result);
+    var result = replaceSubagentImageMarkers(rec.result!);
 
     String? supersededNotice;
     if (_readInspectionTools.contains(rec.name)) {
@@ -959,9 +954,9 @@ String buildSubagentForkTaskMessage({
         'is required) may return an `approval_required` error because you '
         'cannot request user approval. Work inside the workspace or report the '
         'limitation.',
-    '- Your FINAL message is the deliverable: keep it self-contained and '
-        'concise (under 1500 words) with concrete paths, symbols, line numbers, '
-        'and verified findings.',
+    '- Your FINAL message is the deliverable: make it self-contained, match '
+        'the level of detail to the task without unnecessary filler, and '
+        'include concrete paths, symbols, line numbers, and verified findings.',
     if (evidenceBlock.isNotEmpty) ...['', evidenceBlock],
     '',
     'Task:',

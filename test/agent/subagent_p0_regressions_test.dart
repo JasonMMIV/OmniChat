@@ -491,7 +491,7 @@ void main() {
 
     test('JSON escaping cannot push the encoded payload over the cap', () {
       final outcome = SubagentOutcome(
-        summary: '"' * 24000,
+        summary: '"' * SubagentOutcome.maxSummaryChars,
         stopReason: AgentRunStopReason.finished,
       );
       final raw = outcome.toToolResultJson();

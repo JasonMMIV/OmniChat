@@ -596,8 +596,9 @@ void main() {
       expect(block, contains('tool_error'));
     });
 
-    test('compacts spawn_subagent output via compactSubagentReplay', () {
-      final longSummary = '<subagent_summary>\n${'S' * 5000}\n</subagent_summary>';
+    test('bounds spawn_subagent output via tool_evidence without 2k pre-compaction', () {
+      final longSummary =
+          '<subagent_summary>\n${'S' * 5000} [image:/tmp/x.png]\n</subagent_summary>';
       final rawJson =
           '{"status":"ok","session_id":"sess_123","summary":"${longSummary.replaceAll('\n', '\\n')}"}';
       final blocks = buildStepEvidenceBlocks(
@@ -619,7 +620,10 @@ void main() {
       final block = blocks.single;
       expect(block, contains('sess_123'));
       expect(block, contains('</subagent_summary>'));
-      expect(block.length, lessThan(4000));
+      expect(block, isNot(contains('replay_truncated')));
+      expect(block, isNot(contains('[image:')));
+      expect(block, contains('[image-ref: '));
+      expect(block.length, lessThanOrEqualTo(12000));
     });
 
     test('water-filling preserves short results while trimming huge ones within total budget', () {

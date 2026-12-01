@@ -621,19 +621,20 @@ class SubagentOutcome {
   /// Neutral transcript for follow-up sessions (P1-3). Not part of the JSON.
   final List<Map<String, dynamic>>? transcriptMessages;
 
-  /// Hard cap on the summary embedded in the tool-result JSON. The result is
-  /// a JSON contract the model parses, so the TEXT is clipped here — letting
-  /// [ToolResultCaps] cut the encoded string would corrupt the JSON.
-  static const int maxSummaryChars = 24000;
+  /// Hard cap on the summary embedded in the tool-result JSON (64 KB, aligned
+  /// with `shell_run`). The result is a JSON contract the model parses, so the
+  /// TEXT is clipped here — letting [ToolResultCaps] cut the encoded string
+  /// would corrupt the JSON.
+  static const int maxSummaryChars = 64 * 1024;
 
   /// Error strings (often an entire provider response body) are clipped for
   /// the same reason: the encoded result has to stay under the tool cap.
   static const int maxErrorChars = 2000;
 
-  /// Safety margin below [ToolResultCaps.maxCapThresholdChars] (32 KB). JSON
+  /// Encoded JSON cap matching [ToolResultCaps.subagentCapChars] (68 KB). JSON
   /// escaping can expand the summary several-fold; the encoded payload must
-  /// fit so the transport backstop never cuts it mid-JSON.
-  static const int maxEncodedChars = 30000;
+  /// fit so neither handler nor transport caps ever cut it mid-JSON.
+  static const int maxEncodedChars = 68 * 1024;
 
   /// Stable status string surfaced to the parent model.
   String get status {
@@ -726,9 +727,23 @@ class SubagentOutcome {
       });
     }
 
+    int safePrefixEnd(String s, int limit) {
+      if (limit <= 0) return 0;
+      if (limit >= s.length) return s.length;
+      final prev = s.codeUnitAt(limit - 1);
+      final next = s.codeUnitAt(limit);
+      if (prev >= 0xD800 &&
+          prev <= 0xDBFF &&
+          next >= 0xDC00 &&
+          next <= 0xDFFF) {
+        return limit - 1;
+      }
+      return limit;
+    }
+
     var truncated = renderedSummary.length > maxSummaryChars;
     var text = truncated
-        ? '${renderedSummary.substring(0, maxSummaryChars)}\n\n'
+        ? '${renderedSummary.substring(0, safePrefixEnd(renderedSummary, maxSummaryChars))}\n\n'
               '[... summary truncated — ${renderedSummary.length} chars total ...]'
         : renderedSummary;
     var json = encode(text, truncated: truncated);
@@ -739,7 +754,10 @@ class SubagentOutcome {
       while (json.length > maxEncodedChars && limit > 0 && attempts < 64) {
         attempts++;
         limit = (limit * 3) ~/ 4;
-        final keep = math.min(limit, renderedSummary.length);
+        final keep = safePrefixEnd(
+          renderedSummary,
+          math.min(limit, renderedSummary.length),
+        );
         text = keep <= 0
             ? ''
             : '${renderedSummary.substring(0, keep)}\n\n'
@@ -1831,64 +1849,6 @@ String replaceSubagentImageMarkers(String text) {
   return text.replaceAll('[image:', '[image-ref: ');
 }
 
-/// Compress a persisted `spawn_subagent` result for cross-turn replay (P1-5).
-///
-/// Keeps the contract fields and a 2k-char summary / 500-char error, and marks
-/// the stub `replay_truncated`. Short payloads pass through unchanged, and a
-/// malformed payload is safely clipped rather than dropped.
-String compactSubagentReplay(String content, {int maxSummaryChars = 2000}) {
-  final sanitized = replaceSubagentImageMarkers(content);
-  if (sanitized.length <= maxSummaryChars) return sanitized;
-
-  String clip(String value, int max) {
-    if (value.length <= max) return value;
-    return '${value.substring(0, max)}\n[... truncated ...]';
-  }
-
-  Object? decoded;
-  try {
-    decoded = jsonDecode(sanitized);
-  } catch (_) {
-    decoded = null;
-  }
-  if (decoded is! Map) {
-    return clip(sanitized, maxSummaryChars);
-  }
-  final parsed = decoded.map((key, value) => MapEntry(key.toString(), value));
-  final rawSummary = (parsed['summary'] ?? '').toString();
-  final summaryWasClipped = rawSummary.length > maxSummaryChars;
-  var replaySummary = clip(rawSummary, maxSummaryChars);
-  // Keep the untrusted wrapper balanced in the replayed context: clipping can
-  // otherwise leave an opening tag without its closing tag.
-  if (replaySummary.contains('<subagent_summary>') &&
-      !replaySummary.contains('</subagent_summary>')) {
-    replaySummary = '$replaySummary\n</subagent_summary>';
-  }
-  final out = <String, dynamic>{
-    'type': parsed['type'] ?? 'subagent_result',
-    'status': parsed['status'],
-    'summary': replaySummary,
-    'summary_source': parsed['summary_source'],
-    'partial': parsed['partial'],
-    'context_trimmed': parsed['context_trimmed'],
-    'steps': parsed['steps'],
-    'tool_calls': parsed['tool_calls'],
-    'tokens': parsed['tokens'],
-    if (summaryWasClipped) 'summary_truncated': true,
-    if (parsed['session_id'] != null) 'session_id': parsed['session_id'],
-    if (parsed['profile'] != null) 'profile': parsed['profile'],
-    'untrusted': parsed['untrusted'] ?? true,
-    'replay_truncated': true,
-    if (parsed['error'] != null) 'error': clip(parsed['error'].toString(), 500),
-    if (parsed['note'] != null) 'note': clip(parsed['note'].toString(), 300),
-  };
-  try {
-    return jsonEncode(out);
-  } catch (_) {
-    return clip(sanitized, maxSummaryChars);
-  }
-}
-
 /// Strip any trailing unpaired `assistant(tool_calls)` (or dangling `tool`
 /// results) from a preserved session transcript so resuming never fails
 /// provider tool-call pairing checks.
@@ -2067,8 +2027,8 @@ String buildSubagentSystemPrompt({
           'you did, the concrete results (quote values, paths, snippets and '
           'line numbers that matter), and any limitations. The parent cannot '
           'see anything else you produced.',
-      '- Keep the summary concise (under 1500 words) and never claim work you '
-          'did not verify with tools.',
+      '- Match the level of detail to the task without unnecessary filler, and '
+          'never claim work you did not verify with tools.',
     ] else ...[
       '- No tools are available for this task; complete it directly from '
           'the context provided.',
@@ -2078,8 +2038,8 @@ String buildSubagentSystemPrompt({
       '- Your FINAL message is the deliverable: a self-contained summary of your '
           'concrete results and any limitations. The parent cannot see anything '
           'else you produced.',
-      '- Keep the summary concise (under 1500 words) and never fabricate facts '
-          'or claim actions you did not perform.',
+      '- Match the level of detail to the task without unnecessary filler, and '
+          'never fabricate facts or claim actions you did not perform.',
     ],
   ].join('\n');
 }

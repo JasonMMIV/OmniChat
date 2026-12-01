@@ -35,6 +35,10 @@ class ToolResultCaps {
   /// Shell output is inlined up to 64 KB; 4 KB of JSON overhead is enough.
   static const int shellCapChars = 68 * 1024;
 
+  /// Subagent summaries are capped at 64 KB with ~4 KB reserved for the JSON
+  /// envelope and escaping overhead (aligned with [shellCapChars]).
+  static const int subagentCapChars = 68 * 1024;
+
   /// The widest per-tool budget. The transport backstop uses this so it can
   /// never re-cut a payload the handler already capped to a per-tool limit.
   static const int maxCapThresholdChars = fileReadCapChars;
@@ -45,6 +49,7 @@ class ToolResultCaps {
     if (toolName == 'shell_run' || toolName == 'shell_exec') {
       return shellCapChars;
     }
+    if (toolName == 'spawn_subagent') return subagentCapChars;
     return capThresholdChars;
   }
 

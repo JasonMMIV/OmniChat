@@ -63,7 +63,7 @@ void main() {
         jsonEncode({
           'type': 'subagent_result',
           'status': 'finished',
-          'summary': '<subagent_summary>\n${'X' * 2500}\n</subagent_summary>',
+          'summary': '<subagent_summary>\n${'X' * 2500} [image:/tmp/a.png]\n</subagent_summary>',
           'summary_source': 'final',
           'partial': false,
           'context_trimmed': false,
@@ -89,7 +89,10 @@ void main() {
       expect(evidence1[0].name, 'file_read');
       expect(evidence1[0].result, 'int x = 1;');
       expect(evidence1[1].name, spawnSubagentToolName);
-      expect(evidence1[1].result, contains('"replay_truncated":true'));
+      expect(evidence1[1].result, isNot(contains('replay_truncated')));
+      expect(evidence1[1].result, contains('X' * 2500));
+      expect(evidence1[1].result, isNot(contains('[image:')));
+      expect(evidence1[1].result, contains('[image-ref: '));
       expect(evidence1[1].result, contains('</subagent_summary>'));
 
       // Multi-round lifecycle: round 1 starts -> clears round-0 buffer ->

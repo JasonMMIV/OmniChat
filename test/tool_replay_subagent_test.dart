@@ -2,13 +2,14 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:OmniChat/core/services/agent/compaction/tool_result_pruner.dart';
 import 'package:OmniChat/core/services/agent/subagent.dart';
 import 'package:OmniChat/core/services/chat/tool_replay.dart';
 
 void main() {
-  group('spawn_subagent replay compaction (P1-5)', () {
-    test('a large persisted result is compacted by buildToolReplayPairs', () {
-      final summary = 'a' * 24000;
+  group('spawn_subagent replay & L0 JSON-aware pruning', () {
+    test('a large persisted result passes through buildToolReplayPairs without 2k pre-compaction', () {
+      final summary = '<subagent_summary>\nHEAD_${'a' * 24000}_TAIL\n</subagent_summary>';
       final content = jsonEncode({
         'type': 'subagent_result',
         'status': 'max_steps',
@@ -34,11 +35,44 @@ void main() {
       ], messageId: 'm1');
 
       expect(pairs, hasLength(1));
-      expect(pairs.single.content.length, lessThan(2500));
-      final parsed = jsonDecode(pairs.single.content) as Map;
+      expect(pairs.single.content, content);
+      expect(pairs.single.content, isNot(contains('replay_truncated')));
+
+      final messages = <Map<String, dynamic>>[
+        {'role': 'tool', 'name': spawnSubagentToolName, 'tool_call_id': 'call_1', 'content': pairs.single.content},
+      ];
+      applyToolResultMiddlePrune(messages);
+      final pruned = messages.single['content'] as String;
+      expect(pruned.length, lessThanOrEqualTo(toolResultPruneThresholdChars));
+      final parsed = jsonDecode(pruned) as Map;
       expect(parsed['status'], 'max_steps');
       expect(parsed['session_id'], 'sub_1');
-      expect(parsed['replay_truncated'], isTrue);
+      expect(parsed['profile'], 'explore');
+      expect(parsed['untrusted'], isTrue);
+      final prunedSummary = parsed['summary'] as String;
+      expect(prunedSummary, startsWith('<subagent_summary>'));
+      expect(prunedSummary, endsWith('</subagent_summary>'));
+      expect(prunedSummary, contains('HEAD_'));
+      expect(prunedSummary, contains('_TAIL'));
+    });
+
+    test('legacy image markers in persisted spawn_subagent results are neutralized on replay', () {
+      final content = jsonEncode({
+        'type': 'subagent_result',
+        'status': 'finished',
+        'summary': 'found [image:/tmp/secret.png]',
+      });
+      final pairs = buildToolReplayPairs([
+        {
+          'id': 'call_img',
+          'name': spawnSubagentToolName,
+          'arguments': {'task': 'x'},
+          'content': content,
+          'approvalState': 'auto',
+        },
+      ], messageId: 'm1');
+      expect(pairs.single.content, isNot(contains('[image:')));
+      expect(pairs.single.content, contains('[image-ref: '));
     });
 
     test('other tools are replayed untouched', () {

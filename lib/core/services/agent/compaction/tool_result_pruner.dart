@@ -9,6 +9,8 @@
 // assembled projection, never Hive history).
 library;
 
+import 'dart:convert';
+
 /// Results longer than this (chars) get middle-pruned.
 const int toolResultPruneThresholdChars = 8192;
 
@@ -35,17 +37,126 @@ int _safeCutIndex(String text, int index) {
   return index;
 }
 
+String _middlePruneRaw(
+  String text, {
+  int headChars = toolResultPruneHeadChars,
+  int tailChars = toolResultPruneTailChars,
+}) {
+  if (text.length <= headChars + tailChars + toolResultPruneMarker.length) {
+    return text;
+  }
+  final headEnd = _safeCutIndex(text, headChars);
+  final tailStart = _safeCutIndex(text, text.length - tailChars);
+  if (tailStart <= headEnd) return text;
+  return '${text.substring(0, headEnd)}$toolResultPruneMarker${text.substring(tailStart)}';
+}
+
+String? _tryPruneSubagentResultJson(String content) {
+  if (!content.trimLeft().startsWith('{') ||
+      !content.contains('"subagent_result"')) {
+    return null;
+  }
+  Object? decoded;
+  try {
+    decoded = jsonDecode(content);
+  } catch (_) {
+    return null;
+  }
+  if (decoded is! Map || decoded['type'] != 'subagent_result') return null;
+
+  final map = decoded.map((k, v) => MapEntry(k.toString(), v));
+
+  void capAuxField(String key, int maxLen) {
+    final val = map[key];
+    if (val is! String || val.length <= maxLen) return;
+    final headChars = (maxLen * 4) ~/ 5;
+    final tailChars = maxLen - headChars;
+    map[key] = _middlePruneRaw(val, headChars: headChars, tailChars: tailChars);
+  }
+
+  final rawSummary = map['summary'];
+  if (rawSummary is! String) {
+    capAuxField('error', 500);
+    capAuxField('note', 300);
+    try {
+      final encoded = jsonEncode(map);
+      return encoded.length <= toolResultPruneThresholdChars ? encoded : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  const openTag = '<subagent_summary>';
+  const closeTag = '</subagent_summary>';
+  var hasWrapper = false;
+  var inner = rawSummary;
+  if (rawSummary.startsWith(openTag) && rawSummary.endsWith(closeTag)) {
+    hasWrapper = true;
+    inner = rawSummary.substring(openTag.length, rawSummary.length - closeTag.length);
+    if (inner.startsWith('\n')) inner = inner.substring(1);
+    if (inner.endsWith('\n')) inner = inner.substring(0, inner.length - 1);
+  } else if (rawSummary.trimLeft().startsWith(openTag)) {
+    hasWrapper = true;
+    final trimmed = rawSummary.trimLeft();
+    inner = trimmed.substring(openTag.length);
+    if (inner.trimRight().endsWith(closeTag)) {
+      final r = inner.trimRight();
+      inner = r.substring(0, r.length - closeTag.length);
+    }
+    inner = inner.trim();
+  }
+
+  String wrap(String body) =>
+      hasWrapper ? '$openTag\n$body\n$closeTag' : body;
+
+  String encodeWith(String body) {
+    map['summary'] = wrap(body);
+    return jsonEncode(map);
+  }
+
+  try {
+    var headBudget = toolResultPruneHeadChars;
+    var tailBudget = toolResultPruneTailChars;
+    var encoded = encodeWith(
+      _middlePruneRaw(inner, headChars: headBudget, tailChars: tailBudget),
+    );
+    if (encoded.length > toolResultPruneThresholdChars) {
+      capAuxField('error', 500);
+      capAuxField('note', 300);
+      encoded = encodeWith(
+        _middlePruneRaw(inner, headChars: headBudget, tailChars: tailBudget),
+      );
+    }
+    var attempts = 0;
+    while (encoded.length > toolResultPruneThresholdChars &&
+        (headBudget + tailBudget) > 0 &&
+        attempts < 32) {
+      attempts++;
+      headBudget = (headBudget * 3) ~/ 4;
+      tailBudget = (tailBudget * 3) ~/ 4;
+      final candidate = (headBudget + tailBudget) == 0
+          ? toolResultPruneMarker.trim()
+          : _middlePruneRaw(
+              inner,
+              headChars: headBudget,
+              tailChars: tailBudget,
+            );
+      encoded = encodeWith(candidate);
+    }
+    return encoded.length <= toolResultPruneThresholdChars ? encoded : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Returns the pruned text, or `null` when [content] is at or below the
 /// threshold (also covers already-pruned results — the pruned form is
 /// ~5.2k chars, well under the threshold, so re-pruning is a no-op).
 String? pruneToolResultText(String content) {
   if (content.length <= toolResultPruneThresholdChars) return null;
-  final headEnd = _safeCutIndex(content, toolResultPruneHeadChars);
-  final head = content.substring(0, headEnd);
-  final tailStart =
-      _safeCutIndex(content, content.length - toolResultPruneTailChars);
-  final tail = tailStart < headEnd ? '' : content.substring(tailStart);
-  return '$head$toolResultPruneMarker$tail';
+  final jsonPruned = _tryPruneSubagentResultJson(content);
+  if (jsonPruned != null) return jsonPruned;
+  return _middlePruneRaw(content);
 }
 
 /// L0 pass over a neutral message list: middle-prune every `role:'tool'`

@@ -424,7 +424,9 @@ List<String> buildStepEvidenceBlocks({
   perCallResultCap: perCallResultCap,
   excludedTools: aiTeamExcludedEvidenceTools,
   resultTransform: (toolName, rawResult) =>
-      toolName == spawnSubagentToolName ? compactSubagentReplay(rawResult) : rawResult,
+      toolName == spawnSubagentToolName
+          ? replaceSubagentImageMarkers(rawResult)
+          : rawResult,
 );
 
 /// Pure-Dart message assembler for AI Team proposers, chain critics, and
