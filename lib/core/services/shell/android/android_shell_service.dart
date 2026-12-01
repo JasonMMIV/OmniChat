@@ -14,6 +14,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
+import '../../agent/subagent_scheduler.dart';
 import '../../file/session_outputs.dart';
 import '../../tools/tool_result_caps.dart';
 import '../changed_files.dart';
@@ -94,9 +95,66 @@ class AndroidShellService {
     };
   }
 
+  /// Process-wide single-slot gate for PRoot.
+  ///
+  /// `execute` is static and reachable from several workspaces, the main agent
+  /// and (since the parallel-subagent plan) multiple read-only helpers at the
+  /// same time. PRoot itself is single-instance, so the queue is authoritative:
+  /// no two `shell_exec` commands may overlap. Queued callers honour the
+  /// [CliCancellationToken] (a Stop while waiting must not run the command).
+  static final GlobalSemaphore _shellGate = GlobalSemaphore();
+
+  /// Visible for tests: how many commands are running / waiting right now.
+  static int get debugInFlight => _shellGate.inUse;
+  static int get debugQueued => _shellGate.waiting;
+
   /// Execute one command. Approval is checked again here as defense in depth;
   /// the tool handler normally asks before this method is reached.
+  ///
+  /// Serialized: the single PRoot lane is acquired before anything else so a
+  /// cancelled waiter never touches the filesystem.
   static Future<String> execute(
+    Map<String, dynamic> args, {
+    required String workspacePath,
+    bool allowAll = false,
+    String? conversationId,
+    String? toolCallId,
+    String? approvedCommand,
+    CliCancellationToken? cancellation,
+  }) async {
+    final lease = await _shellGate.acquire(
+      limit: 1,
+      abort: cancellation?.whenCancelled,
+      // Short-circuit a Stop that arrived before the call: with an idle gate
+      // there is no waiter to abort, so without this predicate the run would
+      // still enter `_executeUnlocked` and touch the filesystem/registry.
+      isAborted: cancellation == null ? null : () => cancellation.isCancelled,
+    );
+    if (lease == null) {
+      return _error(
+        'cancelled',
+        'The command was cancelled before it started.',
+        extra: <String, dynamic>{
+          'command': (args['command'] ?? '').toString(),
+        },
+      );
+    }
+    try {
+      return await _executeUnlocked(
+        args,
+        workspacePath: workspacePath,
+        allowAll: allowAll,
+        conversationId: conversationId,
+        toolCallId: toolCallId,
+        approvedCommand: approvedCommand,
+        cancellation: cancellation,
+      );
+    } finally {
+      lease.release();
+    }
+  }
+
+  static Future<String> _executeUnlocked(
     Map<String, dynamic> args, {
     required String workspacePath,
     bool allowAll = false,

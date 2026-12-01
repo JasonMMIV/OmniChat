@@ -37,6 +37,122 @@ const Set<String> subagentWriteToolNames = <String>{
   'write_todos',
 };
 
+/// Strict pure-read whitelist (docs/子代理並行實作計畫.md PR 3).
+///
+/// A helper may run in parallel with its siblings ONLY when every tool it can
+/// actually execute is in this set (or it has no tools at all). The whitelist
+/// deliberately replaces the old `subagentWriteToolNames` blacklist for the
+/// parallel decision: an MCP tool the app has never seen (Slack, a database,
+/// Playwright…) is treated as write-capable and therefore serial. Read-only
+/// profiles that expose an MCP tool lose the parallel fast path — a safe
+/// regression, never a correctness bug.
+const Set<String> subagentPureReadToolNames = <String>{
+  'file_read',
+  'file_list',
+  'file_grep',
+  'file_search',
+  'file_info',
+  'file_view_image',
+  'file_extract_text',
+  'get_console_errors',
+  'web_fetch',
+  'search_web',
+  'skill',
+};
+
+/// Tool-name aliases accepted by the read-only predicate.
+///
+/// `WebFetchTool.aliases` is the authority for fetch names, but importing that
+/// file would drag Flutter/provider dependencies into this pure-Dart module.
+/// The registry below mirrors it (plus the legacy search aliases) and
+/// `subagent_profiles_test.dart` pins the two tables together so they cannot
+/// drift silently.
+const Map<String, String> subagentToolAliases = <String, String>{
+  'read_page': 'web_fetch',
+  'fetch_url': 'web_fetch',
+  'kelivo_fetch': 'web_fetch',
+  'fetch_html': 'web_fetch',
+  'fetch_markdown': 'web_fetch',
+  'fetch_txt': 'web_fetch',
+  'fetch_json': 'web_fetch',
+  'web_search': 'search_web',
+  'google_search': 'search_web',
+};
+
+/// Canonical handler name for [name] (alias table above).
+String canonicalSubagentToolName(String name) =>
+    subagentToolAliases[name] ?? name;
+
+/// Intersect the three allowlist sources into the effective child allowlist.
+///
+/// Single implementation shared by the execution path and the parallel
+/// predicate (docs/子代理並行實作計畫.md PR 3/4) so the two can never disagree
+/// about what a helper may run:
+///
+/// * `null` from all sources means "every eligible child tool";
+/// * [SubagentProfile.allowedTools], the resumed session's snapshot and the
+///   caller's `allowed_tools` are intersected (monotonic narrowing only);
+/// * base-excluded names are always dropped, and a read-only run also drops
+///   every write/shell/memory tool;
+/// * when [availableChildNames] is non-empty the result is restricted to tools
+///   the parent actually advertised (empty = keep the requested names so the
+///   handler can report a precise error).
+Set<String>? resolveEffectiveAllowedTools({
+  required Set<String>? profileAllowed,
+  Set<String>? sessionAllowed,
+  Set<String>? requested,
+  required bool readOnly,
+  Set<String>? availableChildNames,
+  required Set<String> baseExcluded,
+}) {
+  Set<String>? effective = profileAllowed?.toSet();
+  if (sessionAllowed != null) {
+    effective = effective == null
+        ? Set<String>.of(sessionAllowed)
+        : effective.intersection(sessionAllowed);
+  }
+  if (requested != null) {
+    effective = effective == null
+        ? Set<String>.of(requested)
+        : effective.intersection(requested);
+  }
+  if (effective == null) return null;
+  effective.removeWhere(baseExcluded.contains);
+  if (readOnly) {
+    effective.removeWhere(subagentWriteToolNames.contains);
+  }
+  if (availableChildNames != null && availableChildNames.isNotEmpty) {
+    effective = effective.intersection(availableChildNames);
+  }
+  return effective;
+}
+
+/// True when the ACTUAL executed child tool list is pure-read.
+///
+/// [childTools] must be the list that `resolveSubagentLaunch()` derived and
+/// that is handed to the child handler — NOT the Cache-Safe Fork `wireTools`,
+/// which intentionally keeps the parent's unfiltered tool array to preserve
+/// the KV-cache prefix. Judging the wire list would silently disable
+/// parallelism for a full-fork reviewer.
+///
+/// Any MCP / unknown tool returns false even when the profile is marked
+/// `read_only` (execution-time refusal protects the call, but the scheduler
+/// must not assume it is safe to run beside a writer).
+bool isSubagentReadOnlyEffective({
+  required List<Map<String, dynamic>> childTools,
+}) {
+  for (final def in childTools) {
+    final fn = def['function'];
+    if (fn is! Map) continue;
+    final raw = (fn['name'] ?? '').toString().trim();
+    if (raw.isEmpty) continue;
+    if (!subagentPureReadToolNames.contains(canonicalSubagentToolName(raw))) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /// How much parent-conversation context a helper inherits on a fresh spawn.
 ///
 /// Ordered from strictest (`none`) to broadest (`full` cache-safe fork).

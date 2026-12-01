@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -277,6 +278,153 @@ void main() {
           jsonDecode(SearchDispatcher.buildAggregateErrorJson(out.failures))
               as Map<String, dynamic>;
       expect(decoded['error'], 'No search services configured');
+    });
+  });
+
+  group('parallel dispatch (PR 2)', () {
+    test('concurrent dispatches claim different round-robin providers', () async {
+      final dispatcher = SearchDispatcher();
+      final seen = <String>[];
+      Future<SearchDispatchOutcome<String>> run() =>
+          dispatcher.dispatch<String>(
+            candidates: candidates,
+            mode: SearchDispatchMode.roundRobin,
+            attempt: (c) async {
+              seen.add(c.id);
+              await Future<void>.delayed(const Duration(milliseconds: 20));
+              return 'ok:${c.id}';
+            },
+          );
+      final results = await Future.wait(<Future<SearchDispatchOutcome<String>>>[
+        run(),
+        run(),
+        run(),
+      ]);
+      // The cursor is claimed before the async attempt, so three simultaneous
+      // dispatches fan out over three different providers.
+      expect(seen.toSet(), <String>{'a', 'b', 'c'});
+      expect(seen, hasLength(3));
+      expect(results.every((r) => r.succeeded), isTrue);
+    });
+
+    test('one provider never runs two attempts at the same time', () async {
+      final dispatcher = SearchDispatcher();
+      var active = 0;
+      var maxActive = 0;
+      Future<SearchDispatchOutcome<String>> run() =>
+          dispatcher.dispatch<String>(
+            candidates: const <SearchDispatchCandidate>[
+              SearchDispatchCandidate(id: 'a', name: 'Alpha'),
+            ],
+            mode: SearchDispatchMode.fallback,
+            attempt: (c) async {
+              active++;
+              if (active > maxActive) maxActive = active;
+              await Future<void>.delayed(const Duration(milliseconds: 20));
+              active--;
+              return 'ok';
+            },
+          );
+      await Future.wait(<Future<SearchDispatchOutcome<String>>>[
+        run(),
+        run(),
+        run(),
+      ]);
+      expect(maxActive, 1);
+    });
+
+    test('skips a provider that entered cooldown while queued', () async {
+      var now = DateTime(2026, 1, 1, 12);
+      final dispatcher = SearchDispatcher(clock: () => now);
+      final started = Completer<void>();
+      final slowFail = dispatcher.dispatch<String>(
+        candidates: candidates,
+        mode: SearchDispatchMode.fallback,
+        attempt: (c) async {
+          if (c.id == 'a') {
+            if (!started.isCompleted) started.complete();
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+            throw Exception('HTTP 429 too many requests');
+          }
+          return 'ok:${c.id}';
+        },
+      );
+      await started.future;
+      // Ordered while 'a' was still healthy; by the time it holds the gate the
+      // previous request has cooled the vendor down, so it must be skipped.
+      final queued = dispatcher.dispatch<String>(
+        candidates: candidates,
+        mode: SearchDispatchMode.fallback,
+        attempt: (c) async => 'ok:${c.id}',
+      );
+      final first = await slowFail;
+      final second = await queued;
+      expect(first.provider?.id, 'b');
+      expect(second.provider?.id, 'b');
+      expect(second.failures.first.candidate.id, 'a');
+      expect(second.failures.first.kind, SearchFailureKind.rateLimit);
+      expect(second.fallbackFrom?.id, 'a');
+    });
+
+    test('still tries the only provider when everything is cooling', () async {
+      var now = DateTime(2026, 1, 1, 12);
+      final dispatcher = SearchDispatcher(clock: () => now);
+      await dispatcher.dispatch<String>(
+        candidates: candidates,
+        mode: SearchDispatchMode.fallback,
+        attempt: (c) async => throw Exception('429 rate limit'),
+      );
+      expect(candidates.every((c) => dispatcher.isInCooldown(c.id)), isTrue);
+      var calls = 0;
+      final out = await dispatcher.dispatch<String>(
+        candidates: candidates,
+        mode: SearchDispatchMode.fallback,
+        attempt: (c) async {
+          calls++;
+          return 'ok:${c.id}';
+        },
+      );
+      expect(out.succeeded, isTrue);
+      expect(calls, 1);
+      now = now.add(const Duration(seconds: 61));
+    });
+
+    test('minProviderInterval spaces two requests to the same vendor', () async {
+      final dispatcher = SearchDispatcher(
+        minProviderInterval: const Duration(milliseconds: 60),
+      );
+      const single = <SearchDispatchCandidate>[
+        SearchDispatchCandidate(id: 'a', name: 'Alpha'),
+      ];
+      await dispatcher.dispatch<String>(
+        candidates: single,
+        mode: SearchDispatchMode.fallback,
+        attempt: (c) async => 'ok',
+      );
+      final stopwatch = Stopwatch()..start();
+      await dispatcher.dispatch<String>(
+        candidates: single,
+        mode: SearchDispatchMode.fallback,
+        attempt: (c) async => 'ok',
+      );
+      stopwatch.stop();
+      expect(stopwatch.elapsedMilliseconds, greaterThanOrEqualTo(40));
+    });
+
+    test('delegates to an injected shared cooldown table', () async {
+      final shared = ProviderCooldown(duration: const Duration(seconds: 60));
+      final dispatcher = SearchDispatcher(cooldown: shared);
+      await dispatcher.dispatch<String>(
+        candidates: candidates,
+        mode: SearchDispatchMode.fallback,
+        attempt: (c) async {
+          if (c.id == 'a') throw Exception('429 rate limit');
+          return 'ok:${c.id}';
+        },
+      );
+      // One table: the dispatcher's view and the shared instance agree.
+      expect(dispatcher.isInCooldown('a'), isTrue);
+      expect(shared.isCoolingDown('a'), isTrue);
     });
   });
 }

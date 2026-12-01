@@ -2,10 +2,248 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 
 import 'transient_stream_error.dart';
+
+// Kept for existing importers (`chat_actions`, tests): the exception lives in
+// a dependency-free module so the pure-Dart subagent runner can share it.
+export 'stream_cancellation.dart';
+
+/// An HTTP failure that keeps the status code, the raw body and the response
+/// headers on the exception itself.
+///
+/// Before this type the transport threw a bare `HttpException('HTTP …')` and
+/// the retry classifier had to recover the status code with a regex over the
+/// message. `Retry-After` was not reachable at all, so a rate-limited subagent
+/// could not honour the provider's backoff hint (docs/子代理並行實作計畫.md
+/// PR 1).
+///
+/// [message] and [toString] are deliberately byte-identical to the legacy
+/// `HttpException` shapes: [extractStatusCode] reads `HTTP <code>` out of
+/// `message` and `isTransientNetworkError` substring-matches it, so the
+/// existing classification (and every downstream UI string) must not change.
+class ApiHttpException implements HttpException {
+  ApiHttpException(
+    this.statusCode,
+    this.body, {
+    Map<String, String>? headers,
+  }) : headers = <String, String>{
+         if (headers != null)
+           for (final entry in headers.entries)
+             entry.key.toLowerCase(): entry.value,
+       };
+
+  final int statusCode;
+  final String body;
+
+  /// Response headers with lower-cased keys (see [extractRetryAfterMs]).
+  final Map<String, String> headers;
+
+  @override
+  String get message => 'HTTP $statusCode: $body';
+
+  @override
+  Uri? get uri => null;
+
+  @override
+  String toString() => 'HttpException: $message';
+}
+
+/// Mutable per-run accounting for 429 waits.
+///
+/// A subagent run may span several rounds; each `Retry-After` sleep must count
+/// against ONE cumulative budget. The budget is deliberately mutable and kept
+/// outside [StreamRetryPolicy] so the policy object itself stays immutable.
+class RateLimitWaitBudget {
+  RateLimitWaitBudget({required this.maxTotalMs});
+
+  /// Upper bound over the whole run (subagents: 120 s).
+  final int maxTotalMs;
+
+  int _usedMs = 0;
+
+  /// Time already spent sleeping on 429 responses in this run.
+  int get usedMs => _usedMs;
+
+  /// Reserve [delayMs] if it still fits; a refusal never accrues.
+  bool tryConsume(int delayMs) {
+    final next = _usedMs + delayMs;
+    if (next > maxTotalMs) return false;
+    _usedMs = next;
+    return true;
+  }
+}
+
+/// Immutable L1 retry settings.
+///
+/// [StreamRetryPolicy.standard] reproduces the historical behaviour exactly
+/// (3 retries, 1 s→8 s with jitter delegated to
+/// [StreamRetryConfig.computeBackoffDelayMs], `Retry-After` ignored) so the
+/// main conversation, Answer Review, AI Team and voice paths are untouched.
+/// [StreamRetryPolicy.subagent] is the only place that diverges: transient
+/// 429s get a longer budget, `Retry-After` is honoured (clamped to 60 s), and
+/// a run-wide [RateLimitWaitBudget] caps the total wait at 120 s.
+class StreamRetryPolicy {
+  const StreamRetryPolicy({
+    this.maxRetries = StreamRetryConfig.maxRetriesPerMessage,
+    this.max429Retries = StreamRetryConfig.maxRetriesPerMessage,
+    this.rateLimitBackoffBaseMs = 2000,
+    this.rateLimitBackoffMaxMs = 16000,
+    this.respectRetryAfter = false,
+    this.maxRetryAfterMs = 60000,
+    this.waitBudget,
+    this.onRateLimited,
+  });
+
+  /// Default policy — byte-for-byte the pre-PR1 behaviour.
+  static const StreamRetryPolicy standard = StreamRetryPolicy();
+
+  /// Subagent policy: honour `Retry-After`, tolerate up to 6 transient 429s
+  /// and charge every sleep to [waitBudget] (120 s per run in production).
+  factory StreamRetryPolicy.subagent({
+    void Function(int? retryAfterMs)? onRateLimited,
+    RateLimitWaitBudget? waitBudget,
+  }) => StreamRetryPolicy(
+    max429Retries: 6,
+    rateLimitBackoffBaseMs: 2000,
+    rateLimitBackoffMaxMs: 16000,
+    respectRetryAfter: true,
+    maxRetryAfterMs: 60000,
+    waitBudget: waitBudget,
+    onRateLimited: onRateLimited,
+  );
+
+  /// Retries allowed for a non-429 transient failure.
+  final int maxRetries;
+
+  /// Retries allowed for a transient 429 (subagents only).
+  final int max429Retries;
+
+  final int rateLimitBackoffBaseMs;
+  final int rateLimitBackoffMaxMs;
+
+  /// When false (standard), `Retry-After` is ignored entirely.
+  final bool respectRetryAfter;
+
+  /// Ceiling for a single `Retry-After` sleep.
+  final int maxRetryAfterMs;
+
+  /// Optional run-wide 429 wait budget (subagents).
+  final RateLimitWaitBudget? waitBudget;
+
+  /// Called once per observed 429 so the driver can degrade the provider.
+  final void Function(int? retryAfterMs)? onRateLimited;
+
+  int retriesFor({required bool rateLimited}) =>
+      rateLimited ? max429Retries : maxRetries;
+
+  /// Delay before the next attempt.
+  ///
+  /// [StreamRetryPolicy.standard] (`respectRetryAfter: false`) delegates
+  /// EVERY failure — 429 included — to
+  /// [StreamRetryConfig.computeBackoffDelayMs], so its timing is byte-identical
+  /// to the pre-PR1 behaviour (1 s→8 s with jitter). Only the subagent policy
+  /// uses the rate-limit curve and, when enabled, takes the larger of the
+  /// computed delay and the provider's `Retry-After`, clamped to
+  /// [maxRetryAfterMs].
+  int backoffDelayMs(
+    int attempt, {
+    required bool rateLimited,
+    int? retryAfterMs,
+  }) {
+    if (!rateLimited || !respectRetryAfter) {
+      return StreamRetryConfig.computeBackoffDelayMs(attempt);
+    }
+    final base = math.min(
+      rateLimitBackoffBaseMs * math.pow(2, attempt.clamp(0, 8)).toInt(),
+      rateLimitBackoffMaxMs,
+    );
+    final hinted = retryAfterMs ?? 0;
+    final merged = math.max(base, hinted);
+    return merged.clamp(0, maxRetryAfterMs);
+  }
+}
+
+/// Extract the provider-suggested delay from [error].
+///
+/// Supports `retry-after-ms` (milliseconds), integer `retry-after` seconds and
+/// the HTTP-date form. Header keys are compared case-insensitively (the
+/// transport lower-cases them; [ApiHttpException] lower-cases defensively).
+int? extractRetryAfterMs(Object error, {DateTime? now}) {
+  final headers = _responseHeaders(error);
+  if (headers == null || headers.isEmpty) return null;
+  final clock = now ?? DateTime.now();
+
+  final msRaw = headers['retry-after-ms'];
+  if (msRaw != null) {
+    final ms = int.tryParse(msRaw.trim());
+    if (ms != null && ms >= 0) return ms;
+  }
+
+  final raw = headers['retry-after'];
+  if (raw == null) return null;
+  final value = raw.trim();
+  if (value.isEmpty) return null;
+  final seconds = int.tryParse(value);
+  if (seconds != null) return seconds < 0 ? null : seconds * 1000;
+  try {
+    final at = HttpDate.parse(value);
+    final diff = at.difference(clock).inMilliseconds;
+    return diff < 0 ? 0 : diff;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// True when a 429 must terminate immediately instead of sleeping.
+///
+/// Two shapes are terminal: the provider states the quota is exhausted
+/// (`insufficient_quota` / billing / daily limit / "exceeded your current
+/// quota") or it asks for a wait longer than [maxRetryAfterMs]. Waiting in
+/// either case burns the whole run for nothing.
+bool isHardQuota429(
+  Object error, {
+  int? retryAfterMs,
+  int maxRetryAfterMs = 60000,
+}) {
+  if (extractStatusCode(error) != 429) return false;
+  if (retryAfterMs != null && retryAfterMs > maxRetryAfterMs) return true;
+  final text = _errorText(error).toLowerCase();
+  return _hardQuotaPatterns.any(text.contains);
+}
+
+const List<String> _hardQuotaPatterns = <String>[
+  'insufficient_quota',
+  'credit balance',
+  'billing',
+  'daily limit',
+  'exceeded your current quota',
+];
+
+Map<String, String>? _responseHeaders(Object error) {
+  if (error is ApiHttpException) return error.headers;
+  if (error is DioException) {
+    final headers = error.response?.headers;
+    if (headers == null) return null;
+    final out = <String, String>{};
+    headers.forEach((name, values) {
+      if (values.isEmpty) return;
+      out[name.toLowerCase()] = values.join(',');
+    });
+    return out;
+  }
+  return null;
+}
+
+String _errorText(Object error) {
+  if (error is ApiHttpException) return error.body;
+  if (error is DioException) {
+    final data = error.response?.data;
+    if (data != null) return data.toString();
+  }
+  return error.toString();
+}
 
 /// L1 stream retry policy — ported from AnyBuff (sdk/src/retry-config.ts,
 /// sdk/src/error-utils.ts, common/src/util/error.ts).
@@ -130,6 +368,10 @@ bool isTransientNetworkError(Object error) {
 /// Best-effort status-code extraction. Returns `null` for non-HTTP errors
 /// or when the status code cannot be located.
 int? extractStatusCode(Object error) {
+  // Fast path: the transport now carries the code explicitly. The regex
+  // fallbacks below stay for legacy `HttpException` / wrapped ClientException
+  // shapes (settings-page connection tests, tests that throw bare ones).
+  if (error is ApiHttpException) return error.statusCode;
   if (error is DioException && error.response != null) {
     return error.response!.statusCode;
   }

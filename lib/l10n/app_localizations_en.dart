@@ -7345,6 +7345,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Named helpers decide the tool set, permissions and model used by spawn_subagent.';
 
   @override
+  String get subagentMaxConcurrencyTitle => 'Maximum parallelism';
+
+  @override
+  String get subagentMaxConcurrencySubtitle =>
+      'Only pure-read helpers (file and web reads) may run in parallel within one workspace; helpers that write, use an MCP tool or run shell commands always serialize, and a provider that answers HTTP 429 falls back to one helper at a time.';
+
+  @override
+  String get subagentMaxConcurrencySerialOption => '1 · serial';
+
+  @override
   String get subagentProfileNew => 'New profile';
 
   @override

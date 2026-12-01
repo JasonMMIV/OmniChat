@@ -9,6 +9,45 @@ import 'package:OmniChat/core/services/agent/subagent_profiles.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  group('subagent max concurrency (PR 4)', () {
+    test('defaults to 1 and survives a reload', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      final settings = SettingsProvider();
+      await pumpEventQueue(times: 20);
+      expect(settings.subagentMaxConcurrency, 1);
+
+      await settings.setSubagentMaxConcurrency(3);
+      expect(settings.subagentMaxConcurrency, 3);
+
+      final reloaded = SettingsProvider();
+      await pumpEventQueue(times: 20);
+      expect(reloaded.subagentMaxConcurrency, 3);
+    });
+
+    test('clamps out-of-range values to 1..3', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'subagent_max_concurrency_v1': 9,
+      });
+      final settings = SettingsProvider();
+      await pumpEventQueue(times: 20);
+      expect(settings.subagentMaxConcurrency, 3);
+
+      await settings.setSubagentMaxConcurrency(0);
+      expect(settings.subagentMaxConcurrency, 1);
+      await settings.setSubagentMaxConcurrency(-5);
+      expect(settings.subagentMaxConcurrency, 1);
+    });
+
+    test('clone copies the ceiling', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'subagent_max_concurrency_v1': 2,
+      });
+      final settings = SettingsProvider();
+      await pumpEventQueue(times: 20);
+      expect(settings.copyWith().subagentMaxConcurrency, 2);
+    });
+  });
+
   group('subagent profiles persistence (P1-1)', () {
     test('stored profiles merge with the built-ins on load', () async {
       SharedPreferences.setMockInitialValues({

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 /// Multi-provider search dispatch engine (fallback backup + round-robin).
@@ -139,27 +140,59 @@ class ProviderCooldown {
 
 /// In-memory dispatch state machine: orders candidates per mode, walks them
 /// until one succeeds, records 429 cooldowns and advances the round-robin
-/// cursor once per completed search.
+/// cursor **as soon as the candidate order is claimed** (docs/子代理並行實作
+/// 計畫.md PR 2).
+///
+/// Contract for the cursor (changed in PR 2): `dispatch()` increments the
+/// cursor immediately after [orderCandidates] returns, BEFORE any async
+/// attempt. Parallel `researcher` subagents therefore fan out over different
+/// providers instead of all starting on the same one. `orderCandidates()`
+/// itself stays a pure query with no side effects.
+///
+/// Concurrency guards:
+/// - one in-flight request per provider ([_providerGates]); different
+///   providers still run fully in parallel;
+/// - a light per-provider request interval ([minProviderInterval], zero by
+///   default for deterministic tests) so a burst of helpers cannot machine-gun
+///   one vendor;
+/// - the cooldown table is a single [ProviderCooldown] instance (shared with
+///   `web_fetch` in production), so the two features never disagree about a
+///   429.
 class SearchDispatcher {
   SearchDispatcher({
     DateTime Function()? clock,
     this.cooldownDuration = const Duration(seconds: 60),
-  }) : _clock = clock ?? DateTime.now;
+    this.minProviderInterval = Duration.zero,
+    this.rateLimitedProviderInterval = const Duration(milliseconds: 1500),
+    ProviderCooldown? cooldown,
+  }) : _clock = clock ?? DateTime.now,
+       _cooldown = cooldown ??
+           ProviderCooldown(
+             clock: clock ?? DateTime.now,
+             duration: cooldownDuration,
+           );
 
   final DateTime Function() _clock;
 
-  /// How long a rate-limited provider is skipped before being retried.
+  /// How long a rate-limited provider is skipped before being retried. Only
+  /// used when no explicit [ProviderCooldown] was injected.
   final Duration cooldownDuration;
 
-  final Map<String, DateTime> _cooldownUntil = <String, DateTime>{};
+  /// Minimum gap between two requests to the same provider (400 ms in
+  /// production). `Duration.zero` keeps unit tests deterministic.
+  final Duration minProviderInterval;
+
+  /// Interval applied when the provider is currently rate-limit cooling down.
+  final Duration rateLimitedProviderInterval;
+
+  final ProviderCooldown _cooldown;
+  final Map<String, DateTime> _lastRequestEndedAt = <String, DateTime>{};
+  final Map<String, _ProviderGate> _providerGates = <String, _ProviderGate>{};
   int _roundRobinCursor = 0;
 
   /// True while [candidateId] is rate-limit cooling down.
-  bool isInCooldown(String candidateId) {
-    final until = _cooldownUntil[candidateId];
-    if (until == null) return false;
-    return _clock().isBefore(until);
-  }
+  bool isInCooldown(String candidateId) =>
+      _cooldown.isCoolingDown(candidateId);
 
   /// Build the attempt order for one search.
   ///
@@ -189,8 +222,13 @@ class SearchDispatcher {
 
   /// Try [candidates] in order until one [attempt] succeeds. Every failure
   /// switches to the next candidate (rate-limit failures also start the
-  /// cooldown); the round-robin cursor advances once per completed search
-  /// (success or total failure).
+  /// cooldown). The round-robin cursor is claimed up-front (see the class doc).
+  ///
+  /// Each candidate's attempt runs behind its own serial gate, so one vendor
+  /// never receives two concurrent requests. After the gate is granted the
+  /// cooldown table is re-checked: a provider that went into 429 cooldown while
+  /// this dispatch was queued is skipped (as long as another candidate is
+  /// available) instead of walking straight into the same 429.
   Future<SearchDispatchOutcome<T>> dispatch<T>({
     required List<SearchDispatchCandidate> candidates,
     required SearchDispatchMode mode,
@@ -201,33 +239,93 @@ class SearchDispatcher {
     if (ordered.isEmpty) {
       return SearchDispatchOutcome<T>(failures: failures);
     }
-    for (var i = 0; i < ordered.length; i++) {
-      final candidate = ordered[i];
+    // Claim the rotation NOW: a concurrent dispatch that starts while this one
+    // is awaiting its first attempt must already see the advanced cursor.
+    _roundRobinCursor++;
+
+    SearchDispatchCandidate? firstTried;
+    for (final candidate in ordered) {
+      final gate = _providerGates.putIfAbsent(
+        candidate.id,
+        _ProviderGate.new,
+      );
+      final lease = await gate.acquire();
       try {
-        final value = await attempt(candidate);
-        _roundRobinCursor++;
-        return SearchDispatchOutcome<T>(
-          value: value,
-          provider: candidate,
-          fallbackFrom: i > 0 ? ordered.first : null,
-          failures: failures,
-        );
-      } catch (e) {
-        final kind = classifySearchFailure(e);
-        if (kind == SearchFailureKind.rateLimit) {
-          _cooldownUntil[candidate.id] = _clock().add(cooldownDuration);
+        // The first candidate this dispatch reaches is the "originally
+        // preferred" provider, even when it is skipped for a cooldown.
+        firstTried ??= candidate;
+        if (isInCooldown(candidate.id) && _hasAlternative(ordered, candidate)) {
+          failures.add(
+            SearchAttemptFailure(
+              candidate: candidate,
+              kind: SearchFailureKind.rateLimit,
+              message: 'Skipped: the provider is cooling down after a 429.',
+            ),
+          );
+          continue;
         }
-        failures.add(
-          SearchAttemptFailure(
-            candidate: candidate,
-            kind: kind,
-            message: e.toString(),
-          ),
-        );
+        await _waitForInterval(candidate.id);
+        try {
+          final value = await attempt(candidate);
+          return SearchDispatchOutcome<T>(
+            value: value,
+            provider: candidate,
+            fallbackFrom: identical(firstTried, candidate) ? null : firstTried,
+            failures: failures,
+          );
+        } catch (e) {
+          final kind = classifySearchFailure(e);
+          if (kind == SearchFailureKind.rateLimit) {
+            _cooldown.mark(candidate.id);
+          }
+          failures.add(
+            SearchAttemptFailure(
+              candidate: candidate,
+              kind: kind,
+              message: e.toString(),
+            ),
+          );
+        } finally {
+          _lastRequestEndedAt[candidate.id] = _clock();
+        }
+      } finally {
+        lease.release();
       }
     }
-    _roundRobinCursor++;
     return SearchDispatchOutcome<T>(failures: failures);
+  }
+
+  /// True when at least one other candidate can serve the search right now.
+  /// When every candidate is cooling down the caller must still try (never
+  /// fail a search because of the table).
+  bool _hasAlternative(
+    List<SearchDispatchCandidate> ordered,
+    SearchDispatchCandidate current,
+  ) {
+    for (final other in ordered) {
+      if (other.id == current.id) continue;
+      if (!isInCooldown(other.id)) return true;
+    }
+    return false;
+  }
+
+  /// Space out two requests to the same provider.
+  ///
+  /// A single main-conversation search is far apart from the previous one, so
+  /// this is a no-op there (zero extra latency); it only shapes bursts from
+  /// parallel `researcher` helpers. Never sleeps behind the provider gate for
+  /// a rate-limit "last resort" retry — that would stall every sibling that
+  /// shares the vendor.
+  Future<void> _waitForInterval(String candidateId) async {
+    final interval = isInCooldown(candidateId)
+        ? rateLimitedProviderInterval
+        : minProviderInterval;
+    if (interval <= Duration.zero) return;
+    final last = _lastRequestEndedAt[candidateId];
+    if (last == null) return;
+    final wait = interval - _clock().difference(last);
+    if (wait <= Duration.zero) return;
+    await Future<void>.delayed(wait);
   }
 
   /// Aggregate error payload for all-failed searches. Keeps the existing
@@ -255,5 +353,31 @@ class SearchDispatcher {
           },
       ],
     });
+  }
+}
+
+/// FIFO mutex for one search provider.
+///
+/// Deliberately tiny: one in-flight request per vendor, queued in call order.
+class _ProviderGate {
+  Future<void> _tail = Future<void>.value();
+
+  /// Resolves with a lease once the previous holder finished. The caller MUST
+  /// release it in a `finally`. Unlike `SerialGate` this gate is not abortable:
+  /// a search attempt is a single HTTP request the dispatcher cannot cancel.
+  Future<_GateLease> acquire() {
+    final previous = _tail;
+    final release = Completer<void>();
+    _tail = release.future;
+    return previous.then((_) => _GateLease(release));
+  }
+}
+
+class _GateLease {
+  _GateLease(this._release);
+  final Completer<void> _release;
+
+  void release() {
+    if (!_release.isCompleted) _release.complete();
   }
 }

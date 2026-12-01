@@ -17,6 +17,16 @@ class _FakeSettings extends ChangeNotifier implements SettingsProvider {
 
   List<SubagentProfile> _profiles;
   final Map<String, ProviderConfig> _providers;
+  int _subagentMaxConcurrency = 1;
+
+  @override
+  int get subagentMaxConcurrency => _subagentMaxConcurrency;
+
+  @override
+  Future<void> setSubagentMaxConcurrency(int value) async {
+    _subagentMaxConcurrency = value.clamp(1, 3);
+    notifyListeners();
+  }
 
   @override
   List<SubagentProfile> get subagentProfiles =>
@@ -455,5 +465,28 @@ void main() {
       (p) => p.id == 'reviewer',
     );
     expect(resetReviewer.contextMode, SubagentContextMode.toolResults);
+  });
+
+  testWidgets('concurrency card selects 1/2/3 and updates the setting', (
+    tester,
+  ) async {
+    final settings = _FakeSettings();
+    await _pumpPage(tester, settings);
+
+    expect(find.widgetWithText(ChoiceChip, '1 · serial'), findsOneWidget);
+    expect(settings.subagentMaxConcurrency, 1);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, '2'));
+    await tester.pumpAndSettle();
+
+    expect(settings.subagentMaxConcurrency, 2);
+    final selected = tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, '2'),
+    );
+    expect(selected.selected, isTrue);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, '3'));
+    await tester.pumpAndSettle();
+    expect(settings.subagentMaxConcurrency, 3);
   });
 }

@@ -51,6 +51,11 @@ class SubagentProfilesPage extends StatelessWidget {
                 ),
               ),
             ),
+            _ConcurrencyCard(
+              value: settings.subagentMaxConcurrency,
+              onChanged: settings.setSubagentMaxConcurrency,
+            ),
+            const SizedBox(height: 12),
             for (final profile in profiles)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -74,6 +79,85 @@ class SubagentProfilesPage extends StatelessWidget {
       MaterialPageRoute(
         builder: (_) =>
             _SubagentProfileEditorPage(initial: profile, settings: settings),
+      ),
+    );
+  }
+}
+
+/// Maximum-parallelism setting (docs/子代理並行實作計畫.md PR 4).
+///
+/// `1` is the default and keeps the historical fully-serial behaviour. Higher
+/// values only ever apply to pure-read helpers; writers, MCP and shell helpers
+/// stay serialized per workspace, and a provider that answers 429 degrades back
+/// to one helper at a time.
+class _ConcurrencyCard extends StatelessWidget {
+  const _ConcurrencyCard({required this.value, required this.onChanged});
+
+  final int value;
+  final Future<void> Function(int value) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final cs = Theme.of(context).colorScheme;
+    final selected = value.clamp(1, 3);
+    return Material(
+      color: cs.surfaceContainerHighest.withValues(alpha: 0.35),
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Lucide.Network,
+                  size: 18,
+                  color: cs.onSurface.withValues(alpha: 0.8),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.subagentMaxConcurrencyTitle,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                for (final option in const <int>[1, 2, 3])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(
+                        option == 1
+                            ? l10n.subagentMaxConcurrencySerialOption
+                            : '$option',
+                      ),
+                      selected: selected == option,
+                      onSelected: (_) => onChanged(option),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              l10n.subagentMaxConcurrencySubtitle,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.4,
+                color: cs.onSurface.withValues(alpha: 0.62),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -36,6 +36,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import '../api/chat_stream_chunk.dart';
+import '../api/stream_cancellation.dart';
 import '../logging/flutter_logger.dart';
 import 'agent_loop.dart';
 import 'compaction/context_trim.dart';
@@ -43,6 +44,9 @@ import 'compaction/tool_result_pruner.dart';
 import 'subagent_context.dart';
 import 'subagent_profiles.dart';
 import 'subagent_request.dart';
+import 'subagent_scheduler.dart';
+
+export 'subagent_scheduler.dart' show GateRunResult, SchedulerLease;
 
 /// Tool name advertised to the parent model.
 const String spawnSubagentToolName = 'spawn_subagent';
@@ -580,6 +584,7 @@ class SubagentOutcome {
     this.profileId,
     this.sessionId,
     this.gateWaitMs = 0,
+    this.rateLimit429Count = 0,
     this.trace = const <SubagentTraceStep>[],
     this.transcriptMessages,
   });
@@ -613,6 +618,10 @@ class SubagentOutcome {
   /// gate before it was granted. Queueing is not execution time, so it is
   /// reported separately in the `subagent_run` log.
   final int gateWaitMs;
+
+  /// PR 3 observability: transient 429 responses observed by this run's
+  /// transport (each one fed the provider degradation + wait budget).
+  final int rateLimit429Count;
 
   /// UI-only trace (tool name / duration / result size). Never sent to the
   /// model and never persisted with arguments (A6).
@@ -662,7 +671,11 @@ class SubagentOutcome {
   /// Single copy point for outcome metadata. Every field is listed once so a
   /// future field cannot be silently dropped by one of the public `with*`
   /// helpers.
-  SubagentOutcome _copyWith({Object? sessionId = _unset, int? gateWaitMs}) =>
+  SubagentOutcome _copyWith({
+    Object? sessionId = _unset,
+    int? gateWaitMs,
+    int? rateLimit429Count,
+  }) =>
       SubagentOutcome(
         summary: summary,
         summarySource: summarySource,
@@ -680,6 +693,7 @@ class SubagentOutcome {
             ? this.sessionId
             : sessionId as String?,
         gateWaitMs: gateWaitMs ?? this.gateWaitMs,
+        rateLimit429Count: rateLimit429Count ?? this.rateLimit429Count,
         trace: trace,
         transcriptMessages: transcriptMessages,
       );
@@ -691,6 +705,10 @@ class SubagentOutcome {
 
   /// Attach the serial-gate queue time measured by [SubagentRunner.run].
   SubagentOutcome withGateWaitMs(int ms) => _copyWith(gateWaitMs: ms);
+
+  /// Attach the transport's 429 count for this run.
+  SubagentOutcome withRateLimit429Count(int count) =>
+      _copyWith(rateLimit429Count: count);
 
   /// Structured tool result the parent model reads (P1-7: `untrusted`).
   ///
@@ -844,10 +862,25 @@ class SubagentOutcome {
 ///    releasing early would let a third waiter jump the queue.
 /// 3. `null` means "aborted while queued"; callers use a non-nullable action
 ///    result type to keep the two cases distinguishable.
+/// Thin compatibility façade over [SubagentExecutionScheduler].
+///
+/// PR 3 collapsed the old standalone FIFO tail into the shared scheduler
+/// (`maxConcurrency: 1`, pure-read lane) so tests and production exercise one
+/// implementation. `SerialGate.shared` delegates to the process-wide
+/// scheduler; a bare `SerialGate()` owns an isolated scheduler so unit tests
+/// never block each other.
 class SerialGate {
-  Future<void> _tail = Future<void>.value();
+  SerialGate({SubagentExecutionScheduler? scheduler})
+    : _scheduler = scheduler ?? SubagentExecutionScheduler();
 
-  static final SerialGate shared = SerialGate();
+  static final SerialGate shared = SerialGate(
+    scheduler: SubagentExecutionScheduler.shared,
+  );
+
+  final SubagentExecutionScheduler _scheduler;
+
+  /// Scheduler this façade delegates to (used by [SubagentRunner]).
+  SubagentExecutionScheduler get scheduler => _scheduler;
 
   /// Run [action] after the current holder. Returns null when [abort] fires
   /// before the turn is granted.
@@ -855,60 +888,20 @@ class SerialGate {
     return (await runMeasured<T>(action, abort: abort)).value;
   }
 
-  /// [run] plus the time spent waiting for the current holder.
+  /// [run] plus the time spent waiting for a turn.
   ///
   /// The clock stops when the turn is granted (or [abort] wins), so the value
-  /// is queue latency, not execution time. This is the Phase 3-1 `gateWaitMs`
-  /// observability signal.
+  /// is queue latency, not execution time (the Phase 3-1 `gateWaitMs`
+  /// observability signal).
   Future<GateRunResult<T>> runMeasured<T>(
     Future<T> Function() action, {
     Future<void>? abort,
-  }) async {
-    final previous = _tail;
-    final release = Completer<void>();
-    _tail = release.future;
-    final wait = Stopwatch()..start();
-
-    void releaseAfterPrevious() {
-      unawaited(
-        previous.whenComplete(() {
-          if (!release.isCompleted) release.complete();
-        }),
-      );
-    }
-
-    if (abort != null) {
-      final granted = await Future.any<bool>([
-        previous.then((_) => true),
-        abort.then((_) => false),
-      ]);
-      if (!granted) {
-        wait.stop();
-        // FIFO invariant: the next waiter must still wait for the current
-        // holder — release only after `previous` completes.
-        releaseAfterPrevious();
-        return GateRunResult<T>(null, wait.elapsedMilliseconds);
-      }
-    } else {
-      await previous;
-    }
-    wait.stop();
-
-    try {
-      return GateRunResult<T>(await action(), wait.elapsedMilliseconds);
-    } finally {
-      if (!release.isCompleted) release.complete();
-    }
-  }
-}
-
-/// Result of one [SerialGate] turn, including queue latency.
-class GateRunResult<T> {
-  const GateRunResult(this.value, this.waitMs);
-
-  /// Null only when the queued action was aborted before it started.
-  final T? value;
-  final int waitMs;
+  }) => _scheduler.runMeasured<T>(
+    action,
+    readOnly: true,
+    maxConcurrency: 1,
+    abort: abort,
+  );
 }
 
 /// Thrown by the guarded round/tool callbacks when the run was aborted.
@@ -939,8 +932,16 @@ class SubagentRunner {
     this.onZombie,
     this.onToolStart,
     this.onToolEnd,
+    this.workspacePath,
+    this.providerKey,
+    this.readOnly = false,
+    this.maxConcurrency = 1,
     SerialGate? gate,
-  }) : gate = gate ?? SerialGate.shared;
+    SubagentExecutionScheduler? scheduler,
+  }) : scheduler =
+           scheduler ??
+           gate?.scheduler ??
+           SubagentExecutionScheduler.shared;
 
   /// One transport request per kernel round (tools surfaced, never executed).
   final Future<Stream<ChatStreamChunk>> Function(SubagentRoundRequest request)
@@ -983,7 +984,24 @@ class SubagentRunner {
   final void Function(String tool)? onToolStart;
   final void Function(SubagentTraceStep step)? onToolEnd;
 
-  final SerialGate gate;
+  /// Lock DAG used for every run. A [SerialGate] passed to the constructor
+  /// contributes its own scheduler (tests stay isolated); production uses the
+  /// process-wide [SubagentExecutionScheduler.shared].
+  final SubagentExecutionScheduler scheduler;
+
+  /// Workspace bucket for the RW lock (`<none>` when the conversation has no
+  /// workspace). Null keeps the run in the shared `<none>` bucket.
+  final String? workspacePath;
+
+  /// Provider key for the per-provider concurrency guard / 429 degradation.
+  final String? providerKey;
+
+  /// Effective pure-read verdict from `resolveSubagentLaunch()` (computed from
+  /// the ACTUAL child tool list, never the Cache-Safe Fork wire list).
+  final bool readOnly;
+
+  /// Global helper ceiling (user setting, 1..3).
+  final int maxConcurrency;
 
   /// Run [spec] to completion (or timeout) and return its summary.
   ///
@@ -1011,7 +1029,7 @@ class SubagentRunner {
       return _cancelledOutcome(spec, profile, priorTokens);
     }
 
-    final result = await gate.runMeasured<SubagentOutcome>(
+    final result = await scheduler.runMeasured<SubagentOutcome>(
       () => _run(
         spec,
         profile: profile,
@@ -1027,7 +1045,16 @@ class SubagentRunner {
         isCancelled: isCancelled,
         cancelFuture: cancelFuture,
       ),
+      // Pure-read helpers share the workspace; anything else takes the write
+      // lock. Resuming an existing session also serializes on its id so two
+      // follow-ups can never interleave on one transcript.
+      readOnly: readOnly,
+      workspacePath: workspacePath,
+      providerKey: providerKey,
+      sessionId: initialMessages != null ? spec.sessionId : null,
+      maxConcurrency: maxConcurrency,
       abort: cancelFuture,
+      isAborted: isCancelled,
     );
     final outcome = result.value;
     if (outcome != null) return outcome.withGateWaitMs(result.waitMs);
@@ -1478,6 +1505,10 @@ class SubagentRunner {
       timedOut = true;
     } on SubagentAborted {
       aborted = true;
+    } on StreamCancelledException {
+      // The transport's backoff was woken by Stop. Treat it as cancellation
+      // even when the caller's flag has not been observed yet.
+      aborted = true;
     } catch (e) {
       if (!cancelled()) error = e.toString();
     }
@@ -1723,8 +1754,12 @@ class SubagentRunner {
           final total = chunk.usage?.totalTokens ?? chunk.totalTokens;
           if (total > maxTotal) maxTotal = total;
         },
-        onError: (_) {
-          failed = true;
+        onError: (Object e) {
+          if (e is StreamCancelledException) {
+            cancelledWhileWaiting = true;
+          } else {
+            failed = true;
+          }
           if (!done.isCompleted) done.complete();
         },
         onDone: () {
@@ -1762,15 +1797,18 @@ class SubagentRunner {
       } else {
         await completion;
       }
+    } on StreamCancelledException {
+      cancelledWhileWaiting = true;
     } catch (_) {
       failed = true;
     }
+    final cancelled = cancelledWhileWaiting;
     final text = buffer.toString().trim();
     return (
-      text: failed ? '' : text,
+      text: (failed || cancelled) ? '' : text,
       tokens: maxTotal,
-      ok: !failed && text.isNotEmpty,
-      cancelled: cancelledWhileWaiting,
+      ok: !failed && !cancelled && text.isNotEmpty,
+      cancelled: cancelled,
     );
   }
 

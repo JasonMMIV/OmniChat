@@ -23,6 +23,7 @@ import '../../../core/services/api/native_input_policy.dart';
 import '../../../core/services/api/opencode.dart';
 import '../../../core/services/api/opencode_errors.dart';
 import '../../../core/services/api/tool_result_images.dart';
+import '../../../core/services/api/stream_retry_policy.dart';
 import '../../../core/services/api/transient_stream_error.dart';
 import '../../../core/services/auth/oauth_errors.dart';
 import '../../../core/services/auth/oauth_failure.dart';
@@ -1975,11 +1976,15 @@ class ChatActions {
       ChatApiService.cancelRequest('${cid}_proposer');
     }
 
-    // Cancel active stream for current conversation only
+    // Cancel active stream for current conversation only.
+    // Order matters (docs/子代理並行實作計畫.md PR 1): cancel the transport
+    // token FIRST so an `async*` generator parked in the L1 backoff sleep wakes
+    // immediately. Cancelling the subscription first would leave the sleep
+    // running until the timer expires (up to a 60 s `Retry-After`).
+    ChatApiService.cancelRequest(cid);
     final sub = _conversationStreams.remove(cid);
     if (sub != null) hadActiveWork = true;
     await sub?.cancel();
-    ChatApiService.cancelRequest(cid);
     // Answer Review v1: the internal review / revision round runs under a
     // `${cid}_review` request id (mirrors the `${cid}_proposer` convention)
     // so a deliberate stop also aborts the in-flight review request.
@@ -3025,6 +3030,19 @@ class ChatActions {
         imageAspectRatio: ctx.settings.imageAspectRatio,
         toolImagePolicy: ctx.toolImagePolicy,
         answerReview: answerReview,
+        // PR 4: only the main conversation may run pure-read subagents from
+        // one round in parallel. AI Team, Answer Review and the subagent's own
+        // loop keep the kernel default (null = fully serial), and a ceiling of
+        // 1 short-circuits every call to the historical behaviour.
+        options: stream_ctrl.AgentLoopOptions(
+          canRunConcurrently: (call) =>
+              generationController.canRunSubagentCallConcurrently(
+                call,
+                settings: ctx.settings,
+                launch: ctx.subagentLaunch,
+                conversationId: state.conversationId,
+              ),
+        ),
         // P1-4: helper tokens ride the terminal's totalTokens.
         subagentTokens: ctx.subagentUsage == null
             ? null
@@ -4539,6 +4557,15 @@ class ChatActions {
   ) async {
     final messageId = state.messageId;
     final conversationId = state.conversationId;
+    // A deliberate stop must never paint an error bubble. The transport throws
+    // [StreamCancelledException] when its backoff sleep is woken by
+    // `cancelRequest`; `cancelStreaming` already finalized loading state and
+    // the turn, so this handler only has to stop the streaming flags.
+    if (e is StreamCancelledException) {
+      streamController.markStreamingEnded(messageId);
+      streamController.cleanupTimers(messageId);
+      return;
+    }
     // P2-2: the run ends in failure, not "reply ready" — recorded before the
     // loading flag clears (the terminal phase is computed at finish()).
     BackgroundRunMonitor.instance.markFailed(conversationId);

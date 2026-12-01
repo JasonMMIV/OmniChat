@@ -13620,6 +13620,24 @@ abstract class AppLocalizations {
   /// **'Named helpers decide the tool set, permissions and model used by spawn_subagent.'**
   String get subagentProfilesDescription;
 
+  /// Subagent settings: how many helpers may run at once.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximum parallelism'**
+  String get subagentMaxConcurrencyTitle;
+
+  /// No description provided for @subagentMaxConcurrencySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Only pure-read helpers (file and web reads) may run in parallel within one workspace; helpers that write, use an MCP tool or run shell commands always serialize, and a provider that answers HTTP 429 falls back to one helper at a time.'**
+  String get subagentMaxConcurrencySubtitle;
+
+  /// No description provided for @subagentMaxConcurrencySerialOption.
+  ///
+  /// In en, this message translates to:
+  /// **'1 · serial'**
+  String get subagentMaxConcurrencySerialOption;
+
   /// No description provided for @subagentProfileNew.
   ///
   /// In en, this message translates to:

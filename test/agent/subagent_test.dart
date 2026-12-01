@@ -8,6 +8,7 @@ import 'package:OmniChat/core/services/agent/subagent.dart';
 import 'package:OmniChat/core/services/agent/subagent_context.dart';
 import 'package:OmniChat/core/services/agent/subagent_profiles.dart';
 import 'package:OmniChat/core/services/api/chat_stream_chunk.dart';
+import 'package:OmniChat/core/services/api/stream_cancellation.dart';
 import 'package:OmniChat/core/services/tools/tool_result_caps.dart';
 
 ChatStreamChunk _text(String content, {int total = 0}) => ChatStreamChunk(
@@ -369,6 +370,25 @@ void main() {
       final outcome = await runner.run(
         const SubagentSpec(task: 'cancel me'),
         isCancelled: () => cancelled,
+      );
+
+      expect(outcome.cancelled, isTrue);
+      expect(outcome.status, 'stopped');
+    });
+
+    test('a transport-level StreamCancelledException is reported as stopped',
+        () async {
+      final runner = SubagentRunner(
+        sendRound: (request) async {
+          throw const StreamCancelledException();
+        },
+        onToolCall: (call) async => 'ok',
+      );
+
+      // No isCancelled flag: the exception itself must be the cancellation
+      // signal, not a generic transport error.
+      final outcome = await runner.run(
+        const SubagentSpec(task: 'cancel from transport'),
       );
 
       expect(outcome.cancelled, isTrue);

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:OmniChat/core/services/agent/subagent.dart';
 import 'package:OmniChat/core/services/agent/subagent_profiles.dart';
+import 'package:OmniChat/core/services/web/web_fetch_tool.dart';
 
 void main() {
   group('SubagentProfiles (P1-1)', () {
@@ -410,6 +411,23 @@ void main() {
         SubagentContextMode.toolResults.clampTo(SubagentContextMode.conversation),
         SubagentContextMode.toolResults,
       );
+    });
+  });
+
+  group('tool alias anti-drift', () {
+    test('every WebFetchTool alias canonicalizes the same way', () {
+      for (final entry in WebFetchTool.aliases.entries) {
+        expect(
+          canonicalSubagentToolName(entry.key),
+          entry.value,
+          reason: 'subagentToolAliases drifted for "${entry.key}"',
+        );
+        expect(
+          canonicalSubagentToolName(entry.key),
+          WebFetchTool.canonicalToolName(entry.key),
+          reason: 'canonicalToolName drifted for "${entry.key}"',
+        );
+      }
     });
   });
 }

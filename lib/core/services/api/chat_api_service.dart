@@ -1511,6 +1511,11 @@ class ChatApiService {
     // prefixes (plan C15). Callers pass the conversation id; never random.
     String? sessionId,
     ToolImagePolicy? toolImagePolicy,
+    // L1 retry settings. `standard` is the historical behaviour (main chat,
+    // Answer Review, AI Team, voice); subagents pass a policy that honours
+    // `Retry-After` and charges every 429 sleep to a per-run budget
+    // (docs/子代理並行實作計畫.md PR 1).
+    StreamRetryPolicy retryPolicy = StreamRetryPolicy.standard,
   }) async* {
     // Kimi advertises a per-model wire protocol; resolve it before choosing the
     // transport (plan M6). Other providers return the config unchanged.
@@ -1900,10 +1905,34 @@ class ChatApiService {
             rethrow; // terminal — 4xx other than 408/429, auth, parse…
           }
 
-          if (attempt >= StreamRetryConfig.maxRetriesPerMessage) {
+          // === 429 handling (PR 1) ======================================
+          // A hard quota 429 (billing / daily limit / an absurd `Retry-After`)
+          // is terminal: sleeping would only burn the run.
+          final is429 = extractStatusCode(e) == 429;
+          final retryAfterMs = is429 ? extractRetryAfterMs(e) : null;
+          // A long `Retry-After` only counts as a hard quota when the policy
+          // opted into honouring the header (subagents). The standard policy
+          // ignores `Retry-After` entirely, so it must keep retrying with the
+          // historical backoff instead of going terminal.
+          final quotaRetryAfterMs =
+              retryPolicy.respectRetryAfter ? retryAfterMs : null;
+          if (is429 &&
+              isHardQuota429(
+                e,
+                retryAfterMs: quotaRetryAfterMs,
+                maxRetryAfterMs: retryPolicy.maxRetryAfterMs,
+              )) {
+            rethrow;
+          }
+          // Degrade the provider for the NEXT subagent; the current run keeps
+          // its own retry budget (`reportRateLimit` never interrupts siblings).
+          if (is429) retryPolicy.onRateLimited?.call(retryAfterMs);
+
+          final maxRetries = retryPolicy.retriesFor(rateLimited: is429);
+          if (attempt >= maxRetries) {
             // Budget spent. Wrap the original error so the chat-action
             // layer can decide what to do (preserve partial content,
-            // show a "connection interrupted after 3 retries" note).
+            // show a "connection interrupted after N retries" note).
             throw TransientStreamError(
               errorKind: 'retries_exhausted',
               attempts: attempt + 1,
@@ -1914,7 +1943,22 @@ class ChatApiService {
           }
 
           attempt++;
-          final delayMs = StreamRetryConfig.computeBackoffDelayMs(attempt - 1);
+          final delayMs = retryPolicy.backoffDelayMs(
+            attempt - 1,
+            rateLimited: is429,
+            retryAfterMs: retryAfterMs,
+          );
+          // Run-wide 429 budget (subagents: 120 s). Only 429 sleeps count:
+          // a 5xx / socket failure must keep its normal transient retries.
+          // A refusal rethrows the original error immediately — the delay is
+          // never shortened, so the provider is not hammered with a request
+          // it just refused.
+          final waitBudget = retryPolicy.waitBudget;
+          if (is429 &&
+              waitBudget != null &&
+              !waitBudget.tryConsume(delayMs)) {
+            rethrow;
+          }
 
           // Tell the caller we are about to retry. Downstream code in
           // [chat_actions] and [chat_turn_service] surfaces this as a
@@ -1927,12 +1971,25 @@ class ChatApiService {
                 ? 'silent_interrupt_retry'
                 : 'transient_retry',
             attempt: attempt,
-            maxAttempts: StreamRetryConfig.maxRetriesPerMessage,
+            maxAttempts: maxRetries,
             nextRetryInMs: delayMs,
           );
 
-          await Future<void>.delayed(Duration(milliseconds: delayMs));
-          if (cancelToken.isCancelled) rethrow;
+          // Cancellable backoff: the stop button must not wait out a 16 s (or
+          // 60 s `Retry-After`) sleep. `whenCancel` is raced with the timer and
+          // carries an `onError` handler so dio's rejection cannot surface as
+          // an uncaught async error. Waking by cancel throws the ONE dedicated
+          // cancellation signal — never a silent `return` (which would look
+          // like a stream interruption) and never the stale 429.
+          final cancelledWhileSleeping = await Future.any<bool>(<Future<bool>>[
+            Future<void>.delayed(
+              Duration(milliseconds: delayMs),
+            ).then<bool>((_) => false),
+            cancelToken.whenCancel.then<bool>((_) => true, onError: (_) => true),
+          ]);
+          if (cancelledWhileSleeping || cancelToken.isCancelled) {
+            throw const StreamCancelledException();
+          }
           continue;
         }
       }
@@ -2220,7 +2277,11 @@ class ChatApiService {
           body: jsonEncode(body),
         );
         if (resp.statusCode < 200 || resp.statusCode >= 300) {
-          throw HttpException('HTTP ${resp.statusCode}: ${resp.body}');
+          throw ApiHttpException(
+            resp.statusCode,
+            resp.body,
+            headers: resp.headers,
+          );
         }
         final data = jsonDecode(resp.body);
         if (config.useResponseApi == true) {
@@ -2332,7 +2393,11 @@ class ChatApiService {
           body: jsonEncode(body),
         );
         if (resp.statusCode < 200 || resp.statusCode >= 300) {
-          throw HttpException('HTTP ${resp.statusCode}: ${resp.body}');
+          throw ApiHttpException(
+            resp.statusCode,
+            resp.body,
+            headers: resp.headers,
+          );
         }
         final data = jsonDecode(resp.body);
         final content = data['content'] as List?;
@@ -2417,7 +2482,11 @@ class ChatApiService {
           body: jsonEncode(body),
         );
         if (resp.statusCode < 200 || resp.statusCode >= 300) {
-          throw HttpException('HTTP ${resp.statusCode}: ${resp.body}');
+          throw ApiHttpException(
+            resp.statusCode,
+            resp.body,
+            headers: resp.headers,
+          );
         }
         final data = jsonDecode(resp.body);
         final candidates = data['candidates'] as List?;
@@ -3956,7 +4025,11 @@ class ChatApiService {
         'openai chat-completions/stream main request',
         request.body,
       );
-      throw HttpException('HTTP ${response.statusCode}: $errorBody');
+      throw ApiHttpException(
+        response.statusCode,
+        errorBody,
+        headers: response.headers,
+      );
     }
 
     // Non-streaming path: parse one-shot JSON and optionally follow tool calls.
@@ -5486,7 +5559,11 @@ class ChatApiService {
             continue;
           }
         }
-        throw HttpException('HTTP ${response.statusCode}: $errorBody');
+        throw ApiHttpException(
+          response.statusCode,
+          errorBody,
+          headers: response.headers,
+        );
       }
 
       // Non-streaming path: parse full JSON, handle tool_use, then continue loop if needed.
@@ -6539,7 +6616,11 @@ class ChatApiService {
         final resp = await client.send(req);
         if (resp.statusCode < 200 || resp.statusCode >= 300) {
           final errorBody = await resp.stream.bytesToString();
-          throw HttpException('HTTP ${resp.statusCode}: $errorBody');
+          throw ApiHttpException(
+            resp.statusCode,
+            errorBody,
+            headers: resp.headers,
+          );
         }
         final txt = await resp.stream.bytesToString();
         final obj = jsonDecode(txt) as Map<String, dynamic>;
@@ -7033,7 +7114,11 @@ class ChatApiService {
       final resp = await client.send(request);
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
         final errorBody = await resp.stream.bytesToString();
-        throw HttpException('HTTP ${resp.statusCode}: $errorBody');
+        throw ApiHttpException(
+          resp.statusCode,
+          errorBody,
+          headers: resp.headers,
+        );
       }
 
       final sse = resp.stream.transform(utf8.decoder);
@@ -7614,7 +7699,7 @@ class ChatApiService {
     final resp = await client.send(req);
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       final err = await resp.stream.bytesToString();
-      throw HttpException('HTTP ${resp.statusCode}: $err');
+      throw ApiHttpException(resp.statusCode, err, headers: resp.headers);
     }
     final bytes = await resp.stream.fold<List<int>>(<int>[], (acc, b) {
       acc.addAll(b);
@@ -8340,7 +8425,11 @@ class ChatApiService {
     http.Response response,
   ) {
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw HttpException('HTTP ${response.statusCode}: ${response.body}');
+      throw ApiHttpException(
+        response.statusCode,
+        response.body,
+        headers: response.headers,
+      );
     }
     final decoded = jsonDecode(response.body);
     if (decoded is! Map) {

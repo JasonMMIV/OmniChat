@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:OmniChat/core/services/shell/android/android_shell_service.dart';
 import 'package:OmniChat/core/services/shell/android/workspace_mount_table.dart';
+import 'package:OmniChat/core/services/shell/cli_process_supervisor.dart';
 import 'package:OmniChat/core/services/tools/tool_result_caps.dart';
 
 void main() {
@@ -55,6 +57,22 @@ void main() {
         expect(unapproved, contains('"error":"approval_required"'));
       },
     );
+
+    test('a pre-cancelled command never enters the shell gate', () async {
+      final cancellation = CliCancellationToken()..cancel();
+
+      final result = await AndroidShellService.execute(
+        <String, dynamic>{'command': 'echo hi'},
+        workspacePath: '/tmp',
+        cancellation: cancellation,
+      );
+      final json = jsonDecode(result) as Map<String, dynamic>;
+
+      expect(json['error'], 'cancelled');
+      expect(json['command'], 'echo hi');
+      expect(AndroidShellService.debugInFlight, 0);
+      expect(AndroidShellService.debugQueued, 0);
+    });
 
     test(
       'resolveGuestCwd accepts relative and guest paths inside the workspace',

@@ -140,7 +140,10 @@ class DioHttpClient extends http.BaseClient {
       final headers = <String, String>{};
       resp.headers.forEach((name, values) {
         if (values.isEmpty) return;
-        headers[name] = values.join(',');
+        // Explicit lower-casing: `extractRetryAfterMs` must not depend on the
+        // dio `Headers` internal normalisation (it runs on the wrapped
+        // exception, which only carries this map).
+        headers[name.toLowerCase()] = values.join(',');
       });
 
       if (RequestLogger.enabled) {

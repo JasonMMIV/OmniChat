@@ -62,6 +62,7 @@ class AgentLoopOptions {
     this.maxSteps = 256,
     this.tokenBudget,
     this.emitCalls = true,
+    this.canRunConcurrently,
   });
 
   /// Upper bound on the number of rounds (tool-executing rounds included)
@@ -79,6 +80,31 @@ class AgentLoopOptions {
   /// synthetic `ChatStreamChunk.toolResults` event so existing UI / tool-card
   /// persistence paths that consume tool results keep working unchanged.
   final bool emitCalls;
+
+  /// Optional SYNCHRONOUS predicate: may this call run beside its siblings in
+  /// the same round?
+  ///
+  /// - `null` (default) keeps the historical one-at-a-time execution;
+  /// - consecutive eligible calls (`>= 2`) are started together and their
+  ///   results are emitted as each one finishes (a single eligible call still
+  ///   runs alone — there is nothing to gain);
+  /// - ineligible calls are hard order barriers, so `file_write` followed by
+  ///   `spawn_subagent` is never reordered;
+  /// - hooks (`onToolExecuted`) and the follow-up `working` list stay in the
+  ///   ORIGINAL call order, which keeps `<tool_evidence>` assembly
+  ///   deterministic.
+  ///
+  /// Must not await: the kernel calls it while walking the round's call list.
+  final bool Function(AgentToolCall call)? canRunConcurrently;
+}
+
+/// One finished tool call inside a parallel batch; the completion order is the
+/// emission order.
+class _ToolRun {
+  const _ToolRun(this.call, this.result);
+
+  final AgentToolCall call;
+  final String result;
 }
 
 /// Policy hooks consulted at loop boundaries (approval / pause / budget /
@@ -217,10 +243,22 @@ final class AgentRoundFinishedEvent extends AgentLoopEvent {
   const AgentRoundFinishedEvent({
     required this.stepIndex,
     required this.executed,
+    this.roundSpawnCount = 0,
+    this.parallelBatchCount = 0,
   });
 
   final int stepIndex;
+
+  /// Executed calls, in the order the model requested them.
   final List<AgentToolCall> executed;
+
+  /// Spawn-eligible calls that ran inside a parallel batch this round (PR 4
+  /// telemetry). Parallel-only: production's predicate limits this to
+  /// `spawn_subagent`, so single/serial spawns are not counted here.
+  final int roundSpawnCount;
+
+  /// How many parallel batches the round dispatched.
+  final int parallelBatchCount;
 }
 
 /// The run ended; see [AgentRunStopReason] for the outcome.
@@ -356,53 +394,115 @@ Stream<AgentLoopEvent> runAgentLoop({
     }
 
     // === Execute every tool call exactly once (ADR-A3) ===
-    final executed = <AgentToolCall>[];
     final resultsById = <String, String>{};
-    for (final call in calls) {
-      String result;
+    var parallelBatchCount = 0;
+    var roundSpawnCount = 0;
+
+    // The handler contract is to return structured error JSON, but a throwing
+    // tool must never abort the run (and must never cancel a parallel sibling):
+    // surface the error to the model as an execution error and keep going.
+    Future<String> executeOne(AgentToolCall call) async {
       try {
-        result = await onToolCall(call);
+        return await onToolCall(call);
       } catch (e) {
-        // The handler contract is to return structured error JSON, but a
-        // throwing tool must never abort the run: surface the error to the
-        // model as an execution error and keep going.
-        result = jsonEncode(<String, dynamic>{
+        return jsonEncode(<String, dynamic>{
           'type': 'tool_error',
           'error': 'execution_error',
           'message': e.toString(),
           'tool': call.name,
         });
       }
+    }
+
+    ChatStreamChunk? toolResultChunk(AgentToolCall call, String result) {
+      if (!options.emitCalls) return null;
+      // Synthetic tool-result chunk so existing `handleToolResultsChunk`
+      // style consumers (UI cards + tool event persistence) keep working
+      // without any change.
+      return ChatStreamChunk(
+        content: '',
+        isDone: false,
+        totalTokens: 0,
+        toolResults: <ToolResultInfo>[
+          ToolResultInfo(
+            id: call.toolCallId,
+            name: call.name,
+            arguments: call.arguments,
+            content: result,
+          ),
+        ],
+      );
+    }
+
+    var cursor = 0;
+    while (cursor < calls.length) {
+      final predicate = options.canRunConcurrently;
+      var end = cursor;
+      if (predicate != null) {
+        while (end < calls.length && predicate(calls[end])) {
+          end++;
+        }
+      }
+      final batchSize = end - cursor;
+
+      if (batchSize >= 2) {
+        // Parallel batch: every call gets its own try/catch (executeOne) and
+        // its result is emitted the moment it finishes, so a Stop mid-batch
+        // still persists the cards that already completed.
+        parallelBatchCount++;
+        roundSpawnCount += batchSize;
+        final batch = calls.sublist(cursor, end);
+        final controller = StreamController<_ToolRun>();
+        var remaining = batch.length;
+        for (final call in batch) {
+          unawaited(
+            executeOne(call).then((result) async {
+              controller.add(_ToolRun(call, result));
+              remaining--;
+              if (remaining == 0) await controller.close();
+            }),
+          );
+        }
+        await for (final run in controller.stream) {
+          resultsById[run.call.toolCallId] = run.result;
+          executedCallCount++;
+          yield AgentToolExecutedEvent(run.call, run.result);
+          final chunk = toolResultChunk(run.call, run.result);
+          if (chunk != null) yield AgentStreamEvent(chunk);
+        }
+        // Deterministic order for the evidence buckets: hooks run in the
+        // ORIGINAL call order, after the whole batch settled.
+        if (hooks.onToolExecuted != null) {
+          for (final call in batch) {
+            await hooks.onToolExecuted!(
+              call,
+              resultsById[call.toolCallId] ?? '',
+            );
+          }
+        }
+        cursor = end;
+        continue;
+      }
+
+      // Sequential (order barrier): an ineligible call never overlaps anything.
+      final call = calls[cursor];
+      final result = await executeOne(call);
       resultsById[call.toolCallId] = result;
-      executed.add(call);
       executedCallCount++;
       yield AgentToolExecutedEvent(call, result);
       if (hooks.onToolExecuted != null) {
         await hooks.onToolExecuted!(call, result);
       }
-      if (options.emitCalls) {
-        // Synthetic tool-result chunk so existing `handleToolResultsChunk`
-        // style consumers (UI cards + tool event persistence) keep working
-        // without any change.
-        yield AgentStreamEvent(
-          ChatStreamChunk(
-            content: '',
-            isDone: false,
-            totalTokens: 0,
-            toolResults: <ToolResultInfo>[
-              ToolResultInfo(
-                id: call.toolCallId,
-                name: call.name,
-                arguments: call.arguments,
-                content: result,
-              ),
-            ],
-          ),
-        );
-      }
+      final chunk = toolResultChunk(call, result);
+      if (chunk != null) yield AgentStreamEvent(chunk);
+      cursor++;
     }
 
     // === Append neutral follow-up messages and loop ===
+    // `calls` (not the completion order) is authoritative: the model must see
+    // one assistant tool_calls block followed by results in the same order it
+    // requested them.
+    final executed = List<AgentToolCall>.of(calls);
     working.add(
       AgentNeutralMessages.assistantMessage(
         calls: calls,
@@ -421,6 +521,11 @@ Stream<AgentLoopEvent> runAgentLoop({
     if (hooks.onRoundEnd != null) {
       await hooks.onRoundEnd!(stepIndex - 1, executed);
     }
-    yield AgentRoundFinishedEvent(stepIndex: stepIndex - 1, executed: executed);
+    yield AgentRoundFinishedEvent(
+      stepIndex: stepIndex - 1,
+      executed: executed,
+      roundSpawnCount: roundSpawnCount,
+      parallelBatchCount: parallelBatchCount,
+    );
   }
 }

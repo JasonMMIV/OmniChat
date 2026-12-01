@@ -6,6 +6,7 @@ import '../../../core/models/assistant.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/providers/model_provider.dart';
 import '../../../core/providers/settings_provider.dart';
+import '../../../core/services/agent/agent_loop.dart' show AgentToolCall;
 import '../../../core/services/agent/subagent.dart';
 import '../../../core/services/api/tool_result_images.dart';
 import '../../../core/services/chat/chat_service.dart';
@@ -136,6 +137,20 @@ class GenerationController {
   }
 
   /// Build tool call handler function.
+  /// PR 4 parallel predicate: delegates to the handler's single resolver so
+  /// the kernel and the handler always agree about a call's read-only verdict.
+  bool canRunSubagentCallConcurrently(
+    AgentToolCall call, {
+    required SettingsProvider settings,
+    required SubagentLaunchConfig? launch,
+    String? conversationId,
+  }) => toolHandlerService.canSubagentToolCallRunConcurrently(
+    call,
+    settings: settings,
+    launch: launch,
+    conversationId: conversationId,
+  );
+
   /// Delegates to ToolHandlerService.buildToolCallHandler (P1-4 id-aware
   /// contract: the returned handler accepts the optional provider
   /// `toolCallId`). [approvedResolvedPath] carries the user-approved

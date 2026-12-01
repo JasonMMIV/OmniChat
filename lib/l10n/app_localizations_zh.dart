@@ -7180,6 +7180,16 @@ class AppLocalizationsZh extends AppLocalizations {
       '具名辅助代理决定 spawn_subagent 可用的工具、权限与模型。';
 
   @override
+  String get subagentMaxConcurrencyTitle => '最大并行数';
+
+  @override
+  String get subagentMaxConcurrencySubtitle =>
+      '仅纯读取辅助代理（文件与网页读取）可在同一工作区并行；写入、MCP 工具与终端任务一律串行，供应商回传 HTTP 429 时自动降回一次一个。';
+
+  @override
+  String get subagentMaxConcurrencySerialOption => '1 · 串行';
+
+  @override
   String get subagentProfileNew => '新增设定档';
 
   @override
@@ -14319,6 +14329,16 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   @override
   String get subagentProfilesDescription =>
       '具名辅助代理决定 spawn_subagent 可用的工具、权限与模型。';
+
+  @override
+  String get subagentMaxConcurrencyTitle => '最大并行数';
+
+  @override
+  String get subagentMaxConcurrencySubtitle =>
+      '仅纯读取辅助代理（文件与网页读取）可在同一工作区并行；写入、MCP 工具与终端任务一律串行，供应商回传 HTTP 429 时自动降回一次一个。';
+
+  @override
+  String get subagentMaxConcurrencySerialOption => '1 · 串行';
 
   @override
   String get subagentProfileNew => '新增设定档';
@@ -21559,6 +21579,16 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get subagentProfilesDescription =>
       '具名輔助代理決定 spawn_subagent 可用的工具、權限與模型。';
+
+  @override
+  String get subagentMaxConcurrencyTitle => '最大並行數';
+
+  @override
+  String get subagentMaxConcurrencySubtitle =>
+      '僅純讀取輔助代理（檔案與網頁讀取）可在同一工作區並行；寫入、MCP 工具與終端機任務一律串行，供應商回傳 HTTP 429 時自動降回一次一隻。';
+
+  @override
+  String get subagentMaxConcurrencySerialOption => '1 · 串行';
 
   @override
   String get subagentProfileNew => '新增設定檔';

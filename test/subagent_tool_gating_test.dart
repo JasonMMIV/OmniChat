@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import 'package:OmniChat/core/providers/assistant_provider.dart';
 import 'package:OmniChat/core/providers/mcp_provider.dart';
 import 'package:OmniChat/core/providers/settings_provider.dart';
+import 'package:OmniChat/core/services/agent/agent_loop.dart';
 import 'package:OmniChat/core/services/agent/subagent.dart';
 import 'package:OmniChat/core/services/agent/subagent_profiles.dart';
 import 'package:OmniChat/core/services/agent/subagent_session_store.dart';
@@ -35,11 +36,16 @@ class _SubagentSettings extends ChangeNotifier implements SettingsProvider {
     this.subagentEnabled = true,
     this.profiles,
     this.providerConfig,
+    this.maxConcurrency = 1,
   });
 
   final bool subagentEnabled;
   final List<SubagentProfile>? profiles;
   final ProviderConfig? providerConfig;
+  final int maxConcurrency;
+
+  @override
+  int get subagentMaxConcurrency => maxConcurrency;
 
   @override
   bool isWorkspaceToolEnabled(String toolName) =>
@@ -120,6 +126,16 @@ void main() {
         _SubagentSettings(subagentEnabled: false),
       );
       expect(disabled, isEmpty);
+    });
+
+    test('the description advertises the configured parallel ceiling', () {
+      final defs = ToolHandlerService.buildSubagentToolDefinitions(
+        _SubagentSettings(maxConcurrency: 2),
+      );
+      final description =
+          (defs.single['function'] as Map)['description'].toString();
+      expect(description, contains('up to 2 independent'));
+      expect(description, isNot(contains('Helpers run one at a time')));
     });
 
     test('the tool description lists custom profiles', () {
@@ -501,6 +517,156 @@ void main() {
       final json = jsonDecode(result) as Map;
       expect(json['error'], 'subagent_unavailable');
       expect(json['type'], 'tool_error');
+    });
+  });
+
+  group('parallel predicate (PR 4)', () {
+    setUp(SubagentSessionStore.shared.clear);
+    tearDown(SubagentSessionStore.shared.clear);
+
+    const launch = SubagentLaunchConfig(
+      providerKey: 'p',
+      modelId: 'm',
+      tools: <Map<String, dynamic>>[
+        {
+          'type': 'function',
+          'function': {'name': 'file_read'},
+        },
+        {
+          'type': 'function',
+          'function': {'name': 'file_write'},
+        },
+      ],
+    );
+
+    AgentToolCall call(Map<String, dynamic> args) => AgentToolCall(
+      toolCallId: 'c1',
+      name: spawnSubagentToolName,
+      arguments: <String, dynamic>{'task': 'inspect', ...args},
+    );
+
+    testWidgets('a ceiling of 1 is always serial', (tester) async {
+      final service = await _buildService(tester);
+      expect(
+        service.canSubagentToolCallRunConcurrently(
+          call({'allowed_tools': <String>['file_read']}),
+          settings: _SubagentSettings(),
+          launch: launch,
+        ),
+        isFalse,
+      );
+    });
+
+    testWidgets('a pure-read ad-hoc helper is parallel-eligible', (
+      tester,
+    ) async {
+      final service = await _buildService(tester);
+      final settings = _SubagentSettings(maxConcurrency: 3);
+      expect(
+        service.canSubagentToolCallRunConcurrently(
+          call({'allowed_tools': <String>['file_read']}),
+          settings: settings,
+          launch: launch,
+        ),
+        isTrue,
+      );
+      expect(
+        service.canSubagentToolCallRunConcurrently(
+          call({'allowed_tools': <String>[]}),
+          settings: settings,
+          launch: launch,
+        ),
+        isTrue,
+      );
+    });
+
+    testWidgets('a writer, an unknown tool or malformed allowlist stays serial', (
+      tester,
+    ) async {
+      final service = await _buildService(tester);
+      final settings = _SubagentSettings(maxConcurrency: 3);
+      expect(
+        service.canSubagentToolCallRunConcurrently(
+          call({'allowed_tools': <String>['file_write']}),
+          settings: settings,
+          launch: launch,
+        ),
+        isFalse,
+      );
+      expect(
+        service.canSubagentToolCallRunConcurrently(
+          call({'allowed_tools': 'file_read'}),
+          settings: settings,
+          launch: launch,
+        ),
+        isFalse,
+      );
+      expect(
+        service.canSubagentToolCallRunConcurrently(
+          call({'agent': 'missing'}),
+          settings: settings,
+          launch: launch,
+        ),
+        isFalse,
+      );
+    });
+
+    testWidgets('a resumed session allowlist decides the verdict', (
+      tester,
+    ) async {
+      final service = await _buildService(tester);
+      final settings = _SubagentSettings(maxConcurrency: 3);
+      SubagentSessionStore.shared.put(
+        SubagentSession(
+          id: 's_read',
+          conversationId: 'c1',
+          profileId: '',
+          messages: const <Map<String, dynamic>>[],
+          allowedTools: <String>{'file_read'},
+        ),
+      );
+      SubagentSessionStore.shared.put(
+        SubagentSession(
+          id: 's_write',
+          conversationId: 'c1',
+          profileId: '',
+          messages: const <Map<String, dynamic>>[],
+          allowedTools: <String>{'file_read', 'file_write'},
+        ),
+      );
+
+      expect(
+        service.canSubagentToolCallRunConcurrently(
+          AgentToolCall(
+            toolCallId: 'c_read',
+            name: spawnSubagentToolName,
+            arguments: const <String, dynamic>{
+              'task': 'follow up',
+              'session_id': 's_read',
+            },
+          ),
+          settings: settings,
+          launch: launch,
+          conversationId: 'c1',
+        ),
+        isTrue,
+      );
+      expect(
+        service.canSubagentToolCallRunConcurrently(
+          AgentToolCall(
+            toolCallId: 'c_write',
+            name: spawnSubagentToolName,
+            arguments: const <String, dynamic>{
+              'task': 'follow up',
+              'session_id': 's_write',
+            },
+          ),
+          settings: settings,
+          launch: launch,
+          conversationId: 'c1',
+        ),
+        isFalse,
+      );
     });
   });
 }

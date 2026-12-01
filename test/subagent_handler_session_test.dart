@@ -35,6 +35,39 @@ class _ChatService extends ChangeNotifier implements ChatService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// Simulates the read-modify-write of `upsertToolEvent`: two concurrent
+/// writers that both snapshot before the async gap would lose one event.
+class _RecordingChatService extends ChangeNotifier implements ChatService {
+  final Map<String, Map<String, dynamic>> events =
+      <String, Map<String, dynamic>>{};
+
+  @override
+  Future<void> upsertToolEvent(
+    String assistantMessageId, {
+    required String id,
+    required String name,
+    required Map<String, dynamic> arguments,
+    String? content,
+    String? approvalState,
+    Map<String, dynamic>? extras,
+  }) async {
+    final snapshot = Map<String, Map<String, dynamic>>.from(events);
+    await Future<void>.delayed(Duration.zero);
+    snapshot[id] = <String, dynamic>{
+      'name': name,
+      'arguments': arguments,
+      'content': content,
+      'extras': extras,
+    };
+    events
+      ..clear()
+      ..addAll(snapshot);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _Settings extends ChangeNotifier implements SettingsProvider {
   _Settings([List<SubagentProfile>? profilesOverride])
     : _profilesOverride = profilesOverride;
@@ -154,6 +187,7 @@ Future<ToolHandlerService> _buildService(
   WidgetTester tester,
   _Transport transport, {
   void Function(String requestId)? cancel,
+  ChatService? chatService,
 }) async {
   late BuildContext captured;
   await tester.pumpWidget(
@@ -177,7 +211,7 @@ Future<ToolHandlerService> _buildService(
   );
   return ToolHandlerService(
     contextProvider: captured,
-    chatService: _ChatService(),
+    chatService: chatService ?? _ChatService(),
     subagentRoundTransport: transport.call,
     subagentCancelRequest: cancel,
   );
@@ -1887,6 +1921,39 @@ void main() {
       expect(sysPrompt, isNot(contains('tool rounds')));
       expect(sysPrompt, isNot(contains('approval_required')));
       expect(sysPrompt, isNot(contains('verify with tools')));
+    });
+
+    testWidgets('parallel subagent extras persist without overwriting each other', (
+      tester,
+    ) async {
+      final transport = _Transport();
+      final chat = _RecordingChatService();
+      final service = await _buildService(
+        tester,
+        transport,
+        chatService: chat,
+      );
+      final handler = service.buildToolCallHandler(
+        _Settings(),
+        null,
+        conversationId: 'conv_extras',
+        messageId: 'm1',
+        subagentContext: const SubagentLaunchConfig(
+          providerKey: 'p',
+          modelId: 'm',
+          tools: <Map<String, dynamic>>[],
+        ),
+      )!;
+
+      final results = await tester.runAsync(
+        () => Future.wait<String>([
+          handler(spawnSubagentToolName, {'task': 'one'}, toolCallId: 't1'),
+          handler(spawnSubagentToolName, {'task': 'two'}, toolCallId: 't2'),
+        ]),
+      );
+
+      expect(results, everyElement(isNotNull));
+      expect(chat.events.keys, containsAll(<String>['t1', 't2']));
     });
   });
 }

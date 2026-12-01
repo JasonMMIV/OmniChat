@@ -47,6 +47,7 @@ import 'agent_loop.dart';
 import 'answer_review.dart';
 import '../api/chat_api_service.dart';
 import '../api/tool_result_images.dart';
+import '../logging/flutter_logger.dart';
 
 /// Loop driver: owns the kernel instance, the transport binding and the tool
 /// execution adapter. Stateless per run — a fresh [run] call drives a fresh
@@ -271,7 +272,17 @@ class AgentOrchestrator {
           // The kernel already re-emits a synthetic toolResults chunk for the
           // UI (options.emitCalls); nothing to do here.
           break;
-        case AgentRoundFinishedEvent():
+        case AgentRoundFinishedEvent(
+          :final roundSpawnCount,
+          :final parallelBatchCount,
+        ):
+          if (parallelBatchCount > 0) {
+            FlutterLogger.log(
+              'agent round parallel: batches=$parallelBatchCount '
+              'spawns=$roundSpawnCount',
+              tag: 'agent-loop',
+            );
+          }
           // Tool-round boundary: the preamble is not the final answer —
           // restart the draft from blank (§5.2 invariant 4) and bank the
           // round's usage total.

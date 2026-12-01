@@ -30,7 +30,17 @@ class SearchToolService {
 
   /// App-lifecycle dispatch state (round-robin cursor + 429 cooldown table);
   /// resets on restart — same ephemeral pattern as connection test results.
-  static final SearchDispatcher _dispatcher = SearchDispatcher();
+  ///
+  /// The cooldown table is the process-wide [ProviderCooldown.shared] so a
+  /// 429 hit by `search_web` also makes a parallel `web_fetch` skip that
+  /// vendor (docs/子代理並行實作計畫.md PR 2). The interval floor keeps
+  /// bursts of parallel `researcher` helpers from machine-gunning one vendor;
+  /// a single main-conversation search never waits (searches are far apart).
+  static final SearchDispatcher _dispatcher = SearchDispatcher(
+    cooldown: ProviderCooldown.shared,
+    minProviderInterval: const Duration(milliseconds: 400),
+    rateLimitedProviderInterval: const Duration(milliseconds: 1500),
+  );
 
   static Map<String, dynamic> getToolDefinition() {
     return {

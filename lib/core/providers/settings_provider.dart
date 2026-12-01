@@ -269,6 +269,13 @@ class SettingsProvider extends ChangeNotifier {
   /// failure falls back to the built-ins only.
   static const String _subagentProfilesKey = 'subagent_profiles_v1';
 
+  /// PR 4 (docs/子代理並行實作計畫.md): how many subagents may run at once.
+  /// `1` (the default) is the historical fully-serial behaviour; `2..3` is an
+  /// opt-in that only ever applies to pure-read helpers. Synced with backups
+  /// (NOT in `_localOnlyKeys`): it is a behaviour preference, not a capability.
+  static const String _subagentMaxConcurrencyKey =
+      'subagent_max_concurrency_v1';
+
   /// Independent planning-tool switch (Phase 3-4 of
   /// docs/write_todos_improvement_plan.md). `write_todos` no longer needs a
   /// conversation workspace: a multi-step Q&A/planning chat can use it too.
@@ -575,6 +582,19 @@ class SettingsProvider extends ChangeNotifier {
   List<SubagentProfile> _subagentProfiles = SubagentProfiles.builtIns;
   List<SubagentProfile> get subagentProfiles =>
       List<SubagentProfile>.unmodifiable(_subagentProfiles);
+
+  /// Bounded subagent concurrency (1..3). Default 1 = fully serial.
+  int _subagentMaxConcurrency = 1;
+  int get subagentMaxConcurrency => _subagentMaxConcurrency;
+
+  Future<void> setSubagentMaxConcurrency(int value) async {
+    final clamped = value.clamp(1, 3);
+    if (_subagentMaxConcurrency == clamped) return;
+    _subagentMaxConcurrency = clamped;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_subagentMaxConcurrencyKey, clamped);
+  }
 
   /// Replace the profile list. Invalid entries (slug ids, empty names,
   /// over-long values, broken model pairs, out-of-range budgets) are dropped
@@ -1002,6 +1022,8 @@ class SettingsProvider extends ChangeNotifier {
     } catch (_) {
       _subagentProfiles = SubagentProfiles.builtIns;
     }
+    _subagentMaxConcurrency =
+        (prefs.getInt(_subagentMaxConcurrencyKey) ?? 1).clamp(1, 3);
     _planningEnabled = prefs.getBool(_planningEnabledKey) ?? true;
     _todoEventProjectionV1 = prefs.getBool(_todoEventProjectionV1Key) ?? true;
     _showMessageNavButtons = prefs.getBool(_displayShowMessageNavKey) ?? true;
@@ -4294,6 +4316,7 @@ Synthesize your reasoning and research into a final response. The structure shou
     copy._skillsPreloadEnabled = _skillsPreloadEnabled;
     copy._workspaceToolsDisabled = _workspaceToolsDisabled;
     copy._subagentProfiles = _subagentProfiles;
+    copy._subagentMaxConcurrency = _subagentMaxConcurrency;
     copy._fileOutsideWorkspaceAllowAllV1 = _fileOutsideWorkspaceAllowAllV1;
     copy._shellAllowAllV1 = _shellAllowAllV1;
     copy._planningEnabled = _planningEnabled;
