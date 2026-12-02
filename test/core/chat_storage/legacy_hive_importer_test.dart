@@ -271,7 +271,7 @@ void main() {
       final probe = await probeDatabase(files.database);
       expect(probe.source, 'hive');
       expect(probe.state, 'complete_with_issues');
-      expect(probe.userVersion, 1);
+      expect(probe.userVersion, currentChatSchemaVersion);
       expect(probe.publishId, isNotEmpty);
       expect(probe.migrationComplete, isTrue);
 

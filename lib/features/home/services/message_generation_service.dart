@@ -6,7 +6,9 @@ import 'package:provider/provider.dart';
 import '../../../core/models/assistant.dart';
 import '../../../core/models/chat_input_data.dart';
 import '../../../core/models/chat_message.dart';
+import '../../../core/models/context_checkpoint.dart';
 import '../../../core/models/conversation.dart';
+import '../../../core/services/chat/compression/context_projection.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/model_provider.dart';
 import '../../../core/providers/skills_provider.dart';
@@ -119,6 +121,39 @@ class MessageGenerationService {
   OnShowWarning? onShowWarning;
   OnHapticFeedback? onHapticFeedback;
 
+  /// Side-effect-free request assembly for manual compression: identical to
+  /// the normal path (system prompt, memory, workspace map, tool definitions,
+  /// native policy) except it never writes `compactBeforeIndex` and never
+  /// shows the auto-compaction UI.
+  Future<PreparedGeneration> assembleRequestForCompression({
+    required List<ChatMessage> messages,
+    required Map<String, int> versionSelections,
+    required Conversation conversation,
+    required SettingsProvider settings,
+    required Assistant? assistant,
+    required String? assistantId,
+    required String providerKey,
+    required String modelId,
+    bool applyManualCheckpoint = true,
+  }) {
+    return prepareApiMessagesWithInjections(
+      messages: messages,
+      assistantMessageId: 'compression:${conversation.id}',
+      versionSelections: versionSelections,
+      currentConversation: conversation,
+      settings: settings,
+      assistant: assistant,
+      assistantId: assistantId,
+      providerKey: providerKey,
+      modelId: modelId,
+      evaluateAutoCompaction: false,
+      applyManualCheckpoints: applyManualCheckpoint,
+      applyMechanicalCompaction: false,
+      applyContextLimit: false,
+      suppressWarnings: true,
+    );
+  }
+
   /// Check if reasoning is enabled for given budget
   bool isReasoningEnabled(int? budget) {
     if (budget == null) return true;
@@ -153,6 +188,20 @@ class MessageGenerationService {
     // AI Team (and any other multi-model fan-out) must not use the selected
     // model's native-input capability for every proposer (plan §7 F10).
     bool enableNativeInputs = true,
+    // Manual compression reuses the normal prefix but must never mutate the
+    // persisted `compactBeforeIndex` marker as a side effect.
+    bool evaluateAutoCompaction = true,
+    // Re-compressing an existing checkpoint must read the original range, not
+    // the summary envelope the current checkpoint would project.
+    bool applyManualCheckpoints = true,
+    // Compression plans raw messages; an existing L1 marker must not silently
+    // replace the source range before the model sees it.
+    bool applyMechanicalCompaction = true,
+    // Compression must not silently drop the oldest part of its own source
+    // range before the summarizer sees it.
+    bool applyContextLimit = true,
+    // Background compression must not surface /skill warnings as snackbars.
+    bool suppressWarnings = false,
   }) async {
     // Tool replay reads full events synchronously. The timeline only preloads
     // summaries, so fetch the full bodies for this slice before assembly
@@ -238,7 +287,22 @@ class MessageGenerationService {
         ? buildTodoCompactionSummary(todoState)
         : null;
 
-    if (settings.autoCompactionV1 && conversation != null) {
+    final manualCheckpoints = applyManualCheckpoints && conversation != null
+        ? chatService.getContextCheckpoints(conversation.id)
+        : const <ContextCheckpoint>[];
+    final hasAppliedManualCheckpoint =
+        manualCheckpoints.isNotEmpty &&
+        projectContext(
+          messages: messages,
+          versionSelections: versionSelections,
+          conversation: conversation,
+          checkpoints: manualCheckpoints,
+        ).hasAppliedCheckpoint;
+
+    if (evaluateAutoCompaction &&
+        !hasAppliedManualCheckpoint &&
+        settings.autoCompactionV1 &&
+        conversation != null) {
       final conv = conversation;
       int? measured;
       for (var i = messages.length - 1; i >= 0; i--) {
@@ -280,13 +344,15 @@ class MessageGenerationService {
       versionSelections: versionSelections,
       currentConversation: conversation,
       includeToolMessages: settings.replayToolResults,
-      enableAutoCompaction: settings.autoCompactionV1,
+      enableAutoCompaction:
+          applyMechanicalCompaction && settings.autoCompactionV1,
       compactionNextAction: todoNextAction,
       compactionTodoSummary: todoSummary,
       includeGeminiThoughtSignatures: _isGoogleProviderKey(
         settings,
         providerKey,
       ),
+      contextCheckpoints: manualCheckpoints,
     );
 
     // Process user messages (documents, OCR, templates). Native audio/PDF
@@ -369,7 +435,7 @@ class MessageGenerationService {
           globalRoot: SkillService.cachedGlobalRoot,
         ),
       );
-      if (resolution.failedNames.isNotEmpty) {
+      if (!suppressWarnings && resolution.failedNames.isNotEmpty) {
         final firstName = resolution.failedNames.first;
         final warning =
             l10n?.skillInvocationFailed(firstName) ??
@@ -391,7 +457,9 @@ class MessageGenerationService {
     } catch (_) {}
 
     // Apply context limit and inline images
-    messageBuilderService.applyContextLimit(apiMessages, assistant);
+    if (applyContextLimit) {
+      messageBuilderService.applyContextLimit(apiMessages, assistant);
+    }
     await messageBuilderService.inlineLocalImages(apiMessages);
 
     final toolDefs = generationController.buildToolDefinitions(

@@ -6,6 +6,7 @@ import 'package:archive/archive_io.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../models/chat_message.dart';
+import '../../../models/context_checkpoint.dart';
 import '../../../models/conversation.dart';
 import '../../../models/file_record.dart';
 import '../../../models/workspace_config.dart';
@@ -59,6 +60,7 @@ class ChatBackupPayload {
     required this.fileRecords,
     required this.settings,
     required this.archiveSha256,
+    this.contextCheckpoints = const <ContextCheckpoint>[],
   });
 
   final List<Conversation> conversations;
@@ -69,6 +71,10 @@ class ChatBackupPayload {
   final Map<String, List<FileRecord>> fileRecords;
   final Map<String, dynamic>? settings;
   final String archiveSha256;
+
+  /// Optional v2 payload: manual compression checkpoints. Older backups omit
+  /// the key entirely and restore an empty list.
+  final List<ContextCheckpoint> contextCheckpoints;
 
   int get messageCount =>
       messagesByConversation.values.fold(0, (sum, list) => sum + list.length);
@@ -89,6 +95,8 @@ class ChatBackupPayload {
       fileRecords.values.fold(0, (sum, list) => sum + list.length);
 
   int get workspaceBindingCount => workspaceBindings.length;
+
+  int get contextCheckpointCount => contextCheckpoints.length;
 }
 
 /// Builds a complete staging database from an archive, verifies its counts and
@@ -367,6 +375,31 @@ class ChatBackupRestorer {
       }
     }
 
+    final contextCheckpoints = <ContextCheckpoint>[];
+    final checkpointIds = <String>{};
+    final rawCheckpoints = raw['contextCheckpoints'];
+    if (rawCheckpoints is List) {
+      for (final entry in rawCheckpoints) {
+        if (entry is! Map) continue;
+        try {
+          final checkpoint = ContextCheckpoint.fromJson(
+            entry.cast<String, dynamic>(),
+          );
+          if (checkpoint.id.isEmpty ||
+              checkpoint.summary.isEmpty ||
+              checkpoint.sourceStartGroupId.isEmpty ||
+              checkpoint.sourceEndGroupId.isEmpty ||
+              !conversationIds.contains(checkpoint.conversationId) ||
+              !checkpointIds.add(checkpoint.id)) {
+            continue;
+          }
+          contextCheckpoints.add(checkpoint);
+        } catch (_) {
+          // A malformed optional checkpoint must not block chat history.
+        }
+      }
+    }
+
     final fileRecords = <String, List<FileRecord>>{};
     final rawFileRecords = raw['fileRecords'];
     if (rawFileRecords is Map) {
@@ -404,6 +437,7 @@ class ChatBackupRestorer {
       fileRecords: fileRecords,
       settings: settings,
       archiveSha256: archiveHash,
+      contextCheckpoints: contextCheckpoints,
     );
   }
 
@@ -497,6 +531,9 @@ class ChatBackupRestorer {
       for (final entry in payload.workspaceBindings.entries) {
         await repository.setWorkspaceBinding(entry.key, entry.value);
       }
+      for (final checkpoint in payload.contextCheckpoints) {
+        await repository.upsertContextCheckpoint(checkpoint);
+      }
 
       counts = await repository.counts();
       await verifyCounts(counts, payload, repository);
@@ -574,6 +611,12 @@ class ChatBackupRestorer {
       mismatches.add(
         'workspace bindings '
         '${actual.workspaceBindings}/${payload.workspaceBindingCount}',
+      );
+    }
+    if (actual.contextCheckpoints != payload.contextCheckpointCount) {
+      mismatches.add(
+        'context checkpoints '
+        '${actual.contextCheckpoints}/${payload.contextCheckpointCount}',
       );
     }
     if (actual.quarantined != 0) {

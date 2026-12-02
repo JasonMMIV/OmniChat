@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
+import 'package:OmniChat/core/services/chat/storage/app_database.dart';
 import 'package:OmniChat/core/services/chat/storage/chat_database_files.dart';
 import 'package:OmniChat/core/services/chat/storage/database_installation_gate.dart';
 
@@ -37,7 +38,7 @@ void main() {
     final probe = await probeDatabase(files.database);
     expect(probe.source, 'fresh');
     expect(probe.state, 'complete_clean');
-    expect(probe.userVersion, 1);
+    expect(probe.userVersion, currentChatSchemaVersion);
     expect(probe.databaseId, isNotEmpty);
 
     final second = await runGate();

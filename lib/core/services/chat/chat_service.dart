@@ -13,6 +13,7 @@ import '../../../utils/app_directories.dart';
 import '../../../utils/sandbox_path_resolver.dart';
 import '../../models/answer_review.dart';
 import '../../models/chat_message.dart';
+import '../../models/context_checkpoint.dart';
 import '../../models/message_usage.dart';
 import '../../models/conversation.dart';
 import '../../models/file_record.dart';
@@ -1066,6 +1067,8 @@ class ChatService extends ChangeNotifier {
     required String? assistantId,
     required List<ChatMessage> sourceMessages,
     Map<String, int>? versionSelections,
+    List<ContextCheckpoint> contextCheckpoints =
+        const <ContextCheckpoint>[],
   }) async {
     if (!_initialized) await init();
     final conversation = await _storage!.forkConversation(
@@ -1073,9 +1076,122 @@ class ChatService extends ChangeNotifier {
       assistantId: assistantId,
       sourceMessages: sourceMessages,
       versionSelections: versionSelections,
+      contextCheckpoints: contextCheckpoints,
     );
     notifyListeners();
     return conversation;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Manual context checkpoints
+  // ---------------------------------------------------------------------------
+
+  List<ContextCheckpoint> getContextCheckpoints(String conversationId) {
+    if (!_initialized) return const <ContextCheckpoint>[];
+    return _storage!.getContextCheckpoints(conversationId);
+  }
+
+  /// Persists a draft conversation before its first checkpoint row (schema v2
+  /// checkpoints reference `conversations(id)`).
+  Future<void> _promoteDraftForCheckpoint(String conversationId) async {
+    final draft = _draftConversations.remove(conversationId);
+    if (draft == null) return;
+    await _storage!.putConversation(draft);
+    final pendingWorkspace = _draftWorkspaceConfigs.remove(conversationId);
+    if (pendingWorkspace != null) {
+      await _storage!.setWorkspaceConfig(conversationId, pendingWorkspace);
+    }
+  }
+
+  Future<void> upsertContextCheckpoint(ContextCheckpoint checkpoint) async {
+    if (!_initialized) await init();
+    await _promoteDraftForCheckpoint(checkpoint.conversationId);
+    await _storage!.upsertContextCheckpoint(checkpoint);
+    notifyListeners();
+  }
+
+  Future<void> updateContextCheckpointSummary({
+    required String id,
+    required String summary,
+    int? summaryTokens,
+  }) async {
+    if (!_initialized) await init();
+    await _storage!.updateContextCheckpointSummary(
+      id: id,
+      summary: summary,
+      summaryTokens: summaryTokens,
+    );
+    notifyListeners();
+  }
+
+  Future<void> applyNewCheckpointSupersedingPrevious(
+    ContextCheckpoint next, {
+    required ContextCheckpointSupersedeReason reason,
+  }) async {
+    if (!_initialized) await init();
+    await _promoteDraftForCheckpoint(next.conversationId);
+    await _storage!.applyNewCheckpointSupersedingPrevious(next, reason: reason);
+    notifyListeners();
+  }
+
+  Future<void> setContextCheckpointStatus(
+    String id,
+    ContextCheckpointStatus status, {
+    ContextCheckpointSupersedeReason? supersedeReason,
+  }) async {
+    if (!_initialized) await init();
+    await _storage!.setContextCheckpointStatus(
+      id,
+      status,
+      supersedeReason: supersedeReason,
+    );
+    notifyListeners();
+  }
+
+  Future<void> restoreContextCheckpoint(String id) async {
+    if (!_initialized) await init();
+    await _storage!.restoreContextCheckpoint(id);
+    notifyListeners();
+  }
+
+  /// Revokes the active checkpoint. A progressively superseded predecessor is
+  /// restored so layered compression can be undone one layer at a time; a
+  /// `recompress` predecessor (a rejected summary) is deliberately left dead
+  /// so revoking returns to raw history instead of the bad summary.
+  Future<void> revokeContextCheckpoint(String id) async {
+    if (!_initialized) await init();
+    final checkpoint = _findCheckpoint(id);
+    if (checkpoint == null || !checkpoint.isActive) return;
+    final predecessors = getContextCheckpoints(checkpoint.conversationId)
+        .where((c) => c.id == checkpoint.supersedesId)
+        .toList(growable: false);
+    await _storage!.setContextCheckpointStatus(
+      id,
+      ContextCheckpointStatus.revoked,
+    );
+    if (predecessors.isNotEmpty) {
+      final previous = predecessors.first;
+      if (previous.supersedeReason ==
+          ContextCheckpointSupersedeReason.progressive) {
+        await _storage!.restoreContextCheckpoint(previous.id);
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> deleteContextCheckpointPermanently(String id) async {
+    if (!_initialized) await init();
+    await _storage!.deleteContextCheckpointPermanently(id);
+    notifyListeners();
+  }
+
+  ContextCheckpoint? _findCheckpoint(String id) {
+    for (final conversationId in _storage!.listConversations().map((c) => c.id)) {
+      for (final checkpoint in _storage!.getContextCheckpoints(conversationId)) {
+        if (checkpoint.id == id) return checkpoint;
+      }
+    }
+    return null;
   }
 
   // ---------------------------------------------------------------------------

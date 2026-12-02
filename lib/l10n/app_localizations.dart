@@ -1682,7 +1682,7 @@ abstract class AppLocalizations {
   /// No description provided for @compressContextDesc.
   ///
   /// In en, this message translates to:
-  /// **'Summarize and start a new chat'**
+  /// **'Summarize earlier turns into an editable, reversible checkpoint'**
   String get compressContextDesc;
 
   /// No description provided for @bottomToolsSheetIsolateContextDesc.
@@ -1786,6 +1786,372 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Compress'**
   String get compressContextStartButton;
+
+  /// No description provided for @compressContextKeepTurnsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep recent turns'**
+  String get compressContextKeepTurnsTitle;
+
+  /// No description provided for @compressContextAllTurns.
+  ///
+  /// In en, this message translates to:
+  /// **'All (0 turns)'**
+  String get compressContextAllTurns;
+
+  /// No description provided for @compressContextKeepTurnsOption.
+  ///
+  /// In en, this message translates to:
+  /// **'{turns} turns'**
+  String compressContextKeepTurnsOption(int turns);
+
+  /// No description provided for @compressContextCustomTurns.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get compressContextCustomTurns;
+
+  /// No description provided for @compressContextCustomTurnsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Turns'**
+  String get compressContextCustomTurnsLabel;
+
+  /// No description provided for @compressContextPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Compress {turns} turns (~{tokens} tokens); keep the last {keep} turns.'**
+  String compressContextPreview(int turns, String tokens, int keep);
+
+  /// No description provided for @compressContextPreviewNoKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Compress {turns} turns (~{tokens} tokens); keep no original text.'**
+  String compressContextPreviewNoKeep(int turns, String tokens);
+
+  /// No description provided for @compressContextCapAdjusted.
+  ///
+  /// In en, this message translates to:
+  /// **'The retained range exceeded 30% of the model window; reduced to {turns} turns.'**
+  String compressContextCapAdjusted(int turns);
+
+  /// No description provided for @compressContextTemplateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary template'**
+  String get compressContextTemplateTitle;
+
+  /// No description provided for @compressContextTemplateGeneral.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get compressContextTemplateGeneral;
+
+  /// No description provided for @compressContextTemplateCodeAgent.
+  ///
+  /// In en, this message translates to:
+  /// **'Code & Agent'**
+  String get compressContextTemplateCodeAgent;
+
+  /// No description provided for @compressContextFocusLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Focus for this run (optional)'**
+  String get compressContextFocusLabel;
+
+  /// No description provided for @compressContextFocusHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. preserve API decisions and failure causes'**
+  String get compressContextFocusHint;
+
+  /// No description provided for @compressContextModelLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary model'**
+  String get compressContextModelLabel;
+
+  /// No description provided for @compressContextModelFollow.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow the conversation model (default)'**
+  String get compressContextModelFollow;
+
+  /// No description provided for @compressContextModelDifferent.
+  ///
+  /// In en, this message translates to:
+  /// **'Different from the conversation model, so the prefix cache will not hit; the system prompt and tool records will be sent to this model.'**
+  String get compressContextModelDifferent;
+
+  /// No description provided for @compressContextAdvanced.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced options'**
+  String get compressContextAdvanced;
+
+  /// No description provided for @compressContextApplyToNewChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply to a new chat'**
+  String get compressContextApplyToNewChat;
+
+  /// No description provided for @compressContextApplyToNewChatDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Clone the summary and retained turns; the original conversation stays unchanged.'**
+  String get compressContextApplyToNewChatDesc;
+
+  /// No description provided for @compressContextRecompressTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-compress this checkpoint'**
+  String get compressContextRecompressTitle;
+
+  /// No description provided for @compressContextRecompressDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'The original messages are re-read; the previous summary is not reused.'**
+  String get compressContextRecompressDesc;
+
+  /// No description provided for @compressContextPendingTools.
+  ///
+  /// In en, this message translates to:
+  /// **'The compressed range still has unfinished tool calls. Finish or cancel them first.'**
+  String get compressContextPendingTools;
+
+  /// No description provided for @compressContextRangeChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The conversation inside the compression range changed. Try again.'**
+  String get compressContextRangeChanged;
+
+  /// No description provided for @compressContextGenerating.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot compress while a reply is being generated.'**
+  String get compressContextGenerating;
+
+  /// No description provided for @compressContextAiTeam.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot compress while AI Team is running.'**
+  String get compressContextAiTeam;
+
+  /// No description provided for @compressContextAlreadyRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'A compression job is already running for this conversation.'**
+  String get compressContextAlreadyRunning;
+
+  /// No description provided for @compressContextNoRange.
+  ///
+  /// In en, this message translates to:
+  /// **'No compressible turns.'**
+  String get compressContextNoRange;
+
+  /// No description provided for @compressJobPreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing…'**
+  String get compressJobPreparing;
+
+  /// No description provided for @compressJobRequesting.
+  ///
+  /// In en, this message translates to:
+  /// **'Compressing…'**
+  String get compressJobRequesting;
+
+  /// No description provided for @compressJobRetrying.
+  ///
+  /// In en, this message translates to:
+  /// **'Retrying…'**
+  String get compressJobRetrying;
+
+  /// No description provided for @compressJobValidating.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking summary…'**
+  String get compressJobValidating;
+
+  /// No description provided for @compressJobApplying.
+  ///
+  /// In en, this message translates to:
+  /// **'Applying…'**
+  String get compressJobApplying;
+
+  /// No description provided for @compressJobCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get compressJobCancelled;
+
+  /// No description provided for @compressJobBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Compressing context'**
+  String get compressJobBanner;
+
+  /// No description provided for @compressJobCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get compressJobCancel;
+
+  /// No description provided for @compressContextSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Context compressed'**
+  String get compressContextSuccess;
+
+  /// No description provided for @compressContextWarningLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The summary is close to the source length but was applied.'**
+  String get compressContextWarningLarge;
+
+  /// No description provided for @compressContextApplyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not apply the compression'**
+  String get compressContextApplyFailed;
+
+  /// No description provided for @checkpointCardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Context checkpoint'**
+  String get checkpointCardTitle;
+
+  /// No description provided for @checkpointCardTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'{before} → {after} tokens'**
+  String checkpointCardTokens(String before, String after);
+
+  /// No description provided for @checkpointCardEdited.
+  ///
+  /// In en, this message translates to:
+  /// **'Edited'**
+  String get checkpointCardEdited;
+
+  /// No description provided for @checkpointCardSourceChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Source changed'**
+  String get checkpointCardSourceChanged;
+
+  /// No description provided for @checkpointCardSourceDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Source messages deleted'**
+  String get checkpointCardSourceDeleted;
+
+  /// No description provided for @checkpointCardCoveredByIsolation.
+  ///
+  /// In en, this message translates to:
+  /// **'Covered by isolation'**
+  String get checkpointCardCoveredByIsolation;
+
+  /// No description provided for @checkpointCardSummarySmall.
+  ///
+  /// In en, this message translates to:
+  /// **'Small reduction'**
+  String get checkpointCardSummarySmall;
+
+  /// No description provided for @checkpointCardEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit summary'**
+  String get checkpointCardEdit;
+
+  /// No description provided for @checkpointCardRestoreOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore original'**
+  String get checkpointCardRestoreOriginal;
+
+  /// No description provided for @checkpointCardRecompress.
+  ///
+  /// In en, this message translates to:
+  /// **'Re-compress'**
+  String get checkpointCardRecompress;
+
+  /// No description provided for @checkpointCardRevoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke'**
+  String get checkpointCardRevoke;
+
+  /// No description provided for @checkpointCardRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get checkpointCardRestore;
+
+  /// No description provided for @checkpointCardDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete permanently'**
+  String get checkpointCardDelete;
+
+  /// No description provided for @checkpointCardRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoked checkpoint'**
+  String get checkpointCardRevoked;
+
+  /// No description provided for @checkpointCardDeleteConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete checkpoint?'**
+  String get checkpointCardDeleteConfirmTitle;
+
+  /// No description provided for @checkpointCardDeleteConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes the checkpoint permanently. The original messages are unaffected.'**
+  String get checkpointCardDeleteConfirmBody;
+
+  /// No description provided for @contextManagementCheckpointsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Context checkpoints'**
+  String get contextManagementCheckpointsTitle;
+
+  /// No description provided for @contextManagementNoCheckpoints.
+  ///
+  /// In en, this message translates to:
+  /// **'No manual compression checkpoints yet'**
+  String get contextManagementNoCheckpoints;
+
+  /// No description provided for @contextManagementSuggestCompress.
+  ///
+  /// In en, this message translates to:
+  /// **'Context is approaching the limit again — consider compressing.'**
+  String get contextManagementSuggestCompress;
+
+  /// No description provided for @settingsCompressThinkingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable thinking during compression'**
+  String get settingsCompressThinkingTitle;
+
+  /// No description provided for @settingsCompressThinkingDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Off by default. Some third-party gateways reject thinking parameters on utility calls.'**
+  String get settingsCompressThinkingDesc;
+
+  /// No description provided for @settingsCompressCustomTemplateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom compression template'**
+  String get settingsCompressCustomTemplateTitle;
+
+  /// No description provided for @settingsCompressCustomTemplateDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty to use the built-in templates. Supports the source_material, locale, focus and target_tokens placeholders.'**
+  String get settingsCompressCustomTemplateDesc;
 
   /// No description provided for @instructionInjectionEditTitle.
   ///

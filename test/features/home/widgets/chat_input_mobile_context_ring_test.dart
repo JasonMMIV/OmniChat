@@ -20,6 +20,7 @@ Future<void> _pumpBar(
   bool showMoreButton = true,
   bool withOverflowActions = false,
   bool contextIsolated = false,
+  bool hasActiveContextCheckpoint = false,
 }) async {
   await tester.pumpWidget(
     MultiProvider(
@@ -36,6 +37,7 @@ Future<void> _pumpBar(
             contextUsage: usage,
             showMoreButton: showMoreButton,
             contextIsolated: contextIsolated,
+            hasActiveContextCheckpoint: hasActiveContextCheckpoint,
             onClearContext: () {},
             onCompressContext: () {},
             onOpenContextManagement: onOpenContextManagement,
@@ -47,8 +49,7 @@ Future<void> _pumpBar(
             onPickPhotos: withOverflowActions ? () {} : null,
             onUploadFiles: withOverflowActions ? () {} : null,
             onToggleAiTeam: withOverflowActions ? () {} : null,
-            onToggleInstructionInjection:
-                withOverflowActions ? () {} : null,
+            onToggleInstructionInjection: withOverflowActions ? () {} : null,
             onOpenSkills: withOverflowActions ? () {} : null,
             onVoiceChat: withOverflowActions ? () {} : null,
           ),
@@ -114,9 +115,9 @@ void main() {
     expect(find.byType(ContextUsageButtonIcon), findsNothing);
   });
 
-  testWidgets(
-      'overflowed context action anchors the menu to the plus button',
-      (tester) async {
+  testWidgets('overflowed context action anchors the menu to the plus button', (
+    tester,
+  ) async {
     // Wide layout with enough buttons that `context` (second-to-last in the
     // default order) is pushed behind the `+` overflow menu. Its own anchor is
     // not mounted there, so the menu must anchor to the `+` button instead of
@@ -160,8 +161,96 @@ void main() {
     expect(opened, isFalse);
   });
 
-  testWidgets('desktop context menu offers isolate when nothing is isolated',
-      (tester) async {
+  testWidgets(
+    'wide context menu exposes checkpoints and the >=75% suggestion',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final usage = ValueNotifier<ContextUsageSnapshot?>(
+        const ContextUsageSnapshot(
+          usedTokens: 400000,
+          maxTokens: 512000,
+          measured: true,
+          estimated: false,
+        ),
+      );
+      addTearDown(usage.dispose);
+      var opened = false;
+
+      await _pumpBar(
+        tester,
+        usage: usage,
+        showMoreButton: false,
+        withOverflowActions: true,
+        hasActiveContextCheckpoint: true,
+        onOpenContextManagement: () => opened = true,
+      );
+
+      await tester.tap(find.byIcon(Lucide.Plus));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Context Management'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Context checkpoints'), findsOneWidget);
+      expect(
+        find.text(
+          'Context is approaching the limit again — consider compressing.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Context checkpoints'));
+      await tester.pumpAndSettle();
+      expect(opened, isTrue);
+    },
+  );
+
+  testWidgets('wide context menu omits the suggestion below 75%', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final usage = ValueNotifier<ContextUsageSnapshot?>(
+      const ContextUsageSnapshot(
+        usedTokens: 100000,
+        maxTokens: 512000,
+        measured: true,
+        estimated: false,
+      ),
+    );
+    addTearDown(usage.dispose);
+
+    await _pumpBar(
+      tester,
+      usage: usage,
+      showMoreButton: false,
+      withOverflowActions: true,
+      hasActiveContextCheckpoint: true,
+      onOpenContextManagement: () {},
+    );
+
+    await tester.tap(find.byIcon(Lucide.Plus));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Context Management'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Context checkpoints'), findsOneWidget);
+    expect(
+      find.text(
+        'Context is approaching the limit again — consider compressing.',
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('desktop context menu offers isolate when nothing is isolated', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1000, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -182,55 +271,57 @@ void main() {
   });
 
   testWidgets(
-      'desktop context menu offers restore when the boundary sits at the tail',
-      (tester) async {
-    tester.view.physicalSize = const Size(1000, 900);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+    'desktop context menu offers restore when the boundary sits at the tail',
+    (tester) async {
+      tester.view.physicalSize = const Size(1000, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    await _pumpBar(
-      tester,
-      usage: null,
-      showMoreButton: false,
-      contextIsolated: true,
-    );
+      await _pumpBar(
+        tester,
+        usage: null,
+        showMoreButton: false,
+        contextIsolated: true,
+      );
 
-    await tester.tap(find.byTooltip('Context Management'));
-    await tester.pumpAndSettle();
-    expect(find.text('Restore Context'), findsOneWidget);
-    expect(find.text('Isolate Context'), findsNothing);
-    expect(find.byIcon(Lucide.RotateCcw), findsOneWidget);
-  });
+      await tester.tap(find.byTooltip('Context Management'));
+      await tester.pumpAndSettle();
+      expect(find.text('Restore Context'), findsOneWidget);
+      expect(find.text('Isolate Context'), findsNothing);
+      expect(find.byIcon(Lucide.RotateCcw), findsOneWidget);
+    },
+  );
 
-  testWidgets('desktop context button refreshes usage before opening the menu', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1000, 900);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'desktop context button refreshes usage before opening the menu',
+    (tester) async {
+      tester.view.physicalSize = const Size(1000, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final usage = ValueNotifier<ContextUsageSnapshot?>(
-      const ContextUsageSnapshot(
-        usedTokens: 6600,
-        maxTokens: 512000,
-        measured: true,
-        estimated: false,
-      ),
-    );
-    addTearDown(usage.dispose);
-    var refreshed = false;
+      final usage = ValueNotifier<ContextUsageSnapshot?>(
+        const ContextUsageSnapshot(
+          usedTokens: 6600,
+          maxTokens: 512000,
+          measured: true,
+          estimated: false,
+        ),
+      );
+      addTearDown(usage.dispose);
+      var refreshed = false;
 
-    await _pumpBar(
-      tester,
-      usage: usage,
-      showMoreButton: false,
-      onRefreshContextUsage: () => refreshed = true,
-    );
+      await _pumpBar(
+        tester,
+        usage: usage,
+        showMoreButton: false,
+        onRefreshContextUsage: () => refreshed = true,
+      );
 
-    await tester.tap(find.byTooltip('Context Management'));
-    await tester.pumpAndSettle();
-    expect(refreshed, isTrue);
-  });
+      await tester.tap(find.byTooltip('Context Management'));
+      await tester.pumpAndSettle();
+      expect(refreshed, isTrue);
+    },
+  );
 }

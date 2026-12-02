@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 import 'package:uuid/uuid.dart';
 
 import 'app_database.dart';
@@ -137,15 +138,27 @@ class DatabaseInstallationGate {
       if (!probe.readable) {
         return ChatInstallationResult(
           state: ChatInstallationState.failClosed,
-          message: 'Legacy import is disabled but the database is unreadable. '
+          message:
+              'Legacy import is disabled but the database is unreadable. '
               'Nothing was deleted.',
           probe: probe,
         );
       }
       if (!probe.schemaIsCurrent) {
+        final version = probe.userVersion;
+        if (probe.schemaIsPublished &&
+            version != null &&
+            version < currentChatSchemaVersion) {
+          final failure = await _upgradeDatabase(probe: probe);
+          if (failure != null) return failure;
+          // Re-run the gate against the freshly published database so the
+          // normal receipt/identity/admission checks still apply.
+          return _ensureReadyLocked();
+        }
         return ChatInstallationResult(
           state: ChatInstallationState.failClosed,
-          message: 'Legacy import is disabled and the database is not at the '
+          message:
+              'Legacy import is disabled and the database is not at the '
               'current schema (user_version=${probe.userVersion}).',
           probe: probe,
         );
@@ -153,7 +166,8 @@ class DatabaseInstallationGate {
       if (!probe.migrationComplete) {
         return ChatInstallationResult(
           state: ChatInstallationState.failClosed,
-          message: 'Legacy import is disabled and the database is not marked '
+          message:
+              'Legacy import is disabled and the database is not marked '
               'complete (state=${probe.state}).',
           probe: probe,
         );
@@ -180,7 +194,8 @@ class DatabaseInstallationGate {
       if (hasReceipt) {
         return ChatInstallationResult(
           state: ChatInstallationState.needsRestoreOrReset,
-          message: 'A prior installation was recorded but chat_v2.sqlite is '
+          message:
+              'A prior installation was recorded but chat_v2.sqlite is '
               'missing. Restore a backup or explicitly reset chat storage.',
           source: receipt['source']?.toString(),
         );
@@ -206,7 +221,8 @@ class DatabaseInstallationGate {
       if (hasReceipt) {
         return ChatInstallationResult(
           state: ChatInstallationState.failClosed,
-          message: 'chat_v2.sqlite is empty but an installation was recorded. '
+          message:
+              'chat_v2.sqlite is empty but an installation was recorded. '
               'Nothing was deleted.',
           probe: probe,
         );
@@ -215,7 +231,8 @@ class DatabaseInstallationGate {
       if (hasHive) {
         return ChatInstallationResult(
           state: ChatInstallationState.needsMigration,
-          message: 'Discarded an empty crashed database; Hive migration needed.',
+          message:
+              'Discarded an empty crashed database; Hive migration needed.',
           source: 'hive',
         );
       }
@@ -244,7 +261,8 @@ class DatabaseInstallationGate {
     if (version > currentChatSchemaVersion) {
       return ChatInstallationResult(
         state: ChatInstallationState.failClosed,
-        message: 'This database was created by a newer version '
+        message:
+            'This database was created by a newer version '
             '(schema $version > $currentChatSchemaVersion).',
         probe: probe,
       );
@@ -252,18 +270,18 @@ class DatabaseInstallationGate {
     if (!publishedChatSchemaVersions.contains(version)) {
       return ChatInstallationResult(
         state: ChatInstallationState.failClosed,
-        message: 'Database schema $version has never shipped. Nothing was '
+        message:
+            'Database schema $version has never shipped. Nothing was '
             'deleted.',
         probe: probe,
       );
     }
     if (version < currentChatSchemaVersion) {
-      return ChatInstallationResult(
-        state: ChatInstallationState.failClosed,
-        message: 'No upgrade steps are published from schema $version. '
-            'Nothing was deleted.',
-        probe: probe,
-      );
+      final failure = await _upgradeDatabase(probe: probe);
+      if (failure != null) return failure;
+      // Re-run the gate: the upgrade published a current-schema family and
+      // the normal admission path must verify it (identity, receipt, health).
+      return _ensureReadyLocked();
     }
 
     // 6. Current schema: verify, reconcile the sidecar, and clean up recovery
@@ -290,8 +308,7 @@ class DatabaseInstallationGate {
         probe: probe,
       );
     }
-    if (hasReceipt &&
-        receipt['databaseId']?.toString() != probe.databaseId) {
+    if (hasReceipt && receipt['databaseId']?.toString() != probe.databaseId) {
       return ChatInstallationResult(
         state: ChatInstallationState.failClosed,
         message: 'The installation receipt and database identity disagree.',
@@ -313,6 +330,187 @@ class DatabaseInstallationGate {
       source: probe.source,
       publishRecovered: recovery.resolved && !recovery.restartRequired,
     );
+  }
+
+  /// Applies a published schema step (`v1 → v2`) on a working copy and
+  /// atomically publishes it. Returns null on success, or a fail-closed result
+  /// when the original database must be kept untouched.
+  ///
+  /// The live database is never opened with Drift here: `AppDatabase` refuses
+  /// a non-current `user_version`, so the copy is upgraded with plain SQLite
+  /// DDL and only then reopened for `verifyHealthy()`.
+  Future<ChatInstallationResult?> _upgradeDatabase({
+    required DatabaseProbe probe,
+  }) async {
+    final fromVersion = probe.userVersion;
+    if (fromVersion == null || fromVersion >= currentChatSchemaVersion) {
+      return null;
+    }
+    if (fromVersion != 1) {
+      return ChatInstallationResult(
+        state: ChatInstallationState.failClosed,
+        message:
+            'No upgrade steps are published from schema $fromVersion. '
+            'Nothing was deleted.',
+        probe: probe,
+      );
+    }
+    final databaseId = probe.databaseId;
+    if (databaseId == null || databaseId.isEmpty) {
+      return ChatInstallationResult(
+        state: ChatInstallationState.failClosed,
+        message:
+            'The database has no installation metadata; refusing to '
+            'upgrade it.',
+        probe: probe,
+      );
+    }
+
+    final temp = files.upgrading;
+    await files.deleteFamily(temp);
+
+    // A copy is only safe after every committed WAL frame has been folded
+    // into the base file. A non-empty WAL that survives this means another
+    // connection is still writing (or the checkpoint failed); fail closed
+    // rather than copying a torn database.
+    sqlite.Database? live;
+    try {
+      live = sqlite.sqlite3.open(files.database.path);
+      live.execute('PRAGMA busy_timeout = 5000');
+      live.execute('PRAGMA wal_checkpoint(TRUNCATE)');
+    } catch (error) {
+      return ChatInstallationResult(
+        state: ChatInstallationState.failClosed,
+        message:
+            'Could not checkpoint the chat database before upgrade: '
+            '$error',
+        probe: probe,
+      );
+    } finally {
+      try {
+        live?.close();
+      } catch (_) {}
+    }
+    if (!await files.ensureNoSidecars(files.database)) {
+      return ChatInstallationResult(
+        state: ChatInstallationState.failClosed,
+        message:
+            'The chat database still has a non-empty WAL after '
+            'checkpointing; refusing to copy a torn database.',
+        probe: probe,
+      );
+    }
+    try {
+      await files.database.copy(temp.path);
+    } catch (error) {
+      await files.deleteFamily(temp);
+      return ChatInstallationResult(
+        state: ChatInstallationState.failClosed,
+        message: 'Could not copy the chat database for upgrade: $error',
+        probe: probe,
+      );
+    }
+
+    sqlite.Database? upgrade;
+    try {
+      upgrade = sqlite.sqlite3.open(temp.path);
+      upgrade.execute('PRAGMA busy_timeout = 5000');
+      upgrade.execute('PRAGMA foreign_keys = OFF');
+      upgrade.execute('BEGIN IMMEDIATE');
+      for (final statement in _schemaV2Statements) {
+        upgrade.execute(statement);
+      }
+      final now = DateTime.now().toUtc().toIso8601String();
+      final meta = <String, String>{
+        'database_id': databaseId,
+        'publish_id': const Uuid().v4(),
+        'source': probe.source ?? 'upgrade',
+        'state': probe.migrationComplete
+            ? (probe.state ?? 'complete_clean')
+            : 'complete_clean',
+        'installed_schema_version': '$currentChatSchemaVersion',
+        'installed_by_app_version': appVersion,
+        'upgraded_from_schema_version': '$fromVersion',
+        'upgraded_at_utc': now,
+      };
+      for (final entry in meta.entries) {
+        upgrade.execute(
+          'INSERT INTO migration_meta (key, value) VALUES (?, ?) '
+          'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+          <Object?>[entry.key, entry.value],
+        );
+      }
+      upgrade.execute('PRAGMA user_version = $currentChatSchemaVersion');
+      upgrade.execute('COMMIT');
+    } catch (error) {
+      try {
+        upgrade?.execute('ROLLBACK');
+      } catch (_) {}
+      await files.deleteFamily(temp);
+      return ChatInstallationResult(
+        state: ChatInstallationState.failClosed,
+        message:
+            'The schema upgrade failed; the original database was kept: '
+            '$error',
+        probe: probe,
+      );
+    } finally {
+      try {
+        upgrade?.close();
+      } catch (_) {}
+    }
+
+    final verification = AppDatabase.open(temp, background: false);
+    try {
+      await verification.verifyHealthy();
+      await verification.checkpointAndTruncate();
+    } on ChatSchemaAdmissionException catch (error) {
+      await files.deleteFamily(temp);
+      return ChatInstallationResult(
+        state: ChatInstallationState.failClosed,
+        message: 'The upgraded database failed verification: ${error.message}',
+        probe: probe,
+      );
+    } catch (error) {
+      await files.deleteFamily(temp);
+      return ChatInstallationResult(
+        state: ChatInstallationState.failClosed,
+        message: 'The upgraded database failed verification: $error',
+        probe: probe,
+      );
+    } finally {
+      try {
+        await verification.close();
+      } catch (_) {}
+    }
+    if (!await files.ensureNoSidecars(temp)) {
+      await files.deleteFamily(temp);
+      return ChatInstallationResult(
+        state: ChatInstallationState.failClosed,
+        message:
+            'The upgraded database still has a non-empty WAL; '
+            'refusing to publish it.',
+        probe: probe,
+      );
+    }
+
+    final outcome = await DatabaseFamilyPublisher(
+      files,
+      appVersion: appVersion,
+    ).publish(temp: temp, operation: 'upgrade');
+    if (!outcome.success) {
+      await files.deleteFamily(temp);
+      return ChatInstallationResult(
+        state: ChatInstallationState.failClosed,
+        message:
+            outcome.error ??
+            'The upgraded database could not be published; the original was '
+                'kept.',
+        probe: await probeDatabase(files.database),
+      );
+    }
+    await _writeInstallationReceipt(outcome.targetProbe);
+    return null;
   }
 
   /// Opens the live schema once for verification, repairs a missing sidecar,
@@ -406,7 +604,8 @@ class DatabaseInstallationGate {
       if (await target.exists()) {
         return ChatInstallationResult(
           state: ChatInstallationState.failClosed,
-          message: 'Could not remove the existing chat database; refusing to '
+          message:
+              'Could not remove the existing chat database; refusing to '
               'create a new database beside it.',
           probe: await probeDatabase(target),
         );
@@ -416,7 +615,8 @@ class DatabaseInstallationGate {
     if (await files.wal.exists() || await files.shm.exists()) {
       return ChatInstallationResult(
         state: ChatInstallationState.failClosed,
-        message: 'Stale SQLite sidecars could not be removed; refusing to '
+        message:
+            'Stale SQLite sidecars could not be removed; refusing to '
             'create a database beside them.',
         probe: await probeDatabase(target),
       );
@@ -445,7 +645,8 @@ class DatabaseInstallationGate {
     if (!await files.ensureNoSidecars(target)) {
       return ChatInstallationResult(
         state: ChatInstallationState.failClosed,
-        message: 'The new chat database still has a non-empty WAL; '
+        message:
+            'The new chat database still has a non-empty WAL; '
             'refusing to discard committed data.',
         probe: await probeDatabase(target),
       );
@@ -455,11 +656,14 @@ class DatabaseInstallationGate {
     await _writeInstallationReceipt(probe);
 
     if (keepLegacyImportDisabled) {
-      await files.writeJsonAtomically(files.legacyImportDisabled, <String, dynamic>{
-        'format': 1,
-        'disabledAtUtc': DateTime.now().toUtc().toIso8601String(),
-        'reason': 'reset',
-      });
+      await files.writeJsonAtomically(
+        files.legacyImportDisabled,
+        <String, dynamic>{
+          'format': 1,
+          'disabledAtUtc': DateTime.now().toUtc().toIso8601String(),
+          'reason': 'reset',
+        },
+      );
     }
 
     return ChatInstallationResult(
@@ -488,11 +692,14 @@ class DatabaseInstallationGate {
         hasIdentity &&
         (await _verifyHealth()) == null) {
       await _writeInstallationReceipt(existing);
-      await files.writeJsonAtomically(files.legacyImportDisabled, <String, dynamic>{
-        'format': 1,
-        'disabledAtUtc': DateTime.now().toUtc().toIso8601String(),
-        'reason': 'reset',
-      });
+      await files.writeJsonAtomically(
+        files.legacyImportDisabled,
+        <String, dynamic>{
+          'format': 1,
+          'disabledAtUtc': DateTime.now().toUtc().toIso8601String(),
+          'reason': 'reset',
+        },
+      );
       try {
         await files.resetMarker.delete();
       } catch (_) {}
@@ -545,18 +752,57 @@ class DatabaseInstallationGate {
   }
 
   Future<void> _writeInstallationReceipt(DatabaseProbe probe) async {
-    await files.writeJsonAtomically(files.installationReceipt, <String, dynamic>{
-      'format': 1,
-      'version': 1,
-      'databaseId': probe.databaseId,
-      'schemaVersion': probe.userVersion,
-      'source': probe.source,
-      'state': probe.state,
-      'installedAtUtc': DateTime.now().toUtc().toIso8601String(),
-      'appVersion': appVersion,
-    });
+    await files.writeJsonAtomically(
+      files.installationReceipt,
+      <String, dynamic>{
+        'format': 1,
+        'version': 1,
+        'databaseId': probe.databaseId,
+        'schemaVersion': probe.userVersion,
+        'source': probe.source,
+        'state': probe.state,
+        'installedAtUtc': DateTime.now().toUtc().toIso8601String(),
+        'appVersion': appVersion,
+      },
+    );
   }
 }
+
+/// v1 → v2 DDL. Kept as literal statements (not Drift builders) because the
+/// live `AppDatabase` deliberately refuses to open v1 schemas.
+const List<String> _schemaV2Statements = <String>[
+  '''
+CREATE TABLE IF NOT EXISTS context_checkpoints (
+  id TEXT NOT NULL PRIMARY KEY,
+  conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  summary TEXT NOT NULL,
+  original_summary TEXT NOT NULL,
+  source_start_group_id TEXT NOT NULL,
+  source_end_group_id TEXT NOT NULL,
+  keep_from_group_id TEXT,
+  source_fingerprint TEXT NOT NULL,
+  template_id TEXT NOT NULL,
+  focus TEXT,
+  model_provider TEXT,
+  model_id TEXT,
+  source_tokens INTEGER NOT NULL DEFAULT 0,
+  summary_tokens INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked', 'superseded')),
+  supersedes_id TEXT,
+  supersede_reason TEXT CHECK (supersede_reason IS NULL OR supersede_reason IN ('progressive', 'recompress')),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+)
+''',
+  '''
+CREATE INDEX IF NOT EXISTS idx_context_checkpoints_convo_created
+ON context_checkpoints(conversation_id, created_at)
+''',
+  '''
+CREATE INDEX IF NOT EXISTS idx_context_checkpoints_convo_status
+ON context_checkpoints(conversation_id, status)
+''',
+];
 
 /// Chat Hive artifacts owned by the chat store, including `.lock` companions.
 /// Never includes unrelated Hive boxes or the retired snapshots box.

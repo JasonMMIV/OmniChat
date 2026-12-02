@@ -28,7 +28,9 @@ import '../../../core/services/chat/storage/chat_storage_gate.dart';
 import '../../../core/services/workspace/workspace_resolver.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/chat_input_data.dart';
+import '../../../core/models/context_checkpoint.dart';
 import '../../../core/services/agent/subagent_mention.dart';
+import '../../../core/services/chat/tool_replay.dart';
 import '../../../core/services/android_process_text.dart';
 import '../../../utils/sandbox_path_resolver.dart';
 import '../../../utils/platform_utils.dart';
@@ -44,6 +46,7 @@ import '../widgets/skills_sheet.dart';
 import '../../../desktop/desktop_context_menu.dart';
 import '../../chat/widgets/bottom_tools_sheet.dart';
 import '../../chat/widgets/reasoning_budget_sheet.dart';
+import '../../chat/widgets/compress_context_dialog.dart';
 import '../../chat/widgets/context_management_sheet.dart';
 import '../../chat/widgets/todo_plan_sheet.dart';
 import '../../../shared/widgets/loading_dialog_card.dart';
@@ -52,6 +55,8 @@ import '../../../shared/widgets/ios_tactile.dart';
 import '../../../theme/app_font_weights.dart';
 import '../controllers/home_view_model.dart';
 import '../controllers/scroll_controller.dart';
+import '../services/compression_service.dart';
+import '../services/context_usage_service.dart';
 import '../../../shared/widgets/snackbar.dart';
 import '../../../icons/lucide_adapter.dart';
 import '../../search/widgets/search_settings_sheet.dart';
@@ -105,8 +110,7 @@ class _HomePageState extends State<HomePage>
   final FocusNode _inputFocus = FocusNode();
   final TextEditingController _inputController = TextEditingController();
   final ChatInputBarController _mediaController = ChatInputBarController();
-  final ScrollController _scrollController =
-      ChatAutoFollowScrollController();
+  final ScrollController _scrollController = ChatAutoFollowScrollController();
   final GlobalKey _inputBarKey = GlobalKey();
   final GlobalKey _scrollMiniMapKey = GlobalKey();
   final GlobalKey _topWorkspaceKey = GlobalKey();
@@ -795,6 +799,9 @@ class _HomePageState extends State<HomePage>
                   },
                 ),
               ),
+              // Manual compression runs as a non-blocking banner so the user
+              // can switch conversations or cancel by request id.
+              _buildCompressionBanner(),
               // Live plan dock: conversation-backed, stays while the latest
               // plan has an incomplete item (running or idle), expands
               // in-place above the composer.
@@ -906,6 +913,7 @@ class _HomePageState extends State<HomePage>
                           .fadeIn(duration: 200.ms, curve: Curves.easeOutCubic),
                 ),
               ),
+              _buildCompressionBanner(),
               // Live plan dock (Phase 3), same idle-persistent contract as
               // mobile: hide only when the plan is complete/cleared/absent.
               _buildTodoPlanLiveDock(),
@@ -1074,6 +1082,27 @@ class _HomePageState extends State<HomePage>
       reasoningSegments: _controller.reasoningSegments,
       toolParts: _controller.toolParts,
       answerReviews: _controller.answerReviews,
+      contextCheckpoints: _controller.currentConversation == null
+          ? const <ContextCheckpoint>[]
+          : _controller.getContextCheckpoints(
+              _controller.currentConversation!.id,
+            ),
+      onEditCheckpoint: (checkpoint) =>
+          unawaited(_editCheckpointSummary(checkpoint)),
+      onRestoreOriginalCheckpoint: (checkpoint) => unawaited(
+        _controller.editCheckpointSummary(
+          checkpoint.id,
+          checkpoint.originalSummary,
+        ),
+      ),
+      onRecompressCheckpoint: (checkpoint) =>
+          unawaited(_showCompressContextOptions(recompressTarget: checkpoint)),
+      onRevokeCheckpoint: (checkpoint) =>
+          unawaited(_controller.revokeCheckpoint(checkpoint.id)),
+      onRestoreCheckpoint: (checkpoint) =>
+          unawaited(_controller.restoreCheckpoint(checkpoint.id)),
+      onDeleteCheckpoint: (checkpoint) =>
+          unawaited(_confirmDeleteCheckpoint(checkpoint)),
       processGroupExplicitOpen: _controller.processGroupExplicitOpen,
       translations: _buildTranslationUiStates(),
       selecting: _controller.selecting,
@@ -1316,6 +1345,11 @@ class _HomePageState extends State<HomePage>
       onToggleAiTeam: _openAiTeamSettings,
       onClearContext: _controller.clearContext,
       contextIsolated: _controller.isContextIsolated,
+      hasActiveContextCheckpoint:
+          _controller.currentConversation != null &&
+          _controller
+              .getContextCheckpoints(_controller.currentConversation!.id)
+              .any((checkpoint) => checkpoint.isActive),
       onCompressContext: _handleDesktopCompressContext,
       onOpenContextManagement: _showContextManagementSheet,
       onRefreshContextUsage: _controller.refreshContextUsage,
@@ -1710,23 +1744,55 @@ class _HomePageState extends State<HomePage>
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        return SafeArea(
-          top: false,
-          child: ContextManagementSheet(
-            contextUsage: _controller.contextUsage,
-            clearLabel: _controller.clearContextLabel(),
-            clearDescription: _controller.clearContextDescription(),
-            clearIcon: _controller.clearContextIcon(),
-            onCompress: () async {
-              await Navigator.of(ctx).maybePop();
-              if (!mounted) return;
-              await _showCompressContextOptions();
-            },
-            onClear: () async {
-              Navigator.of(ctx).maybePop();
-              await _controller.clearContext();
-            },
-          ),
+        return ListenableBuilder(
+          listenable: _controller,
+          builder: (context, _) {
+            return SafeArea(
+              top: false,
+              child: ContextManagementSheet(
+                contextUsage: _controller.contextUsage,
+                contextCheckpoints: _controller.currentConversation == null
+                    ? const <ContextCheckpoint>[]
+                    : _controller.getContextCheckpoints(
+                        _controller.currentConversation!.id,
+                      ),
+                onEditCheckpoint: (checkpoint) {
+                  Navigator.of(ctx).maybePop();
+                  unawaited(_editCheckpointSummary(checkpoint));
+                },
+                onRestoreOriginalCheckpoint: (checkpoint) => unawaited(
+                  _controller.editCheckpointSummary(
+                    checkpoint.id,
+                    checkpoint.originalSummary,
+                  ),
+                ),
+                onRecompressCheckpoint: (checkpoint) {
+                  Navigator.of(ctx).maybePop();
+                  unawaited(
+                    _showCompressContextOptions(recompressTarget: checkpoint),
+                  );
+                },
+                onRevokeCheckpoint: (checkpoint) =>
+                    unawaited(_controller.revokeCheckpoint(checkpoint.id)),
+                onRestoreCheckpoint: (checkpoint) =>
+                    unawaited(_controller.restoreCheckpoint(checkpoint.id)),
+                onDeleteCheckpoint: (checkpoint) =>
+                    unawaited(_confirmDeleteCheckpoint(checkpoint)),
+                clearLabel: _controller.clearContextLabel(),
+                clearDescription: _controller.clearContextDescription(),
+                clearIcon: _controller.clearContextIcon(),
+                onCompress: () async {
+                  await Navigator.of(ctx).maybePop();
+                  if (!mounted) return;
+                  await _showCompressContextOptions();
+                },
+                onClear: () async {
+                  Navigator.of(ctx).maybePop();
+                  await _controller.clearContext();
+                },
+              ),
+            );
+          },
         );
       },
     );
@@ -1736,51 +1802,260 @@ class _HomePageState extends State<HomePage>
     await _showCompressContextOptions();
   }
 
-  Future<void> _showCompressContextOptions() async {
-    final options = await showDialog<CompressContextOptions>(
+  Future<void> _showCompressContextOptions({
+    ContextCheckpoint? recompressTarget,
+  }) async {
+    final convo = _controller.currentConversation;
+    if (convo == null) return;
+    // The planner's pending-tool guard and template preselection read full
+    // tool events; preload them before opening the preview dialog.
+    try {
+      await _controller.chatService.ensureToolEventsLoaded(
+        _controller.messages.map((m) => m.id),
+      );
+    } catch (_) {}
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    final settings = context.read<SettingsProvider>();
+    final assistantProvider = context.read<AssistantProvider>();
+    final assistant = convo.assistantId == null
+        ? assistantProvider.currentAssistant
+        : assistantProvider.getById(convo.assistantId!);
+    final providerKey =
+        settings.compressModelProvider ??
+        assistant?.chatModelProvider ??
+        settings.currentModelProvider;
+    final modelId =
+        settings.compressModelId ??
+        assistant?.chatModelId ??
+        settings.currentModelId;
+    final conversationProvider =
+        assistant?.chatModelProvider ?? settings.currentModelProvider;
+    final conversationModel = assistant?.chatModelId ?? settings.currentModelId;
+    final modelDiffers =
+        providerKey != null &&
+        modelId != null &&
+        (providerKey != conversationProvider || modelId != conversationModel);
+    var previewWindowTokens = 200000;
+    if (providerKey != null && modelId != null) {
+      try {
+        previewWindowTokens = await _controller.compressionService
+            .windowForModel(providerKey, modelId);
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    final request = await showDialog<CompressContextRequest>(
       context: context,
       barrierDismissible: true,
-      builder: (_) => const CompressContextOptionsDialog(),
-    );
-    if (options == null || !mounted) return;
-
-    final l10n = AppLocalizations.of(context)!;
-    unawaited(
-      showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => LoadingDialogCard(label: l10n.compressingContext),
+      builder: (_) => CompressContextDialog(
+        messages: _controller.messages,
+        versionSelections: _controller.versionSelections,
+        conversation: convo,
+        checkpoints: _controller.getContextCheckpoints(convo.id),
+        windowTokens: previewWindowTokens,
+        estimateMessageTokens: (message) => estimateChatMessageTokensSafe(
+          message,
+          readToolEvents: _safeToolEvents,
+        ),
+        hasToolEvents: (message) => _safeToolEvents(message.id).isNotEmpty,
+        readEvents: _safeToolEvents,
+        isPendingTool: isPendingToolEvent,
+        initialKeepTurns: settings.compressKeepTurns,
+        initialTemplateId: settings.compressTemplateId,
+        initialApplyToNewChat: settings.compressApplyToNewChat,
+        modelLabel: providerKey == null || modelId == null
+            ? null
+            : '$providerKey · $modelId',
+        modelDiffers: modelDiffers,
+        recompressTarget: recompressTarget,
       ),
     );
+    if (request == null || !mounted) return;
 
-    String? error;
-    try {
-      error = await _controller.compressContext(options: options);
-    } catch (e) {
-      error = e.toString();
-    } finally {
-      if (mounted) {
-        Navigator.of(context, rootNavigator: true).maybePop();
-      }
+    if (recompressTarget == null) {
+      unawaited(settings.setCompressKeepTurns(request.keepTurns));
+      unawaited(settings.setCompressTemplateId(request.templateId));
+      unawaited(settings.setCompressApplyToNewChat(request.applyToNewChat));
     }
-    if (error != null && mounted) {
+    final outcome = await _controller.startCompression(
+      keepTurns: request.keepTurns,
+      templateId: request.templateId,
+      focus: request.focus,
+      applyToNewConversation: request.applyToNewChat,
+      recompressTarget: request.recompressTarget,
+    );
+    if (!mounted) return;
+    if (!outcome.ok) {
+      if (outcome.errorKey == 'cancelled') return;
       showAppSnackBar(
         context,
-        message: _compressContextErrorMessage(l10n, error),
+        message: _compressionErrorMessage(l10n, outcome),
         type: NotificationType.error,
         duration: const Duration(seconds: 6),
       );
+      return;
     }
+    showAppSnackBar(
+      context,
+      message: outcome.warningKey == 'summary_too_large'
+          ? l10n.compressContextWarningLarge
+          : l10n.compressContextSuccess,
+      type: outcome.warningKey == null
+          ? NotificationType.success
+          : NotificationType.warning,
+      duration: const Duration(seconds: 4),
+    );
+  }
+
+  List<Map<String, dynamic>> _safeToolEvents(String messageId) {
+    try {
+      return _controller.chatService.getToolEvents(messageId);
+    } catch (_) {
+      return const <Map<String, dynamic>>[];
+    }
+  }
+
+  Future<void> _editCheckpointSummary(ContextCheckpoint checkpoint) async {
+    final l10n = AppLocalizations.of(context)!;
+    final controller = TextEditingController(text: checkpoint.summary);
+    final updated = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.checkpointCardEdit),
+        content: SizedBox(
+          width: 520,
+          child: TextField(
+            controller: controller,
+            minLines: 10,
+            maxLines: 18,
+            decoration: const InputDecoration(border: OutlineInputBorder()),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(l10n.homePageCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text),
+            child: Text(l10n.sideDrawerSave),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    final text = (updated ?? '').trim();
+    if (text.isEmpty || text == checkpoint.summary) return;
+    await _controller.editCheckpointSummary(checkpoint.id, text);
+  }
+
+  Future<void> _confirmDeleteCheckpoint(ContextCheckpoint checkpoint) async {
+    final l10n = AppLocalizations.of(context)!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.checkpointCardDeleteConfirmTitle),
+        content: Text(l10n.checkpointCardDeleteConfirmBody),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(l10n.homePageCancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(l10n.checkpointCardDelete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await _controller.deleteCheckpoint(checkpoint.id);
+    }
+  }
+
+  Widget _buildCompressionBanner() {
+    final job = _controller.compressionJob;
+    final starting = job == null && _controller.isCompressing;
+    if (job == null && !starting) return const SizedBox.shrink();
+    final l10n = AppLocalizations.of(context)!;
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+        decoration: BoxDecoration(
+          color: cs.primary.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: cs.primary.withValues(alpha: 0.2)),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 15,
+              height: 15,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: cs.primary,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '${l10n.compressJobBanner} · '
+                '${_compressionStageText(l10n, job?.stage ?? 'preparing')}',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: AppFontWeights.medium,
+                  color: cs.onSurface.withValues(alpha: 0.78),
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: job == null
+                  ? _controller.cancelCompression
+                  : () => _controller.cancelCompressionFor(job.conversationId),
+              child: Text(
+                l10n.compressJobCancel,
+                style: TextStyle(fontSize: 12, color: cs.error),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
-String _compressContextErrorMessage(AppLocalizations l10n, String error) {
-  return switch (error) {
+String _compressionStageText(AppLocalizations l10n, String stage) {
+  return switch (stage) {
+    'preparing' => l10n.compressJobPreparing,
+    'requesting' => l10n.compressJobRequesting,
+    'retrying' => l10n.compressJobRetrying,
+    'validating' => l10n.compressJobValidating,
+    'applying' => l10n.compressJobApplying,
+    'cancelled' => l10n.compressJobCancelled,
+    _ => l10n.compressJobRequesting,
+  };
+}
+
+String _compressionErrorMessage(
+  AppLocalizations l10n,
+  CompressionOutcome outcome,
+) {
+  final key = outcome.errorKey;
+  return switch (key) {
     'no_messages' => l10n.compressContextNoMessages,
     'no_conversation' => l10n.compressContextNoConversation,
     'no_model' => l10n.compressContextNoModel,
-    'empty_summary' => l10n.compressContextEmptySummary,
-    _ => '${l10n.compressContextFailed}: $error',
+    'generating' => l10n.compressContextGenerating,
+    'ai_team_active' => l10n.compressContextAiTeam,
+    'already_running' => l10n.compressContextAlreadyRunning,
+    'no_range' || 'no_turns' => l10n.compressContextNoRange,
+    'pending_tools' => l10n.compressContextPendingTools,
+    'range_changed' || 'anchor_missing' => l10n.compressContextRangeChanged,
+    'truncated' => l10n.compressContextEmptySummary,
+    'empty' => l10n.compressContextEmptySummary,
+    _ => '${l10n.compressContextFailed}: ${outcome.errorDetail ?? key ?? ''}',
   };
 }
 

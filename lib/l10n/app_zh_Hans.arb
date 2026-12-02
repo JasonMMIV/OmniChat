@@ -512,7 +512,7 @@
   "bottomToolsSheetIsolateContext": "隔离上下文",
   "bottomToolsSheetRestoreContext": "解除隔离",
   "compressContext": "压缩上下文",
-  "compressContextDesc": "总结对话并开始新聊天",
+  "compressContextDesc": "将早期对话总结为可编辑、可撤销的检查点",
   "bottomToolsSheetIsolateContextDesc": "标记上下文分界点：之前的消息仍留在对话中，模型不再参考它们",
   "bottomToolsSheetRestoreContextDesc": "解除分界点，让模型重新参考之前的消息",
   "contextManagement": "上下文管理",
@@ -530,6 +530,114 @@
   "compressContextMaxCharsLabel": "字符数",
   "compressContextInvalidLimit": "请输入大於 0 的字符数",
   "compressContextStartButton": "开始压缩",
+  "compressContextKeepTurnsTitle": "保留最近轮数",
+  "compressContextAllTurns": "全部（0 轮）",
+  "compressContextKeepTurnsOption": "{turns} 轮",
+  "@compressContextKeepTurnsOption": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      }
+    }
+  },
+  "compressContextCustomTurns": "自定义",
+  "compressContextCustomTurnsLabel": "轮数",
+  "compressContextPreview": "将压缩 {turns} 轮（约 {tokens} tokens），保留最近 {keep} 轮",
+  "@compressContextPreview": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "tokens": {
+        "type": "String"
+      },
+      "keep": {
+        "type": "int"
+      }
+    }
+  },
+  "compressContextPreviewNoKeep": "将压缩 {turns} 轮（约 {tokens} tokens），不保留原文",
+  "@compressContextPreviewNoKeep": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "tokens": {
+        "type": "String"
+      }
+    }
+  },
+  "compressContextCapAdjusted": "保留区超过模型窗口 30%，已自动减少至 {turns} 轮",
+  "@compressContextCapAdjusted": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      }
+    }
+  },
+  "compressContextTemplateTitle": "摘要模板",
+  "compressContextTemplateGeneral": "通用",
+  "compressContextTemplateCodeAgent": "程序与 Agent",
+  "compressContextFocusLabel": "本次重点（选填）",
+  "compressContextFocusHint": "例如：保留 API 决策与失败原因",
+  "compressContextModelLabel": "摘要模型",
+  "compressContextModelFollow": "跟随当前对话模型（默认）",
+  "compressContextModelDifferent": "与对话模型不同，无法命中前缀缓存；系统提示与工具记录将发送至此模型。",
+  "compressContextAdvanced": "高级选项",
+  "compressContextApplyToNewChat": "应用到新对话",
+  "compressContextApplyToNewChatDesc": "克隆摘要与保留轮次；原对话保持不变。",
+  "compressContextRecompressTitle": "重新压缩此检查点",
+  "compressContextRecompressDesc": "将重读原始消息，不沿用之前的摘要。",
+  "compressContextPendingTools": "压缩范围内仍有未完成的工具调用，请先完成或取消。",
+  "compressContextRangeChanged": "压缩范围内的对话已变更，请重试。",
+  "compressContextGenerating": "生成中无法压缩上下文。",
+  "compressContextAiTeam": "AI 团队运行中无法压缩上下文。",
+  "compressContextAlreadyRunning": "此对话已有压缩任务进行中。",
+  "compressContextNoRange": "没有可压缩的轮次。",
+  "compressJobPreparing": "准备中…",
+  "compressJobRequesting": "压缩中…",
+  "compressJobRetrying": "重试中…",
+  "compressJobValidating": "检查摘要…",
+  "compressJobApplying": "应用中…",
+  "compressJobCancelled": "已取消",
+  "compressJobBanner": "正在压缩上下文",
+  "compressJobCancel": "取消",
+  "compressContextSuccess": "上下文已压缩",
+  "compressContextWarningLarge": "摘要接近原始长度，但仍已应用。",
+  "compressContextApplyFailed": "无法应用压缩",
+  "checkpointCardTitle": "上下文检查点",
+  "checkpointCardTokens": "{before} → {after} tokens",
+  "@checkpointCardTokens": {
+    "placeholders": {
+      "before": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      }
+    }
+  },
+  "checkpointCardEdited": "已编辑",
+  "checkpointCardSourceChanged": "来源内容已变更",
+  "checkpointCardSourceDeleted": "来源消息已删除",
+  "checkpointCardCoveredByIsolation": "已被隔离覆盖",
+  "checkpointCardSummarySmall": "压缩幅度偏小",
+  "checkpointCardEdit": "编辑摘要",
+  "checkpointCardRestoreOriginal": "还原原始摘要",
+  "checkpointCardRecompress": "重压",
+  "checkpointCardRevoke": "撤销",
+  "checkpointCardRestore": "恢复",
+  "checkpointCardDelete": "永久删除",
+  "checkpointCardRevoked": "已撤销的上下文检查点",
+  "checkpointCardDeleteConfirmTitle": "删除检查点？",
+  "checkpointCardDeleteConfirmBody": "将永久移除此检查点；原始消息不受影响。",
+  "contextManagementCheckpointsTitle": "上下文检查点",
+  "contextManagementNoCheckpoints": "尚无手动压缩检查点",
+  "contextManagementSuggestCompress": "上下文再次接近上限，建议执行压缩。",
+  "settingsCompressThinkingTitle": "压缩时启用思考",
+  "settingsCompressThinkingDesc": "默认关闭；部分第三方 gateway 会拒绝公用调用的 thinking 参数。",
+  "settingsCompressCustomTemplateTitle": "自定义压缩模板",
+  "settingsCompressCustomTemplateDesc": "留空使用内置模板；支持 source_material、locale、focus 与 target_tokens 变量。",
   "bottomToolsSheetConfigurePrompt": "设置提示词",
   "bottomToolsSheetPrompt": "提示词",
   "bottomToolsSheetPromptHint": "输入要注入的提示词内容",

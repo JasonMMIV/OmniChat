@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../models/chat_message.dart';
+import '../../../models/context_checkpoint.dart';
 import '../../../models/conversation.dart';
 import '../../../models/message_usage.dart';
 import '../../../models/file_record.dart';
@@ -33,6 +35,7 @@ class HiveChatStorage extends ChatStorage {
       'conversation_workspace_bindings_v2';
   static const String messageFileRecordsBoxName = 'message_file_records_v1';
   static const String legacyMessageSnapshotsBoxName = 'message_snapshots_v1';
+  static const String contextCheckpointsBoxName = 'context_checkpoints_v1';
 
   final Directory directory;
 
@@ -42,8 +45,11 @@ class HiveChatStorage extends ChatStorage {
   late Box<dynamic> _conversationWorkspacesBox;
   late Box<dynamic> _conversationWorkspaceBindingsBox;
   late Box<dynamic> _messageFileRecordsBox;
+  late Box<dynamic> _contextCheckpointsBox;
 
   final Map<String, List<ChatMessage>> _messagesCache = {};
+  final Map<String, List<ContextCheckpoint>> _contextCheckpoints =
+      <String, List<ContextCheckpoint>>{};
   final List<Future<void> Function()> _boxClosers = <Future<void> Function()>[];
 
   String _sigKey(String id) => 'sig_$id';
@@ -86,6 +92,10 @@ class HiveChatStorage extends ChatStorage {
       messageFileRecordsBoxName,
     );
     _boxClosers.add(_messageFileRecordsBox.close);
+    _contextCheckpointsBox = await _openBoxSafely<dynamic>(
+      contextCheckpointsBoxName,
+    );
+    _boxClosers.add(_contextCheckpointsBox.close);
 
     // P1-5 removed 2026-09-10: sweep the orphaned snapshot-record box from
     // disk. Workspace snapshot zips are user-owned files and are left as-is.
@@ -96,6 +106,7 @@ class HiveChatStorage extends ChatStorage {
     await _migrateConversationWorkspaceBindings();
     await _migrateSandboxPaths();
     await _repairStaleStreaming();
+    await _reloadContextCheckpoints();
     _initialized = true;
   }
 
@@ -322,7 +333,19 @@ class HiveChatStorage extends ChatStorage {
   @override
   Future<void> deleteConversation(String id) async {
     final conversation = _conversationsBox.get(id);
-    if (conversation == null) return;
+    final checkpoints = _contextCheckpoints[id];
+    if (checkpoints != null) {
+      for (final checkpoint in checkpoints) {
+        try {
+          await _contextCheckpointsBox.delete(checkpoint.id);
+        } catch (_) {}
+      }
+      _contextCheckpoints.remove(id);
+    }
+    if (conversation == null) {
+      _messagesCache.remove(id);
+      return;
+    }
 
     for (final messageId in conversation.messageIds) {
       final msg = _messagesBox.get(messageId);
@@ -822,7 +845,9 @@ class HiveChatStorage extends ChatStorage {
   /// message, so a conversation-scoped latest-todo lookup is not supported.
   /// SQLite is authoritative for production reads.
   @override
-  Future<Map<String, dynamic>?> getLatestTodoEvent(String conversationId) async {
+  Future<Map<String, dynamic>?> getLatestTodoEvent(
+    String conversationId,
+  ) async {
     return null;
   }
 
@@ -948,6 +973,164 @@ class HiveChatStorage extends ChatStorage {
   }
 
   @override
+  List<ContextCheckpoint> getContextCheckpoints(String conversationId) =>
+      List<ContextCheckpoint>.of(
+        _contextCheckpoints[conversationId] ?? const <ContextCheckpoint>[],
+      );
+
+  Future<void> _reloadContextCheckpoints() async {
+    _contextCheckpoints.clear();
+    for (final raw in _contextCheckpointsBox.values) {
+      if (raw is! Map) continue;
+      try {
+        final checkpoint = ContextCheckpoint.fromJson(
+          raw.cast<String, dynamic>(),
+        );
+        if (checkpoint.id.isEmpty || checkpoint.conversationId.isEmpty) {
+          continue;
+        }
+        (_contextCheckpoints[checkpoint.conversationId] ??=
+                <ContextCheckpoint>[])
+            .add(checkpoint);
+      } catch (_) {}
+    }
+    for (final list in _contextCheckpoints.values) {
+      list.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    }
+  }
+
+  @override
+  Future<void> upsertContextCheckpoint(ContextCheckpoint checkpoint) async {
+    if (checkpoint.status == ContextCheckpointStatus.active) {
+      final now = DateTime.now();
+      for (final existing in getContextCheckpoints(checkpoint.conversationId)) {
+        if (existing.id == checkpoint.id || !existing.isActive) continue;
+        await _contextCheckpointsBox.put(
+          existing.id,
+          existing
+              .copyWith(
+                status: ContextCheckpointStatus.superseded,
+                supersedeReason: ContextCheckpointSupersedeReason.progressive,
+                updatedAt: now,
+              )
+              .toJson(),
+        );
+      }
+    }
+    await _contextCheckpointsBox.put(checkpoint.id, checkpoint.toJson());
+    await _reloadContextCheckpoints();
+  }
+
+  @override
+  Future<void> updateContextCheckpointSummary({
+    required String id,
+    required String summary,
+    int? summaryTokens,
+  }) async {
+    final raw = _contextCheckpointsBox.get(id);
+    if (raw is! Map) return;
+    final checkpoint = ContextCheckpoint.fromJson(raw.cast<String, dynamic>());
+    await _contextCheckpointsBox.put(
+      id,
+      checkpoint
+          .copyWith(
+            summary: summary,
+            summaryTokens: summaryTokens,
+            updatedAt: DateTime.now(),
+          )
+          .toJson(),
+    );
+    await _reloadContextCheckpoints();
+  }
+
+  @override
+  Future<void> applyNewCheckpointSupersedingPrevious(
+    ContextCheckpoint next, {
+    required ContextCheckpointSupersedeReason reason,
+  }) async {
+    final now = DateTime.now();
+    for (final checkpoint in getContextCheckpoints(next.conversationId)) {
+      if (checkpoint.status != ContextCheckpointStatus.active) continue;
+      await _contextCheckpointsBox.put(
+        checkpoint.id,
+        checkpoint
+            .copyWith(
+              status: ContextCheckpointStatus.superseded,
+              supersedeReason: reason,
+              updatedAt: now,
+            )
+            .toJson(),
+      );
+    }
+    await _contextCheckpointsBox.put(
+      next.id,
+      next.copyWith(status: ContextCheckpointStatus.active).toJson(),
+    );
+    await _reloadContextCheckpoints();
+  }
+
+  @override
+  Future<void> setContextCheckpointStatus(
+    String id,
+    ContextCheckpointStatus status, {
+    ContextCheckpointSupersedeReason? supersedeReason,
+  }) async {
+    final raw = _contextCheckpointsBox.get(id);
+    if (raw is! Map) return;
+    final checkpoint = ContextCheckpoint.fromJson(raw.cast<String, dynamic>());
+    await _contextCheckpointsBox.put(
+      id,
+      checkpoint
+          .copyWith(
+            status: status,
+            supersedeReason: supersedeReason,
+            clearSupersedeReason: supersedeReason == null,
+            updatedAt: DateTime.now(),
+          )
+          .toJson(),
+    );
+    await _reloadContextCheckpoints();
+  }
+
+  @override
+  Future<void> restoreContextCheckpoint(String id) async {
+    final raw = _contextCheckpointsBox.get(id);
+    if (raw is! Map) return;
+    final target = ContextCheckpoint.fromJson(raw.cast<String, dynamic>());
+    final now = DateTime.now();
+    for (final checkpoint in getContextCheckpoints(target.conversationId)) {
+      if (checkpoint.status != ContextCheckpointStatus.active) continue;
+      await _contextCheckpointsBox.put(
+        checkpoint.id,
+        checkpoint
+            .copyWith(
+              status: ContextCheckpointStatus.superseded,
+              supersedeReason: ContextCheckpointSupersedeReason.progressive,
+              updatedAt: now,
+            )
+            .toJson(),
+      );
+    }
+    await _contextCheckpointsBox.put(
+      id,
+      target
+          .copyWith(
+            status: ContextCheckpointStatus.active,
+            clearSupersedeReason: true,
+            updatedAt: now,
+          )
+          .toJson(),
+    );
+    await _reloadContextCheckpoints();
+  }
+
+  @override
+  Future<void> deleteContextCheckpointPermanently(String id) async {
+    await _contextCheckpointsBox.delete(id);
+    await _reloadContextCheckpoints();
+  }
+
+  @override
   WorkspaceConfig? getWorkspaceConfig(String conversationId) {
     final raw = _conversationWorkspaceBindingsBox.get(conversationId);
     if (raw is Map) return WorkspaceConfig.fromJson(raw);
@@ -981,6 +1164,7 @@ class HiveChatStorage extends ChatStorage {
     required String? assistantId,
     required List<ChatMessage> sourceMessages,
     Map<String, int>? versionSelections,
+    List<ContextCheckpoint> contextCheckpoints = const <ContextCheckpoint>[],
   }) async {
     final now = DateTime.now();
     final conversation = Conversation(
@@ -1024,7 +1208,7 @@ class HiveChatStorage extends ChatStorage {
         reasoningFinishedAt: src.reasoningFinishedAt,
         translation: src.translation,
         reasoningSegmentsJson: src.reasoningSegmentsJson,
-        groupId: src.groupId,
+        groupId: src.groupId ?? src.id,
         version: src.version,
         aiTeamProposalsJson: src.aiTeamProposalsJson,
         processStartedAt: src.processStartedAt,
@@ -1050,6 +1234,16 @@ class HiveChatStorage extends ChatStorage {
     conversation.updatedAt = DateTime.now();
     await conversation.save();
     _messagesCache[conversation.id] = clones;
+    for (final checkpoint in contextCheckpoints) {
+      await upsertContextCheckpoint(
+        checkpoint.copyWith(
+          id: const Uuid().v4(),
+          conversationId: conversation.id,
+          clearSupersedes: true,
+          updatedAt: DateTime.now(),
+        ),
+      );
+    }
     return conversation;
   }
 
@@ -1069,7 +1263,9 @@ class HiveChatStorage extends ChatStorage {
     await _conversationWorkspacesBox.clear();
     await _conversationWorkspaceBindingsBox.clear();
     await _messageFileRecordsBox.clear();
+    await _contextCheckpointsBox.clear();
     _messagesCache.clear();
+    _contextCheckpoints.clear();
   }
 
   // ---------------------------------------------------------------------------

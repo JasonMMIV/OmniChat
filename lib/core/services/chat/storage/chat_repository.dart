@@ -1,9 +1,11 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../models/answer_review.dart';
 import '../../../models/chat_message.dart';
+import '../../../models/context_checkpoint.dart';
 import '../../../models/conversation.dart';
 import '../../../models/file_record.dart';
 import '../../../models/workspace_config.dart';
@@ -334,10 +336,11 @@ class ChatRepository {
   }) async {
     if (messageId == beforeMessageId) return false;
     return db.transaction(() async {
-      final rows = await (db.select(db.messageRows)
-            ..where((t) => t.conversationId.equals(conversationId))
-            ..orderBy([(t) => OrderingTerm.asc(t.ordinal)]))
-          .get();
+      final rows =
+          await (db.select(db.messageRows)
+                ..where((t) => t.conversationId.equals(conversationId))
+                ..orderBy([(t) => OrderingTerm.asc(t.ordinal)]))
+              .get();
       final ids = <String>[for (final row in rows) row.id];
       final from = ids.indexOf(messageId);
       final to = ids.indexOf(beforeMessageId);
@@ -350,18 +353,12 @@ class ChatRepository {
       // Park everything on negative ordinals first so the unique index can
       // never collide mid-update, then assign the canonical 0..n-1 range.
       for (var i = 0; i < ids.length; i++) {
-        await (db.update(
-          db.messageRows,
-        )..where((t) => t.id.equals(ids[i]))).write(
-          MessageRowsCompanion(ordinal: Value(-1 - i)),
-        );
+        await (db.update(db.messageRows)..where((t) => t.id.equals(ids[i])))
+            .write(MessageRowsCompanion(ordinal: Value(-1 - i)));
       }
       for (var i = 0; i < ids.length; i++) {
-        await (db.update(
-          db.messageRows,
-        )..where((t) => t.id.equals(ids[i]))).write(
-          MessageRowsCompanion(ordinal: Value(i)),
-        );
+        await (db.update(db.messageRows)..where((t) => t.id.equals(ids[i])))
+            .write(MessageRowsCompanion(ordinal: Value(i)));
       }
       return true;
     });
@@ -1673,6 +1670,287 @@ class ChatRepository {
   }
 
   // ---------------------------------------------------------------------------
+  // Manual context checkpoints (schema v2)
+  // ---------------------------------------------------------------------------
+
+  Future<List<ContextCheckpoint>> listContextCheckpoints(
+    String conversationId,
+  ) async {
+    final rows =
+        await (db.select(db.contextCheckpointRows)
+              ..where((t) => t.conversationId.equals(conversationId))
+              ..orderBy([(t) => OrderingTerm.asc(t.createdAtMs)]))
+            .get();
+    return [for (final row in rows) _contextCheckpointFromRow(row)];
+  }
+
+  /// Every checkpoint row, ordered by conversation and creation time. Used to
+  /// populate the startup metadata cache (checkpoints are small).
+  Future<List<ContextCheckpoint>> allContextCheckpoints() async {
+    final rows =
+        await (db.select(db.contextCheckpointRows)..orderBy([
+              (t) => OrderingTerm.asc(t.conversationId),
+              (t) => OrderingTerm.asc(t.createdAtMs),
+            ]))
+            .get();
+    return [for (final row in rows) _contextCheckpointFromRow(row)];
+  }
+
+  Future<ContextCheckpoint?> getActiveContextCheckpoint(
+    String conversationId,
+  ) async {
+    final row =
+        await (db.select(db.contextCheckpointRows)
+              ..where(
+                (t) =>
+                    t.conversationId.equals(conversationId) &
+                    t.status.equals(ContextCheckpointStatus.active.dbValue),
+              )
+              ..orderBy([(t) => OrderingTerm.desc(t.createdAtMs)])
+              ..limit(1))
+            .getSingleOrNull();
+    return row == null ? null : _contextCheckpointFromRow(row);
+  }
+
+  Future<void> upsertContextCheckpoint(ContextCheckpoint checkpoint) async {
+    await db.transaction(() async {
+      if (checkpoint.status == ContextCheckpointStatus.active) {
+        // The invariant is one active checkpoint per conversation. This also
+        // keeps restore/import paths from creating two live summaries.
+        await (db.update(db.contextCheckpointRows)..where(
+              (t) =>
+                  t.conversationId.equals(checkpoint.conversationId) &
+                  t.status.equals(ContextCheckpointStatus.active.dbValue) &
+                  t.id.equals(checkpoint.id).not(),
+            ))
+            .write(
+              ContextCheckpointRowsCompanion(
+                status: Value(ContextCheckpointStatus.superseded.dbValue),
+                supersedeReason: Value(
+                  ContextCheckpointSupersedeReason.progressive.dbValue,
+                ),
+                updatedAtMs: Value(DateTime.now().millisecondsSinceEpoch),
+              ),
+            );
+      }
+      await db
+          .into(db.contextCheckpointRows)
+          .insertOnConflictUpdate(_contextCheckpointRow(checkpoint));
+    });
+  }
+
+  Future<bool> updateContextCheckpointSummary({
+    required String id,
+    required String summary,
+    int? summaryTokens,
+  }) async {
+    final updated =
+        await (db.update(
+          db.contextCheckpointRows,
+        )..where((t) => t.id.equals(id))).write(
+          ContextCheckpointRowsCompanion(
+            summary: Value(summary),
+            summaryTokens: summaryTokens == null
+                ? const Value.absent()
+                : Value(summaryTokens),
+            updatedAtMs: Value(DateTime.now().millisecondsSinceEpoch),
+          ),
+        );
+    return updated > 0;
+  }
+
+  Future<bool> setContextCheckpointStatus(
+    String id,
+    ContextCheckpointStatus status, {
+    ContextCheckpointSupersedeReason? supersedeReason,
+  }) async {
+    final updated =
+        await (db.update(
+          db.contextCheckpointRows,
+        )..where((t) => t.id.equals(id))).write(
+          ContextCheckpointRowsCompanion(
+            status: Value(status.dbValue),
+            supersedeReason: Value(supersedeReason?.dbValue),
+            updatedAtMs: Value(DateTime.now().millisecondsSinceEpoch),
+          ),
+        );
+    return updated > 0;
+  }
+
+  /// Inserts [next] as the single active checkpoint and marks every previously
+  /// active checkpoint as superseded with [reason], in one transaction.
+  Future<void> applyNewCheckpointSupersedingPrevious(
+    ContextCheckpoint next, {
+    required ContextCheckpointSupersedeReason reason,
+  }) async {
+    assert(
+      next.status == ContextCheckpointStatus.active,
+      'a newly applied checkpoint must be active',
+    );
+    await db.transaction(() async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await (db.update(db.contextCheckpointRows)..where(
+            (t) =>
+                t.conversationId.equals(next.conversationId) &
+                t.status.equals(ContextCheckpointStatus.active.dbValue),
+          ))
+          .write(
+            ContextCheckpointRowsCompanion(
+              status: Value(ContextCheckpointStatus.superseded.dbValue),
+              supersedeReason: Value(reason.dbValue),
+              updatedAtMs: Value(now),
+            ),
+          );
+      await db
+          .into(db.contextCheckpointRows)
+          .insertOnConflictUpdate(_contextCheckpointRow(next));
+    });
+  }
+
+  /// Makes a revoked/superseded checkpoint active again. The currently active
+  /// checkpoint (if any) is superseded as `progressive` so the hierarchy stays
+  /// a single active chain.
+  Future<void> restoreContextCheckpoint(String id) async {
+    await db.transaction(() async {
+      final row = await (db.select(
+        db.contextCheckpointRows,
+      )..where((t) => t.id.equals(id))).getSingleOrNull();
+      if (row == null) return;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await (db.update(db.contextCheckpointRows)..where(
+            (t) =>
+                t.conversationId.equals(row.conversationId) &
+                t.status.equals(ContextCheckpointStatus.active.dbValue),
+          ))
+          .write(
+            ContextCheckpointRowsCompanion(
+              status: Value(ContextCheckpointStatus.superseded.dbValue),
+              supersedeReason: Value(
+                ContextCheckpointSupersedeReason.progressive.dbValue,
+              ),
+              updatedAtMs: Value(now),
+            ),
+          );
+      await (db.update(
+        db.contextCheckpointRows,
+      )..where((t) => t.id.equals(id))).write(
+        ContextCheckpointRowsCompanion(
+          status: Value(ContextCheckpointStatus.active.dbValue),
+          supersedeReason: const Value<String?>(null),
+          updatedAtMs: Value(now),
+        ),
+      );
+    });
+  }
+
+  Future<bool> deleteContextCheckpointPermanently(String id) async {
+    final deleted = await (db.delete(
+      db.contextCheckpointRows,
+    )..where((t) => t.id.equals(id))).go();
+    return deleted > 0;
+  }
+
+  /// Clones every checkpoint row for a conversation fork, preserving the
+  /// stable group-id anchors (the cloned messages keep their group ids).
+  Future<void> cloneContextCheckpoints({
+    required String sourceConversationId,
+    required String targetConversationId,
+    bool Function(ContextCheckpoint checkpoint)? include,
+  }) async {
+    final rows =
+        await (db.select(db.contextCheckpointRows)
+              ..where((t) => t.conversationId.equals(sourceConversationId))
+              ..orderBy([(t) => OrderingTerm.asc(t.createdAtMs)]))
+            .get();
+    if (rows.isEmpty) return;
+    await db.transaction(() async {
+      final idMap = <String, String>{};
+      for (final row in rows) {
+        final source = _contextCheckpointFromRow(row);
+        if (include != null && !include(source)) continue;
+        final cloneId = const Uuid().v4();
+        idMap[source.id] = cloneId;
+        final clone = source.copyWith(
+          id: cloneId,
+          conversationId: targetConversationId,
+          updatedAt: DateTime.now(),
+          clearSupersedes: true,
+        );
+        await db
+            .into(db.contextCheckpointRows)
+            .insertOnConflictUpdate(_contextCheckpointRow(clone));
+      }
+      // Re-point supersede links to the cloned ids so a fork never points at
+      // a row in another conversation.
+      final rowsById = <String, ContextCheckpointRow>{
+        for (final row in rows) row.id: row,
+      };
+      for (final entry in idMap.entries) {
+        final oldSupersedes = rowsById[entry.key]?.supersedesId;
+        final newSupersedes = oldSupersedes == null
+            ? null
+            : idMap[oldSupersedes];
+        if (newSupersedes == null) continue;
+        await (db.update(
+          db.contextCheckpointRows,
+        )..where((t) => t.id.equals(entry.value))).write(
+          ContextCheckpointRowsCompanion(supersedesId: Value(newSupersedes)),
+        );
+      }
+    });
+  }
+
+  ContextCheckpointRow _contextCheckpointRow(ContextCheckpoint checkpoint) {
+    return ContextCheckpointRow(
+      id: checkpoint.id,
+      conversationId: checkpoint.conversationId,
+      summary: checkpoint.summary,
+      originalSummary: checkpoint.originalSummary,
+      sourceStartGroupId: checkpoint.sourceStartGroupId,
+      sourceEndGroupId: checkpoint.sourceEndGroupId,
+      keepFromGroupId: checkpoint.keepFromGroupId,
+      sourceFingerprint: checkpoint.sourceFingerprint,
+      templateId: checkpoint.templateId,
+      focus: checkpoint.focus,
+      modelProvider: checkpoint.modelProvider,
+      modelId: checkpoint.modelId,
+      sourceTokens: checkpoint.sourceTokens,
+      summaryTokens: checkpoint.summaryTokens,
+      status: checkpoint.status.dbValue,
+      supersedesId: checkpoint.supersedesId,
+      supersedeReason: checkpoint.supersedeReason?.dbValue,
+      createdAtMs: checkpoint.createdAt.millisecondsSinceEpoch,
+      updatedAtMs: checkpoint.updatedAt.millisecondsSinceEpoch,
+    );
+  }
+
+  ContextCheckpoint _contextCheckpointFromRow(ContextCheckpointRow row) {
+    return ContextCheckpoint(
+      id: row.id,
+      conversationId: row.conversationId,
+      summary: row.summary,
+      originalSummary: row.originalSummary,
+      sourceStartGroupId: row.sourceStartGroupId,
+      sourceEndGroupId: row.sourceEndGroupId,
+      keepFromGroupId: row.keepFromGroupId,
+      sourceFingerprint: row.sourceFingerprint,
+      templateId: row.templateId,
+      focus: row.focus,
+      modelProvider: row.modelProvider,
+      modelId: row.modelId,
+      sourceTokens: row.sourceTokens,
+      summaryTokens: row.summaryTokens,
+      status: ContextCheckpointStatus.fromDbValue(row.status),
+      supersedesId: row.supersedesId,
+      supersedeReason: ContextCheckpointSupersedeReason.fromDbValue(
+        row.supersedeReason,
+      ),
+      createdAt: DateTime.fromMillisecondsSinceEpoch(row.createdAtMs),
+      updatedAt: DateTime.fromMillisecondsSinceEpoch(row.updatedAtMs),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
   // Forking
   // ---------------------------------------------------------------------------
 
@@ -1684,6 +1962,7 @@ class ChatRepository {
     required String? assistantId,
     required List<ChatMessage> sourceMessages,
     Map<String, int>? versionSelections,
+    List<ContextCheckpoint> contextCheckpoints = const <ContextCheckpoint>[],
   }) async {
     return db.transaction(() async {
       final sourceConversationId = sourceMessages.isEmpty
@@ -1721,7 +2000,7 @@ class ChatRepository {
           reasoningFinishedAt: src.reasoningFinishedAt,
           translation: src.translation,
           reasoningSegmentsJson: src.reasoningSegmentsJson,
-          groupId: src.groupId,
+          groupId: src.groupId ?? src.id,
           version: src.version,
           aiTeamProposalsJson: src.aiTeamProposalsJson,
           processStartedAt: src.processStartedAt,
@@ -1787,6 +2066,19 @@ class ChatRepository {
         if (binding != null) {
           await setWorkspaceBinding(convo.id, binding);
         }
+      }
+      // Clone manual checkpoints inside the same transaction as the messages,
+      // so a fork never exposes a summary whose anchor set is half-copied.
+      for (final checkpoint in contextCheckpoints) {
+        final clone = checkpoint.copyWith(
+          id: const Uuid().v4(),
+          conversationId: convo.id,
+          clearSupersedes: true,
+          updatedAt: now,
+        );
+        await db
+            .into(db.contextCheckpointRows)
+            .insertOnConflictUpdate(_contextCheckpointRow(clone));
       }
       // The Hive facade returns a conversation with its messageIds populated;
       // callers navigate straight to the fork, so an empty list would render
@@ -1902,6 +2194,7 @@ class ChatRepository {
       fileRecords: await count('message_file_records'),
       workspaceBindings: await count('conversation_workspace_bindings'),
       quarantined: await count('legacy_quarantine'),
+      contextCheckpoints: await count('context_checkpoints'),
     );
   }
 
@@ -2257,6 +2550,7 @@ class ChatStorageCounts {
     required this.fileRecords,
     required this.workspaceBindings,
     required this.quarantined,
+    this.contextCheckpoints = 0,
   });
 
   final int conversations;
@@ -2267,6 +2561,10 @@ class ChatStorageCounts {
   final int workspaceBindings;
   final int quarantined;
 
+  /// Manual-compression checkpoints. Optional so older callers/tests that
+  /// construct counts keep compiling.
+  final int contextCheckpoints;
+
   Map<String, int> toJson() => {
     'conversations': conversations,
     'messages': messages,
@@ -2275,6 +2573,7 @@ class ChatStorageCounts {
     'file_records': fileRecords,
     'workspace_bindings': workspaceBindings,
     'quarantined': quarantined,
+    'context_checkpoints': contextCheckpoints,
   };
 }
 

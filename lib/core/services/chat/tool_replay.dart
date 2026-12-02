@@ -76,6 +76,18 @@ String _effectiveApprovalState(String? rawState, String? content) {
   return normalized;
 }
 
+/// Whether a persisted tool event is still waiting for the user (approval or
+/// ask_user). Legacy events may carry the protocol only in their content, so
+/// checking `approvalState` alone is not enough for a compression guard.
+bool isPendingToolEvent(Map<String, dynamic> event) {
+  final content = event['content'];
+  return _effectiveApprovalState(
+        event['approvalState']?.toString(),
+        content is String ? content : null,
+      ) ==
+      kApprovalPending;
+}
+
 /// Filters a persisted event list down to the call/result pairs that may be
 /// replayed to a model (§9.5.2).
 ///

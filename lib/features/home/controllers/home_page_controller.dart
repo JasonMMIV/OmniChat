@@ -12,6 +12,7 @@ import '../../../core/models/answer_review.dart';
 import '../../../core/models/chat_input_data.dart';
 import '../../../core/services/chat/turn_queue/turn_queue.dart';
 import '../../../core/models/chat_message.dart';
+import '../../../core/models/context_checkpoint.dart';
 import '../../../core/models/conversation.dart';
 import '../../../core/models/quick_phrase.dart';
 import '../../../core/models/assistant_regex.dart';
@@ -54,6 +55,7 @@ import 'stream_controller.dart' as stream_ctrl;
 import 'generation_controller.dart';
 import 'scroll_controller.dart' as scroll_ctrl;
 import 'home_view_model.dart';
+import '../services/compression_service.dart';
 import '../services/context_usage_service.dart';
 import '../services/message_builder_service.dart';
 import '../services/message_generation_service.dart';
@@ -119,6 +121,7 @@ class HomePageController extends ChangeNotifier {
   // ============================================================================
 
   late ChatService _chatService;
+  ChatService get chatService => _chatService;
   late ChatController _chatController;
   late stream_ctrl.StreamController _streamController;
   late GenerationController _generationController;
@@ -1479,20 +1482,81 @@ class HomePageController extends ChangeNotifier {
     _scheduleContextUsageRefresh();
   }
 
-  /// Compress context: summarize via LLM, create new conversation.
-  /// Returns null on success, or an error string on failure.
-  Future<String?> compressContext({
-    required CompressContextOptions options,
+  CompressionJobState? get compressionJob => _viewModel.compressionJob;
+
+  bool get isCompressing => _viewModel.isCompressing;
+
+  List<ContextCheckpoint> getContextCheckpoints(String conversationId) =>
+      _viewModel.getContextCheckpoints(conversationId);
+
+  ContextCompressionService get compressionService =>
+      _viewModel.compressionService;
+
+  /// Starts a non-blocking manual compression. The caller owns the dialog and
+  /// the error presentation; the job runs in [ContextCompressionService].
+  Future<CompressionOutcome> startCompression({
+    required int keepTurns,
+    required String templateId,
+    String? focus,
+    bool applyToNewConversation = false,
+    ContextCheckpoint? recompressTarget,
   }) async {
-    final result = await _viewModel.compressContext(options: options);
-    if (result == null) {
-      // Success - switched to new conversation
+    final conversationId = _viewModel.currentConversation?.id;
+    final outcome = await _viewModel.startCompression(
+      keepTurns: keepTurns,
+      templateId: templateId,
+      focus: focus,
+      applyToNewConversation: applyToNewConversation,
+      recompressTarget: recompressTarget,
+    );
+    if (outcome.ok) {
+      if (outcome.newConversationId == null &&
+          _viewModel.currentConversation?.id != conversationId) {
+        return outcome;
+      }
       _translations.clear();
       notifyListeners();
-      _scrollToBottomSoon(animate: false);
+      _scrollToBottomSoon(animate: outcome.newConversationId != null);
       _scheduleContextUsageRefresh();
     }
-    return result;
+    return outcome;
+  }
+
+  void cancelCompression() {
+    _viewModel.cancelCompression();
+    notifyListeners();
+  }
+
+  void cancelCompressionFor(String conversationId) {
+    _viewModel.cancelCompressionFor(conversationId);
+    notifyListeners();
+  }
+
+  Future<void> editCheckpointSummary(
+    String checkpointId,
+    String summary,
+  ) async {
+    await _viewModel.editCheckpointSummary(checkpointId, summary);
+    notifyListeners();
+    _scheduleContextUsageRefresh();
+  }
+
+  Future<void> revokeCheckpoint(String checkpointId) async {
+    await _viewModel.revokeCheckpoint(checkpointId);
+    notifyListeners();
+    _scheduleContextUsageRefresh();
+  }
+
+  Future<void> restoreCheckpoint(String checkpointId) async {
+    await _viewModel.restoreCheckpoint(checkpointId);
+    notifyListeners();
+    _scheduleContextUsageRefresh();
+  }
+
+  Future<void> deleteCheckpoint(String checkpointId) async {
+    await _viewModel.deleteCheckpoint(checkpointId);
+    notifyListeners();
+    _scheduleContextUsageRefresh();
   }
 
   // ============================================================================
@@ -1688,6 +1752,7 @@ class HomePageController extends ChangeNotifier {
       ),
       estimateCompactedHeadTokens: (head) =>
           _estimateCompactedHeadTokens(head, settings, providerKey),
+      contextCheckpoints: _chatService.getContextCheckpoints(conversation.id),
     );
   }
 
@@ -2363,9 +2428,8 @@ class HomePageController extends ChangeNotifier {
   }
 
   /// Context-management action icon, following the toggle state.
-  IconData clearContextIcon() => isContextIsolated
-      ? Lucide.RotateCcw
-      : Lucide.SeparatorHorizontal;
+  IconData clearContextIcon() =>
+      isContextIsolated ? Lucide.RotateCcw : Lucide.SeparatorHorizontal;
 
   String? currentStreamingMessageId() {
     for (int i = messages.length - 1; i >= 0; i--) {

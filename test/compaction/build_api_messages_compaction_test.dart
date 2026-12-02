@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:OmniChat/core/models/assistant.dart';
 import 'package:OmniChat/core/models/chat_message.dart';
+import 'package:OmniChat/core/models/context_checkpoint.dart';
 import 'package:OmniChat/core/models/conversation.dart';
 import 'package:OmniChat/core/services/chat/chat_service.dart';
 import 'package:OmniChat/core/services/agent/compaction/history_compactor.dart';
@@ -68,8 +69,9 @@ void main() {
     // Individual tests pump their own context where needed.
   });
 
-  testWidgets('L0: oversized replayed tool results are middle-pruned',
-      (tester) async {
+  testWidgets('L0: oversized replayed tool results are middle-pruned', (
+    tester,
+  ) async {
     context = await _pumpContext(tester);
     final chatService = ToolEventChatService({
       'a1': [
@@ -112,8 +114,9 @@ void main() {
     expect((toolMsgOff['content'] as String).length, 20_000);
   });
 
-  testWidgets('L1: compactBeforeIndex rewrites the head into one summary',
-      (tester) async {
+  testWidgets('L1: compactBeforeIndex rewrites the head into one summary', (
+    tester,
+  ) async {
     context = await _pumpContext(tester);
     final chatService = ToolEventChatService({});
     final builder = MessageBuilderService(
@@ -168,14 +171,17 @@ void main() {
       enableAutoCompaction: false,
     );
     expect(
-      outOff.any((m) => (m['content'] as String).startsWith(summaryContentPrefix)),
+      outOff.any(
+        (m) => (m['content'] as String).startsWith(summaryContentPrefix),
+      ),
       isFalse,
     );
     expect(outOff.length, 5);
   });
 
-  testWidgets('L1 respects truncateIndex: compacted range starts after it',
-      (tester) async {
+  testWidgets('L1 respects truncateIndex: compacted range starts after it', (
+    tester,
+  ) async {
     context = await _pumpContext(tester);
     final chatService = ToolEventChatService({});
     final builder = MessageBuilderService(
@@ -209,6 +215,58 @@ void main() {
     expect(out.last['content'], 'live');
   });
 
+  testWidgets('manual checkpoint suppresses L1 and keeps the live tail', (
+    tester,
+  ) async {
+    context = await _pumpContext(tester);
+    final builder = MessageBuilderService(
+      chatService: ToolEventChatService({}),
+      contextProvider: context,
+    );
+    final messages = [
+      _msg('user', 'u1', 'c1', id: 'm1', groupId: 'g1'),
+      _msg('assistant', 'a1', 'c1', id: 'm2', groupId: 'g2'),
+      _msg('user', 'u2', 'c1', id: 'm3', groupId: 'g3'),
+      _msg('assistant', 'a2', 'c1', id: 'm4', groupId: 'g4'),
+    ];
+    final conversation = Conversation(
+      id: 'c1',
+      title: 't',
+      messageIds: messages.map((m) => m.id!).toList(),
+      compactBeforeIndex: 3,
+    );
+    final now = DateTime(2026, 1, 2);
+    final checkpoint = ContextCheckpoint(
+      id: 'cp1',
+      conversationId: 'c1',
+      summary: '- objective: keep it',
+      originalSummary: '- objective: keep it',
+      sourceStartGroupId: 'g1',
+      sourceEndGroupId: 'g2',
+      keepFromGroupId: 'g3',
+      sourceFingerprint: 'ignored',
+      templateId: 'general',
+      createdAt: now,
+      updatedAt: now,
+    );
+    final out = builder.buildApiMessages(
+      messages: messages,
+      versionSelections: const {},
+      currentConversation: conversation,
+      includeToolMessages: false,
+      enableAutoCompaction: true,
+      contextCheckpoints: <ContextCheckpoint>[checkpoint],
+    );
+    expect(out.first['content'], startsWith('<conversation_checkpoint>'));
+    expect(out.first['content'], contains('keep it'));
+    expect(out.where((m) => m['content'] == 'u1'), isEmpty);
+    expect(out.where((m) => m['content'] == 'u2'), hasLength(1));
+    expect(
+      out.any((m) => (m['content'] as String).startsWith(summaryContentPrefix)),
+      isFalse,
+    );
+  });
+
   test('applyContextLimit exempts the summary message', () {
     final apiMessages = <Map<String, dynamic>>[
       {'role': 'system', 'content': 'sys'},
@@ -222,31 +280,31 @@ void main() {
       chatService: ToolEventChatService({}),
       contextProvider: _FakeBuildContext(),
     );
-    builder.applyContextLimit(
-      apiMessages,
-      _assistantWithLimit(10),
-    );
+    builder.applyContextLimit(apiMessages, _assistantWithLimit(10));
     // Summary still present; only real messages were trimmed to 10.
     expect(
-      apiMessages.any((m) =>
-          (m['content'] as String).startsWith(summaryContentPrefix)),
+      apiMessages.any(
+        (m) => (m['content'] as String).startsWith(summaryContentPrefix),
+      ),
       isTrue,
     );
     final nonSummary = apiMessages
-        .where((m) =>
-            m['role'] != 'system' &&
-            !(m['content'] as String).startsWith(summaryContentPrefix))
+        .where(
+          (m) =>
+              m['role'] != 'system' &&
+              !(m['content'] as String).startsWith(summaryContentPrefix),
+        )
         .length;
     expect(nonSummary, 10);
   });
 }
 
 Assistant _assistantWithLimit(int limit) => Assistant(
-      id: 'test-assistant',
-      name: 'Test Assistant',
-      contextMessageSize: limit,
-      limitContextMessages: true,
-    );
+  id: 'test-assistant',
+  name: 'Test Assistant',
+  contextMessageSize: limit,
+  limitContextMessages: true,
+);
 
 class _FakeBuildContext implements BuildContext {
   @override

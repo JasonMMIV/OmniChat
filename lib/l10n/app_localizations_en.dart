@@ -832,7 +832,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get compressContext => 'Compress Context';
 
   @override
-  String get compressContextDesc => 'Summarize and start a new chat';
+  String get compressContextDesc =>
+      'Summarize earlier turns into an editable, reversible checkpoint';
 
   @override
   String get bottomToolsSheetIsolateContextDesc =>
@@ -888,6 +889,217 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get compressContextStartButton => 'Compress';
+
+  @override
+  String get compressContextKeepTurnsTitle => 'Keep recent turns';
+
+  @override
+  String get compressContextAllTurns => 'All (0 turns)';
+
+  @override
+  String compressContextKeepTurnsOption(int turns) {
+    return '$turns turns';
+  }
+
+  @override
+  String get compressContextCustomTurns => 'Custom';
+
+  @override
+  String get compressContextCustomTurnsLabel => 'Turns';
+
+  @override
+  String compressContextPreview(int turns, String tokens, int keep) {
+    return 'Compress $turns turns (~$tokens tokens); keep the last $keep turns.';
+  }
+
+  @override
+  String compressContextPreviewNoKeep(int turns, String tokens) {
+    return 'Compress $turns turns (~$tokens tokens); keep no original text.';
+  }
+
+  @override
+  String compressContextCapAdjusted(int turns) {
+    return 'The retained range exceeded 30% of the model window; reduced to $turns turns.';
+  }
+
+  @override
+  String get compressContextTemplateTitle => 'Summary template';
+
+  @override
+  String get compressContextTemplateGeneral => 'General';
+
+  @override
+  String get compressContextTemplateCodeAgent => 'Code & Agent';
+
+  @override
+  String get compressContextFocusLabel => 'Focus for this run (optional)';
+
+  @override
+  String get compressContextFocusHint =>
+      'e.g. preserve API decisions and failure causes';
+
+  @override
+  String get compressContextModelLabel => 'Summary model';
+
+  @override
+  String get compressContextModelFollow =>
+      'Follow the conversation model (default)';
+
+  @override
+  String get compressContextModelDifferent =>
+      'Different from the conversation model, so the prefix cache will not hit; the system prompt and tool records will be sent to this model.';
+
+  @override
+  String get compressContextAdvanced => 'Advanced options';
+
+  @override
+  String get compressContextApplyToNewChat => 'Apply to a new chat';
+
+  @override
+  String get compressContextApplyToNewChatDesc =>
+      'Clone the summary and retained turns; the original conversation stays unchanged.';
+
+  @override
+  String get compressContextRecompressTitle => 'Re-compress this checkpoint';
+
+  @override
+  String get compressContextRecompressDesc =>
+      'The original messages are re-read; the previous summary is not reused.';
+
+  @override
+  String get compressContextPendingTools =>
+      'The compressed range still has unfinished tool calls. Finish or cancel them first.';
+
+  @override
+  String get compressContextRangeChanged =>
+      'The conversation inside the compression range changed. Try again.';
+
+  @override
+  String get compressContextGenerating =>
+      'Cannot compress while a reply is being generated.';
+
+  @override
+  String get compressContextAiTeam =>
+      'Cannot compress while AI Team is running.';
+
+  @override
+  String get compressContextAlreadyRunning =>
+      'A compression job is already running for this conversation.';
+
+  @override
+  String get compressContextNoRange => 'No compressible turns.';
+
+  @override
+  String get compressJobPreparing => 'Preparing…';
+
+  @override
+  String get compressJobRequesting => 'Compressing…';
+
+  @override
+  String get compressJobRetrying => 'Retrying…';
+
+  @override
+  String get compressJobValidating => 'Checking summary…';
+
+  @override
+  String get compressJobApplying => 'Applying…';
+
+  @override
+  String get compressJobCancelled => 'Cancelled';
+
+  @override
+  String get compressJobBanner => 'Compressing context';
+
+  @override
+  String get compressJobCancel => 'Cancel';
+
+  @override
+  String get compressContextSuccess => 'Context compressed';
+
+  @override
+  String get compressContextWarningLarge =>
+      'The summary is close to the source length but was applied.';
+
+  @override
+  String get compressContextApplyFailed => 'Could not apply the compression';
+
+  @override
+  String get checkpointCardTitle => 'Context checkpoint';
+
+  @override
+  String checkpointCardTokens(String before, String after) {
+    return '$before → $after tokens';
+  }
+
+  @override
+  String get checkpointCardEdited => 'Edited';
+
+  @override
+  String get checkpointCardSourceChanged => 'Source changed';
+
+  @override
+  String get checkpointCardSourceDeleted => 'Source messages deleted';
+
+  @override
+  String get checkpointCardCoveredByIsolation => 'Covered by isolation';
+
+  @override
+  String get checkpointCardSummarySmall => 'Small reduction';
+
+  @override
+  String get checkpointCardEdit => 'Edit summary';
+
+  @override
+  String get checkpointCardRestoreOriginal => 'Restore original';
+
+  @override
+  String get checkpointCardRecompress => 'Re-compress';
+
+  @override
+  String get checkpointCardRevoke => 'Revoke';
+
+  @override
+  String get checkpointCardRestore => 'Restore';
+
+  @override
+  String get checkpointCardDelete => 'Delete permanently';
+
+  @override
+  String get checkpointCardRevoked => 'Revoked checkpoint';
+
+  @override
+  String get checkpointCardDeleteConfirmTitle => 'Delete checkpoint?';
+
+  @override
+  String get checkpointCardDeleteConfirmBody =>
+      'This removes the checkpoint permanently. The original messages are unaffected.';
+
+  @override
+  String get contextManagementCheckpointsTitle => 'Context checkpoints';
+
+  @override
+  String get contextManagementNoCheckpoints =>
+      'No manual compression checkpoints yet';
+
+  @override
+  String get contextManagementSuggestCompress =>
+      'Context is approaching the limit again — consider compressing.';
+
+  @override
+  String get settingsCompressThinkingTitle =>
+      'Enable thinking during compression';
+
+  @override
+  String get settingsCompressThinkingDesc =>
+      'Off by default. Some third-party gateways reject thinking parameters on utility calls.';
+
+  @override
+  String get settingsCompressCustomTemplateTitle =>
+      'Custom compression template';
+
+  @override
+  String get settingsCompressCustomTemplateDesc =>
+      'Leave empty to use the built-in templates. Supports the source_material, locale, focus and target_tokens placeholders.';
 
   @override
   String get instructionInjectionEditTitle => 'Edit';

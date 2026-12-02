@@ -3,15 +3,18 @@ import 'package:provider/provider.dart';
 
 import '../../../core/models/answer_review.dart';
 import '../../../core/models/chat_message.dart';
+import '../../../core/models/context_checkpoint.dart';
 import '../../../core/models/conversation.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/assistant_provider.dart';
+import '../../../core/services/chat/compression/context_projection.dart';
 import '../../../core/services/skills/skill_invocations.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../utils/platform_utils.dart';
 import '../../../shared/widgets/ios_checkbox.dart';
 import '../../chat/widgets/answer_review_card.dart';
 import '../../chat/widgets/chat_message_widget.dart';
+import '../../chat/widgets/context_checkpoint_card.dart';
 import '../../chat/widgets/message_more_sheet.dart';
 import '../../chat/widgets/message_usage_sheet.dart';
 import '../controllers/stream_controller.dart' as stream_ctrl;
@@ -80,6 +83,13 @@ class MessageListView extends StatelessWidget {
     required this.reasoningSegments,
     required this.toolParts,
     this.answerReviews = const <String, AnswerReviewRecord>{},
+    this.contextCheckpoints = const <ContextCheckpoint>[],
+    this.onEditCheckpoint,
+    this.onRestoreOriginalCheckpoint,
+    this.onRecompressCheckpoint,
+    this.onRevokeCheckpoint,
+    this.onRestoreCheckpoint,
+    this.onDeleteCheckpoint,
     required this.processGroupExplicitOpen,
     required this.translations,
     required this.selecting,
@@ -119,6 +129,17 @@ class MessageListView extends StatelessWidget {
 
   /// Persisted answer-review cards by assistant message id.
   final Map<String, AnswerReviewRecord> answerReviews;
+
+  /// Manual compression checkpoints for this conversation. Active/revoked
+  /// rows are placed on the timeline (three-level fallback anchor).
+  final List<ContextCheckpoint> contextCheckpoints;
+  final void Function(ContextCheckpoint checkpoint)? onEditCheckpoint;
+  final void Function(ContextCheckpoint checkpoint)?
+  onRestoreOriginalCheckpoint;
+  final void Function(ContextCheckpoint checkpoint)? onRecompressCheckpoint;
+  final void Function(ContextCheckpoint checkpoint)? onRevokeCheckpoint;
+  final void Function(ContextCheckpoint checkpoint)? onRestoreCheckpoint;
+  final void Function(ContextCheckpoint checkpoint)? onDeleteCheckpoint;
 
   /// 過程收褶 (process folding): explicit fold pins per assistant message.
   /// null = follow the live verdict (B2); true/false = user-pinned and it
@@ -181,32 +202,8 @@ class MessageListView extends StatelessWidget {
   final void Function(String profileId, String sessionId)? onContinueSubagent;
 
   /// Collapse message versions to show only selected version per group.
-  List<ChatMessage> _collapseVersions(List<ChatMessage> items) {
-    final Map<String, List<ChatMessage>> byGroup =
-        <String, List<ChatMessage>>{};
-    final List<String> order = <String>[];
-    for (final m in items) {
-      final gid = (m.groupId ?? m.id);
-      final list = byGroup.putIfAbsent(gid, () {
-        order.add(gid);
-        return <ChatMessage>[];
-      });
-      list.add(m);
-    }
-    for (final e in byGroup.entries) {
-      e.value.sort((a, b) => a.version.compareTo(b.version));
-    }
-    final out = <ChatMessage>[];
-    for (final gid in order) {
-      final vers = byGroup[gid]!;
-      final sel = versionSelections[gid];
-      final idx = (sel != null && sel >= 0 && sel < vers.length)
-          ? sel
-          : (vers.length - 1);
-      out.add(vers[idx]);
-    }
-    return out;
-  }
+  List<ChatMessage> _collapseVersions(List<ChatMessage> items) =>
+      collapseMessageVersions(items, versionSelections);
 
   /// Group messages by their group ID for version navigation.
   Map<String, List<ChatMessage>> _groupMessages(List<ChatMessage> items) {
@@ -302,6 +299,32 @@ class MessageListView extends StatelessWidget {
       truncCollapsed = count - 1;
     }
 
+    // Manual checkpoints: three-level fallback placement (after source end →
+    // before keep anchor → list top). Cards never disappear silently.
+    // `placeContextCheckpoints` indexes the post-truncate collapsed list while
+    // this ListView renders the full collapsed list, so shift every anchored
+    // placement past the isolation divider. `listTop` intentionally stays at
+    // the very top of the conversation.
+    final placements = placeContextCheckpoints(
+      messages: messages,
+      versionSelections: versionSelections,
+      conversation: currentConversation,
+      checkpoints: contextCheckpoints,
+    );
+    final placementOffset = truncCollapsed >= 0 ? truncCollapsed + 1 : 0;
+    final placementsByIndex = <int, List<ContextCheckpointPlacement>>{};
+    for (final placement in placements) {
+      final index = placement.anchorKind == ContextCheckpointAnchorKind.listTop
+          ? 0
+          : placement.messageIndex + placementOffset;
+      (placementsByIndex[index] ??= <ContextCheckpointPlacement>[]).add(
+        placement,
+      );
+    }
+    final hasTrailingPlacements = placementsByIndex.containsKey(
+      collapsedMessages.length,
+    );
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final horizontalPad =
@@ -309,9 +332,33 @@ class MessageListView extends StatelessWidget {
                 .clamp(0.0, double.infinity);
 
         if (collapsedMessages.isEmpty) {
+          final topPlacements =
+              placementsByIndex[0] ?? const <ContextCheckpointPlacement>[];
+          final topCards = _buildCheckpointCards(
+            context,
+            topPlacements,
+            collapsedOverride: collapsedMessages,
+          );
           return Stack(
             children: [
-              NewChatEmptyState(currentConversation: currentConversation),
+              Positioned.fill(
+                child: NewChatEmptyState(
+                  currentConversation: currentConversation,
+                ),
+              ),
+              if (topPlacements.isNotEmpty)
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPad + 12,
+                      10,
+                      horizontalPad + 12,
+                      0,
+                    ),
+                    child: topCards,
+                  ),
+                ),
               if (isPinnedIndicatorActive &&
                   buildPinnedStreamingIndicator != null)
                 buildPinnedStreamingIndicator!(),
@@ -327,13 +374,21 @@ class MessageListView extends StatelessWidget {
             horizontalPad,
             isPinnedIndicatorActive ? 28 : 16,
           ),
-          itemCount: collapsedMessages.length,
+          itemCount: collapsedMessages.length + (hasTrailingPlacements ? 1 : 0),
           // 桌面版以 manual 避免捲動時觸發 keyboard-dismiss（unfocus）
           // 導致文字選取消失；行動版維持 onDrag 捲動收起鍵盤。
           keyboardDismissBehavior: PlatformUtils.isDesktopTarget
               ? ScrollViewKeyboardDismissBehavior.manual
               : ScrollViewKeyboardDismissBehavior.onDrag,
           itemBuilder: (context, index) {
+            if (index == collapsedMessages.length) {
+              return _buildCheckpointCards(
+                context,
+                placementsByIndex[index] ??
+                    const <ContextCheckpointPlacement>[],
+                collapsedOverride: collapsedMessages,
+              );
+            }
             if (index < 0 || index >= collapsedMessages.length) {
               return const SizedBox.shrink();
             }
@@ -345,6 +400,9 @@ class MessageListView extends StatelessWidget {
               truncCollapsed: truncCollapsed,
               lastAssistantMessageId: lastAssistantMessageId,
               latestTodoMessageId: latestTodoMessageId,
+              leadingPlacements:
+                  placementsByIndex[index] ??
+                  const <ContextCheckpointPlacement>[],
             );
           },
         );
@@ -369,6 +427,8 @@ class MessageListView extends StatelessWidget {
     required int truncCollapsed,
     required String? lastAssistantMessageId,
     required String? latestTodoMessageId,
+    List<ContextCheckpointPlacement> leadingPlacements =
+        const <ContextCheckpointPlacement>[],
   }) {
     final message = messages[index];
     final r = reasoning[message.id];
@@ -400,6 +460,12 @@ class MessageListView extends StatelessWidget {
       key: _keyForMessage(message.id),
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (leadingPlacements.isNotEmpty)
+          _buildCheckpointCards(
+            context,
+            leadingPlacements,
+            collapsedOverride: messages,
+          ),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -476,6 +542,67 @@ class MessageListView extends StatelessWidget {
           Padding(
             padding: dividerPadding,
             child: _buildContextDivider(context),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildCheckpointCards(
+    BuildContext context,
+    List<ContextCheckpointPlacement> placements, {
+    List<ChatMessage>? collapsedOverride,
+  }) {
+    if (placements.isEmpty) return const SizedBox.shrink();
+    final collapsed = collapsedOverride ?? _collapseVersions(messages);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final placement in placements)
+          Builder(
+            builder: (context) {
+              final checkpoint = placement.checkpoint;
+              var sourceChanged = false;
+              if (checkpoint.isActive && !placement.sourceDeleted) {
+                final fingerprint = buildContextFingerprint(
+                  collapsed,
+                  startGroupId: checkpoint.sourceStartGroupId,
+                  endGroupId: checkpoint.sourceEndGroupId,
+                );
+                sourceChanged =
+                    fingerprint.isNotEmpty &&
+                    fingerprint != checkpoint.sourceFingerprint;
+              }
+              final summaryTooLarge =
+                  checkpoint.sourceTokens > 0 &&
+                  checkpoint.summaryTokens >=
+                      (checkpoint.sourceTokens * 0.5).round();
+              return ContextCheckpointCard(
+                checkpoint: checkpoint,
+                active: checkpoint.isActive,
+                sourceDeleted: placement.sourceDeleted,
+                coveredByIsolation: placement.coveredByIsolation,
+                sourceChanged: sourceChanged,
+                summaryTooLarge: summaryTooLarge,
+                onEdit: onEditCheckpoint == null
+                    ? null
+                    : () => onEditCheckpoint!(checkpoint),
+                onRestoreOriginal: onRestoreOriginalCheckpoint == null
+                    ? null
+                    : () => onRestoreOriginalCheckpoint!(checkpoint),
+                onRecompress: onRecompressCheckpoint == null
+                    ? null
+                    : () => onRecompressCheckpoint!(checkpoint),
+                onRevoke: onRevokeCheckpoint == null
+                    ? null
+                    : () => onRevokeCheckpoint!(checkpoint),
+                onRestore: onRestoreCheckpoint == null
+                    ? null
+                    : () => onRestoreCheckpoint!(checkpoint),
+                onDelete: onDeleteCheckpoint == null
+                    ? null
+                    : () => onDeleteCheckpoint!(checkpoint),
+              );
+            },
           ),
       ],
     );

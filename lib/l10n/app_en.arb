@@ -339,7 +339,7 @@
   "bottomToolsSheetIsolateContext": "Isolate Context",
   "bottomToolsSheetRestoreContext": "Restore Context",
   "compressContext": "Compress Context",
-  "compressContextDesc": "Summarize and start a new chat",
+  "compressContextDesc": "Summarize earlier turns into an editable, reversible checkpoint",
   "bottomToolsSheetIsolateContextDesc": "Mark a context boundary: earlier messages stay in the chat but are no longer sent to the model",
   "bottomToolsSheetRestoreContextDesc": "Remove the boundary so the model can see the earlier messages again",
   "contextManagement": "Context Management",
@@ -357,6 +357,114 @@
   "compressContextMaxCharsLabel": "Characters",
   "compressContextInvalidLimit": "Enter a positive character count",
   "compressContextStartButton": "Compress",
+  "compressContextKeepTurnsTitle": "Keep recent turns",
+  "compressContextAllTurns": "All (0 turns)",
+  "compressContextKeepTurnsOption": "{turns} turns",
+  "@compressContextKeepTurnsOption": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      }
+    }
+  },
+  "compressContextCustomTurns": "Custom",
+  "compressContextCustomTurnsLabel": "Turns",
+  "compressContextPreview": "Compress {turns} turns (~{tokens} tokens); keep the last {keep} turns.",
+  "@compressContextPreview": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "tokens": {
+        "type": "String"
+      },
+      "keep": {
+        "type": "int"
+      }
+    }
+  },
+  "compressContextPreviewNoKeep": "Compress {turns} turns (~{tokens} tokens); keep no original text.",
+  "@compressContextPreviewNoKeep": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      },
+      "tokens": {
+        "type": "String"
+      }
+    }
+  },
+  "compressContextCapAdjusted": "The retained range exceeded 30% of the model window; reduced to {turns} turns.",
+  "@compressContextCapAdjusted": {
+    "placeholders": {
+      "turns": {
+        "type": "int"
+      }
+    }
+  },
+  "compressContextTemplateTitle": "Summary template",
+  "compressContextTemplateGeneral": "General",
+  "compressContextTemplateCodeAgent": "Code & Agent",
+  "compressContextFocusLabel": "Focus for this run (optional)",
+  "compressContextFocusHint": "e.g. preserve API decisions and failure causes",
+  "compressContextModelLabel": "Summary model",
+  "compressContextModelFollow": "Follow the conversation model (default)",
+  "compressContextModelDifferent": "Different from the conversation model, so the prefix cache will not hit; the system prompt and tool records will be sent to this model.",
+  "compressContextAdvanced": "Advanced options",
+  "compressContextApplyToNewChat": "Apply to a new chat",
+  "compressContextApplyToNewChatDesc": "Clone the summary and retained turns; the original conversation stays unchanged.",
+  "compressContextRecompressTitle": "Re-compress this checkpoint",
+  "compressContextRecompressDesc": "The original messages are re-read; the previous summary is not reused.",
+  "compressContextPendingTools": "The compressed range still has unfinished tool calls. Finish or cancel them first.",
+  "compressContextRangeChanged": "The conversation inside the compression range changed. Try again.",
+  "compressContextGenerating": "Cannot compress while a reply is being generated.",
+  "compressContextAiTeam": "Cannot compress while AI Team is running.",
+  "compressContextAlreadyRunning": "A compression job is already running for this conversation.",
+  "compressContextNoRange": "No compressible turns.",
+  "compressJobPreparing": "Preparing…",
+  "compressJobRequesting": "Compressing…",
+  "compressJobRetrying": "Retrying…",
+  "compressJobValidating": "Checking summary…",
+  "compressJobApplying": "Applying…",
+  "compressJobCancelled": "Cancelled",
+  "compressJobBanner": "Compressing context",
+  "compressJobCancel": "Cancel",
+  "compressContextSuccess": "Context compressed",
+  "compressContextWarningLarge": "The summary is close to the source length but was applied.",
+  "compressContextApplyFailed": "Could not apply the compression",
+  "checkpointCardTitle": "Context checkpoint",
+  "checkpointCardTokens": "{before} → {after} tokens",
+  "@checkpointCardTokens": {
+    "placeholders": {
+      "before": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      }
+    }
+  },
+  "checkpointCardEdited": "Edited",
+  "checkpointCardSourceChanged": "Source changed",
+  "checkpointCardSourceDeleted": "Source messages deleted",
+  "checkpointCardCoveredByIsolation": "Covered by isolation",
+  "checkpointCardSummarySmall": "Small reduction",
+  "checkpointCardEdit": "Edit summary",
+  "checkpointCardRestoreOriginal": "Restore original",
+  "checkpointCardRecompress": "Re-compress",
+  "checkpointCardRevoke": "Revoke",
+  "checkpointCardRestore": "Restore",
+  "checkpointCardDelete": "Delete permanently",
+  "checkpointCardRevoked": "Revoked checkpoint",
+  "checkpointCardDeleteConfirmTitle": "Delete checkpoint?",
+  "checkpointCardDeleteConfirmBody": "This removes the checkpoint permanently. The original messages are unaffected.",
+  "contextManagementCheckpointsTitle": "Context checkpoints",
+  "contextManagementNoCheckpoints": "No manual compression checkpoints yet",
+  "contextManagementSuggestCompress": "Context is approaching the limit again — consider compressing.",
+  "settingsCompressThinkingTitle": "Enable thinking during compression",
+  "settingsCompressThinkingDesc": "Off by default. Some third-party gateways reject thinking parameters on utility calls.",
+  "settingsCompressCustomTemplateTitle": "Custom compression template",
+  "settingsCompressCustomTemplateDesc": "Leave empty to use the built-in templates. Supports the source_material, locale, focus and target_tokens placeholders.",
   "instructionInjectionEditTitle": "Edit",
   "instructionInjectionNameLabel": "Name",
   "instructionInjectionPromptLabel": "Prompt",

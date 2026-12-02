@@ -38,6 +38,7 @@ import 'chat_stream_chunk.dart';
 import 'native_input_parts.dart';
 import 'claude_max_tokens.dart';
 import 'context_overflow.dart';
+import 'openai_prompt_cache.dart';
 import 'learned_context_windows.dart';
 import 'learned_max_output_caps.dart';
 import '../auth/oauth_http_client.dart';
@@ -1516,6 +1517,9 @@ class ChatApiService {
     // `Retry-After` and charges every 429 sleep to a per-run budget
     // (docs/子代理並行實作計畫.md PR 1).
     StreamRetryPolicy retryPolicy = StreamRetryPolicy.standard,
+    // Compression lets CompressionRunner own context-overflow recovery;
+    // normal callers keep the R0 trim-retry backstop.
+    bool allowContextTrim = true,
   }) async* {
     // Kimi advertises a per-model wire protocol; resolve it before choosing the
     // transport (plan M6). Other providers return the config unchanged.
@@ -1701,6 +1705,7 @@ class ChatApiService {
                 imagePlan: imagePlan,
                 flags: flags,
                 debugRequestId: debugRequestId ?? rid,
+                sessionId: sessionId,
               ),
               rid,
               flags,
@@ -1831,7 +1836,7 @@ class ChatApiService {
             final isOverflow =
                 statusCode == 400 &&
                 isContextOverflowMessage(overflowErrorText(e));
-            if (!contextTrimTried && !yieldedAnything) {
+            if (allowContextTrim && !contextTrimTried && !yieldedAnything) {
               if (isOverflow) {
                 final declared = resolveContextWindowTokens(
                   modelId,
@@ -1914,8 +1919,9 @@ class ChatApiService {
           // opted into honouring the header (subagents). The standard policy
           // ignores `Retry-After` entirely, so it must keep retrying with the
           // historical backoff instead of going terminal.
-          final quotaRetryAfterMs =
-              retryPolicy.respectRetryAfter ? retryAfterMs : null;
+          final quotaRetryAfterMs = retryPolicy.respectRetryAfter
+              ? retryAfterMs
+              : null;
           if (is429 &&
               isHardQuota429(
                 e,
@@ -1954,9 +1960,7 @@ class ChatApiService {
           // never shortened, so the provider is not hammered with a request
           // it just refused.
           final waitBudget = retryPolicy.waitBudget;
-          if (is429 &&
-              waitBudget != null &&
-              !waitBudget.tryConsume(delayMs)) {
+          if (is429 && waitBudget != null && !waitBudget.tryConsume(delayMs)) {
             rethrow;
           }
 
@@ -1982,10 +1986,12 @@ class ChatApiService {
           // cancellation signal — never a silent `return` (which would look
           // like a stream interruption) and never the stale 429.
           final cancelledWhileSleeping = await Future.any<bool>(<Future<bool>>[
-            Future<void>.delayed(
-              Duration(milliseconds: delayMs),
-            ).then<bool>((_) => false),
-            cancelToken.whenCancel.then<bool>((_) => true, onError: (_) => true),
+            Future<void>.delayed(Duration(milliseconds: delayMs))
+                .then<bool>((_) => false),
+            cancelToken.whenCancel.then<bool>(
+              (_) => true,
+              onError: (_) => true,
+            ),
           ]);
           if (cancelledWhileSleeping || cancelToken.isCancelled) {
             throw const StreamCancelledException();
@@ -3200,6 +3206,9 @@ class ChatApiService {
     // Wire-capture diagnostics: tag for the on-error wire logger (see
     // [sendMessageStream.debugRequestId]).
     String? debugRequestId,
+    // Stable conversation id used for `prompt_cache_key` on official OpenAI
+    // endpoints (docs/manual_compression_plan.md decision 3).
+    String? sessionId,
   }) async* {
     final upstreamModelId = _apiModelId(config, modelId);
     final url = Uri.parse(
@@ -4015,6 +4024,13 @@ class ChatApiService {
       preserveDetails: preserveReasoningDetails,
       needsText: needsReasoningEcho,
     );
+    // Prompt-cache affinity for official OpenAI / Azure OpenAI. Inject after
+    // custom body and extraBody so a user override still wins; unknown
+    // gateways are skipped because strict validators reject unknown keys.
+    final cacheKey = (sessionId ?? '').trim();
+    if (cacheKey.isNotEmpty && shouldInjectOpenAiPromptCacheKey(config, url)) {
+      body.putIfAbsent('prompt_cache_key', () => cacheKey);
+    }
     request.body = jsonEncode(body);
 
     final response = await client.send(request);
@@ -4106,6 +4122,8 @@ class ChatApiService {
             isDone: true,
             totalTokens: usage?.totalTokens ?? 0,
             usage: usage,
+            finishReason: flags?.finishReason,
+            hasUsage: usage != null,
           );
           return;
         }
@@ -4138,6 +4156,8 @@ class ChatApiService {
               isDone: true,
               totalTokens: aggUsage?.totalTokens ?? 0,
               usage: aggUsage,
+              finishReason: flags?.finishReason,
+              hasUsage: aggUsage != null,
             );
             return;
           }
@@ -4260,6 +4280,8 @@ class ChatApiService {
             isDone: true,
             totalTokens: aggUsage?.totalTokens ?? 0,
             usage: aggUsage,
+            finishReason: flags?.finishReason,
+            hasUsage: aggUsage != null,
           );
           return;
         }
@@ -4370,6 +4392,8 @@ class ChatApiService {
             isDone: true,
             totalTokens: usage?.totalTokens ?? approxTotal,
             usage: usage,
+            finishReason: finishReason,
+            hasUsage: usage != null,
           );
           return;
         }
@@ -4644,6 +4668,8 @@ class ChatApiService {
                 isDone: true,
                 totalTokens: usage?.totalTokens ?? approxTotal,
                 usage: usage,
+                finishReason: flags?.finishReason,
+                hasUsage: usage != null,
               );
               return;
             } else {
@@ -5069,6 +5095,8 @@ class ChatApiService {
       isDone: true,
       totalTokens: approxTotal,
       usage: usage,
+      finishReason: finishReason,
+      hasUsage: usage != null,
     );
   }
 

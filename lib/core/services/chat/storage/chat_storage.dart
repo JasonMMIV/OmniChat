@@ -1,5 +1,6 @@
 import '../../../models/answer_review.dart';
 import '../../../models/chat_message.dart';
+import '../../../models/context_checkpoint.dart';
 import '../../../models/conversation.dart';
 import '../../../models/message_usage.dart';
 import '../../../models/file_record.dart';
@@ -160,6 +161,10 @@ abstract class ChatStorage {
   List<FileRecord> getFileRecords(String messageId);
 
   WorkspaceConfig? getWorkspaceConfig(String conversationId);
+
+  /// Manual-compression checkpoints for [conversationId], oldest first.
+  /// Checkpoint rows are small, so they ride the startup metadata cache.
+  List<ContextCheckpoint> getContextCheckpoints(String conversationId);
 
   // ---------------------------------------------------------------------------
   // Async preloads
@@ -328,14 +333,44 @@ abstract class ChatStorage {
     WorkspaceConfig? config,
   );
 
-  /// Clones messages, parts, artifacts, file records, and the workspace
-  /// binding in one transaction.
+  /// Clones messages, parts, artifacts, file records, the workspace binding
+  /// and (optionally) the source conversation's manual checkpoints in one
+  /// transaction. Checkpoint anchors remain valid because group ids are
+  /// copied verbatim.
   Future<Conversation> forkConversation({
     required String title,
     required String? assistantId,
     required List<ChatMessage> sourceMessages,
     Map<String, int>? versionSelections,
+    List<ContextCheckpoint> contextCheckpoints = const <ContextCheckpoint>[],
   });
+
+  // ---------------------------------------------------------------------------
+  // Manual checkpoints
+  // ---------------------------------------------------------------------------
+
+  Future<void> upsertContextCheckpoint(ContextCheckpoint checkpoint);
+
+  Future<void> updateContextCheckpointSummary({
+    required String id,
+    required String summary,
+    int? summaryTokens,
+  });
+
+  Future<void> applyNewCheckpointSupersedingPrevious(
+    ContextCheckpoint next, {
+    required ContextCheckpointSupersedeReason reason,
+  });
+
+  Future<void> setContextCheckpointStatus(
+    String id,
+    ContextCheckpointStatus status, {
+    ContextCheckpointSupersedeReason? supersedeReason,
+  });
+
+  Future<void> restoreContextCheckpoint(String id);
+
+  Future<void> deleteContextCheckpointPermanently(String id);
 
   /// Deletes every persisted chat row. The SQLite backend resets the database
   /// through the installation gate (§8.10) while the Hive backend clears its

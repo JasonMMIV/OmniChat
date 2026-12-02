@@ -77,6 +77,7 @@ class ChatInputSection extends StatelessWidget {
     this.onToggleAiTeam,
     this.onClearContext,
     this.contextIsolated = false,
+    this.hasActiveContextCheckpoint = false,
     this.onCompressContext,
     this.onOpenContextManagement,
     this.onRefreshContextUsage,
@@ -135,6 +136,7 @@ class ChatInputSection extends StatelessWidget {
   /// `onClearContext` tap RESTORES the earlier messages. Drives the
   /// context-management menu label/icon.
   final bool contextIsolated;
+  final bool hasActiveContextCheckpoint;
   final VoidCallback? onCompressContext;
 
   /// Opens the mobile context-management sheet when the narrow-layout usage
@@ -284,6 +286,7 @@ class ChatInputSection extends StatelessWidget {
       showMoreButton: !isTablet,
       onClearContext: onClearContext,
       contextIsolated: contextIsolated,
+      hasActiveContextCheckpoint: hasActiveContextCheckpoint,
       onCompressContext: onCompressContext,
       onOpenContextManagement: onOpenContextManagement,
       onRefreshContextUsage: onRefreshContextUsage,

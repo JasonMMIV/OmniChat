@@ -1,15 +1,19 @@
 import 'dart:convert';
+
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/models/assistant.dart';
 import '../../../core/models/chat_input_data.dart';
 import '../../../core/models/chat_message.dart';
+import '../../../core/models/context_checkpoint.dart';
 import '../../../core/models/conversation.dart';
 import '../../../core/models/instruction_injection.dart';
 import '../../../core/providers/memory_provider.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../core/services/chat/chat_service.dart';
+import '../../../core/services/chat/compression/context_projection.dart';
 import '../../../core/services/chat/document_text_extractor.dart';
 import '../../../core/services/chat/prompt_transformer.dart';
 import '../../../core/services/chat/tool_replay.dart';
@@ -140,10 +144,7 @@ bool _containsToolCallId(List<Map<String, dynamic>> apiMessages, String id) {
   return false;
 }
 
-bool _endsWithTodoStatePair(
-  List<Map<String, dynamic>> apiMessages,
-  String id,
-) {
+bool _endsWithTodoStatePair(List<Map<String, dynamic>> apiMessages, String id) {
   if (apiMessages.length < 2) return false;
   final tool = apiMessages[apiMessages.length - 1];
   final call = apiMessages[apiMessages.length - 2];
@@ -153,9 +154,7 @@ bool _endsWithTodoStatePair(
   if (call['role'] != 'assistant') return false;
   final calls = call['tool_calls'];
   if (calls is! List) return false;
-  return calls.any(
-    (c) => c is Map && c['id']?.toString() == id,
-  );
+  return calls.any((c) => c is Map && c['id']?.toString() == id);
 }
 
 /// Resolve the text content of a user message after attachment markers were
@@ -213,41 +212,13 @@ class MessageBuilderService {
   geminiThoughtSignatureHandler;
 
   /// Collapse message versions to show only selected version per group.
+  ///
+  /// Shared with every other consumer through
+  /// `collapseMessageVersions` (docs/manual_compression_plan.md M2.1).
   List<ChatMessage> collapseVersions(
     List<ChatMessage> items,
     Map<String, int> versionSelections,
-  ) {
-    final Map<String, List<ChatMessage>> byGroup =
-        <String, List<ChatMessage>>{};
-    final List<String> order = <String>[];
-
-    for (final m in items) {
-      final gid = (m.groupId ?? m.id);
-      final list = byGroup.putIfAbsent(gid, () {
-        order.add(gid);
-        return <ChatMessage>[];
-      });
-      list.add(m);
-    }
-
-    // Sort each group by version
-    for (final e in byGroup.entries) {
-      e.value.sort((a, b) => a.version.compareTo(b.version));
-    }
-
-    // Select the appropriate version from each group
-    final out = <ChatMessage>[];
-    for (final gid in order) {
-      final vers = byGroup[gid]!;
-      final sel = versionSelections[gid];
-      final idx = (sel != null && sel >= 0 && sel < vers.length)
-          ? sel
-          : (vers.length - 1);
-      out.add(vers[idx]);
-    }
-
-    return out;
-  }
+  ) => collapseMessageVersions(items, versionSelections);
 
   /// Build API messages list from current conversation state.
   ///
@@ -275,7 +246,35 @@ class MessageBuilderService {
     String? compactionNextAction,
     String? compactionTodoSummary,
     bool includeGeminiThoughtSignatures = true,
+    List<ContextCheckpoint> contextCheckpoints = const <ContextCheckpoint>[],
   }) {
+    // Manual checkpoint projection wins over P1-2 L1 mechanical compaction.
+    // The checkpoint replaces the head; L0 still runs below and R0 remains a
+    // transport-level failure backstop.
+    final projection = projectContext(
+      messages: messages,
+      versionSelections: versionSelections,
+      conversation: currentConversation,
+      checkpoints: contextCheckpoints,
+    );
+    if (projection.hasAppliedCheckpoint) {
+      final out = <Map<String, dynamic>>[
+        <String, dynamic>{
+          'role': 'user',
+          'content': projection.checkpointEnvelope!,
+        },
+        ...neutralMessagesFor(
+          projection.retained,
+          includeToolMessages,
+          includeGeminiThoughtSignatures: includeGeminiThoughtSignatures,
+        ),
+      ];
+      // Manual checkpoints suppress P1-2 L1 only; L0 tool pruning stays on
+      // regardless of the auto-compaction toggle (decision 4).
+      applyToolResultMiddlePrune(out);
+      return out;
+    }
+
     final tIndex = currentConversation?.truncateIndex ?? -1;
     final List<ChatMessage> sourceAll =
         (tIndex >= 0 && tIndex <= messages.length)
@@ -576,15 +575,12 @@ class MessageBuilderService {
       // (§7 F5).
       final nativeTargets = <NativeAttachment>[];
       final nativePaths = <String>{};
-      if (nativePolicy != null &&
-          nativePolicy.enabled &&
-          i == lastUserIdx) {
+      if (nativePolicy != null && nativePolicy.enabled && i == lastUserIdx) {
         for (final d in parsedUser.documents) {
           final kind = attachmentKindFor(d.mime, d.fileName);
           final wantsAudio =
               kind == AttachmentKind.audio && nativePolicy.nativeAudio;
-          final wantsPdf =
-              kind == AttachmentKind.pdf && nativePolicy.nativePdf;
+          final wantsPdf = kind == AttachmentKind.pdf && nativePolicy.nativePdf;
           if (!wantsAudio && !wantsPdf) continue;
           nativePaths.add(d.path);
           nativeTargets.add(
@@ -734,8 +730,10 @@ class MessageBuilderService {
     final reason = switch (error.code) {
       NativeInputError.tooLarge => l10n.attachmentErrorTooLarge,
       NativeInputError.unavailable => l10n.attachmentErrorUnavailable,
-      NativeInputError.unsupportedFormat => l10n.attachmentErrorUnsupportedFormat,
-      NativeInputError.unsupportedProvider => l10n.attachmentErrorUnsupportedProvider,
+      NativeInputError.unsupportedFormat =>
+        l10n.attachmentErrorUnsupportedFormat,
+      NativeInputError.unsupportedProvider =>
+        l10n.attachmentErrorUnsupportedProvider,
       _ => error.detail,
     };
     return l10n.attachmentSkippedNotice(error.fileName, reason);
@@ -812,7 +810,8 @@ class MessageBuilderService {
         }
         final block = MemoryBlockBuilder.build(
           entries: mp.visibleFor(assistant!.id),
-          maxItemsPerType: effectiveSettings?.memoryInjectionMaxItems ??
+          maxItemsPerType:
+              effectiveSettings?.memoryInjectionMaxItems ??
               MemoryBlockBuilder.defaultMaxItemsPerType,
           fullInjectionTypes:
               effectiveSettings?.memoryFullInjectionTypes ??
@@ -962,9 +961,12 @@ class MessageBuilderService {
         startIdx = 1;
       }
       if (startIdx < apiMessages.length &&
-          (apiMessages[startIdx]['content'] ?? '').toString().startsWith(
-            summaryContentPrefix,
-          )) {
+          ((apiMessages[startIdx]['content'] ?? '').toString().startsWith(
+                summaryContentPrefix,
+              ) ||
+              (apiMessages[startIdx]['content'] ?? '').toString().startsWith(
+                '<conversation_checkpoint>',
+              ))) {
         startIdx++;
       }
       final tail = apiMessages.sublist(startIdx);

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../core/models/answer_review.dart';
 import '../../../core/models/chat_input_data.dart';
 import '../../../core/models/chat_message.dart';
+import '../../../core/models/context_checkpoint.dart';
 import '../../../core/models/conversation.dart';
 import '../../../core/providers/assistant_provider.dart';
 import '../../../core/providers/settings_provider.dart';
@@ -13,6 +14,7 @@ import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/services/chat/chat_service.dart';
 import '../../../core/services/chat/turn_queue/turn_queue.dart';
 import '../../chat/widgets/chat_message_widget.dart' show ToolUIPart;
+import '../services/compression_service.dart';
 import '../services/message_builder_service.dart';
 import '../services/message_generation_service.dart';
 import 'chat_actions.dart';
@@ -95,6 +97,14 @@ class HomeViewModel extends ChangeNotifier {
       contextProvider: contextProvider,
     );
 
+    _compressionService = ContextCompressionService(
+      chatService: chatService,
+      generationService: messageGenerationService,
+      contextProvider: contextProvider,
+      onStageChanged: (_, __) => notifyListeners(),
+    );
+    _compressionService.addListener(_onCompressionChanged);
+
     // Wire up callbacks
     _chatActions.onMessagesChanged = _onMessagesChanged;
     _chatActions.onLoadingChanged = _onLoadingChanged;
@@ -127,6 +137,7 @@ class HomeViewModel extends ChangeNotifier {
   final ChatController _chatController;
   final BuildContext _contextProvider;
   late final ChatActions _chatActions;
+  late final ContextCompressionService _compressionService;
 
   /// P1-3: expose ChatActions for the ask_user resume path.
   ChatActions get chatActions => _chatActions;
@@ -272,6 +283,10 @@ class HomeViewModel extends ChangeNotifier {
     onQueueChanged?.call();
   }
 
+  void _onCompressionChanged() {
+    notifyListeners();
+  }
+
   void _onChatServiceChanged() {
     _chatActions.pruneUnknownConversations();
   }
@@ -279,6 +294,8 @@ class HomeViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _chatService.removeListener(_onChatServiceChanged);
+    _compressionService.removeListener(_onCompressionChanged);
+    _compressionService.dispose();
     _chatActions.dispose();
     super.dispose();
   }
@@ -573,11 +590,45 @@ class HomeViewModel extends ChangeNotifier {
       final v = versionSelections[gid];
       if (v != null) sel[gid] = v;
     }
+
+    // A fork that includes the active checkpoint's source range keeps the
+    // summary effective in the new conversation. A cut before the keep anchor
+    // drops that anchor so the post-source tail remains visible.
+    ContextCheckpoint? activeCheckpoint;
+    for (final checkpoint in _chatService.getContextCheckpoints(
+      currentConversation?.id ?? '',
+    )) {
+      if (!checkpoint.isActive) continue;
+      if (activeCheckpoint == null ||
+          checkpoint.createdAt.isAfter(activeCheckpoint.createdAt)) {
+        activeCheckpoint = checkpoint;
+      }
+    }
+    final checkpointsToClone = <ContextCheckpoint>[];
+    if (activeCheckpoint != null) {
+      final endOrder = groupOrder.indexOf(activeCheckpoint.sourceEndGroupId);
+      if (endOrder >= 0 && targetOrderIndex >= endOrder) {
+        final keepOrder = activeCheckpoint.keepFromGroupId == null
+            ? -1
+            : groupOrder.indexOf(activeCheckpoint.keepFromGroupId!);
+        final keepIncluded =
+            activeCheckpoint.keepFromGroupId == null ||
+            (keepOrder >= 0 && targetOrderIndex >= keepOrder);
+        checkpointsToClone.add(
+          activeCheckpoint.copyWith(
+            clearSupersedes: true,
+            clearKeepFromGroupId: !keepIncluded,
+            updatedAt: DateTime.now(),
+          ),
+        );
+      }
+    }
     final newConvo = await _chatService.forkConversation(
       title: getTitleForLocale(_contextProvider),
       assistantId: currentConversation?.assistantId,
       sourceMessages: selected,
       versionSelections: sel,
+      contextCheckpoints: checkpointsToClone,
     );
 
     // Switch to the new conversation
@@ -608,7 +659,87 @@ class HomeViewModel extends ChangeNotifier {
     }
   }
 
-  /// Compress context: summarize messages via LLM, create new conversation with summary.
+  // ============================================================================
+  // Manual context compression (docs/manual_compression_plan.md)
+  // ============================================================================
+
+  ContextCompressionService get compressionService => _compressionService;
+
+  CompressionJobState? get compressionJob {
+    final current = _compressionService.jobFor(currentConversation?.id);
+    if (current != null) return current;
+    final jobs = _compressionService.jobs.values;
+    return jobs.isEmpty ? null : jobs.first;
+  }
+
+  bool get isCompressing =>
+      _compressionService.isRunning(currentConversation?.id);
+
+  List<ContextCheckpoint> getContextCheckpoints(String conversationId) =>
+      _chatService.getContextCheckpoints(conversationId);
+
+  void cancelCompression() {
+    final id = currentConversation?.id;
+    if (id != null) _compressionService.cancel(id);
+  }
+
+  void cancelCompressionFor(String conversationId) =>
+      _compressionService.cancel(conversationId);
+
+  Future<CompressionOutcome> startCompression({
+    required int keepTurns,
+    required String templateId,
+    String? focus,
+    bool applyToNewConversation = false,
+    ContextCheckpoint? recompressTarget,
+  }) async {
+    final convo = currentConversation;
+    if (convo == null) {
+      return const CompressionOutcome(errorKey: 'no_conversation');
+    }
+    final initialConversationId = convo.id;
+    if (isCurrentConversationLoading) {
+      return const CompressionOutcome(errorKey: 'generating');
+    }
+    if (_chatActions.isAiTeamRunActive(convo.id)) {
+      return const CompressionOutcome(errorKey: 'ai_team_active');
+    }
+    if (_compressionService.isRunning(convo.id)) {
+      return const CompressionOutcome(errorKey: 'already_running');
+    }
+    final outcome = await _compressionService.start(
+      conversation: convo,
+      messages: messages,
+      keepTurns: keepTurns,
+      templateId: templateId,
+      focus: focus,
+      applyToNewConversation: applyToNewConversation,
+      recompressTarget: recompressTarget,
+    );
+    if (outcome.newConversationId != null) {
+      await switchConversation(outcome.newConversationId!);
+    } else if (outcome.ok && currentConversation?.id == initialConversationId) {
+      _chatController.updateCurrentConversation(
+        _chatService.getConversation(initialConversationId),
+      );
+      notifyListeners();
+    }
+    return outcome;
+  }
+
+  Future<void> editCheckpointSummary(String checkpointId, String summary) =>
+      _compressionService.editSummary(checkpointId, summary);
+
+  Future<void> revokeCheckpoint(String checkpointId) =>
+      _compressionService.revoke(checkpointId);
+
+  Future<void> restoreCheckpoint(String checkpointId) =>
+      _compressionService.restore(checkpointId);
+
+  Future<void> deleteCheckpoint(String checkpointId) =>
+      _compressionService.deletePermanently(checkpointId);
+
+  /// Legacy character-count path retained only for the old test suite.
   /// Returns null on success, or an error key string on failure.
   Future<String?> compressContext({
     required CompressContextOptions options,

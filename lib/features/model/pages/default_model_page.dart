@@ -122,8 +122,11 @@ class DefaultModelPage extends StatelessWidget {
             subtitle: l10n.defaultModelPageCompressModelSubtitle,
             modelProvider: settings.compressModelProvider,
             modelId: settings.compressModelId,
-            fallbackProvider: settings.summaryModelProvider ?? settings.titleModelProvider ?? settings.currentModelProvider,
-            fallbackModelId: settings.summaryModelId ?? settings.titleModelId ?? settings.currentModelId,
+            // Manual compression no longer falls back to the 100-word
+            // <recent_chats> summary model or the title model; the chain is
+            // compressModel → assistant chat model → global default.
+            fallbackProvider: settings.currentModelProvider,
+            fallbackModelId: settings.currentModelId,
             onReset: () async {
               await context.read<SettingsProvider>().resetCompressModel();
             },
@@ -134,6 +137,11 @@ class DefaultModelPage extends StatelessWidget {
               }
             },
             configAction: () => _showCompressPromptSheet(context),
+            extra: _CompressThinkingSwitchRow(
+              settings: settings,
+              l10n: l10n,
+              cs: cs,
+            ),
           ),
           const SizedBox(height: 16),
           _ModelCard(
@@ -447,7 +455,9 @@ class DefaultModelPage extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final settings = context.read<SettingsProvider>();
-    final controller = TextEditingController(text: settings.compressPrompt);
+    final controller = TextEditingController(
+      text: settings.compressCustomTemplate,
+    );
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -475,11 +485,20 @@ class DefaultModelPage extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Text(l10n.defaultModelPagePromptLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                Text(l10n.settingsCompressCustomTemplateTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 4),
+                Text(
+                  l10n.settingsCompressCustomTemplateDesc,
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.35,
+                    color: cs.onSurface.withOpacity(0.6),
+                  ),
+                ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: controller,
-                  maxLines: 8,
+                  maxLines: 10,
                   decoration: InputDecoration(
                     hintText: l10n.defaultModelPageCompressPromptHint,
                     filled: true,
@@ -494,15 +513,17 @@ class DefaultModelPage extends StatelessWidget {
                   children: [
                     TextButton(
                       onPressed: () async {
-                        await settings.resetCompressPrompt();
-                        controller.text = settings.compressPrompt;
+                        await settings.setCompressCustomTemplate('');
+                        controller.text = settings.compressCustomTemplate;
                       },
                       child: Text(l10n.defaultModelPageResetDefault),
                     ),
                     const Spacer(),
                     FilledButton(
                       onPressed: () async {
-                        await settings.setCompressPrompt(controller.text.trim());
+                        await settings.setCompressCustomTemplate(
+                          controller.text.trim(),
+                        );
                         if (ctx.mounted) Navigator.of(ctx).pop();
                       },
                       child: Text(l10n.defaultModelPageSave),
@@ -510,7 +531,16 @@ class DefaultModelPage extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 6),
-                Text(l10n.defaultModelPageCompressVars('{content}', '{locale}'), style: TextStyle(color: cs.onSurface.withOpacity(0.6), fontSize: 12)),
+                Text(
+                  l10n.defaultModelPageCompressVars(
+                    '{source_material}',
+                    '{locale}',
+                  ),
+                  style: TextStyle(
+                    color: cs.onSurface.withOpacity(0.6),
+                    fontSize: 12,
+                  ),
+                ),
               ],
             ),
           ),
@@ -795,6 +825,62 @@ class _TitleThinkingSwitchRow extends StatelessWidget {
   }
 }
 
+
+class _CompressThinkingSwitchRow extends StatelessWidget {
+  const _CompressThinkingSwitchRow({
+    required this.settings,
+    required this.l10n,
+    required this.cs,
+  });
+
+  final SettingsProvider settings;
+  final AppLocalizations l10n;
+  final ColorScheme cs;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = settings.compressGenerationThinkingEnabled;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.settingsCompressThinkingTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: cs.onSurface.withOpacity(0.92),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  l10n.settingsCompressThinkingDesc,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.35,
+                    color: cs.onSurface.withOpacity(0.55),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          Switch(
+            value: value,
+            onChanged: settings.setCompressGenerationThinkingEnabled,
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _GreetingThinkingSwitchRow extends StatelessWidget {
   const _GreetingThinkingSwitchRow({

@@ -5,13 +5,17 @@ import 'package:drift/native.dart';
 
 part 'app_database.g.dart';
 
-/// Initial SQLite schema version. Only bump together with a real migration in
-/// `AppDatabase.migration` and a new entry in [publishedChatSchemaVersions].
-const int currentChatSchemaVersion = 1;
+/// Initial SQLite schema version. Only bump together with a real migration:
+/// `DatabaseInstallationGate` applies the published version steps against a
+/// working copy before publishing. The live `AppDatabase.migration.onUpgrade`
+/// deliberately stays fail-closed, so this constant must also be listed in
+/// [publishedChatSchemaVersions].
+const int currentChatSchemaVersion = 2;
 
 /// Schema versions that have actually shipped. A database at any other
-/// version is never opened by a normal (live) connection.
-const Set<int> publishedChatSchemaVersions = <int>{currentChatSchemaVersion};
+/// version is never opened by a normal (live) connection. v1 shipped in
+/// 1.26.x; v2 adds `context_checkpoints` (manual compression).
+const Set<int> publishedChatSchemaVersions = <int>{1, 2};
 
 /// Thrown when a live connection sees a schema it must not migrate or open
 /// implicitly. The installation gate owns upgrades, downgrades fail closed.
@@ -226,6 +230,60 @@ class ConversationWorkspaceBindings extends Table {
   Set<Column<Object>> get primaryKey => <Column<Object>>{conversationId};
 }
 
+@DataClassName('ContextCheckpointRow')
+@TableIndex(
+  name: 'idx_context_checkpoints_convo_created',
+  columns: {#conversationId, #createdAtMs},
+)
+@TableIndex(
+  name: 'idx_context_checkpoints_convo_status',
+  columns: {#conversationId, #status},
+)
+class ContextCheckpointRows extends Table {
+  @override
+  String get tableName => 'context_checkpoints';
+
+  TextColumn get id => text().named('id')();
+  TextColumn get conversationId => text().named('conversation_id').references(
+        ConversationRows,
+        #id,
+        onDelete: KeyAction.cascade,
+      )();
+  TextColumn get summary => text().named('summary')();
+  TextColumn get originalSummary => text().named('original_summary')();
+  TextColumn get sourceStartGroupId => text().named('source_start_group_id')();
+  TextColumn get sourceEndGroupId => text().named('source_end_group_id')();
+  TextColumn get keepFromGroupId =>
+      text().named('keep_from_group_id').nullable()();
+  TextColumn get sourceFingerprint => text().named('source_fingerprint')();
+  TextColumn get templateId => text().named('template_id')();
+  TextColumn get focus => text().named('focus').nullable()();
+  TextColumn get modelProvider => text().named('model_provider').nullable()();
+  TextColumn get modelId => text().named('model_id').nullable()();
+  IntColumn get sourceTokens =>
+      integer().named('source_tokens').withDefault(const Constant(0))();
+  IntColumn get summaryTokens =>
+      integer().named('summary_tokens').withDefault(const Constant(0))();
+  TextColumn get status => text()
+      .named('status')
+      .withDefault(const Constant('active'))();
+  TextColumn get supersedesId => text().named('supersedes_id').nullable()();
+  TextColumn get supersedeReason =>
+      text().named('supersede_reason').nullable()();
+  IntColumn get createdAtMs => integer().named('created_at')();
+  IntColumn get updatedAtMs => integer().named('updated_at')();
+
+  @override
+  Set<Column<Object>> get primaryKey => <Column<Object>>{id};
+
+  @override
+  List<String> get customConstraints => const <String>[
+    'CHECK (status IN (\'active\', \'revoked\', \'superseded\'))',
+    'CHECK (supersede_reason IS NULL OR '
+        'supersede_reason IN (\'progressive\', \'recompress\'))',
+  ];
+}
+
 @DataClassName('MigrationMetaRow')
 class MigrationMeta extends Table {
   @override
@@ -263,6 +321,7 @@ class LegacyQuarantine extends Table {
     ConversationWorkspaceBindings,
     MigrationMeta,
     LegacyQuarantine,
+    ContextCheckpointRows,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -354,6 +413,7 @@ class AppDatabase extends _$AppDatabase {
     'conversation_workspace_bindings',
     'migration_meta',
     'legacy_quarantine',
+    'context_checkpoints',
   };
 
   /// Runs the startup verification: user_version, required tables, foreign

@@ -4766,6 +4766,1124 @@ class LegacyQuarantineCompanion extends UpdateCompanion<LegacyQuarantineRow> {
   }
 }
 
+class $ContextCheckpointRowsTable extends ContextCheckpointRows
+    with TableInfo<$ContextCheckpointRowsTable, ContextCheckpointRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ContextCheckpointRowsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _conversationIdMeta = const VerificationMeta(
+    'conversationId',
+  );
+  @override
+  late final GeneratedColumn<String> conversationId = GeneratedColumn<String>(
+    'conversation_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES conversations (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _summaryMeta = const VerificationMeta(
+    'summary',
+  );
+  @override
+  late final GeneratedColumn<String> summary = GeneratedColumn<String>(
+    'summary',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _originalSummaryMeta = const VerificationMeta(
+    'originalSummary',
+  );
+  @override
+  late final GeneratedColumn<String> originalSummary = GeneratedColumn<String>(
+    'original_summary',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourceStartGroupIdMeta =
+      const VerificationMeta('sourceStartGroupId');
+  @override
+  late final GeneratedColumn<String> sourceStartGroupId =
+      GeneratedColumn<String>(
+        'source_start_group_id',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _sourceEndGroupIdMeta = const VerificationMeta(
+    'sourceEndGroupId',
+  );
+  @override
+  late final GeneratedColumn<String> sourceEndGroupId = GeneratedColumn<String>(
+    'source_end_group_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _keepFromGroupIdMeta = const VerificationMeta(
+    'keepFromGroupId',
+  );
+  @override
+  late final GeneratedColumn<String> keepFromGroupId = GeneratedColumn<String>(
+    'keep_from_group_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sourceFingerprintMeta = const VerificationMeta(
+    'sourceFingerprint',
+  );
+  @override
+  late final GeneratedColumn<String> sourceFingerprint =
+      GeneratedColumn<String>(
+        'source_fingerprint',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _templateIdMeta = const VerificationMeta(
+    'templateId',
+  );
+  @override
+  late final GeneratedColumn<String> templateId = GeneratedColumn<String>(
+    'template_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _focusMeta = const VerificationMeta('focus');
+  @override
+  late final GeneratedColumn<String> focus = GeneratedColumn<String>(
+    'focus',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _modelProviderMeta = const VerificationMeta(
+    'modelProvider',
+  );
+  @override
+  late final GeneratedColumn<String> modelProvider = GeneratedColumn<String>(
+    'model_provider',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _modelIdMeta = const VerificationMeta(
+    'modelId',
+  );
+  @override
+  late final GeneratedColumn<String> modelId = GeneratedColumn<String>(
+    'model_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sourceTokensMeta = const VerificationMeta(
+    'sourceTokens',
+  );
+  @override
+  late final GeneratedColumn<int> sourceTokens = GeneratedColumn<int>(
+    'source_tokens',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _summaryTokensMeta = const VerificationMeta(
+    'summaryTokens',
+  );
+  @override
+  late final GeneratedColumn<int> summaryTokens = GeneratedColumn<int>(
+    'summary_tokens',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _statusMeta = const VerificationMeta('status');
+  @override
+  late final GeneratedColumn<String> status = GeneratedColumn<String>(
+    'status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('active'),
+  );
+  static const VerificationMeta _supersedesIdMeta = const VerificationMeta(
+    'supersedesId',
+  );
+  @override
+  late final GeneratedColumn<String> supersedesId = GeneratedColumn<String>(
+    'supersedes_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _supersedeReasonMeta = const VerificationMeta(
+    'supersedeReason',
+  );
+  @override
+  late final GeneratedColumn<String> supersedeReason = GeneratedColumn<String>(
+    'supersede_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMsMeta = const VerificationMeta(
+    'createdAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> createdAtMs = GeneratedColumn<int>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMsMeta = const VerificationMeta(
+    'updatedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAtMs = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    conversationId,
+    summary,
+    originalSummary,
+    sourceStartGroupId,
+    sourceEndGroupId,
+    keepFromGroupId,
+    sourceFingerprint,
+    templateId,
+    focus,
+    modelProvider,
+    modelId,
+    sourceTokens,
+    summaryTokens,
+    status,
+    supersedesId,
+    supersedeReason,
+    createdAtMs,
+    updatedAtMs,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'context_checkpoints';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ContextCheckpointRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('conversation_id')) {
+      context.handle(
+        _conversationIdMeta,
+        conversationId.isAcceptableOrUnknown(
+          data['conversation_id']!,
+          _conversationIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_conversationIdMeta);
+    }
+    if (data.containsKey('summary')) {
+      context.handle(
+        _summaryMeta,
+        summary.isAcceptableOrUnknown(data['summary']!, _summaryMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_summaryMeta);
+    }
+    if (data.containsKey('original_summary')) {
+      context.handle(
+        _originalSummaryMeta,
+        originalSummary.isAcceptableOrUnknown(
+          data['original_summary']!,
+          _originalSummaryMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_originalSummaryMeta);
+    }
+    if (data.containsKey('source_start_group_id')) {
+      context.handle(
+        _sourceStartGroupIdMeta,
+        sourceStartGroupId.isAcceptableOrUnknown(
+          data['source_start_group_id']!,
+          _sourceStartGroupIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceStartGroupIdMeta);
+    }
+    if (data.containsKey('source_end_group_id')) {
+      context.handle(
+        _sourceEndGroupIdMeta,
+        sourceEndGroupId.isAcceptableOrUnknown(
+          data['source_end_group_id']!,
+          _sourceEndGroupIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceEndGroupIdMeta);
+    }
+    if (data.containsKey('keep_from_group_id')) {
+      context.handle(
+        _keepFromGroupIdMeta,
+        keepFromGroupId.isAcceptableOrUnknown(
+          data['keep_from_group_id']!,
+          _keepFromGroupIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('source_fingerprint')) {
+      context.handle(
+        _sourceFingerprintMeta,
+        sourceFingerprint.isAcceptableOrUnknown(
+          data['source_fingerprint']!,
+          _sourceFingerprintMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceFingerprintMeta);
+    }
+    if (data.containsKey('template_id')) {
+      context.handle(
+        _templateIdMeta,
+        templateId.isAcceptableOrUnknown(data['template_id']!, _templateIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_templateIdMeta);
+    }
+    if (data.containsKey('focus')) {
+      context.handle(
+        _focusMeta,
+        focus.isAcceptableOrUnknown(data['focus']!, _focusMeta),
+      );
+    }
+    if (data.containsKey('model_provider')) {
+      context.handle(
+        _modelProviderMeta,
+        modelProvider.isAcceptableOrUnknown(
+          data['model_provider']!,
+          _modelProviderMeta,
+        ),
+      );
+    }
+    if (data.containsKey('model_id')) {
+      context.handle(
+        _modelIdMeta,
+        modelId.isAcceptableOrUnknown(data['model_id']!, _modelIdMeta),
+      );
+    }
+    if (data.containsKey('source_tokens')) {
+      context.handle(
+        _sourceTokensMeta,
+        sourceTokens.isAcceptableOrUnknown(
+          data['source_tokens']!,
+          _sourceTokensMeta,
+        ),
+      );
+    }
+    if (data.containsKey('summary_tokens')) {
+      context.handle(
+        _summaryTokensMeta,
+        summaryTokens.isAcceptableOrUnknown(
+          data['summary_tokens']!,
+          _summaryTokensMeta,
+        ),
+      );
+    }
+    if (data.containsKey('status')) {
+      context.handle(
+        _statusMeta,
+        status.isAcceptableOrUnknown(data['status']!, _statusMeta),
+      );
+    }
+    if (data.containsKey('supersedes_id')) {
+      context.handle(
+        _supersedesIdMeta,
+        supersedesId.isAcceptableOrUnknown(
+          data['supersedes_id']!,
+          _supersedesIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('supersede_reason')) {
+      context.handle(
+        _supersedeReasonMeta,
+        supersedeReason.isAcceptableOrUnknown(
+          data['supersede_reason']!,
+          _supersedeReasonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMsMeta,
+        createdAtMs.isAcceptableOrUnknown(
+          data['created_at']!,
+          _createdAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMsMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMsMeta,
+        updatedAtMs.isAcceptableOrUnknown(
+          data['updated_at']!,
+          _updatedAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMsMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  ContextCheckpointRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ContextCheckpointRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      conversationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}conversation_id'],
+      )!,
+      summary: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}summary'],
+      )!,
+      originalSummary: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}original_summary'],
+      )!,
+      sourceStartGroupId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_start_group_id'],
+      )!,
+      sourceEndGroupId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_end_group_id'],
+      )!,
+      keepFromGroupId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}keep_from_group_id'],
+      ),
+      sourceFingerprint: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_fingerprint'],
+      )!,
+      templateId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}template_id'],
+      )!,
+      focus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}focus'],
+      ),
+      modelProvider: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}model_provider'],
+      ),
+      modelId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}model_id'],
+      ),
+      sourceTokens: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}source_tokens'],
+      )!,
+      summaryTokens: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}summary_tokens'],
+      )!,
+      status: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}status'],
+      )!,
+      supersedesId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}supersedes_id'],
+      ),
+      supersedeReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}supersede_reason'],
+      ),
+      createdAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ContextCheckpointRowsTable createAlias(String alias) {
+    return $ContextCheckpointRowsTable(attachedDatabase, alias);
+  }
+}
+
+class ContextCheckpointRow extends DataClass
+    implements Insertable<ContextCheckpointRow> {
+  final String id;
+  final String conversationId;
+  final String summary;
+  final String originalSummary;
+  final String sourceStartGroupId;
+  final String sourceEndGroupId;
+  final String? keepFromGroupId;
+  final String sourceFingerprint;
+  final String templateId;
+  final String? focus;
+  final String? modelProvider;
+  final String? modelId;
+  final int sourceTokens;
+  final int summaryTokens;
+  final String status;
+  final String? supersedesId;
+  final String? supersedeReason;
+  final int createdAtMs;
+  final int updatedAtMs;
+  const ContextCheckpointRow({
+    required this.id,
+    required this.conversationId,
+    required this.summary,
+    required this.originalSummary,
+    required this.sourceStartGroupId,
+    required this.sourceEndGroupId,
+    this.keepFromGroupId,
+    required this.sourceFingerprint,
+    required this.templateId,
+    this.focus,
+    this.modelProvider,
+    this.modelId,
+    required this.sourceTokens,
+    required this.summaryTokens,
+    required this.status,
+    this.supersedesId,
+    this.supersedeReason,
+    required this.createdAtMs,
+    required this.updatedAtMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['conversation_id'] = Variable<String>(conversationId);
+    map['summary'] = Variable<String>(summary);
+    map['original_summary'] = Variable<String>(originalSummary);
+    map['source_start_group_id'] = Variable<String>(sourceStartGroupId);
+    map['source_end_group_id'] = Variable<String>(sourceEndGroupId);
+    if (!nullToAbsent || keepFromGroupId != null) {
+      map['keep_from_group_id'] = Variable<String>(keepFromGroupId);
+    }
+    map['source_fingerprint'] = Variable<String>(sourceFingerprint);
+    map['template_id'] = Variable<String>(templateId);
+    if (!nullToAbsent || focus != null) {
+      map['focus'] = Variable<String>(focus);
+    }
+    if (!nullToAbsent || modelProvider != null) {
+      map['model_provider'] = Variable<String>(modelProvider);
+    }
+    if (!nullToAbsent || modelId != null) {
+      map['model_id'] = Variable<String>(modelId);
+    }
+    map['source_tokens'] = Variable<int>(sourceTokens);
+    map['summary_tokens'] = Variable<int>(summaryTokens);
+    map['status'] = Variable<String>(status);
+    if (!nullToAbsent || supersedesId != null) {
+      map['supersedes_id'] = Variable<String>(supersedesId);
+    }
+    if (!nullToAbsent || supersedeReason != null) {
+      map['supersede_reason'] = Variable<String>(supersedeReason);
+    }
+    map['created_at'] = Variable<int>(createdAtMs);
+    map['updated_at'] = Variable<int>(updatedAtMs);
+    return map;
+  }
+
+  ContextCheckpointRowsCompanion toCompanion(bool nullToAbsent) {
+    return ContextCheckpointRowsCompanion(
+      id: Value(id),
+      conversationId: Value(conversationId),
+      summary: Value(summary),
+      originalSummary: Value(originalSummary),
+      sourceStartGroupId: Value(sourceStartGroupId),
+      sourceEndGroupId: Value(sourceEndGroupId),
+      keepFromGroupId: keepFromGroupId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(keepFromGroupId),
+      sourceFingerprint: Value(sourceFingerprint),
+      templateId: Value(templateId),
+      focus: focus == null && nullToAbsent
+          ? const Value.absent()
+          : Value(focus),
+      modelProvider: modelProvider == null && nullToAbsent
+          ? const Value.absent()
+          : Value(modelProvider),
+      modelId: modelId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(modelId),
+      sourceTokens: Value(sourceTokens),
+      summaryTokens: Value(summaryTokens),
+      status: Value(status),
+      supersedesId: supersedesId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(supersedesId),
+      supersedeReason: supersedeReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(supersedeReason),
+      createdAtMs: Value(createdAtMs),
+      updatedAtMs: Value(updatedAtMs),
+    );
+  }
+
+  factory ContextCheckpointRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ContextCheckpointRow(
+      id: serializer.fromJson<String>(json['id']),
+      conversationId: serializer.fromJson<String>(json['conversationId']),
+      summary: serializer.fromJson<String>(json['summary']),
+      originalSummary: serializer.fromJson<String>(json['originalSummary']),
+      sourceStartGroupId: serializer.fromJson<String>(
+        json['sourceStartGroupId'],
+      ),
+      sourceEndGroupId: serializer.fromJson<String>(json['sourceEndGroupId']),
+      keepFromGroupId: serializer.fromJson<String?>(json['keepFromGroupId']),
+      sourceFingerprint: serializer.fromJson<String>(json['sourceFingerprint']),
+      templateId: serializer.fromJson<String>(json['templateId']),
+      focus: serializer.fromJson<String?>(json['focus']),
+      modelProvider: serializer.fromJson<String?>(json['modelProvider']),
+      modelId: serializer.fromJson<String?>(json['modelId']),
+      sourceTokens: serializer.fromJson<int>(json['sourceTokens']),
+      summaryTokens: serializer.fromJson<int>(json['summaryTokens']),
+      status: serializer.fromJson<String>(json['status']),
+      supersedesId: serializer.fromJson<String?>(json['supersedesId']),
+      supersedeReason: serializer.fromJson<String?>(json['supersedeReason']),
+      createdAtMs: serializer.fromJson<int>(json['createdAtMs']),
+      updatedAtMs: serializer.fromJson<int>(json['updatedAtMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'conversationId': serializer.toJson<String>(conversationId),
+      'summary': serializer.toJson<String>(summary),
+      'originalSummary': serializer.toJson<String>(originalSummary),
+      'sourceStartGroupId': serializer.toJson<String>(sourceStartGroupId),
+      'sourceEndGroupId': serializer.toJson<String>(sourceEndGroupId),
+      'keepFromGroupId': serializer.toJson<String?>(keepFromGroupId),
+      'sourceFingerprint': serializer.toJson<String>(sourceFingerprint),
+      'templateId': serializer.toJson<String>(templateId),
+      'focus': serializer.toJson<String?>(focus),
+      'modelProvider': serializer.toJson<String?>(modelProvider),
+      'modelId': serializer.toJson<String?>(modelId),
+      'sourceTokens': serializer.toJson<int>(sourceTokens),
+      'summaryTokens': serializer.toJson<int>(summaryTokens),
+      'status': serializer.toJson<String>(status),
+      'supersedesId': serializer.toJson<String?>(supersedesId),
+      'supersedeReason': serializer.toJson<String?>(supersedeReason),
+      'createdAtMs': serializer.toJson<int>(createdAtMs),
+      'updatedAtMs': serializer.toJson<int>(updatedAtMs),
+    };
+  }
+
+  ContextCheckpointRow copyWith({
+    String? id,
+    String? conversationId,
+    String? summary,
+    String? originalSummary,
+    String? sourceStartGroupId,
+    String? sourceEndGroupId,
+    Value<String?> keepFromGroupId = const Value.absent(),
+    String? sourceFingerprint,
+    String? templateId,
+    Value<String?> focus = const Value.absent(),
+    Value<String?> modelProvider = const Value.absent(),
+    Value<String?> modelId = const Value.absent(),
+    int? sourceTokens,
+    int? summaryTokens,
+    String? status,
+    Value<String?> supersedesId = const Value.absent(),
+    Value<String?> supersedeReason = const Value.absent(),
+    int? createdAtMs,
+    int? updatedAtMs,
+  }) => ContextCheckpointRow(
+    id: id ?? this.id,
+    conversationId: conversationId ?? this.conversationId,
+    summary: summary ?? this.summary,
+    originalSummary: originalSummary ?? this.originalSummary,
+    sourceStartGroupId: sourceStartGroupId ?? this.sourceStartGroupId,
+    sourceEndGroupId: sourceEndGroupId ?? this.sourceEndGroupId,
+    keepFromGroupId: keepFromGroupId.present
+        ? keepFromGroupId.value
+        : this.keepFromGroupId,
+    sourceFingerprint: sourceFingerprint ?? this.sourceFingerprint,
+    templateId: templateId ?? this.templateId,
+    focus: focus.present ? focus.value : this.focus,
+    modelProvider: modelProvider.present
+        ? modelProvider.value
+        : this.modelProvider,
+    modelId: modelId.present ? modelId.value : this.modelId,
+    sourceTokens: sourceTokens ?? this.sourceTokens,
+    summaryTokens: summaryTokens ?? this.summaryTokens,
+    status: status ?? this.status,
+    supersedesId: supersedesId.present ? supersedesId.value : this.supersedesId,
+    supersedeReason: supersedeReason.present
+        ? supersedeReason.value
+        : this.supersedeReason,
+    createdAtMs: createdAtMs ?? this.createdAtMs,
+    updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+  );
+  ContextCheckpointRow copyWithCompanion(ContextCheckpointRowsCompanion data) {
+    return ContextCheckpointRow(
+      id: data.id.present ? data.id.value : this.id,
+      conversationId: data.conversationId.present
+          ? data.conversationId.value
+          : this.conversationId,
+      summary: data.summary.present ? data.summary.value : this.summary,
+      originalSummary: data.originalSummary.present
+          ? data.originalSummary.value
+          : this.originalSummary,
+      sourceStartGroupId: data.sourceStartGroupId.present
+          ? data.sourceStartGroupId.value
+          : this.sourceStartGroupId,
+      sourceEndGroupId: data.sourceEndGroupId.present
+          ? data.sourceEndGroupId.value
+          : this.sourceEndGroupId,
+      keepFromGroupId: data.keepFromGroupId.present
+          ? data.keepFromGroupId.value
+          : this.keepFromGroupId,
+      sourceFingerprint: data.sourceFingerprint.present
+          ? data.sourceFingerprint.value
+          : this.sourceFingerprint,
+      templateId: data.templateId.present
+          ? data.templateId.value
+          : this.templateId,
+      focus: data.focus.present ? data.focus.value : this.focus,
+      modelProvider: data.modelProvider.present
+          ? data.modelProvider.value
+          : this.modelProvider,
+      modelId: data.modelId.present ? data.modelId.value : this.modelId,
+      sourceTokens: data.sourceTokens.present
+          ? data.sourceTokens.value
+          : this.sourceTokens,
+      summaryTokens: data.summaryTokens.present
+          ? data.summaryTokens.value
+          : this.summaryTokens,
+      status: data.status.present ? data.status.value : this.status,
+      supersedesId: data.supersedesId.present
+          ? data.supersedesId.value
+          : this.supersedesId,
+      supersedeReason: data.supersedeReason.present
+          ? data.supersedeReason.value
+          : this.supersedeReason,
+      createdAtMs: data.createdAtMs.present
+          ? data.createdAtMs.value
+          : this.createdAtMs,
+      updatedAtMs: data.updatedAtMs.present
+          ? data.updatedAtMs.value
+          : this.updatedAtMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ContextCheckpointRow(')
+          ..write('id: $id, ')
+          ..write('conversationId: $conversationId, ')
+          ..write('summary: $summary, ')
+          ..write('originalSummary: $originalSummary, ')
+          ..write('sourceStartGroupId: $sourceStartGroupId, ')
+          ..write('sourceEndGroupId: $sourceEndGroupId, ')
+          ..write('keepFromGroupId: $keepFromGroupId, ')
+          ..write('sourceFingerprint: $sourceFingerprint, ')
+          ..write('templateId: $templateId, ')
+          ..write('focus: $focus, ')
+          ..write('modelProvider: $modelProvider, ')
+          ..write('modelId: $modelId, ')
+          ..write('sourceTokens: $sourceTokens, ')
+          ..write('summaryTokens: $summaryTokens, ')
+          ..write('status: $status, ')
+          ..write('supersedesId: $supersedesId, ')
+          ..write('supersedeReason: $supersedeReason, ')
+          ..write('createdAtMs: $createdAtMs, ')
+          ..write('updatedAtMs: $updatedAtMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    conversationId,
+    summary,
+    originalSummary,
+    sourceStartGroupId,
+    sourceEndGroupId,
+    keepFromGroupId,
+    sourceFingerprint,
+    templateId,
+    focus,
+    modelProvider,
+    modelId,
+    sourceTokens,
+    summaryTokens,
+    status,
+    supersedesId,
+    supersedeReason,
+    createdAtMs,
+    updatedAtMs,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ContextCheckpointRow &&
+          other.id == this.id &&
+          other.conversationId == this.conversationId &&
+          other.summary == this.summary &&
+          other.originalSummary == this.originalSummary &&
+          other.sourceStartGroupId == this.sourceStartGroupId &&
+          other.sourceEndGroupId == this.sourceEndGroupId &&
+          other.keepFromGroupId == this.keepFromGroupId &&
+          other.sourceFingerprint == this.sourceFingerprint &&
+          other.templateId == this.templateId &&
+          other.focus == this.focus &&
+          other.modelProvider == this.modelProvider &&
+          other.modelId == this.modelId &&
+          other.sourceTokens == this.sourceTokens &&
+          other.summaryTokens == this.summaryTokens &&
+          other.status == this.status &&
+          other.supersedesId == this.supersedesId &&
+          other.supersedeReason == this.supersedeReason &&
+          other.createdAtMs == this.createdAtMs &&
+          other.updatedAtMs == this.updatedAtMs);
+}
+
+class ContextCheckpointRowsCompanion
+    extends UpdateCompanion<ContextCheckpointRow> {
+  final Value<String> id;
+  final Value<String> conversationId;
+  final Value<String> summary;
+  final Value<String> originalSummary;
+  final Value<String> sourceStartGroupId;
+  final Value<String> sourceEndGroupId;
+  final Value<String?> keepFromGroupId;
+  final Value<String> sourceFingerprint;
+  final Value<String> templateId;
+  final Value<String?> focus;
+  final Value<String?> modelProvider;
+  final Value<String?> modelId;
+  final Value<int> sourceTokens;
+  final Value<int> summaryTokens;
+  final Value<String> status;
+  final Value<String?> supersedesId;
+  final Value<String?> supersedeReason;
+  final Value<int> createdAtMs;
+  final Value<int> updatedAtMs;
+  final Value<int> rowid;
+  const ContextCheckpointRowsCompanion({
+    this.id = const Value.absent(),
+    this.conversationId = const Value.absent(),
+    this.summary = const Value.absent(),
+    this.originalSummary = const Value.absent(),
+    this.sourceStartGroupId = const Value.absent(),
+    this.sourceEndGroupId = const Value.absent(),
+    this.keepFromGroupId = const Value.absent(),
+    this.sourceFingerprint = const Value.absent(),
+    this.templateId = const Value.absent(),
+    this.focus = const Value.absent(),
+    this.modelProvider = const Value.absent(),
+    this.modelId = const Value.absent(),
+    this.sourceTokens = const Value.absent(),
+    this.summaryTokens = const Value.absent(),
+    this.status = const Value.absent(),
+    this.supersedesId = const Value.absent(),
+    this.supersedeReason = const Value.absent(),
+    this.createdAtMs = const Value.absent(),
+    this.updatedAtMs = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ContextCheckpointRowsCompanion.insert({
+    required String id,
+    required String conversationId,
+    required String summary,
+    required String originalSummary,
+    required String sourceStartGroupId,
+    required String sourceEndGroupId,
+    this.keepFromGroupId = const Value.absent(),
+    required String sourceFingerprint,
+    required String templateId,
+    this.focus = const Value.absent(),
+    this.modelProvider = const Value.absent(),
+    this.modelId = const Value.absent(),
+    this.sourceTokens = const Value.absent(),
+    this.summaryTokens = const Value.absent(),
+    this.status = const Value.absent(),
+    this.supersedesId = const Value.absent(),
+    this.supersedeReason = const Value.absent(),
+    required int createdAtMs,
+    required int updatedAtMs,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       conversationId = Value(conversationId),
+       summary = Value(summary),
+       originalSummary = Value(originalSummary),
+       sourceStartGroupId = Value(sourceStartGroupId),
+       sourceEndGroupId = Value(sourceEndGroupId),
+       sourceFingerprint = Value(sourceFingerprint),
+       templateId = Value(templateId),
+       createdAtMs = Value(createdAtMs),
+       updatedAtMs = Value(updatedAtMs);
+  static Insertable<ContextCheckpointRow> custom({
+    Expression<String>? id,
+    Expression<String>? conversationId,
+    Expression<String>? summary,
+    Expression<String>? originalSummary,
+    Expression<String>? sourceStartGroupId,
+    Expression<String>? sourceEndGroupId,
+    Expression<String>? keepFromGroupId,
+    Expression<String>? sourceFingerprint,
+    Expression<String>? templateId,
+    Expression<String>? focus,
+    Expression<String>? modelProvider,
+    Expression<String>? modelId,
+    Expression<int>? sourceTokens,
+    Expression<int>? summaryTokens,
+    Expression<String>? status,
+    Expression<String>? supersedesId,
+    Expression<String>? supersedeReason,
+    Expression<int>? createdAtMs,
+    Expression<int>? updatedAtMs,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (conversationId != null) 'conversation_id': conversationId,
+      if (summary != null) 'summary': summary,
+      if (originalSummary != null) 'original_summary': originalSummary,
+      if (sourceStartGroupId != null)
+        'source_start_group_id': sourceStartGroupId,
+      if (sourceEndGroupId != null) 'source_end_group_id': sourceEndGroupId,
+      if (keepFromGroupId != null) 'keep_from_group_id': keepFromGroupId,
+      if (sourceFingerprint != null) 'source_fingerprint': sourceFingerprint,
+      if (templateId != null) 'template_id': templateId,
+      if (focus != null) 'focus': focus,
+      if (modelProvider != null) 'model_provider': modelProvider,
+      if (modelId != null) 'model_id': modelId,
+      if (sourceTokens != null) 'source_tokens': sourceTokens,
+      if (summaryTokens != null) 'summary_tokens': summaryTokens,
+      if (status != null) 'status': status,
+      if (supersedesId != null) 'supersedes_id': supersedesId,
+      if (supersedeReason != null) 'supersede_reason': supersedeReason,
+      if (createdAtMs != null) 'created_at': createdAtMs,
+      if (updatedAtMs != null) 'updated_at': updatedAtMs,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ContextCheckpointRowsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? conversationId,
+    Value<String>? summary,
+    Value<String>? originalSummary,
+    Value<String>? sourceStartGroupId,
+    Value<String>? sourceEndGroupId,
+    Value<String?>? keepFromGroupId,
+    Value<String>? sourceFingerprint,
+    Value<String>? templateId,
+    Value<String?>? focus,
+    Value<String?>? modelProvider,
+    Value<String?>? modelId,
+    Value<int>? sourceTokens,
+    Value<int>? summaryTokens,
+    Value<String>? status,
+    Value<String?>? supersedesId,
+    Value<String?>? supersedeReason,
+    Value<int>? createdAtMs,
+    Value<int>? updatedAtMs,
+    Value<int>? rowid,
+  }) {
+    return ContextCheckpointRowsCompanion(
+      id: id ?? this.id,
+      conversationId: conversationId ?? this.conversationId,
+      summary: summary ?? this.summary,
+      originalSummary: originalSummary ?? this.originalSummary,
+      sourceStartGroupId: sourceStartGroupId ?? this.sourceStartGroupId,
+      sourceEndGroupId: sourceEndGroupId ?? this.sourceEndGroupId,
+      keepFromGroupId: keepFromGroupId ?? this.keepFromGroupId,
+      sourceFingerprint: sourceFingerprint ?? this.sourceFingerprint,
+      templateId: templateId ?? this.templateId,
+      focus: focus ?? this.focus,
+      modelProvider: modelProvider ?? this.modelProvider,
+      modelId: modelId ?? this.modelId,
+      sourceTokens: sourceTokens ?? this.sourceTokens,
+      summaryTokens: summaryTokens ?? this.summaryTokens,
+      status: status ?? this.status,
+      supersedesId: supersedesId ?? this.supersedesId,
+      supersedeReason: supersedeReason ?? this.supersedeReason,
+      createdAtMs: createdAtMs ?? this.createdAtMs,
+      updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (conversationId.present) {
+      map['conversation_id'] = Variable<String>(conversationId.value);
+    }
+    if (summary.present) {
+      map['summary'] = Variable<String>(summary.value);
+    }
+    if (originalSummary.present) {
+      map['original_summary'] = Variable<String>(originalSummary.value);
+    }
+    if (sourceStartGroupId.present) {
+      map['source_start_group_id'] = Variable<String>(sourceStartGroupId.value);
+    }
+    if (sourceEndGroupId.present) {
+      map['source_end_group_id'] = Variable<String>(sourceEndGroupId.value);
+    }
+    if (keepFromGroupId.present) {
+      map['keep_from_group_id'] = Variable<String>(keepFromGroupId.value);
+    }
+    if (sourceFingerprint.present) {
+      map['source_fingerprint'] = Variable<String>(sourceFingerprint.value);
+    }
+    if (templateId.present) {
+      map['template_id'] = Variable<String>(templateId.value);
+    }
+    if (focus.present) {
+      map['focus'] = Variable<String>(focus.value);
+    }
+    if (modelProvider.present) {
+      map['model_provider'] = Variable<String>(modelProvider.value);
+    }
+    if (modelId.present) {
+      map['model_id'] = Variable<String>(modelId.value);
+    }
+    if (sourceTokens.present) {
+      map['source_tokens'] = Variable<int>(sourceTokens.value);
+    }
+    if (summaryTokens.present) {
+      map['summary_tokens'] = Variable<int>(summaryTokens.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(status.value);
+    }
+    if (supersedesId.present) {
+      map['supersedes_id'] = Variable<String>(supersedesId.value);
+    }
+    if (supersedeReason.present) {
+      map['supersede_reason'] = Variable<String>(supersedeReason.value);
+    }
+    if (createdAtMs.present) {
+      map['created_at'] = Variable<int>(createdAtMs.value);
+    }
+    if (updatedAtMs.present) {
+      map['updated_at'] = Variable<int>(updatedAtMs.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ContextCheckpointRowsCompanion(')
+          ..write('id: $id, ')
+          ..write('conversationId: $conversationId, ')
+          ..write('summary: $summary, ')
+          ..write('originalSummary: $originalSummary, ')
+          ..write('sourceStartGroupId: $sourceStartGroupId, ')
+          ..write('sourceEndGroupId: $sourceEndGroupId, ')
+          ..write('keepFromGroupId: $keepFromGroupId, ')
+          ..write('sourceFingerprint: $sourceFingerprint, ')
+          ..write('templateId: $templateId, ')
+          ..write('focus: $focus, ')
+          ..write('modelProvider: $modelProvider, ')
+          ..write('modelId: $modelId, ')
+          ..write('sourceTokens: $sourceTokens, ')
+          ..write('summaryTokens: $summaryTokens, ')
+          ..write('status: $status, ')
+          ..write('supersedesId: $supersedesId, ')
+          ..write('supersedeReason: $supersedeReason, ')
+          ..write('createdAtMs: $createdAtMs, ')
+          ..write('updatedAtMs: $updatedAtMs, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -4784,6 +5902,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $LegacyQuarantineTable legacyQuarantine = $LegacyQuarantineTable(
     this,
   );
+  late final $ContextCheckpointRowsTable contextCheckpointRows =
+      $ContextCheckpointRowsTable(this);
   late final Index idxConversationsUpdatedAt = Index(
     'idx_conversations_updated_at',
     'CREATE INDEX idx_conversations_updated_at ON conversations (updated_at)',
@@ -4820,6 +5940,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_message_file_records_message',
     'CREATE INDEX idx_message_file_records_message ON message_file_records (message_id, ordinal)',
   );
+  late final Index idxContextCheckpointsConvoCreated = Index(
+    'idx_context_checkpoints_convo_created',
+    'CREATE INDEX idx_context_checkpoints_convo_created ON context_checkpoints (conversation_id, created_at)',
+  );
+  late final Index idxContextCheckpointsConvoStatus = Index(
+    'idx_context_checkpoints_convo_status',
+    'CREATE INDEX idx_context_checkpoints_convo_status ON context_checkpoints (conversation_id, status)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4833,6 +5961,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     conversationWorkspaceBindings,
     migrationMeta,
     legacyQuarantine,
+    contextCheckpointRows,
     idxConversationsUpdatedAt,
     idxConversationsAssistantUpdated,
     idxMessagesConversationOrdinal,
@@ -4842,6 +5971,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     idxMessagePartsToolCall,
     idxMessagePartsToolName,
     idxMessageFileRecordsMessage,
+    idxContextCheckpointsConvoCreated,
+    idxContextCheckpointsConvoStatus,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -4881,6 +6012,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       result: [
         TableUpdate('conversation_workspace_bindings', kind: UpdateKind.delete),
       ],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'conversations',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('context_checkpoints', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -4968,6 +6106,31 @@ final class $$ConversationRowsTableReferences
 
     final cache = $_typedResult.readTableOrNull(
       _conversationWorkspaceBindingsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $ContextCheckpointRowsTable,
+    List<ContextCheckpointRow>
+  >
+  _contextCheckpointRowsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.contextCheckpointRows,
+        aliasName: 'conversations__id__context_checkpoints__conversation_id',
+      );
+
+  $$ContextCheckpointRowsTableProcessedTableManager
+  get contextCheckpointRowsRefs {
+    final manager = $$ContextCheckpointRowsTableTableManager(
+      $_db,
+      $_db.contextCheckpointRows,
+    ).filter((f) => f.conversationId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _contextCheckpointRowsRefsTable($_db),
     );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
@@ -5094,6 +6257,32 @@ class $$ConversationRowsTableFilterComposer
               }) => $$ConversationWorkspaceBindingsTableFilterComposer(
                 $db: $db,
                 $table: $db.conversationWorkspaceBindings,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
+
+  Expression<bool> contextCheckpointRowsRefs(
+    Expression<bool> Function($$ContextCheckpointRowsTableFilterComposer f) f,
+  ) {
+    final $$ContextCheckpointRowsTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.contextCheckpointRows,
+          getReferencedColumn: (t) => t.conversationId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ContextCheckpointRowsTableFilterComposer(
+                $db: $db,
+                $table: $db.contextCheckpointRows,
                 $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
                 joinBuilder: joinBuilder,
                 $removeJoinBuilderFromRootComposer:
@@ -5298,6 +6487,32 @@ class $$ConversationRowsTableAnnotationComposer
         );
     return f(composer);
   }
+
+  Expression<T> contextCheckpointRowsRefs<T extends Object>(
+    Expression<T> Function($$ContextCheckpointRowsTableAnnotationComposer a) f,
+  ) {
+    final $$ContextCheckpointRowsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.contextCheckpointRows,
+          getReferencedColumn: (t) => t.conversationId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ContextCheckpointRowsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.contextCheckpointRows,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$ConversationRowsTableTableManager
@@ -5316,6 +6531,7 @@ class $$ConversationRowsTableTableManager
           PrefetchHooks Function({
             bool messageRowsRefs,
             bool conversationWorkspaceBindingsRefs,
+            bool contextCheckpointRowsRefs,
           })
         > {
   $$ConversationRowsTableTableManager(
@@ -5407,6 +6623,7 @@ class $$ConversationRowsTableTableManager
               ({
                 messageRowsRefs = false,
                 conversationWorkspaceBindingsRefs = false,
+                contextCheckpointRowsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -5414,6 +6631,7 @@ class $$ConversationRowsTableTableManager
                     if (messageRowsRefs) db.messageRows,
                     if (conversationWorkspaceBindingsRefs)
                       db.conversationWorkspaceBindings,
+                    if (contextCheckpointRowsRefs) db.contextCheckpointRows,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -5458,6 +6676,26 @@ class $$ConversationRowsTableTableManager
                           referencedColumn: 'conversation_id',
                           typedResults: items,
                         ),
+                      if (contextCheckpointRowsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ConversationRow,
+                          $ConversationRowsTable,
+                          ContextCheckpointRow,
+                          $ContextCheckpointRowsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ConversationRowsTableReferences
+                              ._contextCheckpointRowsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ConversationRowsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).contextCheckpointRowsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'conversation_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -5481,6 +6719,7 @@ typedef $$ConversationRowsTableProcessedTableManager =
       PrefetchHooks Function({
         bool messageRowsRefs,
         bool conversationWorkspaceBindingsRefs,
+        bool contextCheckpointRowsRefs,
       })
     >;
 typedef $$MessageRowsTableCreateCompanionBuilder =
@@ -6365,19 +7604,15 @@ class $$MessageRowsTableTableManager
                         >
                       >(state) {
                         if (conversationId) {
-                          state =
-                              state.withJoin(
-                                    currentTable: table,
-                                    currentColumn: table.conversationId,
-                                    referencedTable:
-                                        $$MessageRowsTableReferences
-                                            ._conversationIdTable(db),
-                                    referencedColumn:
-                                        $$MessageRowsTableReferences
-                                            ._conversationIdTable(db)
-                                            .id,
-                                  )
-                                  as T;
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.conversationId,
+                            referencedTable: $$MessageRowsTableReferences
+                                ._conversationIdTable(db),
+                            referencedColumn: $$MessageRowsTableReferences
+                                ._conversationIdTable(db)
+                                .id,
+                          ) as T;
                         }
 
                         return state;
@@ -6908,17 +8143,15 @@ class $$MessagePartsTableTableManager
                     >
                   >(state) {
                     if (messageId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.messageId,
-                                referencedTable: $$MessagePartsTableReferences
-                                    ._messageIdTable(db),
-                                referencedColumn: $$MessagePartsTableReferences
-                                    ._messageIdTable(db)
-                                    .id,
-                              )
-                              as T;
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.messageId,
+                        referencedTable: $$MessagePartsTableReferences
+                            ._messageIdTable(db),
+                        referencedColumn: $$MessagePartsTableReferences
+                            ._messageIdTable(db)
+                            .id,
+                      ) as T;
                     }
 
                     return state;
@@ -7245,19 +8478,15 @@ class $$ProviderArtifactsTableTableManager
                     >
                   >(state) {
                     if (messageId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.messageId,
-                                referencedTable:
-                                    $$ProviderArtifactsTableReferences
-                                        ._messageIdTable(db),
-                                referencedColumn:
-                                    $$ProviderArtifactsTableReferences
-                                        ._messageIdTable(db)
-                                        .id,
-                              )
-                              as T;
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.messageId,
+                        referencedTable: $$ProviderArtifactsTableReferences
+                            ._messageIdTable(db),
+                        referencedColumn: $$ProviderArtifactsTableReferences
+                            ._messageIdTable(db)
+                            .id,
+                      ) as T;
                     }
 
                     return state;
@@ -7614,19 +8843,15 @@ class $$MessageFileRecordsTableTableManager
                     >
                   >(state) {
                     if (messageId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.messageId,
-                                referencedTable:
-                                    $$MessageFileRecordsTableReferences
-                                        ._messageIdTable(db),
-                                referencedColumn:
-                                    $$MessageFileRecordsTableReferences
-                                        ._messageIdTable(db)
-                                        .id,
-                              )
-                              as T;
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.messageId,
+                        referencedTable: $$MessageFileRecordsTableReferences
+                            ._messageIdTable(db),
+                        referencedColumn: $$MessageFileRecordsTableReferences
+                            ._messageIdTable(db)
+                            .id,
+                      ) as T;
                     }
 
                     return state;
@@ -7927,19 +9152,17 @@ class $$ConversationWorkspaceBindingsTableTableManager
                     >
                   >(state) {
                     if (conversationId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.conversationId,
-                                referencedTable:
-                                    $$ConversationWorkspaceBindingsTableReferences
-                                        ._conversationIdTable(db),
-                                referencedColumn:
-                                    $$ConversationWorkspaceBindingsTableReferences
-                                        ._conversationIdTable(db)
-                                        .id,
-                              )
-                              as T;
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.conversationId,
+                        referencedTable:
+                            $$ConversationWorkspaceBindingsTableReferences
+                                ._conversationIdTable(db),
+                        referencedColumn:
+                            $$ConversationWorkspaceBindingsTableReferences
+                                ._conversationIdTable(db)
+                                .id,
+                      ) as T;
                     }
 
                     return state;
@@ -8072,13 +9295,11 @@ class $$MigrationMetaTableTableManager
               $$MigrationMetaTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
               $$MigrationMetaTableAnnotationComposer($db: db, $table: table),
-          updateCompanionCallback:
-              ({
-                Value<String> key = const Value.absent(),
-                Value<String> value = const Value.absent(),
-                Value<int> rowid = const Value.absent(),
-              }) =>
-                  MigrationMetaCompanion(key: key, value: value, rowid: rowid),
+          updateCompanionCallback: ({
+            Value<String> key = const Value.absent(),
+            Value<String> value = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) => MigrationMetaCompanion(key: key, value: value, rowid: rowid),
           createCompanionCallback:
               ({
                 required String key,
@@ -8382,6 +9603,637 @@ typedef $$LegacyQuarantineTableProcessedTableManager =
       LegacyQuarantineRow,
       PrefetchHooks Function()
     >;
+typedef $$ContextCheckpointRowsTableCreateCompanionBuilder =
+    ContextCheckpointRowsCompanion Function({
+      required String id,
+      required String conversationId,
+      required String summary,
+      required String originalSummary,
+      required String sourceStartGroupId,
+      required String sourceEndGroupId,
+      Value<String?> keepFromGroupId,
+      required String sourceFingerprint,
+      required String templateId,
+      Value<String?> focus,
+      Value<String?> modelProvider,
+      Value<String?> modelId,
+      Value<int> sourceTokens,
+      Value<int> summaryTokens,
+      Value<String> status,
+      Value<String?> supersedesId,
+      Value<String?> supersedeReason,
+      required int createdAtMs,
+      required int updatedAtMs,
+      Value<int> rowid,
+    });
+typedef $$ContextCheckpointRowsTableUpdateCompanionBuilder =
+    ContextCheckpointRowsCompanion Function({
+      Value<String> id,
+      Value<String> conversationId,
+      Value<String> summary,
+      Value<String> originalSummary,
+      Value<String> sourceStartGroupId,
+      Value<String> sourceEndGroupId,
+      Value<String?> keepFromGroupId,
+      Value<String> sourceFingerprint,
+      Value<String> templateId,
+      Value<String?> focus,
+      Value<String?> modelProvider,
+      Value<String?> modelId,
+      Value<int> sourceTokens,
+      Value<int> summaryTokens,
+      Value<String> status,
+      Value<String?> supersedesId,
+      Value<String?> supersedeReason,
+      Value<int> createdAtMs,
+      Value<int> updatedAtMs,
+      Value<int> rowid,
+    });
+
+final class $$ContextCheckpointRowsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $ContextCheckpointRowsTable,
+          ContextCheckpointRow
+        > {
+  $$ContextCheckpointRowsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ConversationRowsTable _conversationIdTable(_$AppDatabase db) => db
+      .conversationRows
+      .createAlias('context_checkpoints__conversation_id__conversations__id');
+
+  $$ConversationRowsTableProcessedTableManager get conversationId {
+    final $_column = $_itemColumn<String>('conversation_id')!;
+
+    final manager = $$ConversationRowsTableTableManager(
+      $_db,
+      $_db.conversationRows,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_conversationIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ContextCheckpointRowsTableFilterComposer
+    extends Composer<_$AppDatabase, $ContextCheckpointRowsTable> {
+  $$ContextCheckpointRowsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get summary => $composableBuilder(
+    column: $table.summary,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get originalSummary => $composableBuilder(
+    column: $table.originalSummary,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceStartGroupId => $composableBuilder(
+    column: $table.sourceStartGroupId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceEndGroupId => $composableBuilder(
+    column: $table.sourceEndGroupId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get keepFromGroupId => $composableBuilder(
+    column: $table.keepFromGroupId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourceFingerprint => $composableBuilder(
+    column: $table.sourceFingerprint,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get templateId => $composableBuilder(
+    column: $table.templateId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get focus => $composableBuilder(
+    column: $table.focus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get modelProvider => $composableBuilder(
+    column: $table.modelProvider,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get modelId => $composableBuilder(
+    column: $table.modelId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sourceTokens => $composableBuilder(
+    column: $table.sourceTokens,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get summaryTokens => $composableBuilder(
+    column: $table.summaryTokens,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get supersedesId => $composableBuilder(
+    column: $table.supersedesId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get supersedeReason => $composableBuilder(
+    column: $table.supersedeReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ConversationRowsTableFilterComposer get conversationId {
+    final $$ConversationRowsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.conversationId,
+      referencedTable: $db.conversationRows,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ConversationRowsTableFilterComposer(
+            $db: $db,
+            $table: $db.conversationRows,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ContextCheckpointRowsTableOrderingComposer
+    extends Composer<_$AppDatabase, $ContextCheckpointRowsTable> {
+  $$ContextCheckpointRowsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get summary => $composableBuilder(
+    column: $table.summary,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get originalSummary => $composableBuilder(
+    column: $table.originalSummary,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceStartGroupId => $composableBuilder(
+    column: $table.sourceStartGroupId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceEndGroupId => $composableBuilder(
+    column: $table.sourceEndGroupId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get keepFromGroupId => $composableBuilder(
+    column: $table.keepFromGroupId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourceFingerprint => $composableBuilder(
+    column: $table.sourceFingerprint,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get templateId => $composableBuilder(
+    column: $table.templateId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get focus => $composableBuilder(
+    column: $table.focus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get modelProvider => $composableBuilder(
+    column: $table.modelProvider,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get modelId => $composableBuilder(
+    column: $table.modelId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sourceTokens => $composableBuilder(
+    column: $table.sourceTokens,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get summaryTokens => $composableBuilder(
+    column: $table.summaryTokens,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get supersedesId => $composableBuilder(
+    column: $table.supersedesId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get supersedeReason => $composableBuilder(
+    column: $table.supersedeReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ConversationRowsTableOrderingComposer get conversationId {
+    final $$ConversationRowsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.conversationId,
+      referencedTable: $db.conversationRows,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ConversationRowsTableOrderingComposer(
+            $db: $db,
+            $table: $db.conversationRows,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ContextCheckpointRowsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ContextCheckpointRowsTable> {
+  $$ContextCheckpointRowsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get summary =>
+      $composableBuilder(column: $table.summary, builder: (column) => column);
+
+  GeneratedColumn<String> get originalSummary => $composableBuilder(
+    column: $table.originalSummary,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sourceStartGroupId => $composableBuilder(
+    column: $table.sourceStartGroupId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sourceEndGroupId => $composableBuilder(
+    column: $table.sourceEndGroupId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get keepFromGroupId => $composableBuilder(
+    column: $table.keepFromGroupId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get sourceFingerprint => $composableBuilder(
+    column: $table.sourceFingerprint,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get templateId => $composableBuilder(
+    column: $table.templateId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get focus =>
+      $composableBuilder(column: $table.focus, builder: (column) => column);
+
+  GeneratedColumn<String> get modelProvider => $composableBuilder(
+    column: $table.modelProvider,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get modelId =>
+      $composableBuilder(column: $table.modelId, builder: (column) => column);
+
+  GeneratedColumn<int> get sourceTokens => $composableBuilder(
+    column: $table.sourceTokens,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get summaryTokens => $composableBuilder(
+    column: $table.summaryTokens,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get supersedesId => $composableBuilder(
+    column: $table.supersedesId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get supersedeReason => $composableBuilder(
+    column: $table.supersedeReason,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => column,
+  );
+
+  $$ConversationRowsTableAnnotationComposer get conversationId {
+    final $$ConversationRowsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.conversationId,
+      referencedTable: $db.conversationRows,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ConversationRowsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.conversationRows,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ContextCheckpointRowsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ContextCheckpointRowsTable,
+          ContextCheckpointRow,
+          $$ContextCheckpointRowsTableFilterComposer,
+          $$ContextCheckpointRowsTableOrderingComposer,
+          $$ContextCheckpointRowsTableAnnotationComposer,
+          $$ContextCheckpointRowsTableCreateCompanionBuilder,
+          $$ContextCheckpointRowsTableUpdateCompanionBuilder,
+          (ContextCheckpointRow, $$ContextCheckpointRowsTableReferences),
+          ContextCheckpointRow,
+          PrefetchHooks Function({bool conversationId})
+        > {
+  $$ContextCheckpointRowsTableTableManager(
+    _$AppDatabase db,
+    $ContextCheckpointRowsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ContextCheckpointRowsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$ContextCheckpointRowsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ContextCheckpointRowsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> conversationId = const Value.absent(),
+                Value<String> summary = const Value.absent(),
+                Value<String> originalSummary = const Value.absent(),
+                Value<String> sourceStartGroupId = const Value.absent(),
+                Value<String> sourceEndGroupId = const Value.absent(),
+                Value<String?> keepFromGroupId = const Value.absent(),
+                Value<String> sourceFingerprint = const Value.absent(),
+                Value<String> templateId = const Value.absent(),
+                Value<String?> focus = const Value.absent(),
+                Value<String?> modelProvider = const Value.absent(),
+                Value<String?> modelId = const Value.absent(),
+                Value<int> sourceTokens = const Value.absent(),
+                Value<int> summaryTokens = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String?> supersedesId = const Value.absent(),
+                Value<String?> supersedeReason = const Value.absent(),
+                Value<int> createdAtMs = const Value.absent(),
+                Value<int> updatedAtMs = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ContextCheckpointRowsCompanion(
+                id: id,
+                conversationId: conversationId,
+                summary: summary,
+                originalSummary: originalSummary,
+                sourceStartGroupId: sourceStartGroupId,
+                sourceEndGroupId: sourceEndGroupId,
+                keepFromGroupId: keepFromGroupId,
+                sourceFingerprint: sourceFingerprint,
+                templateId: templateId,
+                focus: focus,
+                modelProvider: modelProvider,
+                modelId: modelId,
+                sourceTokens: sourceTokens,
+                summaryTokens: summaryTokens,
+                status: status,
+                supersedesId: supersedesId,
+                supersedeReason: supersedeReason,
+                createdAtMs: createdAtMs,
+                updatedAtMs: updatedAtMs,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String conversationId,
+                required String summary,
+                required String originalSummary,
+                required String sourceStartGroupId,
+                required String sourceEndGroupId,
+                Value<String?> keepFromGroupId = const Value.absent(),
+                required String sourceFingerprint,
+                required String templateId,
+                Value<String?> focus = const Value.absent(),
+                Value<String?> modelProvider = const Value.absent(),
+                Value<String?> modelId = const Value.absent(),
+                Value<int> sourceTokens = const Value.absent(),
+                Value<int> summaryTokens = const Value.absent(),
+                Value<String> status = const Value.absent(),
+                Value<String?> supersedesId = const Value.absent(),
+                Value<String?> supersedeReason = const Value.absent(),
+                required int createdAtMs,
+                required int updatedAtMs,
+                Value<int> rowid = const Value.absent(),
+              }) => ContextCheckpointRowsCompanion.insert(
+                id: id,
+                conversationId: conversationId,
+                summary: summary,
+                originalSummary: originalSummary,
+                sourceStartGroupId: sourceStartGroupId,
+                sourceEndGroupId: sourceEndGroupId,
+                keepFromGroupId: keepFromGroupId,
+                sourceFingerprint: sourceFingerprint,
+                templateId: templateId,
+                focus: focus,
+                modelProvider: modelProvider,
+                modelId: modelId,
+                sourceTokens: sourceTokens,
+                summaryTokens: summaryTokens,
+                status: status,
+                supersedesId: supersedesId,
+                supersedeReason: supersedeReason,
+                createdAtMs: createdAtMs,
+                updatedAtMs: updatedAtMs,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $ContextCheckpointRowsTable,
+                    ContextCheckpointRow
+                  >(table),
+                  $$ContextCheckpointRowsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({conversationId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (conversationId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.conversationId,
+                        referencedTable: $$ContextCheckpointRowsTableReferences
+                            ._conversationIdTable(db),
+                        referencedColumn: $$ContextCheckpointRowsTableReferences
+                            ._conversationIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ContextCheckpointRowsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ContextCheckpointRowsTable,
+      ContextCheckpointRow,
+      $$ContextCheckpointRowsTableFilterComposer,
+      $$ContextCheckpointRowsTableOrderingComposer,
+      $$ContextCheckpointRowsTableAnnotationComposer,
+      $$ContextCheckpointRowsTableCreateCompanionBuilder,
+      $$ContextCheckpointRowsTableUpdateCompanionBuilder,
+      (ContextCheckpointRow, $$ContextCheckpointRowsTableReferences),
+      ContextCheckpointRow,
+      PrefetchHooks Function({bool conversationId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -8406,4 +10258,6 @@ class $AppDatabaseManager {
       $$MigrationMetaTableTableManager(_db, _db.migrationMeta);
   $$LegacyQuarantineTableTableManager get legacyQuarantine =>
       $$LegacyQuarantineTableTableManager(_db, _db.legacyQuarantine);
+  $$ContextCheckpointRowsTableTableManager get contextCheckpointRows =>
+      $$ContextCheckpointRowsTableTableManager(_db, _db.contextCheckpointRows);
 }

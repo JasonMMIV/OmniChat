@@ -14,6 +14,7 @@ import 'package:xml/xml.dart';
 import '../../models/answer_review.dart';
 import '../../models/backup.dart';
 import '../../models/chat_message.dart';
+import '../../models/context_checkpoint.dart';
 import '../../models/conversation.dart';
 import '../../models/file_record.dart';
 import '../../models/workspace_config.dart';
@@ -759,6 +760,15 @@ class DataSync {
           attachmentRefs,
         ),
       );
+      sink.write(',"contextCheckpoints":');
+      _writeJsonList(
+        sink,
+        conversations.expand(
+          (c) => chatService
+              .getContextCheckpoints(c.id)
+              .map((checkpoint) => checkpoint.toJson()),
+        ),
+      );
       sink.write('}');
     } catch (_) {
       try {
@@ -1249,6 +1259,23 @@ class DataSync {
             () => WorkspaceConfig.custom(entry.value),
           );
         }
+        final contextCheckpoints = <ContextCheckpoint>[];
+        final rawContextCheckpoints = obj['contextCheckpoints'];
+        if (rawContextCheckpoints is List) {
+          for (final raw in rawContextCheckpoints) {
+            if (raw is! Map) continue;
+            try {
+              final checkpoint = ContextCheckpoint.fromJson(
+                raw.cast<String, dynamic>(),
+              );
+              if (checkpoint.id.isNotEmpty &&
+                  checkpoint.conversationId.isNotEmpty &&
+                  checkpoint.summary.isNotEmpty) {
+                contextCheckpoints.add(checkpoint);
+              }
+            } catch (_) {}
+          }
+        }
         final fileRecords = <String, List<FileRecord>>{};
         final rawFileRecords = obj['fileRecords'];
         if (rawFileRecords is Map) {
@@ -1313,6 +1340,9 @@ class DataSync {
             for (final record in entry.value) {
               await chatService.addMessageFileRecord(entry.key, record);
             }
+          }
+          for (final checkpoint in contextCheckpoints) {
+            await chatService.upsertContextCheckpoint(checkpoint);
           }
         } else {
           // Merge mode reads existing tool events synchronously below; the
@@ -1398,6 +1428,23 @@ class DataSync {
               for (final record in entry.value) {
                 await chatService.addMessageFileRecord(entry.key, record);
               }
+            }
+          }
+          // Merge mode never creates a second active checkpoint for a
+          // conversation that already has one; a checkpoint-less conversation
+          // receives the backup's rows verbatim.
+          final checkpointConversations = <String>{
+            for (final checkpoint in contextCheckpoints)
+              checkpoint.conversationId,
+          };
+          for (final conversationId in checkpointConversations) {
+            if (chatService.getContextCheckpoints(conversationId).isNotEmpty) {
+              continue;
+            }
+            for (final checkpoint in contextCheckpoints.where(
+              (c) => c.conversationId == conversationId,
+            )) {
+              await chatService.upsertContextCheckpoint(checkpoint);
             }
           }
         }

@@ -825,7 +825,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get compressContext => '压缩上下文';
 
   @override
-  String get compressContextDesc => '总结对话并开始新聊天';
+  String get compressContextDesc => '将早期对话总结为可编辑、可撤销的检查点';
 
   @override
   String get bottomToolsSheetIsolateContextDesc =>
@@ -878,6 +878,202 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get compressContextStartButton => '开始压缩';
+
+  @override
+  String get compressContextKeepTurnsTitle => '保留最近轮数';
+
+  @override
+  String get compressContextAllTurns => '全部（0 轮）';
+
+  @override
+  String compressContextKeepTurnsOption(int turns) {
+    return '$turns 轮';
+  }
+
+  @override
+  String get compressContextCustomTurns => '自定义';
+
+  @override
+  String get compressContextCustomTurnsLabel => '轮数';
+
+  @override
+  String compressContextPreview(int turns, String tokens, int keep) {
+    return '将压缩 $turns 轮（约 $tokens tokens），保留最近 $keep 轮';
+  }
+
+  @override
+  String compressContextPreviewNoKeep(int turns, String tokens) {
+    return '将压缩 $turns 轮（约 $tokens tokens），不保留原文';
+  }
+
+  @override
+  String compressContextCapAdjusted(int turns) {
+    return '保留区超过模型窗口 30%，已自动减少至 $turns 轮';
+  }
+
+  @override
+  String get compressContextTemplateTitle => '摘要模板';
+
+  @override
+  String get compressContextTemplateGeneral => '通用';
+
+  @override
+  String get compressContextTemplateCodeAgent => '程序与 Agent';
+
+  @override
+  String get compressContextFocusLabel => '本次重点（选填）';
+
+  @override
+  String get compressContextFocusHint => '例如：保留 API 决策与失败原因';
+
+  @override
+  String get compressContextModelLabel => '摘要模型';
+
+  @override
+  String get compressContextModelFollow => '跟随当前对话模型（默认）';
+
+  @override
+  String get compressContextModelDifferent =>
+      '与对话模型不同，无法命中前缀缓存；系统提示与工具记录将发送至此模型。';
+
+  @override
+  String get compressContextAdvanced => '高级选项';
+
+  @override
+  String get compressContextApplyToNewChat => '应用到新对话';
+
+  @override
+  String get compressContextApplyToNewChatDesc => '克隆摘要与保留轮次；原对话保持不变。';
+
+  @override
+  String get compressContextRecompressTitle => '重新压缩此检查点';
+
+  @override
+  String get compressContextRecompressDesc => '将重读原始消息，不沿用之前的摘要。';
+
+  @override
+  String get compressContextPendingTools => '压缩范围内仍有未完成的工具调用，请先完成或取消。';
+
+  @override
+  String get compressContextRangeChanged => '压缩范围内的对话已变更，请重试。';
+
+  @override
+  String get compressContextGenerating => '生成中无法压缩上下文。';
+
+  @override
+  String get compressContextAiTeam => 'AI 团队运行中无法压缩上下文。';
+
+  @override
+  String get compressContextAlreadyRunning => '此对话已有压缩任务进行中。';
+
+  @override
+  String get compressContextNoRange => '没有可压缩的轮次。';
+
+  @override
+  String get compressJobPreparing => '准备中…';
+
+  @override
+  String get compressJobRequesting => '压缩中…';
+
+  @override
+  String get compressJobRetrying => '重试中…';
+
+  @override
+  String get compressJobValidating => '检查摘要…';
+
+  @override
+  String get compressJobApplying => '应用中…';
+
+  @override
+  String get compressJobCancelled => '已取消';
+
+  @override
+  String get compressJobBanner => '正在压缩上下文';
+
+  @override
+  String get compressJobCancel => '取消';
+
+  @override
+  String get compressContextSuccess => '上下文已压缩';
+
+  @override
+  String get compressContextWarningLarge => '摘要接近原始长度，但仍已应用。';
+
+  @override
+  String get compressContextApplyFailed => '无法应用压缩';
+
+  @override
+  String get checkpointCardTitle => '上下文检查点';
+
+  @override
+  String checkpointCardTokens(String before, String after) {
+    return '$before → $after tokens';
+  }
+
+  @override
+  String get checkpointCardEdited => '已编辑';
+
+  @override
+  String get checkpointCardSourceChanged => '来源内容已变更';
+
+  @override
+  String get checkpointCardSourceDeleted => '来源消息已删除';
+
+  @override
+  String get checkpointCardCoveredByIsolation => '已被隔离覆盖';
+
+  @override
+  String get checkpointCardSummarySmall => '压缩幅度偏小';
+
+  @override
+  String get checkpointCardEdit => '编辑摘要';
+
+  @override
+  String get checkpointCardRestoreOriginal => '还原原始摘要';
+
+  @override
+  String get checkpointCardRecompress => '重压';
+
+  @override
+  String get checkpointCardRevoke => '撤销';
+
+  @override
+  String get checkpointCardRestore => '恢复';
+
+  @override
+  String get checkpointCardDelete => '永久删除';
+
+  @override
+  String get checkpointCardRevoked => '已撤销的上下文检查点';
+
+  @override
+  String get checkpointCardDeleteConfirmTitle => '删除检查点？';
+
+  @override
+  String get checkpointCardDeleteConfirmBody => '将永久移除此检查点；原始消息不受影响。';
+
+  @override
+  String get contextManagementCheckpointsTitle => '上下文检查点';
+
+  @override
+  String get contextManagementNoCheckpoints => '尚无手动压缩检查点';
+
+  @override
+  String get contextManagementSuggestCompress => '上下文再次接近上限，建议执行压缩。';
+
+  @override
+  String get settingsCompressThinkingTitle => '压缩时启用思考';
+
+  @override
+  String get settingsCompressThinkingDesc =>
+      '默认关闭；部分第三方 gateway 会拒绝公用调用的 thinking 参数。';
+
+  @override
+  String get settingsCompressCustomTemplateTitle => '自定义压缩模板';
+
+  @override
+  String get settingsCompressCustomTemplateDesc =>
+      '留空使用内置模板；支持 source_material、locale、focus 与 target_tokens 变量。';
 
   @override
   String get instructionInjectionEditTitle => '编辑指令注入';
@@ -8089,7 +8285,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get compressContext => '压缩上下文';
 
   @override
-  String get compressContextDesc => '总结对话并开始新聊天';
+  String get compressContextDesc => '将早期对话总结为可编辑、可撤销的检查点';
 
   @override
   String get bottomToolsSheetIsolateContextDesc =>
@@ -8142,6 +8338,202 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get compressContextStartButton => '开始压缩';
+
+  @override
+  String get compressContextKeepTurnsTitle => '保留最近轮数';
+
+  @override
+  String get compressContextAllTurns => '全部（0 轮）';
+
+  @override
+  String compressContextKeepTurnsOption(int turns) {
+    return '$turns 轮';
+  }
+
+  @override
+  String get compressContextCustomTurns => '自定义';
+
+  @override
+  String get compressContextCustomTurnsLabel => '轮数';
+
+  @override
+  String compressContextPreview(int turns, String tokens, int keep) {
+    return '将压缩 $turns 轮（约 $tokens tokens），保留最近 $keep 轮';
+  }
+
+  @override
+  String compressContextPreviewNoKeep(int turns, String tokens) {
+    return '将压缩 $turns 轮（约 $tokens tokens），不保留原文';
+  }
+
+  @override
+  String compressContextCapAdjusted(int turns) {
+    return '保留区超过模型窗口 30%，已自动减少至 $turns 轮';
+  }
+
+  @override
+  String get compressContextTemplateTitle => '摘要模板';
+
+  @override
+  String get compressContextTemplateGeneral => '通用';
+
+  @override
+  String get compressContextTemplateCodeAgent => '程序与 Agent';
+
+  @override
+  String get compressContextFocusLabel => '本次重点（选填）';
+
+  @override
+  String get compressContextFocusHint => '例如：保留 API 决策与失败原因';
+
+  @override
+  String get compressContextModelLabel => '摘要模型';
+
+  @override
+  String get compressContextModelFollow => '跟随当前对话模型（默认）';
+
+  @override
+  String get compressContextModelDifferent =>
+      '与对话模型不同，无法命中前缀缓存；系统提示与工具记录将发送至此模型。';
+
+  @override
+  String get compressContextAdvanced => '高级选项';
+
+  @override
+  String get compressContextApplyToNewChat => '应用到新对话';
+
+  @override
+  String get compressContextApplyToNewChatDesc => '克隆摘要与保留轮次；原对话保持不变。';
+
+  @override
+  String get compressContextRecompressTitle => '重新压缩此检查点';
+
+  @override
+  String get compressContextRecompressDesc => '将重读原始消息，不沿用之前的摘要。';
+
+  @override
+  String get compressContextPendingTools => '压缩范围内仍有未完成的工具调用，请先完成或取消。';
+
+  @override
+  String get compressContextRangeChanged => '压缩范围内的对话已变更，请重试。';
+
+  @override
+  String get compressContextGenerating => '生成中无法压缩上下文。';
+
+  @override
+  String get compressContextAiTeam => 'AI 团队运行中无法压缩上下文。';
+
+  @override
+  String get compressContextAlreadyRunning => '此对话已有压缩任务进行中。';
+
+  @override
+  String get compressContextNoRange => '没有可压缩的轮次。';
+
+  @override
+  String get compressJobPreparing => '准备中…';
+
+  @override
+  String get compressJobRequesting => '压缩中…';
+
+  @override
+  String get compressJobRetrying => '重试中…';
+
+  @override
+  String get compressJobValidating => '检查摘要…';
+
+  @override
+  String get compressJobApplying => '应用中…';
+
+  @override
+  String get compressJobCancelled => '已取消';
+
+  @override
+  String get compressJobBanner => '正在压缩上下文';
+
+  @override
+  String get compressJobCancel => '取消';
+
+  @override
+  String get compressContextSuccess => '上下文已压缩';
+
+  @override
+  String get compressContextWarningLarge => '摘要接近原始长度，但仍已应用。';
+
+  @override
+  String get compressContextApplyFailed => '无法应用压缩';
+
+  @override
+  String get checkpointCardTitle => '上下文检查点';
+
+  @override
+  String checkpointCardTokens(String before, String after) {
+    return '$before → $after tokens';
+  }
+
+  @override
+  String get checkpointCardEdited => '已编辑';
+
+  @override
+  String get checkpointCardSourceChanged => '来源内容已变更';
+
+  @override
+  String get checkpointCardSourceDeleted => '来源消息已删除';
+
+  @override
+  String get checkpointCardCoveredByIsolation => '已被隔离覆盖';
+
+  @override
+  String get checkpointCardSummarySmall => '压缩幅度偏小';
+
+  @override
+  String get checkpointCardEdit => '编辑摘要';
+
+  @override
+  String get checkpointCardRestoreOriginal => '还原原始摘要';
+
+  @override
+  String get checkpointCardRecompress => '重压';
+
+  @override
+  String get checkpointCardRevoke => '撤销';
+
+  @override
+  String get checkpointCardRestore => '恢复';
+
+  @override
+  String get checkpointCardDelete => '永久删除';
+
+  @override
+  String get checkpointCardRevoked => '已撤销的上下文检查点';
+
+  @override
+  String get checkpointCardDeleteConfirmTitle => '删除检查点？';
+
+  @override
+  String get checkpointCardDeleteConfirmBody => '将永久移除此检查点；原始消息不受影响。';
+
+  @override
+  String get contextManagementCheckpointsTitle => '上下文检查点';
+
+  @override
+  String get contextManagementNoCheckpoints => '尚无手动压缩检查点';
+
+  @override
+  String get contextManagementSuggestCompress => '上下文再次接近上限，建议执行压缩。';
+
+  @override
+  String get settingsCompressThinkingTitle => '压缩时启用思考';
+
+  @override
+  String get settingsCompressThinkingDesc =>
+      '默认关闭；部分第三方 gateway 会拒绝公用调用的 thinking 参数。';
+
+  @override
+  String get settingsCompressCustomTemplateTitle => '自定义压缩模板';
+
+  @override
+  String get settingsCompressCustomTemplateDesc =>
+      '留空使用内置模板；支持 source_material、locale、focus 与 target_tokens 变量。';
 
   @override
   String get instructionInjectionEditTitle => '编辑指令注入';
@@ -15255,7 +15647,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get compressContext => '壓縮上下文';
 
   @override
-  String get compressContextDesc => '總結對話並開始新聊天';
+  String get compressContextDesc => '將早期對話總結為可編輯、可撤銷的檢查點';
 
   @override
   String get bottomToolsSheetIsolateContextDesc =>
@@ -15308,6 +15700,202 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get compressContextStartButton => '開始壓縮';
+
+  @override
+  String get compressContextKeepTurnsTitle => '保留最近輪數';
+
+  @override
+  String get compressContextAllTurns => '全部（0 輪）';
+
+  @override
+  String compressContextKeepTurnsOption(int turns) {
+    return '$turns 輪';
+  }
+
+  @override
+  String get compressContextCustomTurns => '自訂';
+
+  @override
+  String get compressContextCustomTurnsLabel => '輪數';
+
+  @override
+  String compressContextPreview(int turns, String tokens, int keep) {
+    return '將壓縮 $turns 輪（約 $tokens tokens），保留最近 $keep 輪';
+  }
+
+  @override
+  String compressContextPreviewNoKeep(int turns, String tokens) {
+    return '將壓縮 $turns 輪（約 $tokens tokens），不保留原文';
+  }
+
+  @override
+  String compressContextCapAdjusted(int turns) {
+    return '保留區超過模型視窗 30%，已自動減少至 $turns 輪';
+  }
+
+  @override
+  String get compressContextTemplateTitle => '摘要模板';
+
+  @override
+  String get compressContextTemplateGeneral => '通用';
+
+  @override
+  String get compressContextTemplateCodeAgent => '程式與 Agent';
+
+  @override
+  String get compressContextFocusLabel => '本次重點（選填）';
+
+  @override
+  String get compressContextFocusHint => '例如：保留 API 決策與失敗原因';
+
+  @override
+  String get compressContextModelLabel => '摘要模型';
+
+  @override
+  String get compressContextModelFollow => '跟隨目前對話模型（預設）';
+
+  @override
+  String get compressContextModelDifferent =>
+      '與對話模型不同，無法命中前綴快取；系統提示與工具紀錄將傳送至此模型。';
+
+  @override
+  String get compressContextAdvanced => '進階選項';
+
+  @override
+  String get compressContextApplyToNewChat => '套用到新對話';
+
+  @override
+  String get compressContextApplyToNewChatDesc => '克隆摘要與保留輪次；原對話保持不變。';
+
+  @override
+  String get compressContextRecompressTitle => '重新壓縮此檢查點';
+
+  @override
+  String get compressContextRecompressDesc => '將重讀原始訊息，不沿用先前的摘要。';
+
+  @override
+  String get compressContextPendingTools => '壓縮範圍內仍有未完成的工具呼叫，請先完成或取消。';
+
+  @override
+  String get compressContextRangeChanged => '壓縮範圍內的對話已變更，請再試一次。';
+
+  @override
+  String get compressContextGenerating => '生成中無法壓縮上下文。';
+
+  @override
+  String get compressContextAiTeam => 'AI 團隊執行中無法壓縮上下文。';
+
+  @override
+  String get compressContextAlreadyRunning => '此對話已有壓縮任務進行中。';
+
+  @override
+  String get compressContextNoRange => '沒有可壓縮的輪次。';
+
+  @override
+  String get compressJobPreparing => '準備中…';
+
+  @override
+  String get compressJobRequesting => '壓縮中…';
+
+  @override
+  String get compressJobRetrying => '重試中…';
+
+  @override
+  String get compressJobValidating => '檢查摘要…';
+
+  @override
+  String get compressJobApplying => '套用中…';
+
+  @override
+  String get compressJobCancelled => '已取消';
+
+  @override
+  String get compressJobBanner => '正在壓縮上下文';
+
+  @override
+  String get compressJobCancel => '取消';
+
+  @override
+  String get compressContextSuccess => '上下文已壓縮';
+
+  @override
+  String get compressContextWarningLarge => '摘要接近原始長度，但仍已套用。';
+
+  @override
+  String get compressContextApplyFailed => '無法套用壓縮';
+
+  @override
+  String get checkpointCardTitle => '上下文檢查點';
+
+  @override
+  String checkpointCardTokens(String before, String after) {
+    return '$before → $after tokens';
+  }
+
+  @override
+  String get checkpointCardEdited => '已編輯';
+
+  @override
+  String get checkpointCardSourceChanged => '來源內容已變動';
+
+  @override
+  String get checkpointCardSourceDeleted => '來源訊息已刪除';
+
+  @override
+  String get checkpointCardCoveredByIsolation => '已被隔離覆蓋';
+
+  @override
+  String get checkpointCardSummarySmall => '壓縮幅度偏小';
+
+  @override
+  String get checkpointCardEdit => '編輯摘要';
+
+  @override
+  String get checkpointCardRestoreOriginal => '還原原始摘要';
+
+  @override
+  String get checkpointCardRecompress => '重壓';
+
+  @override
+  String get checkpointCardRevoke => '撤銷';
+
+  @override
+  String get checkpointCardRestore => '復原';
+
+  @override
+  String get checkpointCardDelete => '永久刪除';
+
+  @override
+  String get checkpointCardRevoked => '已撤銷的上下文檢查點';
+
+  @override
+  String get checkpointCardDeleteConfirmTitle => '刪除檢查點？';
+
+  @override
+  String get checkpointCardDeleteConfirmBody => '將永久移除此檢查點；原始訊息不受影響。';
+
+  @override
+  String get contextManagementCheckpointsTitle => '上下文檢查點';
+
+  @override
+  String get contextManagementNoCheckpoints => '尚無手動壓縮檢查點';
+
+  @override
+  String get contextManagementSuggestCompress => '上下文再次接近上限，建議執行壓縮。';
+
+  @override
+  String get settingsCompressThinkingTitle => '壓縮時啟用思考';
+
+  @override
+  String get settingsCompressThinkingDesc =>
+      '預設關閉；部分第三方 gateway 會拒絕公用呼叫的 thinking 參數。';
+
+  @override
+  String get settingsCompressCustomTemplateTitle => '自訂壓縮模板';
+
+  @override
+  String get settingsCompressCustomTemplateDesc =>
+      '留空使用內建模板；支援 source_material、locale、focus 與 target_tokens 變數。';
 
   @override
   String get instructionInjectionEditTitle => '編輯指令注入';

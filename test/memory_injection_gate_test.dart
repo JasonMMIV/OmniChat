@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:OmniChat/core/models/assistant.dart';
 import 'package:OmniChat/core/models/chat_message.dart';
+import 'package:OmniChat/core/models/context_checkpoint.dart';
 import 'package:OmniChat/core/models/conversation.dart';
 import 'package:OmniChat/core/models/memory_entry.dart';
 import 'package:OmniChat/core/providers/memory_provider.dart';
@@ -16,6 +17,10 @@ import 'package:OmniChat/core/services/memory/memory_block_builder.dart';
 import 'package:OmniChat/core/services/memory_store.dart';
 
 class _TestChatService extends ChangeNotifier implements ChatService {
+  @override
+  List<ContextCheckpoint> getContextCheckpoints(String conversationId) =>
+      const <ContextCheckpoint>[];
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

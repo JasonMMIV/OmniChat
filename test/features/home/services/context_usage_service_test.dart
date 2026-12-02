@@ -7,6 +7,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:OmniChat/core/models/chat_message.dart';
+import 'package:OmniChat/core/models/context_checkpoint.dart';
 import 'package:OmniChat/core/services/chat/storage/chat_storage.dart';
 import 'package:OmniChat/features/home/services/context_usage_service.dart';
 
@@ -21,6 +22,7 @@ ChatMessage msg(
   bool isStreaming = false,
   String? groupId,
   int version = 0,
+  DateTime? timestamp,
 }) {
   return ChatMessage(
     id: id,
@@ -34,6 +36,7 @@ ChatMessage msg(
     isStreaming: isStreaming,
     groupId: groupId,
     version: version,
+    timestamp: timestamp,
   );
 }
 
@@ -55,9 +58,11 @@ List<ChatMessage> collapse(
     final versions = byGroup[gid]!
       ..sort((a, b) => a.version.compareTo(b.version));
     final sel = selections[gid];
-    out.add((sel != null && sel >= 0 && sel < versions.length)
-        ? versions[sel]
-        : versions.last);
+    out.add(
+      (sel != null && sel >= 0 && sel < versions.length)
+          ? versions[sel]
+          : versions.last,
+    );
   }
   return out;
 }
@@ -78,6 +83,7 @@ void main() {
     String? streamingId,
     Map<String, int> selections = const <String, int>{},
     int Function(List<ChatMessage> head)? headEstimate,
+    List<ContextCheckpoint> checkpoints = const <ContextCheckpoint>[],
   }) {
     return computeContextUsage(
       rawMessages: messages,
@@ -97,6 +103,7 @@ void main() {
         toolEvents: toolEvents[m.id] ?? const <Map<String, dynamic>>[],
       ),
       estimateCompactedHeadTokens: headEstimate ?? ((head) => 0),
+      contextCheckpoints: checkpoints,
     );
   }
 
@@ -128,8 +135,7 @@ void main() {
     );
     // An explicit user window fills in even with no learned value.
     expect(
-      compute(messages: messages, userWindow: 64000, catalog: 128000)
-          .maxTokens,
+      compute(messages: messages, userWindow: 64000, catalog: 128000).maxTokens,
       64000,
     );
     // Non-positive values are ignored — the chain falls through.
@@ -364,11 +370,7 @@ void main() {
         isStreaming: true,
       ),
     ];
-    final s = compute(
-      messages: messages,
-      learned: 200000,
-      streamingId: 'a2',
-    );
+    final s = compute(messages: messages, learned: 200000, streamingId: 'a2');
     expect(s.usedTokens, 5000 + 1200 + 100);
     expect(s.estimated, isTrue);
   });
@@ -379,23 +381,79 @@ void main() {
       msg('v1', role: 'user', content: 'b' * 600, groupId: 'g1', version: 1),
     ];
     expect(
-      compute(messages: messages, selections: {'g1': 1}, learned: 200000)
-          .usedTokens,
+      compute(
+        messages: messages,
+        selections: {'g1': 1},
+        learned: 200000,
+      ).usedTokens,
       200,
     );
     expect(
-      compute(messages: messages, selections: {'g1': 0}, learned: 200000)
-          .usedTokens,
+      compute(
+        messages: messages,
+        selections: {'g1': 0},
+        learned: 200000,
+      ).usedTokens,
       100,
     );
   });
 
+  test(
+    'restored checkpoint updatedAt invalidates the old measured baseline',
+    () {
+      final jan1 = DateTime(2026, 1, 1);
+      final jan2 = DateTime(2026, 1, 2);
+      final jan3 = DateTime(2026, 1, 3);
+      final messages = <ChatMessage>[
+        msg('u1', role: 'user', content: 'a' * 300, timestamp: jan1),
+        msg('a1', role: 'assistant', content: 'b' * 300, timestamp: jan1),
+        msg('u2', role: 'user', content: 'c' * 300, timestamp: jan1),
+        msg(
+          'a2',
+          role: 'assistant',
+          content: 'd' * 600,
+          modelId: 'model-a',
+          providerId: 'prov-a',
+          promptTokens: 5000,
+          completionTokens: 100,
+          timestamp: jan2,
+        ),
+      ];
+      final checkpoint = ContextCheckpoint(
+        id: 'cp1',
+        conversationId: 'conv',
+        summary: 'summary',
+        originalSummary: 'summary',
+        sourceStartGroupId: 'u1',
+        sourceEndGroupId: 'a1',
+        keepFromGroupId: 'u2',
+        sourceFingerprint: 'fp',
+        templateId: 'general',
+        createdAt: jan1,
+        updatedAt: jan3,
+      );
+
+      final usage = compute(
+        messages: messages,
+        learned: 200000,
+        checkpoints: <ContextCheckpoint>[checkpoint],
+      );
+      expect(usage.measured, isFalse);
+    },
+  );
+
   test('estimateChatMessageTokens counts tool events', () {
     final m = msg('a1', role: 'assistant', content: 'a' * 300);
     expect(estimateChatMessageTokens(m, toolEvents: const []), 100);
-    final withTools = estimateChatMessageTokens(m, toolEvents: [
-      {'arguments': <String, dynamic>{'x': 'y' * 300}, 'content': 'r' * 300},
-    ]);
+    final withTools = estimateChatMessageTokens(
+      m,
+      toolEvents: [
+        {
+          'arguments': <String, dynamic>{'x': 'y' * 300},
+          'content': 'r' * 300,
+        },
+      ],
+    );
     expect(withTools, greaterThan(100));
   });
 
@@ -416,7 +474,10 @@ void main() {
     final loaded = estimateChatMessageTokensSafe(
       m,
       readToolEvents: (_) => [
-        {'arguments': <String, dynamic>{'x': 'y' * 300}, 'content': 'r' * 300},
+        {
+          'arguments': <String, dynamic>{'x': 'y' * 300},
+          'content': 'r' * 300,
+        },
       ],
     );
     expect(loaded, greaterThan(tokens));

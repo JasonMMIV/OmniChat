@@ -16,8 +16,11 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/models/chat_message.dart';
+import '../../../core/models/context_checkpoint.dart';
+import '../../../core/models/conversation.dart';
 import '../../../core/services/agent/compaction/context_trim.dart';
 import '../../../core/services/api/tool_result_images.dart';
+import '../../../core/services/chat/compression/context_projection.dart';
 
 /// One-shot snapshot computed by the controller and pushed into a
 /// [ValueNotifier]. Equality is value-based so the notifier only fires when
@@ -202,6 +205,7 @@ ContextUsageSnapshot computeContextUsage({
   required int Function(ChatMessage message) estimateMessageTokens,
   required int Function(List<ChatMessage> headMessages)
   estimateCompactedHeadTokens,
+  List<ContextCheckpoint> contextCheckpoints = const <ContextCheckpoint>[],
 }) {
   // 1. Window: user override > learned > catalog > unknown. Never the 1M
   //    fallback — an unknown window must show an empty ring, not a fake
@@ -213,6 +217,80 @@ ContextUsageSnapshot computeContextUsage({
       : (catalogWindowTokens != null && catalogWindowTokens > 0
             ? catalogWindowTokens
             : null);
+
+  // 1b. Manual checkpoint projection wins over the mechanical L1 split. The
+  //     envelope + retained tail is exactly what the next request sends, so the
+  //     ring drops immediately after applying a summary.
+  if (contextCheckpoints.isNotEmpty) {
+    final manual = projectContext(
+      messages: rawMessages,
+      versionSelections: versionSelections,
+      conversation: Conversation(
+        id: '',
+        title: '',
+        truncateIndex: truncateIndex,
+      ),
+      checkpoints: contextCheckpoints,
+    );
+    if (manual.hasAppliedCheckpoint) {
+      final active = manual.retained;
+      final rawIndexById = <String, int>{
+        for (var i = 0; i < rawMessages.length; i++) rawMessages[i].id: i,
+      };
+      ChatMessage? measuredMessage;
+      var measuredAt = -1;
+      for (var i = active.length - 1; i >= 0; i--) {
+        final m = active[i];
+        if (m.role != 'assistant' || (m.promptTokens ?? 0) <= 0) continue;
+        final rawIndex = rawIndexById[m.id];
+        if (rawIndex == null || rawIndex < manual.rawStart) continue;
+        if (m.modelId != currentModelId || m.providerId != currentProviderKey) {
+          continue;
+        }
+        // A measurement taken before the checkpoint was created, restored,
+        // or edited still contains the old head; it must not anchor the ring.
+        if (manual.checkpoint!.updatedAt.isAfter(m.timestamp)) continue;
+        measuredMessage = m;
+        measuredAt = i;
+        break;
+      }
+      if (measuredMessage != null) {
+        final hasExactCompletion = (measuredMessage.completionTokens ?? 0) > 0;
+        final completion = hasExactCompletion
+            ? measuredMessage.completionTokens!
+            : estimateTextTokens(measuredMessage.content);
+        var delta = completion;
+        var hasEstimate = !hasExactCompletion;
+        for (var j = measuredAt + 1; j < active.length; j++) {
+          final m = active[j];
+          if (m.role == 'assistant' && m.id == streamingMessageId) continue;
+          delta += estimateMessageTokens(m);
+          hasEstimate = true;
+        }
+        return ContextUsageSnapshot(
+          usedTokens: measuredMessage.promptTokens! + delta,
+          maxTokens: maxTokens,
+          measured: true,
+          estimated: hasEstimate || streamingMessageId != null,
+          modelId: currentModelId,
+          providerKey: currentProviderKey,
+        );
+      }
+      var used = estimateTextTokens(manual.checkpointEnvelope!);
+      for (final m in active) {
+        if (m.role == 'assistant' && m.id == streamingMessageId) continue;
+        used += estimateMessageTokens(m);
+      }
+      return ContextUsageSnapshot(
+        usedTokens: used,
+        maxTokens: maxTokens,
+        measured: false,
+        estimated: true,
+        modelId: currentModelId,
+        providerKey: currentProviderKey,
+      );
+    }
+  }
 
   // 2. Raw slice — same guard as buildApiMessages (`<=`, not `<`): a cleared
   //    conversation has truncateIndex == rawMessages.length and must slice to

@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../models/assistant.dart';
 import '../../models/chat_message.dart';
+import '../../models/context_checkpoint.dart';
 import '../../models/conversation.dart';
 import '../../providers/model_provider.dart';
 import '../../providers/settings_provider.dart';
@@ -14,6 +15,7 @@ import '../api/builtin_tools.dart';
 import '../api/chat_api_service.dart';
 import '../search/search_tool_service.dart';
 import 'chat_service.dart';
+import 'compression/context_projection.dart';
 import 'prompt_transformer.dart';
 import 'tool_replay.dart';
 
@@ -157,20 +159,19 @@ class ChatTurnService {
     required Map<String, int> versionSelections,
     bool includeToolMessages = false,
     bool includeGeminiThoughtSignatures = false,
+    List<ContextCheckpoint> contextCheckpoints =
+        const <ContextCheckpoint>[],
   }) {
-    final tIndex = conversation.truncateIndex;
     // `<=` (not `<`): a boundary at the tail means "everything is isolated"
     // and must slice to empty — the same contract as MessageBuilderService.
     // With `<`, voice turns silently sent the full history after 隔離上下文.
-    final List<ChatMessage> sourceAll =
-        (tIndex >= 0 && tIndex <= messages.length)
-        ? messages.sublist(tIndex)
-        : List<ChatMessage>.of(messages);
-
-    final List<ChatMessage> source = _collapseVersions(
-      sourceAll,
-      versionSelections,
+    final projection = projectContext(
+      messages: messages,
+      versionSelections: versionSelections,
+      conversation: conversation,
+      checkpoints: contextCheckpoints,
     );
+    final List<ChatMessage> source = projection.retained;
 
     // 注意：map literal 必須明確標註 <String, dynamic>{...}，否則執行期型別會是
     // _Map<String, String>（literal 值都是 String），而後續 prepareTurnRequest 的
@@ -178,7 +179,13 @@ class ChatTurnService {
     // dynamic>> 被推斷為 _Map<String, dynamic>，insert 時拋出
     // 「'_Map<String, dynamic>' is not a subtype of 'Map<String, String>'」的
     // 執行期型別錯誤（Phase 3 回歸，v1.10.1 的 var 推斷不會觸發）。
-    final out = <Map<String, dynamic>>[];
+    final out = <Map<String, dynamic>>[
+      if (projection.hasAppliedCheckpoint)
+        <String, dynamic>{
+          'role': 'user',
+          'content': projection.checkpointEnvelope!,
+        },
+    ];
     for (final m in source) {
       if (includeToolMessages && m.role == 'assistant') {
         // §9.5.2: replay only completed/denied pairs. Pending and interrupted
@@ -308,6 +315,7 @@ class ChatTurnService {
       versionSelections: versionSelections,
       includeToolMessages: settings.replayToolResults,
       includeGeminiThoughtSignatures: includeGeminiThoughtSignatures,
+      contextCheckpoints: chatService.getContextCheckpoints(conversation.id),
     );
 
     // 注入 system prompt（placeholder 替換）
@@ -546,36 +554,5 @@ class ChatTurnService {
       cfg: cfg,
       modelId: modelId,
     );
-  }
-
-  /// 版本收斂：同一 groupId 的訊息只保留使用者選定（或最後）版本。
-  List<ChatMessage> _collapseVersions(
-    List<ChatMessage> items,
-    Map<String, int> versionSelections,
-  ) {
-    final Map<String, List<ChatMessage>> byGroup =
-        <String, List<ChatMessage>>{};
-    final List<String> order = <String>[];
-    for (final m in items) {
-      final gid = (m.groupId ?? m.id);
-      final list = byGroup.putIfAbsent(gid, () {
-        order.add(gid);
-        return <ChatMessage>[];
-      });
-      list.add(m);
-    }
-    for (final e in byGroup.entries) {
-      e.value.sort((a, b) => a.version.compareTo(b.version));
-    }
-    final out = <ChatMessage>[];
-    for (final gid in order) {
-      final vers = byGroup[gid]!;
-      final sel = versionSelections[gid];
-      final idx = (sel != null && sel >= 0 && sel < vers.length)
-          ? sel
-          : (vers.length - 1);
-      out.add(vers[idx]);
-    }
-    return out;
   }
 }

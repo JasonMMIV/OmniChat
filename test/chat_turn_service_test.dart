@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:OmniChat/core/models/assistant.dart';
 import 'package:OmniChat/core/models/chat_message.dart';
+import 'package:OmniChat/core/models/context_checkpoint.dart';
 import 'package:OmniChat/core/models/conversation.dart';
 import 'package:OmniChat/core/providers/settings_provider.dart';
 import 'package:OmniChat/core/services/chat/chat_service.dart';
@@ -12,6 +13,10 @@ import 'package:OmniChat/core/services/chat/chat_turn_service.dart';
 // 模式）：避免實例化真 SettingsProvider/ChatService 時觸發 SharedPreferences、
 // Haptics、FontLoader 等平台副作用。
 class TestChatService extends ChangeNotifier implements ChatService {
+  @override
+  List<ContextCheckpoint> getContextCheckpoints(String conversationId) =>
+      const <ContextCheckpoint>[];
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -28,6 +33,10 @@ class ToolEventChatService extends ChangeNotifier implements ChatService {
       eventsByMessage[assistantMessageId] ?? const [];
 
   @override
+  List<ContextCheckpoint> getContextCheckpoints(String conversationId) =>
+      const <ContextCheckpoint>[];
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -39,6 +48,10 @@ class SignatureChatService extends ChangeNotifier implements ChatService {
 
   @override
   String? getGeminiThoughtSignature(String assistantMessageId) => signature;
+
+  @override
+  List<ContextCheckpoint> getContextCheckpoints(String conversationId) =>
+      const <ContextCheckpoint>[];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

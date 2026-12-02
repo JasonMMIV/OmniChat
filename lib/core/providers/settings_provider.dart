@@ -84,6 +84,14 @@ class SettingsProvider extends ChangeNotifier {
   static const String _summaryPromptKey = 'summary_prompt_v1';
   static const String _compressModelKey = 'compress_model_v1';
   static const String _compressPromptKey = 'compress_prompt_v1';
+  static const String _compressGenerationThinkingEnabledKey =
+      'compress_generation_thinking_enabled_v1';
+  static const String _compressKeepTurnsKey = 'compress_keep_turns_v1';
+  static const String _compressTemplateIdKey = 'compress_template_id_v1';
+  static const String _compressApplyToNewChatKey =
+      'compress_apply_to_new_chat_v1';
+  static const String _compressCustomTemplateKey =
+      'compress_custom_template_v1';
   static const String _themePaletteKey = 'theme_palette_v1';
   static const String _useDynamicColorKey = 'use_dynamic_color_v1';
   static const String _thinkingBudgetKey = 'thinking_budget_v1';
@@ -959,6 +967,16 @@ class SettingsProvider extends ChangeNotifier {
     _compressPrompt = (compressp == null || compressp.trim().isEmpty)
         ? defaultCompressPrompt
         : compressp;
+    _compressGenerationThinkingEnabled =
+        prefs.getBool(_compressGenerationThinkingEnabledKey) ?? false;
+    _compressKeepTurns = prefs.getInt(_compressKeepTurnsKey);
+    final templateId = prefs.getString(_compressTemplateIdKey);
+    _compressTemplateId =
+        templateId == null || templateId.trim().isEmpty ? null : templateId;
+    _compressApplyToNewChat =
+        prefs.getBool(_compressApplyToNewChatKey) ?? false;
+    _compressCustomTemplate =
+        prefs.getString(_compressCustomTemplateKey) ?? '';
     // deep research
     _deepResearchEnabled = prefs.getBool(_deepResearchEnabledKey) ?? false;
     final lmp = prefs.getString(_deepResearchPromptKey);
@@ -3219,6 +3237,89 @@ Requirements:
   Future<void> resetCompressPrompt() async =>
       setCompressPrompt(defaultCompressPrompt);
 
+  /// Manual compression thinking toggle. Defaults OFF: most gateway models
+  /// either ignore or reject a thinking budget on utility calls.
+  bool _compressGenerationThinkingEnabled = false;
+  bool get compressGenerationThinkingEnabled =>
+      _compressGenerationThinkingEnabled;
+
+  Future<void> setCompressGenerationThinkingEnabled(bool enabled) async {
+    if (_compressGenerationThinkingEnabled == enabled) return;
+    _compressGenerationThinkingEnabled = enabled;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_compressGenerationThinkingEnabledKey, enabled);
+  }
+
+  Future<void> resetCompressGenerationThinkingEnabled() async =>
+      setCompressGenerationThinkingEnabled(false);
+
+  int? compressGenerationThinkingBudgetFor(int? assistantBudget) {
+    if (!_compressGenerationThinkingEnabled) return 0;
+    return assistantBudget ?? _thinkingBudget;
+  }
+
+  /// Remembered manual keep-turns preference. Null = automatic (4 with tool
+  /// events, 2 for plain chat).
+  int? _compressKeepTurns;
+  int? get compressKeepTurns => _compressKeepTurns;
+
+  Future<void> setCompressKeepTurns(int? turns) async {
+    _compressKeepTurns = (turns == null || turns < 0) ? null : turns;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    if (_compressKeepTurns == null) {
+      await prefs.remove(_compressKeepTurnsKey);
+    } else {
+      await prefs.setInt(_compressKeepTurnsKey, _compressKeepTurns!);
+    }
+  }
+
+  /// Remembered manual template preference. Null = automatic
+  /// (`code_agent` when the range has tools, else `general`).
+  String? _compressTemplateId;
+  String? get compressTemplateId => _compressTemplateId;
+
+  Future<void> setCompressTemplateId(String? templateId) async {
+    final normalized = (templateId ?? '').trim();
+    _compressTemplateId = normalized.isEmpty ? null : normalized;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    if (_compressTemplateId == null) {
+      await prefs.remove(_compressTemplateIdKey);
+    } else {
+      await prefs.setString(_compressTemplateIdKey, _compressTemplateId!);
+    }
+  }
+
+  /// "Apply to a new chat" advanced switch (default off).
+  bool _compressApplyToNewChat = false;
+  bool get compressApplyToNewChat => _compressApplyToNewChat;
+
+  Future<void> setCompressApplyToNewChat(bool enabled) async {
+    if (_compressApplyToNewChat == enabled) return;
+    _compressApplyToNewChat = enabled;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_compressApplyToNewChatKey, enabled);
+  }
+
+  /// Optional settings override for the built-in compression templates. Empty
+  /// keeps the built-in `general` / `code_agent` templates.
+  String _compressCustomTemplate = '';
+  String get compressCustomTemplate => _compressCustomTemplate;
+
+  Future<void> setCompressCustomTemplate(String template) async {
+    _compressCustomTemplate = template.trim();
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    if (_compressCustomTemplate.isEmpty) {
+      await prefs.remove(_compressCustomTemplateKey);
+    } else {
+      await prefs.setString(_compressCustomTemplateKey, _compressCustomTemplate);
+    }
+  }
+
   // Deep Research
   bool _deepResearchEnabled = false;
   bool get deepResearchEnabled => _deepResearchEnabled;
@@ -4293,6 +4394,12 @@ Synthesize your reasoning and research into a final response. The structure shou
     copy._titleModelProvider = _titleModelProvider;
     copy._titleModelId = _titleModelId;
     copy._titlePrompt = _titlePrompt;
+    copy._compressGenerationThinkingEnabled =
+        _compressGenerationThinkingEnabled;
+    copy._compressKeepTurns = _compressKeepTurns;
+    copy._compressTemplateId = _compressTemplateId;
+    copy._compressApplyToNewChat = _compressApplyToNewChat;
+    copy._compressCustomTemplate = _compressCustomTemplate;
     copy._translateModelProvider = _translateModelProvider;
     copy._translateModelId = _translateModelId;
     copy._translatePrompt = _translatePrompt;

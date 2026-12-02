@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../../../models/answer_review.dart';
 import '../../../models/chat_message.dart';
+import '../../../models/context_checkpoint.dart';
 import '../../../models/conversation.dart';
 import '../../../models/message_usage.dart';
 import '../../../models/file_record.dart';
@@ -61,6 +62,8 @@ class SqliteChatStorage extends ChatStorage {
   final Map<String, AnswerReviewRecord> _answerReviews =
       <String, AnswerReviewRecord>{};
   final Set<String> _loadedAnswerReviewMessages = <String>{};
+  final Map<String, List<ContextCheckpoint>> _contextCheckpoints =
+      <String, List<ContextCheckpoint>>{};
 
   @override
   ChatStorageBackend get backend => ChatStorageBackend.sqlite;
@@ -274,6 +277,12 @@ class SqliteChatStorage extends ChatStorage {
   @override
   WorkspaceConfig? getWorkspaceConfig(String conversationId) =>
       _workspaceConfigs[conversationId];
+
+  @override
+  List<ContextCheckpoint> getContextCheckpoints(String conversationId) =>
+      List<ContextCheckpoint>.of(
+        _contextCheckpoints[conversationId] ?? const <ContextCheckpoint>[],
+      );
 
   // ---------------------------------------------------------------------------
   // Preloads
@@ -975,6 +984,61 @@ class SqliteChatStorage extends ChatStorage {
     _workspaceConfigs[conversationId] = config;
   }
 
+  @override
+  Future<void> upsertContextCheckpoint(ContextCheckpoint checkpoint) async {
+    await _repo.upsertContextCheckpoint(checkpoint);
+    await _reloadContextCheckpointsFor(checkpoint.conversationId);
+  }
+
+  @override
+  Future<void> updateContextCheckpointSummary({
+    required String id,
+    required String summary,
+    int? summaryTokens,
+  }) async {
+    await _repo.updateContextCheckpointSummary(
+      id: id,
+      summary: summary,
+      summaryTokens: summaryTokens,
+    );
+    await _reloadAllContextCheckpoints();
+  }
+
+  @override
+  Future<void> applyNewCheckpointSupersedingPrevious(
+    ContextCheckpoint next, {
+    required ContextCheckpointSupersedeReason reason,
+  }) async {
+    await _repo.applyNewCheckpointSupersedingPrevious(next, reason: reason);
+    await _reloadContextCheckpointsFor(next.conversationId);
+  }
+
+  @override
+  Future<void> setContextCheckpointStatus(
+    String id,
+    ContextCheckpointStatus status, {
+    ContextCheckpointSupersedeReason? supersedeReason,
+  }) async {
+    await _repo.setContextCheckpointStatus(
+      id,
+      status,
+      supersedeReason: supersedeReason,
+    );
+    await _reloadAllContextCheckpoints();
+  }
+
+  @override
+  Future<void> restoreContextCheckpoint(String id) async {
+    await _repo.restoreContextCheckpoint(id);
+    await _reloadAllContextCheckpoints();
+  }
+
+  @override
+  Future<void> deleteContextCheckpointPermanently(String id) async {
+    await _repo.deleteContextCheckpointPermanently(id);
+    await _reloadAllContextCheckpoints();
+  }
+
   // ---------------------------------------------------------------------------
   // Fork / reset
   // ---------------------------------------------------------------------------
@@ -985,12 +1049,14 @@ class SqliteChatStorage extends ChatStorage {
     required String? assistantId,
     required List<ChatMessage> sourceMessages,
     Map<String, int>? versionSelections,
+    List<ContextCheckpoint> contextCheckpoints = const <ContextCheckpoint>[],
   }) async {
     final conversation = await _repo.forkConversation(
       title: title,
       assistantId: assistantId,
       sourceMessages: sourceMessages,
       versionSelections: versionSelections,
+      contextCheckpoints: contextCheckpoints,
     );
     _conversations[conversation.id] = conversation;
     _openCodeUsage.addAll(
@@ -1014,6 +1080,9 @@ class SqliteChatStorage extends ChatStorage {
         _fileRecords[cloned[i].id] = List<FileRecord>.of(records);
       }
     }
+    // Manual checkpoints were cloned inside the fork transaction; refresh the
+    // in-memory cache so the new conversation can render the summary at once.
+    await _reloadContextCheckpointsFor(conversation.id);
     // The fork copies parts, so the new conversation must be usable
     // immediately (the UI switches to it without a reload).
     await ensureConversationLoaded(conversation.id);
@@ -1112,6 +1181,7 @@ class SqliteChatStorage extends ChatStorage {
     _loadedSummaryMessages.clear();
     _answerReviews.clear();
     _loadedAnswerReviewMessages.clear();
+    _contextCheckpoints.clear();
 
     final conversations = await _repo.listConversations();
     for (final conversation in conversations) {
@@ -1128,6 +1198,24 @@ class SqliteChatStorage extends ChatStorage {
         await _repo.allProviderArtifactsOfKind(kOpenCodeUsageKind),
       ),
     );
+    await _reloadAllContextCheckpoints();
+  }
+
+  Future<void> _reloadAllContextCheckpoints() async {
+    _contextCheckpoints.clear();
+    for (final checkpoint in await _repo.allContextCheckpoints()) {
+      (_contextCheckpoints[checkpoint.conversationId] ??= <ContextCheckpoint>[])
+          .add(checkpoint);
+    }
+  }
+
+  Future<void> _reloadContextCheckpointsFor(String conversationId) async {
+    final rows = await _repo.listContextCheckpoints(conversationId);
+    if (rows.isEmpty) {
+      _contextCheckpoints.remove(conversationId);
+    } else {
+      _contextCheckpoints[conversationId] = rows;
+    }
   }
 
   ChatMessage _decorateUsage(ChatMessage message) {
@@ -1337,6 +1425,7 @@ class SqliteChatStorage extends ChatStorage {
         _signatures.remove(message.id);
       }
     }
+    _contextCheckpoints.remove(id);
     _workspaceConfigs.remove(id);
   }
 }

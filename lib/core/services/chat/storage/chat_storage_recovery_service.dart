@@ -7,6 +7,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../../../models/chat_message.dart';
 import '../../../models/conversation.dart';
+import 'app_database.dart';
 import 'chat_database_files.dart';
 import 'chat_maintenance_lock.dart';
 import 'database_installation_gate.dart';
@@ -102,7 +103,11 @@ class ChatStorageRecoveryService {
             'keep it for a compatible OmniChat version; Reset will delete it.',
           );
         }
-        if (!probe.schemaIsCurrent) {
+        // An older *published* schema (v1) is a legitimate empty database
+        // that an interrupted migration can leave behind; only an unknown or
+        // newer schema must block the rebuild.
+        if (!probe.schemaIsPublished ||
+            (probe.userVersion ?? 0) > currentChatSchemaVersion) {
           throw const ChatStorageRecoveryException(
             'The existing chat database uses a newer or unknown schema. '
             'Restore a backup or keep it for a compatible OmniChat version; '
