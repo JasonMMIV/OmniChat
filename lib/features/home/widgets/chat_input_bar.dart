@@ -161,6 +161,7 @@ class ChatInputBar extends StatefulWidget {
     this.onToggleInstructionInjection,
     this.onOpenSkills,
     this.onClearContext,
+    this.contextIsolated = false,
     this.onCompressContext,
     this.onOpenContextManagement,
     this.onRefreshContextUsage,
@@ -237,6 +238,11 @@ class ChatInputBar extends StatefulWidget {
   final VoidCallback? onToggleInstructionInjection;
   final VoidCallback? onOpenSkills;
   final VoidCallback? onClearContext;
+
+  /// Whether the context boundary currently sits at the tail — the next
+  /// `onClearContext` tap RESTORES the earlier messages. Drives the
+  /// context-management menu label/icon.
+  final bool contextIsolated;
   final VoidCallback? onCompressContext;
 
   /// Opens the mobile context-management sheet when the narrow-layout usage
@@ -1491,6 +1497,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     // A snapshot alone is enough for the header: when the window is unknown
     // it still shows `used / ...` without a percentage.
     final hasUsage = usage != null;
+    final isolated = widget.contextIsolated;
     showDesktopAnchoredMenu(
       context,
       anchorKey: anchorKey ?? _contextMgmtAnchorKey,
@@ -1515,8 +1522,10 @@ class _ChatInputBarState extends State<ChatInputBar>
             },
           ),
         DesktopContextMenuItem(
-          icon: Lucide.Eraser,
-          label: l10n.bottomToolsSheetClearContext,
+          icon: isolated ? Lucide.RotateCcw : Lucide.SeparatorHorizontal,
+          label: isolated
+              ? l10n.bottomToolsSheetRestoreContext
+              : l10n.bottomToolsSheetIsolateContext,
           onTap: () {
             Haptics.light();
             widget.onClearContext?.call();

@@ -816,7 +816,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get bottomToolsSheetOcr => 'OCR 文字识别';
 
   @override
-  String get bottomToolsSheetClearContext => '清空上下文';
+  String get bottomToolsSheetIsolateContext => '隔离上下文';
+
+  @override
+  String get bottomToolsSheetRestoreContext => '解除隔离';
 
   @override
   String get compressContext => '压缩上下文';
@@ -825,7 +828,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get compressContextDesc => '总结对话并开始新聊天';
 
   @override
-  String get clearContextDesc => '标记上下文分界点';
+  String get bottomToolsSheetIsolateContextDesc =>
+      '标记上下文分界点：之前的消息仍留在对话中，模型不再参考它们';
+
+  @override
+  String get bottomToolsSheetRestoreContextDesc => '解除分界点，让模型重新参考之前的消息';
 
   @override
   String get contextManagement => '上下文管理';
@@ -1174,7 +1181,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homePageDone => '完成';
 
   @override
-  String get homePageClearContext => '清空上下文';
+  String get homePageIsolateContext => '隔离上下文';
 
   @override
   String get generationInterrupted => '生成已中断';
@@ -1213,11 +1220,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get homePageSelectMessagesToShare => '请选择要分享的消息';
-
-  @override
-  String homePageClearContextWithCount(String actual, String configured) {
-    return '清空上下文 ($actual/$configured)';
-  }
 
   @override
   String get titleForLocale => '新对话';
@@ -8078,7 +8080,10 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get bottomToolsSheetOcr => 'OCR 文字识别';
 
   @override
-  String get bottomToolsSheetClearContext => '清空上下文';
+  String get bottomToolsSheetIsolateContext => '隔离上下文';
+
+  @override
+  String get bottomToolsSheetRestoreContext => '解除隔离';
 
   @override
   String get compressContext => '压缩上下文';
@@ -8087,7 +8092,11 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get compressContextDesc => '总结对话并开始新聊天';
 
   @override
-  String get clearContextDesc => '标记上下文分界点';
+  String get bottomToolsSheetIsolateContextDesc =>
+      '标记上下文分界点：之前的消息仍留在对话中，模型不再参考它们';
+
+  @override
+  String get bottomToolsSheetRestoreContextDesc => '解除分界点，让模型重新参考之前的消息';
 
   @override
   String get contextManagement => '上下文管理';
@@ -8436,7 +8445,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get homePageDone => '完成';
 
   @override
-  String get homePageClearContext => '清空上下文';
+  String get homePageIsolateContext => '隔离上下文';
 
   @override
   String get generationInterrupted => '生成已中断';
@@ -8475,11 +8484,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get homePageSelectMessagesToShare => '请选择要分享的消息';
-
-  @override
-  String homePageClearContextWithCount(String actual, String configured) {
-    return '清空上下文 ($actual/$configured)';
-  }
 
   @override
   String get titleForLocale => '新对话';
@@ -15242,7 +15246,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get bottomToolsSheetOcr => 'OCR 文字辨識';
 
   @override
-  String get bottomToolsSheetClearContext => '清空上下文';
+  String get bottomToolsSheetIsolateContext => '隔離上下文';
+
+  @override
+  String get bottomToolsSheetRestoreContext => '解除隔離';
 
   @override
   String get compressContext => '壓縮上下文';
@@ -15251,7 +15258,11 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get compressContextDesc => '總結對話並開始新聊天';
 
   @override
-  String get clearContextDesc => '標記上下文分界點';
+  String get bottomToolsSheetIsolateContextDesc =>
+      '標記上下文分界點：之前的訊息仍留在對話中，模型不再參考它們';
+
+  @override
+  String get bottomToolsSheetRestoreContextDesc => '解除分界點，讓模型重新參考之前的訊息';
 
   @override
   String get contextManagement => '上下文管理';
@@ -15600,7 +15611,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get homePageDone => '完成';
 
   @override
-  String get homePageClearContext => '清空上下文';
+  String get homePageIsolateContext => '隔離上下文';
 
   @override
   String get generationInterrupted => '生成已中斷';
@@ -15639,11 +15650,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get homePageSelectMessagesToShare => '請選擇要分享的訊息';
-
-  @override
-  String homePageClearContextWithCount(String actual, String configured) {
-    return '清空上下文 ($actual/$configured)';
-  }
 
   @override
   String get titleForLocale => '新對話';

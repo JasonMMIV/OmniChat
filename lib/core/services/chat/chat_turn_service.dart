@@ -159,8 +159,11 @@ class ChatTurnService {
     bool includeGeminiThoughtSignatures = false,
   }) {
     final tIndex = conversation.truncateIndex;
+    // `<=` (not `<`): a boundary at the tail means "everything is isolated"
+    // and must slice to empty — the same contract as MessageBuilderService.
+    // With `<`, voice turns silently sent the full history after 隔離上下文.
     final List<ChatMessage> sourceAll =
-        (tIndex >= 0 && tIndex < messages.length)
+        (tIndex >= 0 && tIndex <= messages.length)
         ? messages.sublist(tIndex)
         : List<ChatMessage>.of(messages);
 

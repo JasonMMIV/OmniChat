@@ -76,6 +76,7 @@ class ChatInputSection extends StatelessWidget {
     this.onVoiceChat,
     this.onToggleAiTeam,
     this.onClearContext,
+    this.contextIsolated = false,
     this.onCompressContext,
     this.onOpenContextManagement,
     this.onRefreshContextUsage,
@@ -129,6 +130,11 @@ class ChatInputSection extends StatelessWidget {
   final VoidCallback? onVoiceChat;
   final VoidCallback? onToggleAiTeam;
   final VoidCallback? onClearContext;
+
+  /// Whether the context boundary currently sits at the tail — the next
+  /// `onClearContext` tap RESTORES the earlier messages. Drives the
+  /// context-management menu label/icon.
+  final bool contextIsolated;
   final VoidCallback? onCompressContext;
 
   /// Opens the mobile context-management sheet when the narrow-layout usage
@@ -277,6 +283,7 @@ class ChatInputSection extends StatelessWidget {
       audioInputSupported: audioInputSupported,
       showMoreButton: !isTablet,
       onClearContext: onClearContext,
+      contextIsolated: contextIsolated,
       onCompressContext: onCompressContext,
       onOpenContextManagement: onOpenContextManagement,
       onRefreshContextUsage: onRefreshContextUsage,

@@ -223,7 +223,7 @@ class MessageListView extends StatelessWidget {
   Widget _buildContextDivider(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
-    final label = l10n.homePageClearContext;
+    final label = l10n.homePageIsolateContext;
     return Row(
       children: [
         Expanded(

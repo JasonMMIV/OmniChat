@@ -8,19 +8,34 @@ import '../../../theme/app_font_weights.dart';
 import '../../home/services/context_usage_service.dart';
 import '../../home/widgets/context_usage_ring.dart';
 
-/// Bottom sheet for mobile: compress context or clear context.
+/// Bottom sheet for mobile: compress context or isolate context.
 class ContextManagementSheet extends StatelessWidget {
   const ContextManagementSheet({
     super.key,
     this.onCompress,
     this.onClear,
     this.clearLabel,
+    this.clearDescription,
+    this.clearIcon,
     this.contextUsage,
   });
 
   final VoidCallback? onCompress;
   final VoidCallback? onClear;
+
+  /// Label of the isolate/restore row. Pass [clearLabel], [clearDescription]
+  /// and [clearIcon] together (see `HomePageController.clearContext*`); each
+  /// null falls back to the not-isolated copy, so a partial pass would render
+  /// a mixed row.
   final String? clearLabel;
+
+  /// Description of the isolate/restore row. Null falls back to the
+  /// not-isolated (隔離上下文) description.
+  final String? clearDescription;
+
+  /// Icon of the isolate/restore row. Null falls back to the not-isolated
+  /// (隔離上下文) icon.
+  final IconData? clearIcon;
 
   /// When set, a usage header row is shown above the options. While the
   /// context window is unknown it still shows `used / ... Token` without a
@@ -95,9 +110,10 @@ class ContextManagementSheet extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           _OptionRow(
-            icon: Lucide.Eraser,
-            label: clearLabel ?? l10n.bottomToolsSheetClearContext,
-            description: l10n.clearContextDesc,
+            icon: clearIcon ?? Lucide.SeparatorHorizontal,
+            label: clearLabel ?? l10n.bottomToolsSheetIsolateContext,
+            description:
+                clearDescription ?? l10n.bottomToolsSheetIsolateContextDesc,
             onTap: () {
               Haptics.light();
               onClear?.call();

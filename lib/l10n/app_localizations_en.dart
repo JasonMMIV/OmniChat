@@ -823,7 +823,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bottomToolsSheetOcr => 'OCR';
 
   @override
-  String get bottomToolsSheetClearContext => 'Clear Context';
+  String get bottomToolsSheetIsolateContext => 'Isolate Context';
+
+  @override
+  String get bottomToolsSheetRestoreContext => 'Restore Context';
 
   @override
   String get compressContext => 'Compress Context';
@@ -832,7 +835,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get compressContextDesc => 'Summarize and start a new chat';
 
   @override
-  String get clearContextDesc => 'Mark a context boundary';
+  String get bottomToolsSheetIsolateContextDesc =>
+      'Mark a context boundary: earlier messages stay in the chat but are no longer sent to the model';
+
+  @override
+  String get bottomToolsSheetRestoreContextDesc =>
+      'Remove the boundary so the model can see the earlier messages again';
 
   @override
   String get contextManagement => 'Context Management';
@@ -1182,7 +1190,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homePageDone => 'Done';
 
   @override
-  String get homePageClearContext => 'Clear Context';
+  String get homePageIsolateContext => 'Isolated Context';
 
   @override
   String get generationInterrupted => 'Interrupted';
@@ -1221,11 +1229,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homePageSelectMessagesToShare => 'Select messages';
-
-  @override
-  String homePageClearContextWithCount(String actual, String configured) {
-    return 'Clear ($actual/$configured)';
-  }
 
   @override
   String get titleForLocale => 'New Chat';

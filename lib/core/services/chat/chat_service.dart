@@ -943,10 +943,12 @@ class ChatService extends ChangeNotifier {
     return moved;
   }
 
-  Future<Conversation?> toggleTruncateAtTail(
-    String conversationId, {
-    String? defaultTitle,
-  }) async {
+  /// 切換對話的上下文分界點（非破壞性）。
+  ///
+  /// 把 `truncateIndex` 設成訊息總數＝把目前所有訊息排除在 API 上下文之外
+  /// （模型不再參考它們，但訊息、版本與對話標題都原封不動）；邊界已經在尾端時
+  /// 再呼叫一次＝設回 -1，恢復完整歷史給下一次請求。
+  Future<Conversation?> toggleTruncateAtTail(String conversationId) async {
     if (!_initialized) await init();
     if (_draftConversations.containsKey(conversationId)) {
       final draft = _draftConversations[conversationId]!;
@@ -954,7 +956,6 @@ class ChatService extends ChangeNotifier {
       draft.truncateIndex = (draft.truncateIndex == lastIndexPlusOne)
           ? -1
           : lastIndexPlusOne;
-      if ((defaultTitle ?? '').isNotEmpty) draft.title = defaultTitle!;
       draft.updatedAt = DateTime.now();
       notifyListeners();
       return draft;
@@ -966,9 +967,6 @@ class ChatService extends ChangeNotifier {
     final newValue = (conversation.truncateIndex == lastIndexPlusOne)
         ? -1
         : lastIndexPlusOne;
-    if ((defaultTitle ?? '').isNotEmpty) {
-      await _storage!.renameConversation(conversationId, defaultTitle!);
-    }
     await _storage!.setConversationIndexes(
       conversationId,
       truncateIndex: newValue,

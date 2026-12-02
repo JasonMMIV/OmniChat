@@ -63,7 +63,7 @@ void main() {
     );
     expect(find.text('12.3k / 200.0k'), findsOneWidget);
     expect(find.byIcon(Lucide.package2), findsOneWidget);
-    expect(find.byIcon(Lucide.Eraser), findsOneWidget);
+    expect(find.byIcon(Lucide.SeparatorHorizontal), findsOneWidget);
   });
 
   testWidgets('header is absent when there is no snapshot; options intact',
@@ -73,7 +73,7 @@ void main() {
     );
     expect(find.textContaining('Token'), findsNothing);
     expect(find.byIcon(Lucide.package2), findsOneWidget);
-    expect(find.byIcon(Lucide.Eraser), findsOneWidget);
+    expect(find.byIcon(Lucide.SeparatorHorizontal), findsOneWidget);
   });
 
   testWidgets('header shows used / ... while the window is unknown',
@@ -93,7 +93,7 @@ void main() {
     expect(find.text('6.6k / ...'), findsOneWidget);
     expect(find.textContaining('%'), findsNothing);
     expect(find.byIcon(Lucide.package2), findsOneWidget);
-    expect(find.byIcon(Lucide.Eraser), findsOneWidget);
+    expect(find.byIcon(Lucide.SeparatorHorizontal), findsOneWidget);
   });
 
   testWidgets('option callbacks still fire with a header present',
@@ -108,7 +108,7 @@ void main() {
     await tester.tap(find.byIcon(Lucide.package2));
     await tester.pump();
     expect(compressed, isTrue);
-    await tester.tap(find.byIcon(Lucide.Eraser));
+    await tester.tap(find.byIcon(Lucide.SeparatorHorizontal));
     await tester.pump();
     expect(cleared, isTrue);
   });

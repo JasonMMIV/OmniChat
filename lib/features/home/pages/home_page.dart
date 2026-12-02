@@ -1315,6 +1315,7 @@ class _HomePageState extends State<HomePage>
       onVoiceChat: _startVoiceChat,
       onToggleAiTeam: _openAiTeamSettings,
       onClearContext: _controller.clearContext,
+      contextIsolated: _controller.isContextIsolated,
       onCompressContext: _handleDesktopCompressContext,
       onOpenContextManagement: _showContextManagementSheet,
       onRefreshContextUsage: _controller.refreshContextUsage,
@@ -1714,6 +1715,8 @@ class _HomePageState extends State<HomePage>
           child: ContextManagementSheet(
             contextUsage: _controller.contextUsage,
             clearLabel: _controller.clearContextLabel(),
+            clearDescription: _controller.clearContextDescription(),
+            clearIcon: _controller.clearContextIcon(),
             onCompress: () async {
               await Navigator.of(ctx).maybePop();
               if (!mounted) return;

@@ -19,6 +19,7 @@ Future<void> _pumpBar(
   VoidCallback? onRefreshContextUsage,
   bool showMoreButton = true,
   bool withOverflowActions = false,
+  bool contextIsolated = false,
 }) async {
   await tester.pumpWidget(
     MultiProvider(
@@ -34,6 +35,7 @@ Future<void> _pumpBar(
           body: ChatInputBar(
             contextUsage: usage,
             showMoreButton: showMoreButton,
+            contextIsolated: contextIsolated,
             onClearContext: () {},
             onCompressContext: () {},
             onOpenContextManagement: onOpenContextManagement,
@@ -154,8 +156,51 @@ void main() {
     // usage header — before the fix this tap was a silent no-op.
     expect(find.text('6.6k / 512.0k'), findsOneWidget);
     expect(find.text('Compress Context'), findsOneWidget);
-    expect(find.text('Clear Context'), findsOneWidget);
+    expect(find.text('Isolate Context'), findsOneWidget);
     expect(opened, isFalse);
+  });
+
+  testWidgets('desktop context menu offers isolate when nothing is isolated',
+      (tester) async {
+    tester.view.physicalSize = const Size(1000, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _pumpBar(
+      tester,
+      usage: null,
+      showMoreButton: false,
+      contextIsolated: false,
+    );
+
+    await tester.tap(find.byTooltip('Context Management'));
+    await tester.pumpAndSettle();
+    expect(find.text('Isolate Context'), findsOneWidget);
+    expect(find.text('Restore Context'), findsNothing);
+    expect(find.byIcon(Lucide.SeparatorHorizontal), findsOneWidget);
+  });
+
+  testWidgets(
+      'desktop context menu offers restore when the boundary sits at the tail',
+      (tester) async {
+    tester.view.physicalSize = const Size(1000, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await _pumpBar(
+      tester,
+      usage: null,
+      showMoreButton: false,
+      contextIsolated: true,
+    );
+
+    await tester.tap(find.byTooltip('Context Management'));
+    await tester.pumpAndSettle();
+    expect(find.text('Restore Context'), findsOneWidget);
+    expect(find.text('Isolate Context'), findsNothing);
+    expect(find.byIcon(Lucide.RotateCcw), findsOneWidget);
   });
 
   testWidgets('desktop context button refreshes usage before opening the menu', (

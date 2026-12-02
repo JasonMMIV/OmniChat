@@ -123,6 +123,47 @@ void main() {
       expect(api[1], {'role': 'assistant', 'content': 'yo'});
     });
 
+    test('a boundary at the tail slices the context to empty', () {
+      final service = ChatTurnService(chatService: TestChatService());
+      final conversation = Conversation(
+        title: 't',
+        messageIds: const ['m1', 'm2'],
+        truncateIndex: 2,
+      );
+      final api = service.buildApiMessages(
+        conversation: conversation,
+        messages: [
+          _msg('user', 'old question', conversation.id, id: 'm1'),
+          _msg('assistant', 'old answer', conversation.id, id: 'm2'),
+        ],
+        versionSelections: {},
+      );
+
+      // 隔離上下文 must isolate the voice path too: `<` here silently sent the
+      // whole history, contradicting the UI state.
+      expect(api, isEmpty);
+    });
+
+    test('a mid-history boundary starts the context at the boundary', () {
+      final service = ChatTurnService(chatService: TestChatService());
+      final conversation = Conversation(
+        title: 't',
+        messageIds: const ['m1', 'm2'],
+        truncateIndex: 1,
+      );
+      final api = service.buildApiMessages(
+        conversation: conversation,
+        messages: [
+          _msg('user', 'old question', conversation.id, id: 'm1'),
+          _msg('assistant', 'old answer', conversation.id, id: 'm2'),
+        ],
+        versionSelections: {},
+      );
+
+      expect(api, hasLength(1));
+      expect(api.single['content'], 'old answer');
+    });
+
     test('replays an artifact signature as a legacy wire carrier', () {
       final service = ChatTurnService(
         chatService: SignatureChatService(

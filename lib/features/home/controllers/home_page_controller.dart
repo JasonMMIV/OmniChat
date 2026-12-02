@@ -37,6 +37,7 @@ import '../../../core/services/stt/network_dictation_session.dart';
 import '../../../core/services/stt/network_stt.dart';
 import '../../voice_chat/services/platform_audio_setup.dart';
 import '../../voice_chat/services/stt_locale_resolver.dart';
+import '../../../icons/lucide_adapter.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/snackbar.dart';
 import '../../../utils/platform_utils.dart';
@@ -2337,14 +2338,34 @@ class HomePageController extends ChangeNotifier {
 
   String titleForLocale() => _titleForLocale(_context);
 
+  /// Whether the current conversation's context boundary sits at the tail —
+  /// the next `clearContext()` tap RESTORES the earlier messages.
+  ///
+  /// Single source of truth for the context-management UI (desktop anchored
+  /// menu + mobile sheet): both read the state from here so the label always
+  /// names the action the next tap performs.
+  bool get isContextIsolated => currentConversation?.isContextIsolated ?? false;
+
+  /// Context-management action label, following the toggle state.
   String clearContextLabel() {
     final l10n = AppLocalizations.of(_context)!;
-    return _viewModel.getClearContextLabel(
-      (actual, configured) =>
-          l10n.homePageClearContextWithCount(actual, configured),
-      l10n.homePageClearContext,
-    );
+    return isContextIsolated
+        ? l10n.bottomToolsSheetRestoreContext
+        : l10n.bottomToolsSheetIsolateContext;
   }
+
+  /// Context-management action description, following the toggle state.
+  String clearContextDescription() {
+    final l10n = AppLocalizations.of(_context)!;
+    return isContextIsolated
+        ? l10n.bottomToolsSheetRestoreContextDesc
+        : l10n.bottomToolsSheetIsolateContextDesc;
+  }
+
+  /// Context-management action icon, following the toggle state.
+  IconData clearContextIcon() => isContextIsolated
+      ? Lucide.RotateCcw
+      : Lucide.SeparatorHorizontal;
 
   String? currentStreamingMessageId() {
     for (int i = messages.length - 1; i >= 0; i--) {

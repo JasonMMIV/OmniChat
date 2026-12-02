@@ -591,14 +591,17 @@ class HomeViewModel extends ChangeNotifier {
   }
 
   /// Clear context (toggle truncate at tail).
+  ///
+  /// 非破壞性：只移動上下文分界點，訊息、版本與對話標題都不會被改動。
+  ///
+  /// 刻意不重建標題：舊訊息（與其自動生成的標題）仍是可辨識的歷史。注意自動
+  /// 標題機制只在標題仍是預設值時才會生成，所以保留的標題會沿用到使用者手動
+  /// 改名為止——這是「不摧毀使用者資料」的取捨。
   Future<void> clearContext() async {
     final convo = currentConversation;
     if (convo == null) return;
 
-    final updated = await _chatService.toggleTruncateAtTail(
-      convo.id,
-      defaultTitle: getTitleForLocale(_contextProvider),
-    );
+    final updated = await _chatService.toggleTruncateAtTail(convo.id);
     if (updated != null) {
       _chatController.updateCurrentConversation(updated);
       notifyListeners();
@@ -777,65 +780,6 @@ class HomeViewModel extends ChangeNotifier {
   /// Group messages by their groupId.
   Map<String, List<ChatMessage>> groupMessagesByGroup() {
     return _chatController.groupMessagesByGroup();
-  }
-
-  /// Get clear context label based on current state.
-  ///
-  /// 2026-10: `limitContextMessages` is always false after load (the 專案設定
-  /// entry that toggled it was removed), so `configured` is always 0 and the
-  /// count branch below is dormant — the label falls back to the default.
-  String getClearContextLabel(
-    String Function(String, String) withCountFormatter,
-    String defaultLabel,
-  ) {
-    final assistant = _contextProvider
-        .read<AssistantProvider>()
-        .currentAssistant;
-    final configured = (assistant?.limitContextMessages ?? false)
-        ? (assistant?.contextMessageSize ?? 0)
-        : 0;
-    final convo = currentConversation;
-    final completeMessages = convo != null
-        ? _chatService.getMessages(convo.id)
-        : const <ChatMessage>[];
-    final collapsed = collapseVersions(completeMessages);
-    final remaining = computeClearContextRemainingMessageCount(
-      completeMessages: completeMessages,
-      collapsedMessages: collapsed,
-      truncateIndex: currentConversation?.truncateIndex ?? -1,
-    );
-    if (configured > 0) {
-      final actual = remaining > configured ? configured : remaining;
-      return withCountFormatter(actual.toString(), configured.toString());
-    }
-    return defaultLabel;
-  }
-
-  static int computeClearContextRemainingMessageCount({
-    required List<ChatMessage> completeMessages,
-    required List<ChatMessage> collapsedMessages,
-    required int truncateIndex,
-  }) {
-    var safeTruncateIndex = truncateIndex;
-    if (safeTruncateIndex < 0 || safeTruncateIndex > completeMessages.length) {
-      safeTruncateIndex = 0;
-    }
-    final firstIndexByGroup = <String, int>{};
-    for (var i = 0; i < completeMessages.length; i++) {
-      final groupId = completeMessages[i].groupId ?? completeMessages[i].id;
-      firstIndexByGroup.putIfAbsent(groupId, () => i);
-    }
-
-    var remaining = 0;
-    for (final message in collapsedMessages) {
-      if (message.content.trim().isEmpty) continue;
-      final groupId = message.groupId ?? message.id;
-      final firstIndex = firstIndexByGroup[groupId];
-      if (firstIndex != null && firstIndex >= safeTruncateIndex) {
-        remaining++;
-      }
-    }
-    return remaining;
   }
 
   // ============================================================================

@@ -53,6 +53,18 @@ class Conversation extends HiveObject {
   @HiveField(12)
   int compactBeforeIndex;
 
+  /// Whether the context boundary (`truncateIndex`) sits exactly at the
+  /// current tail — every existing message is excluded from the API context,
+  /// so the next `ChatService.toggleTruncateAtTail` call RESTORES them
+  /// (「解除隔離」) instead of isolating more.
+  ///
+  /// This is exactly the toggle's own condition
+  /// (`truncateIndex == messageIds.length`), so the label always names the
+  /// action the next tap performs. A mid-history boundary reads as not
+  /// isolated because the next tap moves it to the tail (isolating more).
+  bool get isContextIsolated =>
+      truncateIndex >= 0 && truncateIndex == messageIds.length;
+
   Conversation({
     String? id,
     required this.title,

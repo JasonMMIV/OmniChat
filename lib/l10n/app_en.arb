@@ -336,10 +336,12 @@
   "bottomToolsSheetUpload": "Upload",
   "instructionInjectionTitle": "Instruction Injection",
   "bottomToolsSheetOcr": "OCR",
-  "bottomToolsSheetClearContext": "Clear Context",
+  "bottomToolsSheetIsolateContext": "Isolate Context",
+  "bottomToolsSheetRestoreContext": "Restore Context",
   "compressContext": "Compress Context",
   "compressContextDesc": "Summarize and start a new chat",
-  "clearContextDesc": "Mark a context boundary",
+  "bottomToolsSheetIsolateContextDesc": "Mark a context boundary: earlier messages stay in the chat but are no longer sent to the model",
+  "bottomToolsSheetRestoreContextDesc": "Remove the boundary so the model can see the earlier messages again",
   "contextManagement": "Context Management",
   "compressingContext": "Compressing context...",
   "compressContextFailed": "Failed to compress context",
@@ -480,7 +482,7 @@
   "bottomToolsSheetPromptHint": "Enter prompt",
   "bottomToolsSheetSave": "Save",
   "homePageDone": "Done",
-  "homePageClearContext": "Clear Context",
+  "homePageIsolateContext": "Isolated Context",
   "generationInterrupted": "Interrupted",
   "streamRetryInProgress": "Network issue — retrying {attempt} of {max}…",
   "streamRetrySilentInProgress": "Connection lost — retrying {attempt} of {max}…",
@@ -498,17 +500,6 @@
   },
   "desktopTtsPleaseAddProvider": "Add TTS provider",
   "homePageSelectMessagesToShare": "Select messages",
-  "homePageClearContextWithCount": "Clear ({actual}/{configured})",
-  "@homePageClearContextWithCount": {
-    "placeholders": {
-      "actual": {
-        "type": "String"
-      },
-      "configured": {
-        "type": "String"
-      }
-    }
-  },
   "titleForLocale": "New Chat",
   "homePageDefaultAssistant": "Project",
   "liveApiConfigTitle": "Live API Configuration",

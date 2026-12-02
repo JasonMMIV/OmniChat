@@ -1661,11 +1661,17 @@ abstract class AppLocalizations {
   /// **'OCR'**
   String get bottomToolsSheetOcr;
 
-  /// No description provided for @bottomToolsSheetClearContext.
+  /// No description provided for @bottomToolsSheetIsolateContext.
   ///
   /// In en, this message translates to:
-  /// **'Clear Context'**
-  String get bottomToolsSheetClearContext;
+  /// **'Isolate Context'**
+  String get bottomToolsSheetIsolateContext;
+
+  /// No description provided for @bottomToolsSheetRestoreContext.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore Context'**
+  String get bottomToolsSheetRestoreContext;
 
   /// No description provided for @compressContext.
   ///
@@ -1679,11 +1685,17 @@ abstract class AppLocalizations {
   /// **'Summarize and start a new chat'**
   String get compressContextDesc;
 
-  /// No description provided for @clearContextDesc.
+  /// No description provided for @bottomToolsSheetIsolateContextDesc.
   ///
   /// In en, this message translates to:
-  /// **'Mark a context boundary'**
-  String get clearContextDesc;
+  /// **'Mark a context boundary: earlier messages stay in the chat but are no longer sent to the model'**
+  String get bottomToolsSheetIsolateContextDesc;
+
+  /// No description provided for @bottomToolsSheetRestoreContextDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the boundary so the model can see the earlier messages again'**
+  String get bottomToolsSheetRestoreContextDesc;
 
   /// No description provided for @contextManagement.
   ///
@@ -2363,11 +2375,11 @@ abstract class AppLocalizations {
   /// **'Done'**
   String get homePageDone;
 
-  /// No description provided for @homePageClearContext.
+  /// No description provided for @homePageIsolateContext.
   ///
   /// In en, this message translates to:
-  /// **'Clear Context'**
-  String get homePageClearContext;
+  /// **'Isolated Context'**
+  String get homePageIsolateContext;
 
   /// No description provided for @generationInterrupted.
   ///
@@ -2428,12 +2440,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Select messages'**
   String get homePageSelectMessagesToShare;
-
-  /// No description provided for @homePageClearContextWithCount.
-  ///
-  /// In en, this message translates to:
-  /// **'Clear ({actual}/{configured})'**
-  String homePageClearContextWithCount(String actual, String configured);
 
   /// No description provided for @titleForLocale.
   ///
