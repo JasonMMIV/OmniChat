@@ -22,6 +22,7 @@ class ContextManagementSheet extends StatelessWidget {
     this.clearIcon,
     this.contextUsage,
     this.contextCheckpoints = const <ContextCheckpoint>[],
+    this.onRefreshRecentChats,
     this.onEditCheckpoint,
     this.onRestoreOriginalCheckpoint,
     this.onRecompressCheckpoint,
@@ -32,6 +33,10 @@ class ContextManagementSheet extends StatelessWidget {
 
   final VoidCallback? onCompress;
   final VoidCallback? onClear;
+
+  /// Drops this conversation's frozen `<recent_chats>` snapshot so the next
+  /// request rebuilds it. Absent when there is no current conversation.
+  final VoidCallback? onRefreshRecentChats;
 
   /// Label of the isolate/restore row. Pass [clearLabel], [clearDescription]
   /// and [clearIcon] together (see `HomePageController.clearContext*`); each
@@ -154,6 +159,18 @@ class ContextManagementSheet extends StatelessWidget {
             onRestoreCheckpoint: onRestoreCheckpoint,
             onDeleteCheckpoint: onDeleteCheckpoint,
           ),
+          if (onRefreshRecentChats != null) ...[
+            _OptionRow(
+              icon: Lucide.RotateCcw,
+              label: l10n.contextManagementRefreshRecentChats,
+              description: l10n.contextManagementRefreshRecentChatsDesc,
+              onTap: () {
+                Haptics.light();
+                onRefreshRecentChats?.call();
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
           _OptionRow(
             icon: Lucide.package2,
             label: l10n.compressContext,

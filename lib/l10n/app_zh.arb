@@ -639,6 +639,9 @@
   "checkpointCardDeleteConfirmBody": "将永久移除此检查点；原始消息不受影响。",
   "contextManagementCheckpointsTitle": "上下文检查点",
   "contextManagementNoCheckpoints": "尚无手动压缩检查点",
+  "contextManagementRefreshRecentChats": "刷新历史参考",
+  "contextManagementRefreshRecentChatsDesc": "下一条消息将重新创建此对话冻结的历史参考目录",
+  "contextManagementRefreshRecentChatsDone": "已清除历史参考快照，将在下一条消息重新创建。",
   "contextManagementSuggestCompress": "上下文再次接近上限，建议执行压缩。",
   "settingsCompressThinkingTitle": "压缩时启用思考",
   "settingsCompressThinkingDesc": "默认关闭；部分第三方 gateway 会拒绝公用调用的 thinking 参数。",
@@ -1872,6 +1875,23 @@
   "logViewerOpenFolder": "打开日志目录",
   "assistantEditManageSummariesTitle": "管理摘要",
   "assistantEditSummaryEmpty": "暂无摘要",
+  "assistantEditSummaryClearSnapshots": "清除历史参考快照",
+  "assistantEditSummarySnapshotsCleared": "已清除 {count} 份历史参考快照，下一条消息将重新创建。",
+  "@assistantEditSummarySnapshotsCleared": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "assistantEditSummaryGeneratedAt": "更新于 {date}",
+  "@assistantEditSummaryGeneratedAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "assistantEditSummaryDialogTitle": "编辑摘要",
   "assistantEditSummaryDialogHint": "输入摘要内容",
   "assistantEditDeleteSummaryTitle": "清除摘要",
@@ -2413,6 +2433,8 @@
   "toolNameSearchWeb": "联网搜索",
   "toolNameWebFetch": "读取网页",
   "toolNameSkill": "加载技能",
+  "toolNameRecentChatsSearch": "搜索历史对话",
+  "toolNameRecentChatsRead": "读取历史对话",
   "toolNameBuiltinSearch": "模型内置搜索",
   "toolNameIllustrate": "生成图片",
   "toolGroupRead": "读取与查看",

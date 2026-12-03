@@ -51,6 +51,8 @@ import '../../../core/models/skill.dart';
 import '../../../core/models/memory_entry.dart';
 import '../../../core/services/memory/memory_tool_handler.dart';
 import '../../../core/services/memory/memory_tools.dart';
+import '../../../core/services/chat/recent_chats_tool_handler.dart';
+import '../../../core/services/chat/recent_chats_tools.dart';
 import 'file_workspace_prompt.dart';
 
 /// 工具调用处理服务
@@ -375,6 +377,16 @@ class ToolHandlerService {
           allowScopeParameter: allowsMemoryToolScope(assistant),
         ),
       );
+    }
+
+    // Cross-conversation reference tools (evaluation C′ §5.5). Fail-closed:
+    // the assistant opted in AND the model advertises tools. A non-tool model
+    // keeps only the frozen snapshot and is never told these exist.
+    if (RecentChatsTools.shouldRegister(
+      enabledForAssistant: assistant?.enableRecentChatsReference == true,
+      supportsTools: supportsTools,
+    )) {
+      toolDefs.addAll(RecentChatsTools.definitions());
     }
 
     // P1-3 + tool toggles: the planning (write_todos) and decision
@@ -1416,6 +1428,28 @@ class ToolHandlerService {
         final memoryResult = await handleMemoryToolCall(name, args, assistant);
         if (memoryResult != null) {
           return memoryResult;
+        }
+
+        // Cross-conversation reference tools (read-only, same-assistant
+        // scope, current conversation excluded).
+        if (RecentChatsToolHandler.handles(name)) {
+          if (assistant?.enableRecentChatsReference != true) {
+            return jsonEncode(<String, dynamic>{
+              'type': 'tool_error',
+              'error': 'tool_disabled',
+              'message':
+                  'Recent chats reference is disabled for this assistant.',
+              'tool': name,
+            });
+          }
+          final recentChatsResult = await RecentChatsToolHandler.handle(
+            name,
+            args,
+            chatService: chatService,
+            assistantId: assistant?.id ?? '',
+            currentConversationId: conversationId,
+          );
+          if (recentChatsResult != null) return recentChatsResult;
         }
 
         // MCP tools

@@ -12,11 +12,13 @@ import '../../../core/providers/assistant_provider.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/services/chat/chat_service.dart';
+import '../../../core/services/chat/recent_chats_digest_scheduler.dart';
 import '../../../core/services/chat/turn_queue/turn_queue.dart';
 import '../../chat/widgets/chat_message_widget.dart' show ToolUIPart;
 import '../services/compression_service.dart';
 import '../services/message_builder_service.dart';
 import '../services/message_generation_service.dart';
+import '../services/recent_chats_service.dart';
 import 'chat_actions.dart';
 import 'chat_controller.dart';
 import 'generation_controller.dart';
@@ -105,6 +107,18 @@ class HomeViewModel extends ChangeNotifier {
     );
     _compressionService.addListener(_onCompressionChanged);
 
+    // Cross-conversation reference digest pipeline (evaluation C′ §5.6).
+    // Turn end only schedules a 120 s idle debounce; app background and
+    // conversation switch flush it. The scheduler is pure Dart so the
+    // debounce contract is unit-testable.
+    _recentChatsService = RecentChatsService(
+      chatService: chatService,
+      contextProvider: contextProvider,
+    );
+    _recentChatsDigestScheduler = RecentChatsDigestScheduler(
+      run: _runRecentChatsDigest,
+    );
+
     // Wire up callbacks
     _chatActions.onMessagesChanged = _onMessagesChanged;
     _chatActions.onLoadingChanged = _onLoadingChanged;
@@ -138,6 +152,9 @@ class HomeViewModel extends ChangeNotifier {
   final BuildContext _contextProvider;
   late final ChatActions _chatActions;
   late final ContextCompressionService _compressionService;
+  late final RecentChatsService _recentChatsService;
+  late final RecentChatsDigestScheduler _recentChatsDigestScheduler;
+  bool _recentChatsBackfillStarted = false;
 
   /// P1-3: expose ChatActions for the ask_user resume path.
   ChatActions get chatActions => _chatActions;
@@ -270,8 +287,10 @@ class HomeViewModel extends ChangeNotifier {
   }
 
   void _onMaybeGenerateSummary(String conversationId) {
-    // Trigger summary generation asynchronously
-    _maybeGenerateSummaryFor(conversationId);
+    // Idle-debounced digest: never rewrite the digest mid-conversation, so
+    // other conversations referencing this one keep their frozen snapshot
+    // (and their provider prefix cache).
+    _recentChatsDigestScheduler.schedule(conversationId);
   }
 
   void _onStreamFinished() {
@@ -296,6 +315,7 @@ class HomeViewModel extends ChangeNotifier {
     _chatService.removeListener(_onChatServiceChanged);
     _compressionService.removeListener(_onCompressionChanged);
     _compressionService.dispose();
+    _recentChatsDigestScheduler.dispose();
     _chatActions.dispose();
     super.dispose();
   }
@@ -511,6 +531,14 @@ class HomeViewModel extends ChangeNotifier {
 
     if (currentConversation?.id == id) return;
 
+    // Leaving a conversation flushes its pending idle digest (evaluation
+    // §5.6). No-op when nothing is pending.
+    final previousId = currentConversation?.id;
+    if (previousId != null) {
+      // Fire-and-forget: switching must not wait on a model call.
+      unawaited(_recentChatsDigestScheduler.flush(previousId));
+    }
+
     await _chatService.ensureConversationLoaded(id);
     _chatService.setCurrentConversation(id);
     final convo = _chatService.getConversation(id);
@@ -526,6 +554,11 @@ class HomeViewModel extends ChangeNotifier {
   Future<void> createNewConversation() async {
     // Flush current conversation progress before creating new
     await _chatActions.flushConversationProgress(currentConversation);
+
+    final previousId = currentConversation?.id;
+    if (previousId != null) {
+      unawaited(_recentChatsDigestScheduler.flush(previousId));
+    }
 
     final ap = _contextProvider.read<AssistantProvider>();
     final assistantId = ap.currentAssistantId;
@@ -1007,104 +1040,42 @@ class HomeViewModel extends ChangeNotifier {
   // Summary Generation
   // ============================================================================
 
-  /// Generate summary for a conversation if conditions are met.
-  /// Triggers every 5 new messages since last summary.
-  Future<void> _maybeGenerateSummaryFor(String conversationId) async {
-    final convo = _chatService.getConversation(conversationId);
-    if (convo == null) return;
+  /// Flushes every pending idle digest immediately (app background / leaving
+  /// the conversation).
+  Future<void> flushRecentChatsDigests() =>
+      _recentChatsDigestScheduler.flushAll();
 
-    final msgCount = convo.messageIds.length;
-    // Only generate summary every 5 new messages
-    if (msgCount == 0 || msgCount - convo.lastSummarizedMessageCount < 5)
-      return;
-
-    final settings = _contextProvider.read<SettingsProvider>();
-    final assistantProvider = _contextProvider.read<AssistantProvider>();
-
-    // Get assistant for this conversation
-    final assistant = convo.assistantId != null
-        ? assistantProvider.getById(convo.assistantId!)
-        : assistantProvider.currentAssistant;
-
-    // Only generate summary if assistant has recent chats reference enabled
-    if (assistant?.enableRecentChatsReference != true) return;
-
-    // Use summary model if configured, else fall back to title model, then current model
-    final provKey =
-        settings.summaryModelProvider ??
-        settings.titleModelProvider ??
-        assistant?.chatModelProvider ??
-        settings.currentModelProvider;
-    final mdlId =
-        settings.summaryModelId ??
-        settings.titleModelId ??
-        assistant?.chatModelId ??
-        settings.currentModelId;
-    if (provKey == null || mdlId == null) return;
-
-    final cfg = settings.getProviderConfig(provKey);
-
-    // Get all messages and filter user messages
-    final msgs = _chatService.getMessages(convo.id);
-    final allUserMsgs = msgs
-        .where((m) => m.role == 'user' && m.content.trim().isNotEmpty)
-        .toList();
-
-    if (allUserMsgs.isEmpty) return;
-
-    // Get previous summary (empty string if first time)
-    final previousSummary = (convo.summary ?? '').trim();
-
-    // Get only the recent user messages since last summarization
-    // Calculate how many user messages were in the last summarized state
-    final lastSummarizedMsgCount = (convo.lastSummarizedMessageCount < 0)
-        ? 0
-        : convo.lastSummarizedMessageCount;
-    final msgsAtLastSummary = msgs.take(lastSummarizedMsgCount).toList();
-    final userMsgsAtLastSummary = msgsAtLastSummary
-        .where((m) => m.role == 'user' && m.content.trim().isNotEmpty)
-        .length;
-
-    // Get new user messages since last summary
-    final newUserMsgs = allUserMsgs.skip(userMsgsAtLastSummary).toList();
-    if (newUserMsgs.isEmpty) return;
-
-    final recentMessages = newUserMsgs
-        .map((m) => m.content.trim())
-        .join('\n\n');
-
-    // Truncate if too long
-    final content = recentMessages.length > 2000
-        ? recentMessages.substring(0, 2000)
-        : recentMessages;
-
-    final prompt = settings.summaryPrompt
-        .replaceAll('{previous_summary}', previousSummary)
-        .replaceAll('{user_messages}', content);
-
+  /// Startup catch-up: a throttled pass over recent conversations whose
+  /// digest is behind (max 4, newest first). 429 or any error aborts the
+  /// batch so a limited API key never stalls startup.
+  Future<void> maybeBackfillRecentChatsDigests() async {
+    if (_recentChatsBackfillStarted) return;
+    _recentChatsBackfillStarted = true;
     try {
-      final summary = (await ChatApiService.generateText(
-        config: cfg,
-        modelId: mdlId,
-        prompt: prompt,
-        sessionId: convo.id,
-      )).trim();
+      await _recentChatsService.backfill();
+    } catch (_) {}
+  }
 
-      if (summary.isNotEmpty) {
-        await _chatService.updateConversationSummary(
-          convo.id,
-          summary,
-          msgCount,
-        );
-        if (currentConversation?.id == convo.id) {
-          _chatController.updateCurrentConversation(
-            _chatService.getConversation(convo.id),
-          );
-          notifyListeners();
-        }
+  /// Single-conversation refresh: drops this conversation's frozen directory;
+  /// the next request rebuilds it.
+  Future<bool> refreshRecentChatsSnapshot(String conversationId) =>
+      _recentChatsService.refreshSnapshot(conversationId);
+
+  /// Assistant-level purge used by the summary-management settings page.
+  Future<int> clearRecentChatsSnapshotsForAssistant(String assistantId) =>
+      _recentChatsService.clearSnapshotsForAssistant(assistantId);
+
+  /// Scheduler callback: generate, then refresh the open conversation so the
+  /// summary list / digest timestamp do not stay stale in the UI.
+  Future<void> _runRecentChatsDigest(String conversationId) async {
+    final outcome = await _recentChatsService.generateDigest(conversationId);
+    if (outcome != RecentChatsDigestOutcome.generated) return;
+    if (currentConversation?.id == conversationId) {
+      final updated = _chatService.getConversation(conversationId);
+      if (updated != null) {
+        _chatController.updateCurrentConversation(updated);
       }
-    } catch (_) {
-      // Keep old summary on failure, ignore silently
+      notifyListeners();
     }
   }
 

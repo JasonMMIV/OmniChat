@@ -175,7 +175,8 @@ class ChatActions {
   /// Called when stream finishes and title may need to be generated.
   void Function(String conversationId)? onMaybeGenerateTitle;
 
-  /// Called when summary may need to be generated (every N messages).
+  /// Called at a turn end so the idle digest can be scheduled (debounced; the
+  /// digest is never rewritten mid-conversation).
   void Function(String conversationId)? onMaybeGenerateSummary;
 
   /// Called to schedule inline image sanitization.

@@ -14,6 +14,9 @@ import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/user_provider.dart';
 import '../../../core/services/chat/chat_service.dart';
 import '../../../core/services/chat/compression/context_projection.dart';
+import '../../../core/services/chat/recent_chats_snapshot.dart';
+import '../../../core/services/chat/recent_chats_snapshot_store.dart';
+import '../../../core/services/agent/compaction/compaction_trigger.dart';
 import '../../../core/services/chat/document_text_extractor.dart';
 import '../../../core/services/chat/prompt_transformer.dart';
 import '../../../core/services/chat/tool_replay.dart';
@@ -194,9 +197,14 @@ class MessageBuilderService {
     required this.contextProvider,
     this.ocrHandler,
     this.geminiThoughtSignatureHandler,
-  });
+    RecentChatsSnapshotStore? recentChatsStore,
+  }) : recentChatsStore = recentChatsStore ?? RecentChatsSnapshotStore.instance;
 
   final ChatService chatService;
+
+  /// Device-local sidecar for frozen `<recent_chats>` snapshots. Injectable
+  /// so the rebuild contract can be tested without Hive.
+  final RecentChatsSnapshotStore recentChatsStore;
 
   /// Build context (used for accessing providers via context.read)
   final BuildContext contextProvider;
@@ -782,17 +790,21 @@ class MessageBuilderService {
     }
   }
 
-  /// Inject the long-term memory block and the recent-chats reference into
-  /// apiMessages.
+  /// Inject the long-term memory block into apiMessages.
   ///
   /// Deterministic block assembly (M2-3): the injected text only changes when
   /// a memory changes, never per turn. Tool instructions are only appended
   /// when the target model supports tools (M1-3) — the memory body itself is
   /// still injected as reference data.
-  Future<void> injectMemoryAndRecentChats(
+  ///
+  /// Recent-chats reference is deliberately NOT part of this method any more:
+  /// it is a frozen, late-positioned block rendered by
+  /// [renderRecentChatsSnapshot] after the workspace file map (evaluation C′
+  /// §5.2). Keeping the two apart is what stops a changing directory from
+  /// invalidating the memory/search/instruction prefix.
+  Future<void> injectMemory(
     List<Map<String, dynamic>> apiMessages,
     Assistant? assistant, {
-    String? currentConversationId,
     SettingsProvider? settings,
     bool supportsTools = false,
   }) async {
@@ -830,44 +842,135 @@ class MessageBuilderService {
         );
       }
     }
-    if (assistant?.enableRecentChatsReference == true) {
-      try {
-        final chats = chatService.getAllConversations();
-        final relevantChats = chats
-            .where(
-              (c) =>
-                  c.assistantId == assistant!.id &&
-                  c.id != currentConversationId,
-            )
-            .where((c) => c.title.trim().isNotEmpty)
-            .take(10)
-            .toList();
-        if (relevantChats.isNotEmpty) {
-          final sb = StringBuffer();
-          sb.writeln('<recent_chats>');
-          sb.writeln('这是用户最近的一些对话标题和摘要，你可以参考这些内容了解用户偏好和关注点');
-          for (final c in relevantChats) {
-            sb.writeln('<conversation>');
-            // Format: timestamp: title || summary
-            final timestamp = c.updatedAt.toIso8601String().substring(0, 10);
-            final title = c.title.trim();
-            final summary = (c.summary ?? '').trim();
-            if (summary.isNotEmpty) {
-              sb.writeln('  $timestamp: $title || $summary');
-            } else {
-              sb.writeln('  $timestamp: $title');
+  }
+
+  /// Render (or reuse) the frozen `<recent_chats>` directory for this
+  /// conversation.
+  ///
+  /// The returned string is byte-identical for every turn of a conversation
+  /// until one of these fires: first assembly, assistant change, tool-support
+  /// change, or the provider prefix cache is already cold (≥30 min since the
+  /// last successful request). Never a wall-clock timer and never the
+  /// conversation's own `updatedAt` — both would churn mid-conversation.
+  ///
+  /// Returns null when the assistant has the feature off, there is no
+  /// conversation, or no other conversation qualifies.
+  Future<String?> renderRecentChatsSnapshot(
+    Assistant? assistant, {
+    String? currentConversationId,
+    List<ChatMessage> messages = const <ChatMessage>[],
+    bool supportsTools = false,
+
+    /// Reuse the frozen snapshot without ever rebuilding or persisting it.
+    /// Manual compression uses this to keep its system prefix byte-identical
+    /// to the chat request (Layer-1 cache) while a different compression model
+    /// must not overwrite the chat conversation's directory.
+    bool readOnly = false,
+  }) async {
+    final assistantRef = assistant;
+    if (assistantRef == null || !assistantRef.enableRecentChatsReference) {
+      return null;
+    }
+    final conversationId = currentConversationId;
+    if (conversationId == null || conversationId.isEmpty) return null;
+
+    try {
+      final cached = await recentChatsStore.loadSnapshot(conversationId);
+      if (readOnly) {
+        // No cache → no directory. A snapshot built for another assistant or
+        // another tool-support verdict is not reusable; omitting it is safer
+        // than injecting a stale/foreign directory.
+        if (cached == null) return null;
+        if (cached.assistantId != assistantRef.id) return null;
+        if (cached.supportsTools != supportsTools) return null;
+        return cached.rendered;
+      }
+      final lastSuccess = latestSuccessfulRequestAt(messages);
+      final rebuild = shouldRebuildRecentChatsSnapshot(
+        cached: cached,
+        assistantId: assistantRef.id,
+        supportsTools: supportsTools,
+        lastSuccessfulRequestAt: lastSuccess,
+        now: DateTime.now(),
+        cacheExpiryIdleThreshold: cacheExpiryIdleThreshold,
+      );
+      if (!rebuild && cached != null) return cached.rendered;
+
+      // Explicit order (evaluation appendix D): `listConversations` currently
+      // sorts by updatedAt desc, but the directory must not depend on that
+      // implicit storage contract.
+      final ranked =
+          chatService
+              .getAllConversations()
+              .where(
+                (c) =>
+                    c.assistantId == assistantRef.id &&
+                    c.id != conversationId &&
+                    c.title.trim().isNotEmpty,
+              )
+              .toList()
+            ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+
+      final entries = <RecentChatsEntry>[];
+      for (final conversation in ranked) {
+        if (entries.length >= 6) break;
+        var digest = (conversation.summary ?? '').trim();
+        var partial = false;
+        if (digest.isEmpty) {
+          // §5.7: Conversation.summary (whole conversation) > active
+          // checkpoint (head-only, marked partial) > title only.
+          try {
+            for (final checkpoint in chatService.getContextCheckpoints(
+              conversation.id,
+            )) {
+              if (!checkpoint.isActive) continue;
+              final summary = checkpoint.summary.trim();
+              if (summary.isNotEmpty) {
+                digest = summary;
+                partial = true;
+              }
+              break;
             }
-            sb.writeln('</conversation>');
-          }
-          sb.writeln('</recent_chats>');
-          appendToSystemMessage(apiMessages, sb.toString());
+          } catch (_) {}
         }
-      } catch (e, st) {
-        FlutterLogger.log(
-          'Recent chats injection failed: $e\n$st',
-          tag: 'memory-injection',
+        entries.add(
+          RecentChatsEntry(
+            id: conversation.id,
+            title: conversation.title,
+            date: conversation.updatedAt,
+            digest: digest,
+            partial: partial,
+          ),
         );
       }
+
+      // Nothing to reference: do not persist an empty snapshot (an empty
+      // rendered string is indistinguishable from a corrupt record). The
+      // metadata read is cheap; the next turn simply tries again.
+      if (entries.isEmpty) return null;
+
+      final rendered = renderRecentChatsEntries(
+        entries: entries,
+        supportsTools: supportsTools,
+      );
+      await recentChatsStore.saveSnapshot(
+        RecentChatsSnapshot(
+          conversationId: conversationId,
+          rendered: rendered,
+          sourceHash: recentChatsSourceHash(entries),
+          builtAt: DateTime.now(),
+          assistantId: assistantRef.id,
+          supportsTools: supportsTools,
+          entryCount: entries.length,
+        ),
+      );
+      return rendered;
+    } catch (e, st) {
+      FlutterLogger.log(
+        'Recent chats snapshot failed: $e\n$st',
+        tag: 'recent-chats',
+      );
+      return null;
     }
   }
 

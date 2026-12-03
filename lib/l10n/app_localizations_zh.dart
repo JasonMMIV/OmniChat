@@ -555,6 +555,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get assistantEditSummaryEmpty => '暂无摘要';
 
   @override
+  String get assistantEditSummaryClearSnapshots => '清除历史参考快照';
+
+  @override
+  String assistantEditSummarySnapshotsCleared(int count) {
+    return '已清除 $count 份历史参考快照，下一条消息将重新创建。';
+  }
+
+  @override
+  String assistantEditSummaryGeneratedAt(String date) {
+    return '更新于 $date';
+  }
+
+  @override
   String get assistantEditDeleteSummaryTitle => '清除摘要';
 
   @override
@@ -1057,6 +1070,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get contextManagementNoCheckpoints => '尚无手动压缩检查点';
+
+  @override
+  String get contextManagementRefreshRecentChats => '刷新历史参考';
+
+  @override
+  String get contextManagementRefreshRecentChatsDesc =>
+      '下一条消息将重新创建此对话冻结的历史参考目录';
+
+  @override
+  String get contextManagementRefreshRecentChatsDone =>
+      '已清除历史参考快照，将在下一条消息重新创建。';
 
   @override
   String get contextManagementSuggestCompress => '上下文再次接近上限，建议执行压缩。';
@@ -7063,6 +7087,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get toolNameSkill => '加载技能';
 
   @override
+  String get toolNameRecentChatsSearch => '搜索历史对话';
+
+  @override
+  String get toolNameRecentChatsRead => '读取历史对话';
+
+  @override
   String get toolNameBuiltinSearch => '模型内置搜索';
 
   @override
@@ -8021,6 +8051,19 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get assistantEditSummaryEmpty => '暂无摘要';
 
   @override
+  String get assistantEditSummaryClearSnapshots => '清除历史参考快照';
+
+  @override
+  String assistantEditSummarySnapshotsCleared(int count) {
+    return '已清除 $count 份历史参考快照，下一条消息将重新创建。';
+  }
+
+  @override
+  String assistantEditSummaryGeneratedAt(String date) {
+    return '更新于 $date';
+  }
+
+  @override
   String get assistantEditDeleteSummaryTitle => '清除摘要';
 
   @override
@@ -8517,6 +8560,17 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get contextManagementNoCheckpoints => '尚无手动压缩检查点';
+
+  @override
+  String get contextManagementRefreshRecentChats => '刷新历史参考';
+
+  @override
+  String get contextManagementRefreshRecentChatsDesc =>
+      '下一条消息将重新创建此对话冻结的历史参考目录';
+
+  @override
+  String get contextManagementRefreshRecentChatsDone =>
+      '已清除历史参考快照，将在下一条消息重新创建。';
 
   @override
   String get contextManagementSuggestCompress => '上下文再次接近上限，建议执行压缩。';
@@ -14418,6 +14472,12 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get toolNameSkill => '加载技能';
 
   @override
+  String get toolNameRecentChatsSearch => '搜索历史对话';
+
+  @override
+  String get toolNameRecentChatsRead => '读取历史对话';
+
+  @override
   String get toolNameBuiltinSearch => '模型内置搜索';
 
   @override
@@ -15382,6 +15442,19 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get assistantEditSummaryEmpty => '暫無摘要';
 
   @override
+  String get assistantEditSummaryClearSnapshots => '清除歷史參考快照';
+
+  @override
+  String assistantEditSummarySnapshotsCleared(int count) {
+    return '已清除 $count 份歷史參考快照，下一則訊息將重新建立。';
+  }
+
+  @override
+  String assistantEditSummaryGeneratedAt(String date) {
+    return '更新於 $date';
+  }
+
+  @override
   String get assistantEditDeleteSummaryTitle => '清除摘要';
 
   @override
@@ -15879,6 +15952,17 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get contextManagementNoCheckpoints => '尚無手動壓縮檢查點';
+
+  @override
+  String get contextManagementRefreshRecentChats => '重新整理歷史參考';
+
+  @override
+  String get contextManagementRefreshRecentChatsDesc =>
+      '下一則訊息將重新建立此對話凍結的歷史參考目錄';
+
+  @override
+  String get contextManagementRefreshRecentChatsDone =>
+      '已清除歷史參考快照，將於下一則訊息重新建立。';
 
   @override
   String get contextManagementSuggestCompress => '上下文再次接近上限，建議執行壓縮。';
@@ -21871,6 +21955,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get toolNameSkill => '載入技能';
+
+  @override
+  String get toolNameRecentChatsSearch => '搜尋歷史對話';
+
+  @override
+  String get toolNameRecentChatsRead => '讀取歷史對話';
 
   @override
   String get toolNameBuiltinSearch => '模型內建搜尋';

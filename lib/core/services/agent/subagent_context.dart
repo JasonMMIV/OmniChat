@@ -38,6 +38,10 @@ const Set<String> subagentContextExcludedToolNames = <String>{
   'create_memory',
   'edit_memory',
   'delete_memory',
+  // Cross-conversation reference is a parent-level capability (A4): a helper
+  // inherits neither the snapshot nor the tools that can read other chats.
+  'recent_chats_search',
+  'recent_chats_read',
 };
 
 const Set<String> _readInspectionTools = <String>{

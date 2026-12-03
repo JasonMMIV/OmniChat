@@ -27,6 +27,7 @@ import '../models/provider_oauth.dart';
 import '../models/workspace_config.dart';
 import '../models/memory_entry.dart';
 import '../services/memory/memory_block_builder.dart';
+import '../services/chat/recent_chats_prompts.dart';
 import '../services/agent/subagent_profiles.dart';
 import '../services/haptics.dart';
 import '../services/screen_wakelock.dart';
@@ -3131,22 +3132,14 @@ Do not interpret or translate—only transcribe and describe what is visually pr
       ? '${_summaryModelProvider!}::${_summaryModelId!}'
       : null;
 
-  static const String defaultSummaryPrompt = '''I will give you user messages from a conversation in the `<messages>` block.
-Generate or update a brief summary of the user's questions and intentions.
-
-1. The summary should be in the same language as the user messages
-2. Focus on the user's core questions and intentions
-3. Keep it under 100 characters
-4. Output the summary directly without any prefix
-5. If a previous summary exists, incorporate it with the new messages
-
-<previous_summary>
-{previous_summary}
-</previous_summary>
-
-<messages>
-{user_messages}
-</messages>''';
+  /// Digest prompt for cross-conversation reference (evaluation C′ §5.6).
+  ///
+  /// 200-300 dense characters, both roles, conclusions included. The
+  /// placeholders keep the legacy `{previous_summary}` / `{user_messages}`
+  /// names so user-customised prompts stored under `summary_prompt` continue
+  /// to receive data (the second one now carries the transcript window).
+  static const String defaultSummaryPrompt =
+      RecentChatsPrompts.defaultDigestPrompt;
 
   String _summaryPrompt = defaultSummaryPrompt;
   String get summaryPrompt => _summaryPrompt;

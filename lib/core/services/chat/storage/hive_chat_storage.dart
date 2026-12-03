@@ -222,6 +222,31 @@ class HiveChatStorage extends ChatStorage {
   Conversation? getConversation(String id) => _conversationsBox.get(id);
 
   @override
+  Future<List<ChatMessage>> readMessagesForReference(
+    String conversationId,
+  ) async => getMessages(conversationId);
+
+  @override
+  Future<List<ChatMessage>> searchMessagesForReference({
+    required List<String> conversationIds,
+    required String query,
+    required int limit,
+  }) async {
+    if (limit <= 0 || query.isEmpty) return const <ChatMessage>[];
+    final needle = query.toLowerCase();
+    final matches = <ChatMessage>[];
+    for (final conversationId in conversationIds) {
+      for (final message in getMessages(conversationId)) {
+        if (message.content.toLowerCase().contains(needle)) {
+          matches.add(message);
+        }
+      }
+    }
+    matches.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    return matches.take(limit).toList(growable: false);
+  }
+
+  @override
   List<ChatMessage> getMessages(String conversationId) {
     final cached = _messagesCache[conversationId];
     if (cached != null) return cached;

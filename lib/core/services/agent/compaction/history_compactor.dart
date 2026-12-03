@@ -182,6 +182,16 @@ String summarizeToolCall(String toolName, Map<String, dynamic> args) {
     case 'file_view_image':
       final image = (args['path'] ?? '').toString().trim();
       return image.isNotEmpty ? 'viewed image: $image' : 'viewed an image';
+    case 'recent_chats_search':
+      final query = (args['query'] ?? '').toString().trim();
+      return query.isNotEmpty
+          ? 'searched past conversations: $query'
+          : 'listed recent conversations';
+    case 'recent_chats_read':
+      final conversationId = (args['conversation_id'] ?? '').toString().trim();
+      return conversationId.isNotEmpty
+          ? 'read past conversation: $conversationId'
+          : 'read a past conversation';
     case 'file_write':
       return path.isNotEmpty ? 'wrote file: $path' : 'wrote a file';
     case 'file_append':

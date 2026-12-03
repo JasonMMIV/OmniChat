@@ -557,6 +557,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get assistantEditSummaryEmpty => 'No summaries available.';
 
   @override
+  String get assistantEditSummaryClearSnapshots => 'Clear reference snapshots';
+
+  @override
+  String assistantEditSummarySnapshotsCleared(int count) {
+    return 'Cleared $count reference snapshots. They rebuild on the next message.';
+  }
+
+  @override
+  String assistantEditSummaryGeneratedAt(String date) {
+    return 'Updated $date';
+  }
+
+  @override
   String get assistantEditDeleteSummaryTitle => 'Delete Summary';
 
   @override
@@ -1080,6 +1093,17 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get contextManagementNoCheckpoints =>
       'No manual compression checkpoints yet';
+
+  @override
+  String get contextManagementRefreshRecentChats => 'Refresh history reference';
+
+  @override
+  String get contextManagementRefreshRecentChatsDesc =>
+      'Rebuild this conversation\'s frozen reference directory on the next message';
+
+  @override
+  String get contextManagementRefreshRecentChatsDone =>
+      'Reference directory cleared. It will rebuild on the next message.';
 
   @override
   String get contextManagementSuggestCompress =>
@@ -7223,6 +7247,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get toolNameSkill => 'Load skill';
+
+  @override
+  String get toolNameRecentChatsSearch => 'Search past chats';
+
+  @override
+  String get toolNameRecentChatsRead => 'Read past chat';
 
   @override
   String get toolNameBuiltinSearch => 'Built-in search';

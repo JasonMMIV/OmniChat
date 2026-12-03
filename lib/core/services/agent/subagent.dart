@@ -65,6 +65,13 @@ const Set<String> subagentExcludedToolNames = <String>{
   spawnSubagentToolName,
   'ask_user',
   'write_todos',
+  // A4 isolation: helpers must not read cross-conversation history. This
+  // also keeps `isSubagentReadOnlyEffective()` honest — these tools are not
+  // in `subagentPureReadToolNames`, and excluding them from the child list
+  // prevents a pure-read helper from losing parallel scheduling just
+  // because the parent had the reference feature enabled.
+  'recent_chats_search',
+  'recent_chats_read',
 };
 
 /// Child tool list: the parent's list minus [subagentExcludedToolNames], then

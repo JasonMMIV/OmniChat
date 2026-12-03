@@ -97,6 +97,25 @@ abstract class ChatStorage {
   /// [ChatStorageNotLoadedException], never a misleading empty list.
   List<ChatMessage> getMessages(String conversationId);
 
+  /// Lightweight cross-conversation reference read.
+  ///
+  /// Unlike [ensureConversationLoaded] + [getMessages], this never populates
+  /// the facade's timeline cache and never touches message parts/tool bodies:
+  /// the cross-conversation tools may legitimately read dozens of
+  /// never-opened conversations. Version collapse is the caller's job.
+  Future<List<ChatMessage>> readMessagesForReference(String conversationId);
+
+  /// Narrow content scan over [conversationIds] for the reference tools.
+  ///
+  /// [query] is matched literally (no wildcard expansion) and [limit] caps the
+  /// candidate rows. The caller filters unselected retry versions and applies
+  /// the user-visible limit.
+  Future<List<ChatMessage>> searchMessagesForReference({
+    required List<String> conversationIds,
+    required String query,
+    required int limit,
+  });
+
   /// Loaded messages only. Call [ensureAllMessagesLoaded] first when a caller
   /// legitimately needs every conversation (backup, stats, cleanup).
   Iterable<ChatMessage> allMessages();

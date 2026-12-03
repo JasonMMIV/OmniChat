@@ -79,6 +79,10 @@ IconData toolIcon(String rawName) {
     case 'memory_delete':
     case 'delete_memory':
       return Lucide.bookDashed;
+    case 'recent_chats_search':
+      return Lucide.Search;
+    case 'recent_chats_read':
+      return Lucide.MessageSquare;
     case 'search_web':
       return Lucide.Earth;
     case 'web_fetch':
@@ -156,6 +160,10 @@ String toolDisplayName(AppLocalizations l10n, String rawName) {
     case 'memory_delete':
     case 'delete_memory':
       return l10n.chatMessageWidgetMemoryDelete;
+    case 'recent_chats_search':
+      return l10n.toolNameRecentChatsSearch;
+    case 'recent_chats_read':
+      return l10n.toolNameRecentChatsRead;
     case 'search_web':
       return l10n.toolNameSearchWeb;
     case 'web_fetch':

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -42,6 +43,9 @@ import 'storage/restore_journal.dart';
 import 'storage/restore_journal_recovery.dart';
 import 'storage/settings_snapshot.dart';
 import 'storage/sqlite_chat_storage.dart';
+import 'compression/context_projection.dart';
+import 'recent_chats_snapshot.dart';
+import 'recent_chats_snapshot_store.dart';
 import 'todo_models.dart';
 import 'todo_v1_migration.dart';
 
@@ -117,6 +121,13 @@ class ChatService extends ChangeNotifier {
 
   String? _currentConversationId;
   final Map<String, Conversation> _draftConversations = {};
+
+  /// Monotonic cache-invalidation token for UI that reads the device-local
+  /// digest anchor out-of-band (for example the assistant-settings "updated
+  /// at" badge). Bumped whenever the anchor/summary state needs a re-read,
+  /// including a failed anchor write whose summary still changed.
+  int _recentChatsAnchorRevision = 0;
+  int get recentChatsAnchorRevision => _recentChatsAnchorRevision;
 
   /// Workspace choices made on an unpersisted draft. SQLite has a foreign key
   /// from the binding to `conversations`, so the binding is applied in the
@@ -507,6 +518,110 @@ class ChatService extends ChangeNotifier {
     return _storage!.getConversation(id) ?? _draftConversations[id];
   }
 
+  /// Lightweight reference read for the cross-conversation tools.
+  ///
+  /// Deliberately bypasses [ensureConversationLoaded]: loading dozens of
+  /// never-opened conversations into the timeline cache would be far more
+  /// expensive than the read itself. Draft conversations have no persisted
+  /// rows and return an empty list.
+  Future<List<ChatMessage>> getMessagesForReference(
+    String conversationId,
+  ) async {
+    if (!_initialized) await init();
+    if (conversationId.isEmpty) return const <ChatMessage>[];
+    if (_draftConversations.containsKey(conversationId)) {
+      return const <ChatMessage>[];
+    }
+    return _storage!.readMessagesForReference(conversationId);
+  }
+
+  /// Literal content scan over the messages of [conversationIds].
+  Future<List<ChatMessage>> searchMessagesForReference({
+    required Iterable<String> conversationIds,
+    required String query,
+    required int limit,
+  }) async {
+    if (!_initialized) await init();
+    final trimmed = query.trim();
+    if (trimmed.isEmpty || limit <= 0) return const <ChatMessage>[];
+    final ids = <String>[
+      for (final id in conversationIds)
+        if (id.isNotEmpty && !_draftConversations.containsKey(id)) id,
+    ];
+    if (ids.isEmpty) return const <ChatMessage>[];
+    return _storage!.searchMessagesForReference(
+      conversationIds: ids,
+      query: trimmed,
+      limit: limit,
+    );
+  }
+
+  /// Purges every frozen snapshot belonging to [assistantId]. Digest anchors
+  /// are kept: they describe digest coverage, not the directory cache.
+  Future<int> clearRecentChatsSnapshotsForAssistant(String assistantId) async {
+    if (!_initialized) return 0;
+    try {
+      return await RecentChatsSnapshotStore.instance
+          .deleteSnapshotsForAssistant(assistantId);
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// Records a hand-edited digest as authoritative coverage of the current
+  /// tail. The next automatic digest therefore treats the edited text as its
+  /// `<previous_digest>` and waits for ≥6 new messages (see
+  /// `RecentChatsService.generateDigest`).
+  ///
+  /// The summary text must already be persisted (the settings page calls
+  /// `updateConversationSummary(..., notify: false)` first); this method only
+  /// writes the anchor that covers that text. It then bumps the invalidation
+  /// token and notifies once, so summary and `digestAt` become visible in the
+  /// same rebuild.
+  Future<void> markConversationSummaryEdited(String conversationId) async {
+    if (!_initialized) return;
+    final conversation = getConversation(conversationId);
+    if (conversation == null) return;
+    List<ChatMessage> raw;
+    try {
+      raw = await getMessagesForReference(conversationId);
+    } catch (_) {
+      raw = const <ChatMessage>[];
+    }
+    final collapsed = collapseMessageVersions(
+      raw,
+      conversation.versionSelections,
+    );
+    final last = collapsed.isEmpty ? null : collapsed.last;
+    final summary = (conversation.summary ?? '').trim();
+    final now = DateTime.now();
+    try {
+      await RecentChatsSnapshotStore.instance.saveAnchor(
+        RecentChatsDigestAnchor(
+          conversationId: conversationId,
+          lastCoveredGroupId: last == null ? null : (last.groupId ?? last.id),
+          lastCoveredVersion: last?.version ?? 0,
+          contentHash: sha256.convert(utf8.encode(summary)).toString(),
+          digestAt: now,
+          manualEditedAt: now,
+        ),
+      );
+    } catch (error) {
+      // The summary was already written with `notify: false`; a Hive failure
+      // here loses only the manual-edit anchor, never the text. Log it so a
+      // silent §5.6 protection loss is diagnosable.
+      FlutterLogger.log(
+        'recent-chats manual anchor save failed for $conversationId: $error',
+        tag: 'recent-chats',
+      );
+    }
+    // The anchor is an out-of-band cache. Bump the invalidation token and
+    // notify so a summary card re-reads it even if the summary text and
+    // covered count were unchanged (same-text save).
+    _bumpRecentChatsAnchorRevision();
+    notifyListeners();
+  }
+
   /// Messages for an open conversation. Call [ensureConversationLoaded] first;
   /// an unloaded persisted conversation throws rather than looking empty.
   List<ChatMessage> getMessages(String conversationId) {
@@ -621,6 +736,7 @@ class ChatService extends ChangeNotifier {
       if (_currentConversationId == id) _currentConversationId = null;
       await SessionOutputs.deleteConversation(id);
       await _clearAgentRunCheckpoint(id);
+      await _clearRecentChatsSidecar(id);
       return true;
     }
 
@@ -635,6 +751,7 @@ class ChatService extends ChangeNotifier {
     // either (plan §2.5.1: no orphan todo data anywhere).
     unawaited(TodoV1Migration.dropConversation(id));
     await _clearAgentRunCheckpoint(id);
+    await _clearRecentChatsSidecar(id);
     if (cleanup) await _cleanupOrphanUploads();
     if (_currentConversationId == id) _currentConversationId = null;
     return true;
@@ -679,20 +796,25 @@ class ChatService extends ChangeNotifier {
   Future<void> updateConversationSummary(
     String id,
     String summary,
-    int messageCount,
-  ) async {
+    int messageCount, {
+    // Set to false when the caller writes a digest anchor immediately after
+    // this call and notifies through that path. The caller then owns the
+    // *only* notification; forgetting it leaves every ChatService listener
+    // on the old summary until an unrelated change.
+    bool notify = true,
+  }) async {
     if (!_initialized) return;
 
     if (_draftConversations.containsKey(id)) {
       final draft = _draftConversations[id]!;
       draft.summary = summary;
       draft.lastSummarizedMessageCount = messageCount;
-      notifyListeners();
+      if (notify) notifyListeners();
       return;
     }
     if (_storage!.getConversation(id) == null) return;
     await _storage!.setConversationSummary(id, summary, messageCount);
-    notifyListeners();
+    if (notify) notifyListeners();
   }
 
   /// Gets all conversations with non-empty summaries for a specific assistant.
@@ -718,11 +840,15 @@ class ChatService extends ChangeNotifier {
       final draft = _draftConversations[conversationId]!;
       draft.summary = null;
       draft.lastSummarizedMessageCount = 0;
+      await _clearRecentChatsAnchor(conversationId);
       notifyListeners();
       return;
     }
     if (_storage!.getConversation(conversationId) == null) return;
     await _storage!.setConversationSummary(conversationId, null, 0);
+    // A cleared digest has no coverage any more; keeping the anchor would
+    // make the next run start mid-history.
+    await _clearRecentChatsAnchor(conversationId);
     notifyListeners();
   }
 
@@ -1067,8 +1193,7 @@ class ChatService extends ChangeNotifier {
     required String? assistantId,
     required List<ChatMessage> sourceMessages,
     Map<String, int>? versionSelections,
-    List<ContextCheckpoint> contextCheckpoints =
-        const <ContextCheckpoint>[],
+    List<ContextCheckpoint> contextCheckpoints = const <ContextCheckpoint>[],
   }) async {
     if (!_initialized) await init();
     final conversation = await _storage!.forkConversation(
@@ -1186,8 +1311,12 @@ class ChatService extends ChangeNotifier {
   }
 
   ContextCheckpoint? _findCheckpoint(String id) {
-    for (final conversationId in _storage!.listConversations().map((c) => c.id)) {
-      for (final checkpoint in _storage!.getContextCheckpoints(conversationId)) {
+    for (final conversationId in _storage!.listConversations().map(
+      (c) => c.id,
+    )) {
+      for (final checkpoint in _storage!.getContextCheckpoints(
+        conversationId,
+      )) {
         if (checkpoint.id == id) return checkpoint;
       }
     }
@@ -1926,6 +2055,12 @@ class ChatService extends ChangeNotifier {
       // The restored database has different message ids; any local checkpoint
       // from the pre-restore installation is no longer actionable.
       await _clearAllAgentRunCheckpoints();
+      // Frozen reference snapshots and digest anchors are keyed by
+      // conversation id and are not part of the backup. A restored
+      // conversation can legitimately reuse an id from this installation, so
+      // keeping the sidecars would attach this device's old titles/digests to
+      // another installation's history (evaluation C′ §5.1).
+      await _clearAllRecentChatsSidecars();
       // The publisher knows which family it actually preserved. Scanning for
       // `.previous` would be wrong when an older `.previous` already existed
       // and the target was kept as `.replaced-<publishId>` instead.
@@ -2331,12 +2466,50 @@ class ChatService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  void _bumpRecentChatsAnchorRevision() {
+    _recentChatsAnchorRevision += 1;
+  }
+
+  /// Called by the digest pipeline after it writes an anchor directly to the
+  /// sidecar store; the settings badge can then re-read `digestAt`.
+  void noteRecentChatsAnchorChanged() {
+    _bumpRecentChatsAnchorRevision();
+    notifyListeners();
+  }
+
+  Future<void> _clearRecentChatsSidecar(String conversationId) async {
+    try {
+      await RecentChatsSnapshotStore.instance.deleteConversation(
+        conversationId,
+      );
+      _bumpRecentChatsAnchorRevision();
+    } catch (_) {}
+  }
+
+  Future<void> _clearRecentChatsAnchor(String conversationId) async {
+    try {
+      await RecentChatsSnapshotStore.instance.deleteAnchor(conversationId);
+      _bumpRecentChatsAnchorRevision();
+    } catch (_) {}
+  }
+
+  Future<void> _clearAllRecentChatsSidecars() async {
+    try {
+      await RecentChatsSnapshotStore.instance.clearAll();
+      _bumpRecentChatsAnchorRevision();
+    } catch (_) {}
+  }
+
   Future<void> _afterClearRows({required bool deleteUploads}) async {
     SubagentSessionStore.shared.clear();
     _draftConversations.clear();
     _draftWorkspaceConfigs.clear();
     _currentConversationId = null;
     await _clearAllAgentRunCheckpoints();
+    // Frozen reference snapshots and digest anchors are device-local caches;
+    // after a reset/restore a same-id conversation must not inherit the old
+    // installation's titles or digests.
+    await _clearAllRecentChatsSidecars();
     // Approved outside-workspace image paths must not survive a reset or a
     // backup restore into a different history.
     ToolImageAccessLedger.clear();

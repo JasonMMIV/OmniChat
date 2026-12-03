@@ -234,6 +234,58 @@ class ChatRepository {
     return row == null ? null : _messageFromRow(row);
   }
 
+  /// Lightweight read for the cross-conversation reference tools.
+  ///
+  /// Reads only the `messages` table (no message_parts / tool bodies) and
+  /// never marks the conversation as loaded in the facade cache. The caller
+  /// applies `versionSelections` through the shared collapse helper.
+  Future<List<ChatMessage>> readMessagesForReference(String conversationId) =>
+      getMessages(conversationId);
+
+  /// Narrow content scan over the messages of [conversationIds].
+  ///
+  /// [query] is matched literally (case-insensitive for ASCII via
+  /// SQLite `instr`); no wildcard expansion happens. The result is a
+  /// candidate set only: the caller filters old retry versions against the
+  /// conversation's `versionSelections`, re-checks the sanitised text (raw
+  /// rows can contain reasoning blocks or local paths), and then applies its
+  /// own limit.
+  Future<List<ChatMessage>> searchMessagesForReference({
+    required List<String> conversationIds,
+    required String query,
+    required int limit,
+  }) async {
+    if (conversationIds.isEmpty || limit <= 0) return const <ChatMessage>[];
+    final placeholders = List<String>.filled(
+      conversationIds.length,
+      '?',
+    ).join(',');
+    final rows = await db
+        .customSelect(
+          'SELECT id FROM messages WHERE conversation_id IN ($placeholders) '
+          r"AND instr(lower(content), lower(?)) > 0 "
+          'ORDER BY timestamp DESC LIMIT ?',
+          variables: <Variable<Object>>[
+            for (final id in conversationIds) Variable<String>(id),
+            Variable<String>(query),
+            Variable<int>(limit),
+          ],
+        )
+        .get();
+    final ids = <String>[for (final row in rows) row.read<String>('id')];
+    if (ids.isEmpty) return const <ChatMessage>[];
+    final messageRows = await (db.select(
+      db.messageRows,
+    )..where((t) => t.id.isIn(ids))).get();
+    final byId = <String, MessageRow>{
+      for (final row in messageRows) row.id: row,
+    };
+    return <ChatMessage>[
+      for (final id in ids)
+        if (byId[id] != null) _messageFromRow(byId[id]!),
+    ];
+  }
+
   /// Every message in the database ordered by conversation and ordinal. The
   /// storage facade uses this once at startup to preserve the synchronous
   /// `getMessages` API while never loading tool bodies eagerly.

@@ -665,6 +665,9 @@
   "checkpointCardDeleteConfirmBody": "將永久移除此檢查點；原始訊息不受影響。",
   "contextManagementCheckpointsTitle": "上下文檢查點",
   "contextManagementNoCheckpoints": "尚無手動壓縮檢查點",
+  "contextManagementRefreshRecentChats": "重新整理歷史參考",
+  "contextManagementRefreshRecentChatsDesc": "下一則訊息將重新建立此對話凍結的歷史參考目錄",
+  "contextManagementRefreshRecentChatsDone": "已清除歷史參考快照，將於下一則訊息重新建立。",
   "contextManagementSuggestCompress": "上下文再次接近上限，建議執行壓縮。",
   "settingsCompressThinkingTitle": "壓縮時啟用思考",
   "settingsCompressThinkingDesc": "預設關閉；部分第三方 gateway 會拒絕公用呼叫的 thinking 參數。",
@@ -1916,6 +1919,23 @@
   "logViewerOpenFolder": "開啟日誌目錄",
   "assistantEditManageSummariesTitle": "管理摘要",
   "assistantEditSummaryEmpty": "暫無摘要",
+  "assistantEditSummaryClearSnapshots": "清除歷史參考快照",
+  "assistantEditSummarySnapshotsCleared": "已清除 {count} 份歷史參考快照，下一則訊息將重新建立。",
+  "@assistantEditSummarySnapshotsCleared": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "assistantEditSummaryGeneratedAt": "更新於 {date}",
+  "@assistantEditSummaryGeneratedAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "assistantEditSummaryDialogTitle": "編輯摘要",
   "assistantEditSummaryDialogHint": "輸入摘要內容",
   "assistantEditDeleteSummaryTitle": "清除摘要",
@@ -2458,6 +2478,8 @@
   "toolNameSearchWeb": "聯網檢索",
   "toolNameWebFetch": "讀取網頁",
   "toolNameSkill": "載入技能",
+  "toolNameRecentChatsSearch": "搜尋歷史對話",
+  "toolNameRecentChatsRead": "讀取歷史對話",
   "toolNameBuiltinSearch": "模型內建搜尋",
   "toolNameIllustrate": "生成圖片",
   "toolGroupRead": "讀取與檢視",

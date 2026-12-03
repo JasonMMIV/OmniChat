@@ -121,6 +121,22 @@ class SqliteChatStorage extends ChatStorage {
   Conversation? getConversation(String id) => _conversations[id];
 
   @override
+  Future<List<ChatMessage>> readMessagesForReference(
+    String conversationId,
+  ) => _repo.readMessagesForReference(conversationId);
+
+  @override
+  Future<List<ChatMessage>> searchMessagesForReference({
+    required List<String> conversationIds,
+    required String query,
+    required int limit,
+  }) => _repo.searchMessagesForReference(
+    conversationIds: conversationIds,
+    query: query,
+    limit: limit,
+  );
+
+  @override
   List<ChatMessage> getMessages(String conversationId) {
     if (!_conversations.containsKey(conversationId)) {
       return const <ChatMessage>[];

@@ -1156,6 +1156,24 @@ abstract class AppLocalizations {
   /// **'No summaries available.'**
   String get assistantEditSummaryEmpty;
 
+  /// No description provided for @assistantEditSummaryClearSnapshots.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear reference snapshots'**
+  String get assistantEditSummaryClearSnapshots;
+
+  /// No description provided for @assistantEditSummarySnapshotsCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Cleared {count} reference snapshots. They rebuild on the next message.'**
+  String assistantEditSummarySnapshotsCleared(int count);
+
+  /// No description provided for @assistantEditSummaryGeneratedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {date}'**
+  String assistantEditSummaryGeneratedAt(String date);
+
   /// No description provided for @assistantEditDeleteSummaryTitle.
   ///
   /// In en, this message translates to:
@@ -2122,6 +2140,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No manual compression checkpoints yet'**
   String get contextManagementNoCheckpoints;
+
+  /// No description provided for @contextManagementRefreshRecentChats.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh history reference'**
+  String get contextManagementRefreshRecentChats;
+
+  /// No description provided for @contextManagementRefreshRecentChatsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebuild this conversation\'s frozen reference directory on the next message'**
+  String get contextManagementRefreshRecentChatsDesc;
+
+  /// No description provided for @contextManagementRefreshRecentChatsDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Reference directory cleared. It will rebuild on the next message.'**
+  String get contextManagementRefreshRecentChatsDone;
 
   /// No description provided for @contextManagementSuggestCompress.
   ///
@@ -13415,6 +13451,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Load skill'**
   String get toolNameSkill;
+
+  /// No description provided for @toolNameRecentChatsSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search past chats'**
+  String get toolNameRecentChatsSearch;
+
+  /// No description provided for @toolNameRecentChatsRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Read past chat'**
+  String get toolNameRecentChatsRead;
 
   /// No description provided for @toolNameBuiltinSearch.
   ///

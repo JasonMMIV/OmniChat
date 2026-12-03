@@ -1731,6 +1731,17 @@ class _HomePageState extends State<HomePage>
 
   void _showContextManagementSheet() async {
     final cs = Theme.of(context).colorScheme;
+    final pageContext = context;
+    final l10n = AppLocalizations.of(context)!;
+    final assistantProvider = context.read<AssistantProvider>();
+    final conversation = _controller.currentConversation;
+    final assistant = conversation?.assistantId == null
+        ? assistantProvider.currentAssistant
+        : assistantProvider.getById(conversation!.assistantId!);
+    // The refresh row is a reference-subsystem action; hide it for assistants
+    // that never build a directory instead of offering a no-op.
+    final recentChatsEnabled =
+        conversation != null && assistant?.enableRecentChatsReference == true;
     // Refresh first so the usage header does not pop in after the sheet opens.
     // `refreshContextUsage` guards internally and never throws, so a failed
     // estimate can never keep this sheet from opening.
@@ -1751,6 +1762,19 @@ class _HomePageState extends State<HomePage>
               top: false,
               child: ContextManagementSheet(
                 contextUsage: _controller.contextUsage,
+                onRefreshRecentChats: !recentChatsEnabled
+                    ? null
+                    : () async {
+                        Navigator.of(ctx).maybePop();
+                        final cleared = await _controller
+                            .refreshRecentChatsSnapshot();
+                        if (!pageContext.mounted || !cleared) return;
+                        showAppSnackBar(
+                          pageContext,
+                          message: l10n.contextManagementRefreshRecentChatsDone,
+                          type: NotificationType.success,
+                        );
+                      },
                 contextCheckpoints: _controller.currentConversation == null
                     ? const <ContextCheckpoint>[]
                     : _controller.getContextCheckpoints(

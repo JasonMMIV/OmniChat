@@ -151,6 +151,13 @@ class MessageGenerationService {
       applyMechanicalCompaction: false,
       applyContextLimit: false,
       suppressWarnings: true,
+      // Manual compression defaults to the SAME model and relies on a
+      // byte-identical system prefix for the Layer-1 cache. Reuse the frozen
+      // snapshot read-only: never rebuild it and never persist it under the
+      // compression model's supportsTools verdict (that would flip the
+      // snapshot and reintroduce the prefix churn this refactor removes).
+      includeRecentChatsReference: true,
+      recentChatsReadOnly: true,
     );
   }
 
@@ -202,6 +209,13 @@ class MessageGenerationService {
     bool applyContextLimit = true,
     // Background compression must not surface /skill warnings as snackbars.
     bool suppressWarnings = false,
+    // Background assembly can disable the reference block entirely. Manual
+    // compression keeps it with `recentChatsReadOnly` so its system prefix
+    // stays byte-identical to the chat request.
+    bool includeRecentChatsReference = true,
+    // Manual compression reuses the frozen bytes without rebuilding;
+    // omitted when the cache is cold or the target's tool support differs.
+    bool recentChatsReadOnly = false,
   }) async {
     // Tool replay reads full events synchronously. The timeline only preloads
     // summaries, so fetch the full bodies for this slice before assembly
@@ -373,10 +387,9 @@ class MessageGenerationService {
     // appended after toolDefs are built so it only mentions tools that are
     // actually advertised in this request.
     messageBuilderService.injectSystemPrompt(apiMessages, assistant, modelId);
-    await messageBuilderService.injectMemoryAndRecentChats(
+    await messageBuilderService.injectMemory(
       apiMessages,
       assistant,
-      currentConversationId: currentConversation?.id,
       settings: settings,
       supportsTools: supportsTools,
     );
@@ -550,6 +563,35 @@ class MessageGenerationService {
         FlutterLogger.log(
           'workspace file map failed: $e',
           tag: 'workspace-map',
+        );
+      }
+    }
+
+    // Cross-conversation reference (evaluation C′ §5.2/§5.3): a frozen
+    // directory placed at the TAIL of the system message — after the
+    // workspace file map — so a rebuild invalidates only the history that
+    // follows it, never the memory / search / instruction / workspace prefix.
+    // The snapshot service returns the cached bytes unless the provider
+    // prefix cache is already cold. Fail-open: reference is an aid, never a
+    // reason to break assembly.
+    if (includeRecentChatsReference &&
+        assistant?.enableRecentChatsReference == true) {
+      try {
+        final recentChats = await messageBuilderService
+            .renderRecentChatsSnapshot(
+              assistant,
+              currentConversationId: currentConversation?.id,
+              messages: messages,
+              supportsTools: supportsTools,
+              readOnly: recentChatsReadOnly,
+            );
+        if (recentChats != null && recentChats.trim().isNotEmpty) {
+          messageBuilderService.appendToSystemMessage(apiMessages, recentChats);
+        }
+      } catch (e) {
+        FlutterLogger.log(
+          'recent chats injection failed: $e',
+          tag: 'recent-chats',
         );
       }
     }

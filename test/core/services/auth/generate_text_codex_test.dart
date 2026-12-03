@@ -183,6 +183,24 @@ void main() {
     },
   );
 
+  test('utility maxTokens is stripped by the Codex shaper', () async {
+    final server = await _CodexServer.start(<String>[_textStream('Hello')]);
+    addTearDown(server.close);
+
+    final text = await ChatApiService.generateText(
+      config: _config(server.baseUrl),
+      modelId: 'gpt-5.2',
+      prompt: 'Summarize this conversation',
+      thinkingBudget: 0,
+      maxTokens: 777,
+    );
+    expect(text, 'Hello');
+    // `codex_request.dart` removes every output-cap key: the subscription
+    // endpoint owns the ceiling. The fork still accepts the utility parameter
+    // so callers share one signature with the other transports.
+    expect(server.requests.single.body['max_output_tokens'], isNull);
+  });
+
   test(
     'the fallback utility session id is stable across calls (C15)',
     () async {

@@ -231,6 +231,23 @@
   "assistantEditMemoryEmpty": "No memories yet.",
   "assistantEditManageSummariesTitle": "Conversation Summaries",
   "assistantEditSummaryEmpty": "No summaries available.",
+  "assistantEditSummaryClearSnapshots": "Clear reference snapshots",
+  "assistantEditSummarySnapshotsCleared": "Cleared {count} reference snapshots. They rebuild on the next message.",
+  "@assistantEditSummarySnapshotsCleared": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "assistantEditSummaryGeneratedAt": "Updated {date}",
+  "@assistantEditSummaryGeneratedAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "assistantEditDeleteSummaryTitle": "Delete Summary",
   "assistantEditDeleteSummaryContent": "Are you sure you want to delete this summary?",
   "assistantEditClearButton": "Clear",
@@ -460,6 +477,9 @@
   "checkpointCardDeleteConfirmBody": "This removes the checkpoint permanently. The original messages are unaffected.",
   "contextManagementCheckpointsTitle": "Context checkpoints",
   "contextManagementNoCheckpoints": "No manual compression checkpoints yet",
+  "contextManagementRefreshRecentChats": "Refresh history reference",
+  "contextManagementRefreshRecentChatsDesc": "Rebuild this conversation's frozen reference directory on the next message",
+  "contextManagementRefreshRecentChatsDone": "Reference directory cleared. It will rebuild on the next message.",
   "contextManagementSuggestCompress": "Context is approaching the limit again — consider compressing.",
   "settingsCompressThinkingTitle": "Enable thinking during compression",
   "settingsCompressThinkingDesc": "Off by default. Some third-party gateways reject thinking parameters on utility calls.",
@@ -3107,6 +3127,8 @@
   "toolNameSearchWeb": "Web search",
   "toolNameWebFetch": "Read page",
   "toolNameSkill": "Load skill",
+  "toolNameRecentChatsSearch": "Search past chats",
+  "toolNameRecentChatsRead": "Read past chat",
   "toolNameBuiltinSearch": "Built-in search",
   "toolNameIllustrate": "Create image",
   "toolGroupRead": "Read & inspect",

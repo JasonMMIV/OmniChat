@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import 'dart:ui';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:convert';
+
 import 'package:image_picker/image_picker.dart';
 import 'package:characters/characters.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -29,6 +31,8 @@ import '../../../core/providers/memory_provider.dart';
 import '../../../core/models/memory_entry.dart';
 import '../../../core/services/memory/memory_organize_service.dart';
 import '../../../core/services/chat/chat_service.dart';
+import '../../../core/services/chat/recent_chats_snapshot.dart';
+import '../../../core/services/chat/recent_chats_snapshot_store.dart';
 import '../../../core/services/haptics.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/snackbar.dart';
@@ -48,6 +52,7 @@ import '../../quick_phrase/widgets/quick_phrase_menu.dart';
 import 'assistant_regex_tab.dart';
 import '../../../core/models/assistant_regex.dart';
 import '../../../desktop/desktop_context_menu.dart';
+
 import 'dart:io' show File, Platform;
 
 String _workspaceSettingLabel(AppLocalizations l10n, WorkspaceConfig config) {
@@ -222,12 +227,15 @@ class _MemoryTab extends StatelessWidget {
                   Wrap(spacing: 8, runSpacing: 8, children: chips),
                 ],
               );
-              Widget choiceChip(String text, bool selected, VoidCallback onTap) =>
-                  ChoiceChip(
-                    label: Text(text, style: const TextStyle(fontSize: 12)),
-                    selected: selected,
-                    onSelected: (_) => onTap(),
-                  );
+              Widget choiceChip(
+                String text,
+                bool selected,
+                VoidCallback onTap,
+              ) => ChoiceChip(
+                label: Text(text, style: const TextStyle(fontSize: 12)),
+                selected: selected,
+                onSelected: (_) => onTap(),
+              );
               return Padding(
                 padding: EdgeInsets.fromLTRB(16, 16, 16, bottom + 16),
                 child: Column(
@@ -460,25 +468,22 @@ class _MemoryTab extends StatelessWidget {
       'no_model' => l.memoryOrganizeNoModel,
       'no_history' => l.memoryOrganizeNoHistory,
       'busy' => l.memoryOrganizeRunning,
-      null => result.gated
-          ? l.memoryOrganizeGated
-          : l.memoryOrganizeSummary(
-              result.extracted,
-              result.merged,
-              result.skipped,
-            ),
+      null =>
+        result.gated
+            ? l.memoryOrganizeGated
+            : l.memoryOrganizeSummary(
+                result.extracted,
+                result.merged,
+                result.skipped,
+              ),
       _ => l.memoryOrganizeFailed,
     };
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   /// Compact last-run line: time · model · localized error (if any).
-  String? _lastRunText(
-    AppLocalizations l10n,
-    Map<String, dynamic>? lastRun,
-  ) {
+  String? _lastRunText(AppLocalizations l10n, Map<String, dynamic>? lastRun) {
     if (lastRun == null) return null;
     final at = DateTime.tryParse((lastRun['at'] ?? '').toString());
     final model = (lastRun['model'] ?? '').toString().trim();
@@ -581,6 +586,7 @@ class _MemoryTab extends StatelessWidget {
       ],
     );
   }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -779,9 +785,7 @@ class _MemoryTab extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
             child: Container(
               decoration: BoxDecoration(
-                color: isDark
-                    ? Colors.white10
-                    : Colors.white.withOpacity(0.96),
+                color: isDark ? Colors.white10 : Colors.white.withOpacity(0.96),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: cs.outlineVariant.withOpacity(isDark ? 0.08 : 0.06),
@@ -854,8 +858,7 @@ class _MemoryTab extends StatelessWidget {
                           icon: Lucide.Pencil,
                           size: 18,
                           color: cs.primary,
-                          onTap: () =>
-                              _showMemoryEditor(context, entry: m),
+                          onTap: () => _showMemoryEditor(context, entry: m),
                         ),
                         const SizedBox(width: 6),
                         _TactileIconButton(
@@ -880,10 +883,7 @@ class _MemoryTab extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
             child: Text(
               l10n.memoryArchivedTitle,
-              style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-              ),
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
             ),
           ),
           ...archivedMemories.map((m) {
@@ -896,9 +896,7 @@ class _MemoryTab extends StatelessWidget {
                       : Colors.white.withOpacity(0.96),
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(
-                    color: cs.outlineVariant.withOpacity(
-                      isDark ? 0.08 : 0.06,
-                    ),
+                    color: cs.outlineVariant.withOpacity(isDark ? 0.08 : 0.06),
                     width: 0.6,
                   ),
                 ),
@@ -921,9 +919,9 @@ class _MemoryTab extends StatelessWidget {
                         children: [
                           TextButton.icon(
                             onPressed: () async {
-                              await context
-                                  .read<MemoryProvider>()
-                                  .restore(m.id);
+                              await context.read<MemoryProvider>().restore(
+                                m.id,
+                              );
                             },
                             icon: const Icon(Lucide.RotateCcw, size: 16),
                             label: Text(l10n.memoryRestore),
@@ -964,6 +962,24 @@ class _MemoryTab extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
+              ),
+              // Clears every frozen `<recent_chats>` snapshot of this
+              // assistant. Digest anchors stay: they describe coverage, not
+              // the directory cache. Rebuild is automatic on the next send.
+              IconButton(
+                tooltip: l10n.assistantEditSummaryClearSnapshots,
+                onPressed: () async {
+                  final cleared = await context
+                      .read<ChatService>()
+                      .clearRecentChatsSnapshotsForAssistant(assistantId);
+                  if (!context.mounted) return;
+                  showAppSnackBar(
+                    context,
+                    message: l10n.assistantEditSummarySnapshotsCleared(cleared),
+                    type: NotificationType.success,
+                  );
+                },
+                icon: const Icon(Lucide.RotateCcw, size: 18),
               ),
             ],
           ),
@@ -1040,11 +1056,30 @@ class _MemoryTab extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               Expanded(
-                                child: Text(
-                                  conv.summary ?? '',
-                                  maxLines: 3,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 14),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      conv.summary ?? '',
+                                      // Two-line truncation keeps a long
+                                      // 200-300 character digest from
+                                      // stretching the settings list.
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 14),
+                                    ),
+                                    _DigestTimeBadge(
+                                      conversationId: conv.id,
+                                      // A hand edit updates the anchor but not
+                                      // the conversation id. The revision also
+                                      // changes when the text is saved
+                                      // unchanged, so the timestamp refreshes.
+                                      refreshToken:
+                                          '${conv.summary ?? ''}|${conv.lastSummarizedMessageCount}|${chatService.recentChatsAnchorRevision}',
+                                      l10n: l10n,
+                                      color: cs.onSurface.withOpacity(0.45),
+                                    ),
+                                  ],
                                 ),
                               ),
                               const SizedBox(width: 6),
@@ -1136,9 +1171,8 @@ class _MemoryTab extends StatelessWidget {
                             ),
                           ),
                           IconButton(
-                            tooltip: MaterialLocalizations.of(
-                              ctx,
-                            ).closeButtonTooltip,
+                            tooltip: MaterialLocalizations.of(ctx)
+                                .closeButtonTooltip,
                             icon: const Icon(Lucide.X, size: 18),
                             color: cs.onSurface,
                             onPressed: () => Navigator.of(ctx).maybePop(),
@@ -1211,11 +1245,29 @@ class _MemoryTab extends StatelessWidget {
                                     conversation.id,
                                   );
                                 } else {
+                                  // Suppress the intermediate notification:
+                                  // the summary and its anchor must both be
+                                  // written before the badge re-reads
+                                  // `digestAt`.
                                   await chatService.updateConversationSummary(
                                     conversation.id,
                                     text,
-                                    conversation.lastSummarizedMessageCount,
+                                    // The hand edit covers the current tail.
+                                    // Passing the old summary count would make
+                                    // every startup backfill believe the
+                                    // digest is behind and re-read this
+                                    // conversation just to skip it.
+                                    conversation.messageIds.length,
+                                    notify: false,
                                   );
+                                  // §5.6 manual-edit contract: write the
+                                  // anchor, bump its revision and notify once
+                                  // so the edited text and timestamp are
+                                  // already visible to the rebuild.
+                                  await chatService
+                                      .markConversationSummaryEdited(
+                                        conversation.id,
+                                      );
                                 }
                                 if (context.mounted) Navigator.of(ctx).pop();
                               },
@@ -1329,10 +1381,20 @@ class _MemoryTab extends StatelessWidget {
                               conversation.id,
                             );
                           } else {
+                            // Suppress the intermediate notification so the
+                            // badge only reloads after the anchor is written
+                            // (see the desktop dialog above).
                             await chatService.updateConversationSummary(
                               conversation.id,
                               text,
-                              conversation.lastSummarizedMessageCount,
+                              // The hand edit covers the current tail (see the
+                              // desktop dialog above for why this must not
+                              // reuse the stale summary count).
+                              conversation.messageIds.length,
+                              notify: false,
+                            );
+                            await chatService.markConversationSummaryEdited(
+                              conversation.id,
                             );
                           }
                           if (context.mounted) Navigator.of(ctx).pop();
@@ -2778,9 +2840,8 @@ extension _AssistantAvatarActions on _BasicSettingsTabState {
                       onChanged: (v) => setLocal(() => value = v),
                       onSubmitted: (_) {
                         if (validGrapheme(value))
-                          Navigator.of(
-                            ctx,
-                          ).pop(value.characters.take(1).toString());
+                          Navigator.of(ctx)
+                              .pop(value.characters.take(1).toString());
                       },
                       decoration: InputDecoration(
                         hintText: l10n.assistantEditEmojiDialogHint,
@@ -2850,9 +2911,9 @@ extension _AssistantAvatarActions on _BasicSettingsTabState {
                 ),
                 TextButton(
                   onPressed: validGrapheme(value)
-                      ? () => Navigator.of(
-                          ctx,
-                        ).pop(value.characters.take(1).toString())
+                      ? () =>
+                            Navigator.of(ctx)
+                                .pop(value.characters.take(1).toString())
                       : null,
                   child: Text(
                     l10n.assistantEditEmojiDialogSave,
@@ -4336,9 +4397,8 @@ class _SystemPromptDesktopDialogState
                           ),
                         ),
                         _HoverTextButton(
-                          label: MaterialLocalizations.of(
-                            context,
-                          ).closeButtonLabel,
+                          label: MaterialLocalizations.of(context)
+                              .closeButtonLabel,
                           color: cs.onSurface,
                           onTap: () => Navigator.of(context).maybePop(),
                           dense: true,
@@ -4850,16 +4910,14 @@ class _McpTab extends StatelessWidget {
                               ),
                               tag(
                                 s.transport == McpTransportType.inmemory
-                                    ? AppLocalizations.of(
-                                        context,
-                                      )!.mcpTransportTagInmemory
+                                    ? AppLocalizations.of(context)!
+                                          .mcpTransportTagInmemory
                                     : s.transport == McpTransportType.stdio
-                                        ? AppLocalizations.of(
-                                            context,
-                                          )!.mcpTransportOptionStdio
-                                        : (s.transport == McpTransportType.sse
-                                              ? 'SSE'
-                                              : 'HTTP'),
+                                    ? AppLocalizations.of(context)!
+                                          .mcpTransportOptionStdio
+                                    : (s.transport == McpTransportType.sse
+                                          ? 'SSE'
+                                          : 'HTTP'),
                               ),
                             ],
                           ),
@@ -4950,9 +5008,8 @@ class _QuickPhraseTab extends StatelessWidget {
                             ),
                           ),
                           IconButton(
-                            tooltip: MaterialLocalizations.of(
-                              ctx,
-                            ).closeButtonTooltip,
+                            tooltip: MaterialLocalizations.of(ctx)
+                                .closeButtonTooltip,
                             icon: const Icon(Lucide.X, size: 18),
                             color: cs.onSurface,
                             onPressed: () => Navigator.of(ctx).maybePop(),
@@ -7487,5 +7544,71 @@ class _DesktopAssistantBasicPaneState
         );
       }
     }
+  }
+}
+
+/// Memoises the digest-anchor read so a summary card does not open/read the
+/// Hive sidecar on every parent rebuild (and so the future survives scroll
+/// rebuilds without flickering).
+class _DigestTimeBadge extends StatefulWidget {
+  const _DigestTimeBadge({
+    required this.conversationId,
+    required this.l10n,
+    required this.color,
+    this.refreshToken = '',
+  });
+
+  final String conversationId;
+  final AppLocalizations l10n;
+  final Color color;
+
+  /// Changes when the summary or its covered message count changes. The
+  /// digest anchor is stored out-of-band, so watching the conversation alone
+  /// would leave "updated at" stale after an in-place edit.
+  final String refreshToken;
+
+  @override
+  State<_DigestTimeBadge> createState() => _DigestTimeBadgeState();
+}
+
+class _DigestTimeBadgeState extends State<_DigestTimeBadge> {
+  late Future<RecentChatsDigestAnchor?> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _DigestTimeBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.conversationId != widget.conversationId ||
+        oldWidget.refreshToken != widget.refreshToken) {
+      _future = _load();
+    }
+  }
+
+  Future<RecentChatsDigestAnchor?> _load() =>
+      RecentChatsSnapshotStore.instance.loadAnchor(widget.conversationId);
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<RecentChatsDigestAnchor?>(
+      future: _future,
+      builder: (context, snapshot) {
+        final digestAt = snapshot.data?.digestAt;
+        if (digestAt == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 3),
+          child: Text(
+            widget.l10n.assistantEditSummaryGeneratedAt(
+              DateFormat('yyyy-MM-dd HH:mm').format(digestAt),
+            ),
+            style: TextStyle(fontSize: 11, color: widget.color),
+          ),
+        );
+      },
+    );
   }
 }

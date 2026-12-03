@@ -1217,6 +1217,9 @@ class HomePageController extends ChangeNotifier {
     // `setCurrentConversation()` does not go through onConversationSwitched;
     // refresh once the initial chat load has a conversation to measure.
     _scheduleContextUsageRefresh();
+    // Throttled cross-conversation digest catch-up (evaluation §5.6): only
+    // recent conversations whose digest is behind, max 4, abort on 429.
+    unawaited(_viewModel.maybeBackfillRecentChatsDigests());
   }
 
   void initDesktopUi() {
@@ -2484,6 +2487,8 @@ class HomePageController extends ChangeNotifier {
       if (_networkDictation != null) {
         _cancelNetworkDictation();
       }
+      // A backgrounded app is the documented flush point for idle digests.
+      unawaited(_viewModel.flushRecentChatsDigests());
     }
   }
 
@@ -2499,6 +2504,18 @@ class HomePageController extends ChangeNotifier {
 
   void onDidPushNext() {
     dismissKeyboard();
+    // Deliberately no digest flush here: `didPushNext` also fires for every
+    // dialog/sheet route, and flushing would spend one model call per pending
+    // conversation on mere navigation. Conversation switches flush the one
+    // conversation that is actually being left.
+  }
+
+  /// Drops the current conversation's frozen `<recent_chats>` snapshot so the
+  /// next request rebuilds it (context-management sheet row).
+  Future<bool> refreshRecentChatsSnapshot() async {
+    final id = currentConversation?.id;
+    if (id == null) return false;
+    return _viewModel.refreshRecentChatsSnapshot(id);
   }
 
   // ============================================================================

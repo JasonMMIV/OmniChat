@@ -2021,6 +2021,11 @@ class ChatApiService {
     Map<String, dynamic>? extraBody,
     int? thinkingBudget,
     String? sessionId,
+    // Optional output cap for utility calls (digest / summary). Providers
+    // that need a hard cap (Claude) previously hardcoded 512; a reasoning
+    // model that spends it all on thinking would otherwise return an empty
+    // summary. Omitted = the provider's existing default/uncapped behaviour.
+    int? maxTokens,
   }) async {
     config = config.forModelProtocol(modelId);
     final kind = _apiKind(config);
@@ -2036,6 +2041,7 @@ class ChatApiService {
         extraBody: extraBody,
         thinkingBudget: thinkingBudget,
         sessionId: sessionId,
+        maxTokens: maxTokens,
       );
     }
     final client = _clientFor(
@@ -2076,6 +2082,11 @@ class ChatApiService {
             host.contains('xiaomimimo') ||
             modelLower.startsWith('mimo-') ||
             modelLower.contains('/mimo-');
+        final bool isAzureOpenAI = host.contains('openai.azure.com');
+        // Azure and MiMo reject `max_tokens` and require the newer key.
+        final String completionTokensKey = (isAzureOpenAI || isMimo)
+            ? 'max_completion_tokens'
+            : 'max_tokens';
         final bool isZhipu = _isZhipuLikeProvider(
           providerId: providerId,
           host: host,
@@ -2148,6 +2159,7 @@ class ChatApiService {
             if (toolsList.isNotEmpty)
               'tools': _toResponsesToolsFormat(toolsList),
             if (toolsList.isNotEmpty) 'tool_choice': 'auto',
+            if (maxTokens != null) 'max_output_tokens': maxTokens,
             if (isReasoning && effort != 'off')
               'reasoning': {
                 'summary': 'auto',
@@ -2161,6 +2173,7 @@ class ChatApiService {
               {'role': 'user', 'content': safePrompt},
             ],
             'temperature': 0.3,
+            if (maxTokens != null) completionTokensKey: maxTokens,
             if (isReasoning && effort != 'off' && effort != 'auto')
               'reasoning_effort': effort,
           };
@@ -2335,17 +2348,54 @@ class ChatApiService {
           config,
           modelId,
         ).abilities.contains(ModelAbility.reasoning);
+        final claudeCaps = reasoningCapabilitiesForCall(
+          ReasoningTransport.claude,
+          upstreamModelId,
+          config,
+        );
+        // Anthropic requires `max_tokens` to stay strictly above
+        // `thinking.budget_tokens`; an always-thinking model also needs room
+        // for the answer after its reasoning. Utility calls used to pin 512
+        // unconditionally, which turned a reasoning model into a 400 (budget
+        // did not fit) or an empty answer (the cap was all thinking).
+        var effectiveMaxTokens = maxTokens ?? 512;
+        var effectiveThinkingBudget = thinkingBudget;
+        if (isReasoning) {
+          final alwaysThinking =
+              claudeCaps.thinkingAlwaysOn ||
+              claudeCaps.supportsAdaptiveThinking;
+          if (alwaysThinking && effectiveMaxTokens < 1500) {
+            effectiveMaxTokens = 1500;
+          }
+          if (effectiveThinkingBudget != null && effectiveThinkingBudget > 0) {
+            final minimum = effectiveThinkingBudget + 256;
+            if (effectiveMaxTokens < minimum) effectiveMaxTokens = minimum;
+            effectiveThinkingBudget = claudeThinkingBudgetForMaxTokens(
+              effectiveThinkingBudget,
+              effectiveMaxTokens,
+            );
+          }
+        }
         final thinking = isReasoning
             ? _claudeThinkingConfig(
                 upstreamModelId,
-                thinkingBudget,
+                effectiveThinkingBudget,
                 config: config,
               )
             : null;
+        // An explicit reasoning wire can inject `budget_tokens` even when the
+        // caller left the budget null (for example `claude.budget`). Re-check
+        // the actual wire value so Anthropic's `max_tokens > budget_tokens`
+        // invariant cannot be bypassed by the pre-check above.
+        final wireThinkingBudget = thinking?['budget_tokens'];
+        if (wireThinkingBudget is num && wireThinkingBudget > 0) {
+          final minimum = wireThinkingBudget.toInt() + 256;
+          if (effectiveMaxTokens < minimum) effectiveMaxTokens = minimum;
+        }
         final outputConfig = isReasoning
             ? _claudeOutputConfig(
                 upstreamModelId,
-                thinkingBudget,
+                effectiveThinkingBudget,
                 config: config,
               )
             : null;
@@ -2353,17 +2403,12 @@ class ChatApiService {
             isReasoning &&
             _claudeUsesAdaptiveThinking(
               upstreamModelId,
-              thinkingBudget,
+              effectiveThinkingBudget,
               config: config,
             );
-        final claudeCaps = reasoningCapabilitiesForCall(
-          ReasoningTransport.claude,
-          upstreamModelId,
-          config,
-        );
         final body = {
           'model': upstreamModelId,
-          'max_tokens': 512,
+          'max_tokens': effectiveMaxTokens,
           if (!usesAdaptive && !claudeCaps.samplingRequiresNone)
             'temperature': 0.3,
           'messages': [
@@ -2408,8 +2453,18 @@ class ChatApiService {
         final data = jsonDecode(resp.body);
         final content = data['content'] as List?;
         if (content != null && content.isNotEmpty) {
-          final text = content.first['text'];
-          return (text ?? '').toString();
+          // A thinking block may precede the answer, and the answer may be
+          // split across several blocks. Mirror the streaming path: skip
+          // `thinking` / `redacted_thinking` and join every real text block.
+          final text = StringBuffer();
+          for (final block in content) {
+            if (block is! Map) continue;
+            final type = (block['type'] ?? '').toString();
+            if (type == 'thinking' || type == 'redacted_thinking') continue;
+            final chunk = block['text'];
+            if (chunk is String && chunk.isNotEmpty) text.write(chunk);
+          }
+          return text.toString();
         }
         return '';
       } else {
@@ -2431,7 +2486,10 @@ class ChatApiService {
               ],
             },
           ],
-          'generationConfig': {'temperature': 0.3},
+          'generationConfig': <String, dynamic>{
+            'temperature': 0.3,
+            if (maxTokens != null) 'maxOutputTokens': maxTokens,
+          },
         };
 
         // Inject Gemini built-in tools (now supported for both official API and Vertex)
@@ -2530,6 +2588,7 @@ class ChatApiService {
     Map<String, dynamic>? extraBody,
     int? thinkingBudget,
     String? sessionId,
+    int? maxTokens,
   }) async {
     final buffer = StringBuffer();
     await for (final chunk in sendMessageStream(
@@ -2542,6 +2601,7 @@ class ChatApiService {
         },
       ],
       thinkingBudget: thinkingBudget,
+      maxTokens: maxTokens,
       tools: null,
       extraHeaders: extraHeaders,
       extraBody: extraBody,
