@@ -1024,6 +1024,60 @@ abstract class AppLocalizations {
   /// **'Link copied to clipboard'**
   String get sideDrawerLinkCopied;
 
+  /// No description provided for @sideDrawerUpdateActionDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download update'**
+  String get sideDrawerUpdateActionDownload;
+
+  /// No description provided for @sideDrawerUpdateActionInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart & install'**
+  String get sideDrawerUpdateActionInstall;
+
+  /// No description provided for @sideDrawerUpdateActionOpenGithub.
+  ///
+  /// In en, this message translates to:
+  /// **'View on GitHub'**
+  String get sideDrawerUpdateActionOpenGithub;
+
+  /// No description provided for @sideDrawerUpdateDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading… {percent}%'**
+  String sideDrawerUpdateDownloading(int percent);
+
+  /// No description provided for @sideDrawerUpdateDownloadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Download failed. Please try again.'**
+  String get sideDrawerUpdateDownloadFailed;
+
+  /// No description provided for @sideDrawerUpdateInstallHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Update downloaded — restart to install.'**
+  String get sideDrawerUpdateInstallHint;
+
+  /// No description provided for @aboutPageCheckUpdates.
+  ///
+  /// In en, this message translates to:
+  /// **'Check for updates'**
+  String get aboutPageCheckUpdates;
+
+  /// No description provided for @aboutPageUpToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to date'**
+  String get aboutPageUpToDate;
+
+  /// No description provided for @aboutPageUpdateCheckFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Update check failed'**
+  String get aboutPageUpdateCheckFailed;
+
   /// No description provided for @sideDrawerUpdateTitle.
   ///
   /// In en, this message translates to:
@@ -10659,7 +10713,7 @@ abstract class AppLocalizations {
   /// No description provided for @displaySettingsPageShowUpdatesSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'显示应用更新通知'**
+  /// **'Show app update notifications'**
   String get displaySettingsPageShowUpdatesSubtitle;
 
   /// No description provided for @displaySettingsPageMessageNavButtonsSubtitle.

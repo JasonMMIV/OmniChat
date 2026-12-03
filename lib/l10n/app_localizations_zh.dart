@@ -485,6 +485,35 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sideDrawerLinkCopied => '已复制下载链接';
 
   @override
+  String get sideDrawerUpdateActionDownload => '下载更新';
+
+  @override
+  String get sideDrawerUpdateActionInstall => '重启并安装';
+
+  @override
+  String get sideDrawerUpdateActionOpenGithub => '前往 GitHub 查看';
+
+  @override
+  String sideDrawerUpdateDownloading(int percent) {
+    return '下载中… $percent%';
+  }
+
+  @override
+  String get sideDrawerUpdateDownloadFailed => '下载失败，请重试。';
+
+  @override
+  String get sideDrawerUpdateInstallHint => '更新已下载，重启后安装。';
+
+  @override
+  String get aboutPageCheckUpdates => '检查更新';
+
+  @override
+  String get aboutPageUpToDate => '已是最新版本';
+
+  @override
+  String get aboutPageUpdateCheckFailed => '检查更新失败';
+
+  @override
   String sideDrawerUpdateTitle(String version) {
     return '发现新版本：$version';
   }
@@ -7981,6 +8010,35 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get sideDrawerLinkCopied => '已复制下载链接';
 
   @override
+  String get sideDrawerUpdateActionDownload => '下载更新';
+
+  @override
+  String get sideDrawerUpdateActionInstall => '重启并安装';
+
+  @override
+  String get sideDrawerUpdateActionOpenGithub => '前往 GitHub 查看';
+
+  @override
+  String sideDrawerUpdateDownloading(int percent) {
+    return '下载中… $percent%';
+  }
+
+  @override
+  String get sideDrawerUpdateDownloadFailed => '下载失败，请重试。';
+
+  @override
+  String get sideDrawerUpdateInstallHint => '更新已下载，重启后安装。';
+
+  @override
+  String get aboutPageCheckUpdates => '检查更新';
+
+  @override
+  String get aboutPageUpToDate => '已是最新版本';
+
+  @override
+  String get aboutPageUpdateCheckFailed => '检查更新失败';
+
+  @override
   String sideDrawerUpdateTitle(String version) {
     return '发现新版本：$version';
   }
@@ -15370,6 +15428,35 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get sideDrawerLinkCopied => '已複製下載連結';
+
+  @override
+  String get sideDrawerUpdateActionDownload => '下載更新';
+
+  @override
+  String get sideDrawerUpdateActionInstall => '重新啟動並安裝';
+
+  @override
+  String get sideDrawerUpdateActionOpenGithub => '前往 GitHub 檢視';
+
+  @override
+  String sideDrawerUpdateDownloading(int percent) {
+    return '下載中… $percent%';
+  }
+
+  @override
+  String get sideDrawerUpdateDownloadFailed => '下載失敗，請再試一次。';
+
+  @override
+  String get sideDrawerUpdateInstallHint => '更新已下載，重新啟動後安裝。';
+
+  @override
+  String get aboutPageCheckUpdates => '檢查更新';
+
+  @override
+  String get aboutPageUpToDate => '已是最新版本';
+
+  @override
+  String get aboutPageUpdateCheckFailed => '檢查更新失敗';
 
   @override
   String sideDrawerUpdateTitle(String version) {

@@ -9,6 +9,7 @@ import '../../../icons/lucide_adapter.dart';
 import 'package:haptic_feedback/haptic_feedback.dart' as HF;
 import 'package:provider/provider.dart';
 import '../../../core/providers/settings_provider.dart';
+import '../../../core/providers/update_provider.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/ios_switch.dart';
 import '../../../shared/widgets/snackbar.dart';
@@ -119,6 +120,38 @@ class _AboutPageState extends State<AboutPage> {
 
     _versionTapCount = 0; // reset after unlock
     _showEasterEgg();
+  }
+
+  String _updateActionLabel(UpdateProvider up, AppLocalizations l10n) {
+    final release = up.available;
+    if (release == null ||
+        !Platform.isWindows ||
+        (release.windowsSetupUrl?.isNotEmpty != true)) {
+      return l10n.sideDrawerUpdateActionOpenGithub;
+    }
+    if (up.downloaded) return l10n.sideDrawerUpdateActionInstall;
+    if (up.downloading) {
+      return l10n.sideDrawerUpdateDownloading(
+        (up.downloadProgress * 100).round(),
+      );
+    }
+    return l10n.sideDrawerUpdateActionDownload;
+  }
+
+  void _runUpdateAction() {
+    final up = context.read<UpdateProvider>();
+    final release = up.available;
+    if (release == null) return;
+    if (Platform.isWindows &&
+        (release.windowsSetupUrl?.isNotEmpty ?? false)) {
+      if (up.downloaded) {
+        up.installDownloadedUpdate();
+      } else if (!up.downloading) {
+        up.downloadUpdate();
+      }
+    } else {
+      up.openReleasePage();
+    }
   }
 
   void _showEasterEgg() {
@@ -495,6 +528,7 @@ class _AboutPageState extends State<AboutPage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
+    final up = context.watch<UpdateProvider>();
 
     return Scaffold(
       appBar: AppBar(
@@ -565,6 +599,73 @@ class _AboutPageState extends State<AboutPage> {
               detailBuilder: (_) => Text(_version.isEmpty ? '...' : '$_version / $_buildNumber'),
               onTap: _onVersionTap,
             ),
+            _iosDivider(context),
+            _iosNavRow(
+              context,
+              icon: Lucide.RefreshCw,
+              label: l10n.aboutPageCheckUpdates,
+              detailBuilder: (_) {
+                if (up.checking) {
+                  return const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  );
+                }
+                final release = up.available;
+                if (release != null) {
+                  return Text(
+                    release.version,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: cs.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  );
+                }
+                if (up.checkError != null) {
+                  return Text(
+                    l10n.aboutPageUpdateCheckFailed,
+                    style: TextStyle(fontSize: 13, color: cs.error),
+                  );
+                }
+                if (up.lastCheckedAt != null) {
+                  return Text(
+                    l10n.aboutPageUpToDate,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: cs.onSurface.withOpacity(0.6),
+                    ),
+                  );
+                }
+                return const SizedBox.shrink();
+              },
+              onTap: () =>
+                  context.read<UpdateProvider>().checkForUpdates(force: true),
+            ),
+            if (up.available != null) ...[
+              _iosDivider(context),
+              _iosNavRow(
+                context,
+                icon: up.downloaded ? Lucide.RefreshCw : Lucide.Download,
+                label: _updateActionLabel(up, l10n),
+                detailBuilder: (_) {
+                  if (up.downloaded) {
+                    return Text(
+                      l10n.sideDrawerUpdateInstallHint,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: cs.onSurface.withOpacity(0.6),
+                      ),
+                    );
+                  }
+                  return const SizedBox.shrink();
+                },
+                onTap: _runUpdateAction,
+              ),
+            ],
             _iosDivider(context),
             _iosNavRow(
               context,

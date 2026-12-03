@@ -487,6 +487,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sideDrawerLinkCopied => 'Link copied to clipboard';
 
   @override
+  String get sideDrawerUpdateActionDownload => 'Download update';
+
+  @override
+  String get sideDrawerUpdateActionInstall => 'Restart & install';
+
+  @override
+  String get sideDrawerUpdateActionOpenGithub => 'View on GitHub';
+
+  @override
+  String sideDrawerUpdateDownloading(int percent) {
+    return 'Downloading… $percent%';
+  }
+
+  @override
+  String get sideDrawerUpdateDownloadFailed =>
+      'Download failed. Please try again.';
+
+  @override
+  String get sideDrawerUpdateInstallHint =>
+      'Update downloaded — restart to install.';
+
+  @override
+  String get aboutPageCheckUpdates => 'Check for updates';
+
+  @override
+  String get aboutPageUpToDate => 'Up to date';
+
+  @override
+  String get aboutPageUpdateCheckFailed => 'Update check failed';
+
+  @override
   String sideDrawerUpdateTitle(String version) {
     return 'Update Available: $version';
   }
@@ -5699,7 +5730,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get displaySettingsPageShowChatListDateSubtitle => '在左侧对话列表中显示日期分组标签';
 
   @override
-  String get displaySettingsPageShowUpdatesSubtitle => '显示应用更新通知';
+  String get displaySettingsPageShowUpdatesSubtitle =>
+      'Show app update notifications';
 
   @override
   String get displaySettingsPageMessageNavButtonsSubtitle => '滚动时显示快速跳转按钮';

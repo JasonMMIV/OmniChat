@@ -9,7 +9,8 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
-UsePreviousAppDir=no
+; Auto-update: silent installs must reuse the existing install directory.
+UsePreviousAppDir=yes
 DefaultGroupName={#MyAppName}
 OutputDir=.
 OutputBaseFilename=OmniChat_windows_v1.29.1_setup
@@ -36,4 +37,5 @@ Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall skipifsilent
+; Auto-update: silent (VERYSILENT) installs also relaunch OmniChat when done.
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName}"; Flags: nowait postinstall

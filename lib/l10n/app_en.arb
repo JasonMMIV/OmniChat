@@ -192,6 +192,30 @@
   "sideDrawerGalleryOpenError": "Could not open gallery.",
   "sideDrawerGeneralImageError": "Failed to pick image.",
   "sideDrawerLinkCopied": "Link copied to clipboard",
+  "sideDrawerUpdateActionDownload": "Download update",
+  "@sideDrawerUpdateActionDownload": {},
+  "sideDrawerUpdateActionInstall": "Restart & install",
+  "@sideDrawerUpdateActionInstall": {},
+  "sideDrawerUpdateActionOpenGithub": "View on GitHub",
+  "@sideDrawerUpdateActionOpenGithub": {},
+  "sideDrawerUpdateDownloading": "Downloading… {percent}%",
+  "@sideDrawerUpdateDownloading": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
+  "sideDrawerUpdateDownloadFailed": "Download failed. Please try again.",
+  "@sideDrawerUpdateDownloadFailed": {},
+  "sideDrawerUpdateInstallHint": "Update downloaded — restart to install.",
+  "@sideDrawerUpdateInstallHint": {},
+  "aboutPageCheckUpdates": "Check for updates",
+  "@aboutPageCheckUpdates": {},
+  "aboutPageUpToDate": "Up to date",
+  "@aboutPageUpToDate": {},
+  "aboutPageUpdateCheckFailed": "Update check failed",
+  "@aboutPageUpdateCheckFailed": {},
   "sideDrawerUpdateTitle": "Update Available: {version}",
   "@sideDrawerUpdateTitle": {
     "placeholders": {
@@ -2515,7 +2539,7 @@
   "displaySettingsPageAutoCollapseThinkingSubtitle": "思考完成后自动折叠，保持界面简洁",
   "displaySettingsPageReplayToolResultsSubtitle": "将上一轮的工具调用与结果随历史一并发送给模型，让模型记住工具执行结果",
   "displaySettingsPageShowChatListDateSubtitle": "在左侧对话列表中显示日期分组标签",
-  "displaySettingsPageShowUpdatesSubtitle": "显示应用更新通知",
+  "displaySettingsPageShowUpdatesSubtitle": "Show app update notifications",
   "displaySettingsPageMessageNavButtonsSubtitle": "滚动时显示快速跳转按钮",
   "displaySettingsPageHapticsOnSidebarSubtitle": "打开/关闭侧边栏时启用触觉反馈",
   "displaySettingsPageHapticsOnGenerateSubtitle": "生成消息时启用触觉反馈",

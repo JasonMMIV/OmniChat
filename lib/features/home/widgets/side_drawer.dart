@@ -93,6 +93,7 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
   final Set<String> _collapsedTags = {};
   bool _selectionMode = false;
   final Set<String> _selectedConversationIds = <String>{};
+  bool _updateCardDismissed = false;
 
   @override
   void initState() {
@@ -860,6 +861,206 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
     } catch (_) {}
   }
 
+  // ============================================================================
+  // App update card (GitHub Releases is the single update source — Anybuff
+  // approach: Windows downloads + silent-installs in-app, other platforms are
+  // guided to the GitHub release page).
+  // ============================================================================
+
+  Widget _buildUpdateCard(BuildContext context) {
+    final up = context.watch<UpdateProvider>();
+    final release = up.available;
+    if (release == null || _updateCardDismissed) return const SizedBox.shrink();
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final l10n = AppLocalizations.of(context)!;
+    final isWindows =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+    // The Atom-feed fallback carries no asset list — a Windows release
+    // without a setup URL can only be fetched from the release page.
+    final canDownload =
+        isWindows && (release.windowsSetupUrl?.isNotEmpty ?? false);
+    final notes = _updateNotesPreview(release.notes);
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(2, 8, 2, 4),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: BoxDecoration(
+        color: cs.primary.withOpacity(isDark ? 0.14 : 0.08),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cs.primary.withOpacity(0.28)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Lucide.Download, size: 18, color: cs.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  l10n.sideDrawerUpdateTitle(release.version),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: cs.onSurface,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              IosIconButton(
+                size: 18,
+                color: cs.onSurface.withOpacity(0.6),
+                icon: Lucide.X,
+                padding: const EdgeInsets.all(4),
+                onTap: () => setState(() => _updateCardDismissed = true),
+              ),
+            ],
+          ),
+          if (notes.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              notes,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.35,
+                color: cs.onSurface.withOpacity(0.7),
+              ),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+          const SizedBox(height: 10),
+          ...(canDownload
+              ? _buildWindowsUpdateActions(context, up, l10n, cs)
+              : _buildOpenGithubAction(context, l10n)),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildWindowsUpdateActions(
+    BuildContext context,
+    UpdateProvider up,
+    AppLocalizations l10n,
+    ColorScheme cs,
+  ) {
+    final Widget primary;
+    if (up.downloading) {
+      primary = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.sideDrawerUpdateDownloading(
+              (up.downloadProgress * 100).round(),
+            ),
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: cs.onSurface.withOpacity(0.8),
+            ),
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: up.downloadProgress > 0 ? up.downloadProgress : null,
+              minHeight: 4,
+              backgroundColor: cs.primary.withOpacity(0.18),
+              valueColor: AlwaysStoppedAnimation<Color>(cs.primary),
+            ),
+          ),
+        ],
+      );
+    } else if (up.downloaded) {
+      primary = SizedBox(
+        width: double.infinity,
+        child: FilledButton.icon(
+          onPressed: () =>
+              context.read<UpdateProvider>().installDownloadedUpdate(),
+          icon: const Icon(Lucide.RefreshCw, size: 16),
+          label: Text(l10n.sideDrawerUpdateActionInstall),
+        ),
+      );
+    } else {
+      primary = SizedBox(
+        width: double.infinity,
+        child: FilledButton.tonalIcon(
+          onPressed: () =>
+              context.read<UpdateProvider>().downloadUpdate(),
+          icon: const Icon(Lucide.Download, size: 16),
+          label: Text(l10n.sideDrawerUpdateActionDownload),
+        ),
+      );
+    }
+    return [
+      primary,
+      if (up.downloaded) ...[
+        const SizedBox(height: 6),
+        Text(
+          l10n.sideDrawerUpdateInstallHint,
+          style: TextStyle(fontSize: 11, color: cs.onSurface.withOpacity(0.6)),
+        ),
+      ],
+      if (up.error != null) ...[
+        const SizedBox(height: 6),
+        Text(
+          l10n.sideDrawerUpdateDownloadFailed,
+          style: TextStyle(fontSize: 11, color: cs.error),
+        ),
+      ],
+      const SizedBox(height: 4),
+      SizedBox(
+        height: 34,
+        child: TextButton.icon(
+          onPressed: () => context.read<UpdateProvider>().openReleasePage(),
+          icon: const Icon(Lucide.ExternalLink, size: 14),
+          label: Text(
+            l10n.sideDrawerUpdateActionOpenGithub,
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildOpenGithubAction(
+    BuildContext context,
+    AppLocalizations l10n,
+  ) {
+    return [
+      SizedBox(
+        width: double.infinity,
+        child: FilledButton.tonalIcon(
+          onPressed: () => context.read<UpdateProvider>().openReleasePage(),
+          icon: const Icon(Lucide.ExternalLink, size: 16),
+          label: Text(l10n.sideDrawerUpdateActionOpenGithub),
+        ),
+      ),
+    ];
+  }
+
+  /// First few meaningful lines of the release notes, with markdown
+  /// headings/bullets/emphasis stripped for a compact preview.
+  String _updateNotesPreview(String notes) {
+    if (notes.isEmpty) return '';
+    final out = <String>[];
+    for (final raw in notes.split('\n')) {
+      var line = raw.trim();
+      if (line.isEmpty) continue;
+      line = line.replaceFirst(RegExp(r'^#+\s*'), '');
+      if (line.startsWith('- ') || line.startsWith('* ')) {
+        line = line.substring(2);
+      }
+      line = line.replaceAll(RegExp(r'[*`_]{1,2}'), '');
+      if (line.isEmpty) continue;
+      out.add(line);
+      if (out.length >= 3) break;
+    }
+    return out.join(' · ');
+  }
+
   @override
   void dispose() {
     _assistantPickerEntry?.remove();
@@ -1282,7 +1483,10 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
                 child: ListView(
                   controller: _listController,
                   padding: const EdgeInsets.fromLTRB(10, 4, 10, 16),
-                  children: [_buildFolderTreeList(context)],
+                  children: [
+                    _buildUpdateCard(context),
+                    _buildFolderTreeList(context),
+                  ],
                 ),
               ),
 
