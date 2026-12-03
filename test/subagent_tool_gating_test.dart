@@ -148,11 +148,20 @@ void main() {
               name: 'Custom Helper',
               description: 'd',
             ),
+            const SubagentProfile(
+              id: 'pure_auditor',
+              name: 'Pure Auditor',
+              description: 'd',
+              readOnly: true,
+              allowedTools: <String>{},
+            ),
           ],
         ),
       );
       final fn = descriptions.single['function'] as Map;
-      expect(fn['description'].toString(), contains('custom_helper'));
+      final desc = fn['description'].toString();
+      expect(desc, contains('custom_helper'));
+      expect(desc, contains('pure_auditor (Pure Auditor, read-only, no tools)'));
     });
 
     test('the model cannot override provider/model through the schema', () {

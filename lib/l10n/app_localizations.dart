@@ -14148,11 +14148,53 @@ abstract class AppLocalizations {
   /// **'Allowed tools'**
   String get subagentProfileAllowedTools;
 
-  /// No description provided for @subagentProfileAllowedToolsHint.
+  /// No description provided for @subagentProfileToolsAll.
   ///
   /// In en, this message translates to:
-  /// **'Empty = all permitted child tools. Read-only profiles always block write, shell, and memory-write tools.'**
-  String get subagentProfileAllowedToolsHint;
+  /// **'All tools'**
+  String get subagentProfileToolsAll;
+
+  /// No description provided for @subagentProfileToolsCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Only selected tools'**
+  String get subagentProfileToolsCustom;
+
+  /// No description provided for @subagentProfileToolsNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No tools'**
+  String get subagentProfileToolsNone;
+
+  /// No description provided for @subagentProfileToolsNoneShort.
+  ///
+  /// In en, this message translates to:
+  /// **'No tools'**
+  String get subagentProfileToolsNoneShort;
+
+  /// No description provided for @subagentProfileToolsAllHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Allows every eligible child tool (including read and web tools when Read-only is enabled).'**
+  String get subagentProfileToolsAllHint;
+
+  /// No description provided for @subagentProfileToolsCustomHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the checked tools and custom tool names below may run. All other tools are blocked.'**
+  String get subagentProfileToolsCustomHint;
+
+  /// No description provided for @subagentProfileToolsNoneHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Disables all tools for this profile (pure reasoning from the prompt and inherited context).'**
+  String get subagentProfileToolsNoneHint;
+
+  /// No description provided for @subagentProfileToolsCustomEmptyWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'No tools selected yet — saving now will disable all tools for this profile.'**
+  String get subagentProfileToolsCustomEmptyWarning;
 
   /// No description provided for @subagentProfileReadOnly.
   ///
@@ -14163,7 +14205,7 @@ abstract class AppLocalizations {
   /// No description provided for @subagentProfileReadOnlySubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Always blocks write, shell, and memory-write tools.'**
+  /// **'Always blocks write, shell, and memory-write tools. Read and web tools stay available unless restricted below.'**
   String get subagentProfileReadOnlySubtitle;
 
   /// No description provided for @subagentProfileModel.

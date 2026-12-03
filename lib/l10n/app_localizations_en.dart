@@ -7649,15 +7649,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subagentProfileAllowedTools => 'Allowed tools';
 
   @override
-  String get subagentProfileAllowedToolsHint =>
-      'Empty = all permitted child tools. Read-only profiles always block write, shell, and memory-write tools.';
+  String get subagentProfileToolsAll => 'All tools';
+
+  @override
+  String get subagentProfileToolsCustom => 'Only selected tools';
+
+  @override
+  String get subagentProfileToolsNone => 'No tools';
+
+  @override
+  String get subagentProfileToolsNoneShort => 'No tools';
+
+  @override
+  String get subagentProfileToolsAllHint =>
+      'Allows every eligible child tool (including read and web tools when Read-only is enabled).';
+
+  @override
+  String get subagentProfileToolsCustomHint =>
+      'Only the checked tools and custom tool names below may run. All other tools are blocked.';
+
+  @override
+  String get subagentProfileToolsNoneHint =>
+      'Disables all tools for this profile (pure reasoning from the prompt and inherited context).';
+
+  @override
+  String get subagentProfileToolsCustomEmptyWarning =>
+      'No tools selected yet — saving now will disable all tools for this profile.';
 
   @override
   String get subagentProfileReadOnly => 'Read-only';
 
   @override
   String get subagentProfileReadOnlySubtitle =>
-      'Always blocks write, shell, and memory-write tools.';
+      'Always blocks write, shell, and memory-write tools. Read and web tools stay available unless restricted below.';
 
   @override
   String get subagentProfileModel => 'Model';

@@ -109,6 +109,15 @@ Future<void> _tapSwitch(WidgetTester tester, String title) async {
   await _tapVisible(tester, find.widgetWithText(SwitchListTile, title));
 }
 
+Future<void> _selectToolAccessMode(WidgetTester tester, String label) async {
+  final dropdown = find.byKey(
+    const ValueKey('subagent-profile-tool-access-field'),
+  );
+  await _tapVisible(tester, dropdown);
+  await tester.tap(find.text(label).last);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _save(WidgetTester tester) async {
   await tester.tap(find.text('Save'));
   await tester.pumpAndSettle();
@@ -142,7 +151,7 @@ void main() {
 
     await _openNew(tester);
     await tester.enterText(find.byType(TextField).first, 'Test Agent');
-    await _tapSwitch(tester, 'Allowed tools');
+    await _selectToolAccessMode(tester, 'Only selected tools');
     await _tapVisible(tester, find.text('file_read'));
     await _scrollTo(tester, find.widgetWithText(TextField, 'Other tool names'));
     await tester.enterText(
@@ -168,7 +177,7 @@ void main() {
     await _openNew(tester);
     await tester.enterText(find.byType(TextField).first, 'Read Only Agent');
     await _tapSwitch(tester, 'Read-only');
-    await _tapSwitch(tester, 'Allowed tools');
+    await _selectToolAccessMode(tester, 'Only selected tools');
 
     final appendFinder = find.widgetWithText(CheckboxListTile, 'file_append');
     await _scrollTo(tester, appendFinder);
@@ -488,5 +497,126 @@ void main() {
     await tester.tap(find.widgetWithText(ChoiceChip, '3'));
     await tester.pumpAndSettle();
     expect(settings.subagentMaxConcurrency, 3);
+  });
+
+  testWidgets(
+    'profile list displays All tools, count, and No tools explicitly',
+    (tester) async {
+      final settings = _FakeSettings(
+        profiles: [
+          ...SubagentProfiles.builtIns,
+          const SubagentProfile(
+            id: 'pure_auditor',
+            name: 'Pure Auditor',
+            description: 'd',
+            readOnly: true,
+            allowedTools: <String>{},
+          ),
+        ],
+      );
+      await _pumpPage(tester, settings);
+
+      expect(find.textContaining('general · All tools'), findsOneWidget);
+      expect(find.textContaining('explore · Read-only · 7 tools'), findsOneWidget);
+      expect(
+        find.textContaining('pure_auditor · Read-only · No tools'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'switches between All tools, Only selected tools, and No tools cleanly',
+    (tester) async {
+      final settings = _FakeSettings();
+      await _pumpPage(tester, settings);
+
+      // New profile defaults to All tools (allowedTools == null).
+      await _openNew(tester);
+      await tester.enterText(find.byType(TextField).first, 'Research Auditor');
+      await _tapSwitch(tester, 'Read-only');
+      expect(
+        find.textContaining('including read and web tools when Read-only'),
+        findsOneWidget,
+      );
+
+      // Selecting "Only selected tools" with nothing checked shows an explicit
+      // warning that saving will disable all tools.
+      await _selectToolAccessMode(tester, 'Only selected tools');
+      expect(
+        find.text(
+          'No tools selected yet — saving now will disable all tools for this profile.',
+        ),
+        findsOneWidget,
+      );
+      await _tapVisible(tester, find.text('file_read'));
+      expect(
+        find.text(
+          'No tools selected yet — saving now will disable all tools for this profile.',
+        ),
+        findsNothing,
+      );
+
+      // Switching to "No tools" hides checkboxes and persists an empty set.
+      await _selectToolAccessMode(tester, 'No tools');
+      expect(find.widgetWithText(CheckboxListTile, 'file_read'), findsNothing);
+      await _save(tester);
+
+      final zeroTool = settings.subagentProfiles.firstWhere(
+        (p) => p.id == 'research_auditor',
+      );
+      expect(zeroTool.readOnly, isTrue);
+      expect(zeroTool.allowedTools, isNotNull);
+      expect(zeroTool.allowedTools, isEmpty);
+      expect(
+        find.textContaining('research_auditor · Read-only · No tools'),
+        findsOneWidget,
+      );
+
+      // Re-opening restores "No tools" and allows switching back to "All tools".
+      await tester.tap(find.text('Research Auditor'));
+      await tester.pumpAndSettle();
+      expect(find.text('No tools'), findsWidgets);
+      await _selectToolAccessMode(tester, 'All tools');
+      await _save(tester);
+
+      final allTools = settings.subagentProfiles.firstWhere(
+        (p) => p.id == 'research_auditor',
+      );
+      expect(allTools.allowedTools, isNull);
+      expect(
+        find.textContaining('research_auditor · Read-only · All tools'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('clearing Other tool names removes previously saved MCP tools', (
+    tester,
+  ) async {
+    final settings = _FakeSettings(
+      profiles: [
+        ...SubagentProfiles.builtIns,
+        const SubagentProfile(
+          id: 'mcp_reader',
+          name: 'MCP Reader',
+          description: 'd',
+          allowedTools: <String>{'file_read', 'mcp_custom_lookup'},
+        ),
+      ],
+    );
+    await _pumpPage(tester, settings);
+
+    await tester.tap(find.text('MCP Reader'));
+    await tester.pumpAndSettle();
+    final customField = find.widgetWithText(TextField, 'Other tool names');
+    await _scrollTo(tester, customField);
+    await tester.enterText(customField, '');
+    await _save(tester);
+
+    final updated = settings.subagentProfiles.firstWhere(
+      (p) => p.id == 'mcp_reader',
+    );
+    expect(updated.allowedTools, const <String>{'file_read'});
   });
 }

@@ -826,11 +826,10 @@ String _subagentProfileSubtitle(
   AppLocalizations l10n,
   SubagentProfile profile,
 ) {
-  final toolCount = profile.allowedTools?.length;
   return [
     profile.id,
     if (profile.readOnly) l10n.subagentProfileReadOnly,
-    if (toolCount != null) l10n.subagentProfileToolsCount(toolCount.toString()),
+    subagentProfileToolsSummary(l10n, profile),
     profile.followsConversationModel
         ? l10n.subagentProfileFollowConversation
         : '${profile.providerKey} / ${profile.modelId}',

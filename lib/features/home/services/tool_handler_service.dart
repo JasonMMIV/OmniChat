@@ -603,6 +603,8 @@ class ToolHandlerService {
         .map((profile) {
           final traits = <String>[
             if (profile.readOnly) 'read-only',
+            if (profile.allowedTools != null && profile.allowedTools!.isEmpty)
+              'no tools',
             if (profile.contextMode != SubagentContextMode.none)
               'context: ${profile.contextMode.wireName}',
           ];

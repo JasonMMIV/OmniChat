@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, TargetPlatform;
+    show defaultTargetPlatform, TargetPlatform, visibleForTesting;
 
 import 'dart:ui' as ui;
 import 'dart:math' as math;
@@ -3620,6 +3620,75 @@ class _SubagentTraceToolRow extends StatelessWidget {
   }
 }
 
+List<SubagentProfile> _safeSubagentProfiles(SettingsProvider settings) {
+  try {
+    return settings.subagentProfiles;
+  } catch (_) {
+    return SubagentProfiles.builtIns;
+  }
+}
+
+/// Resolve a subagent profile id to its current display name.
+///
+/// A profile's `id` is immutable once created so existing sessions and stored
+/// tool traces keep their link when the user renames the profile. UI cards must
+/// resolve the id through the active profile registry so renamed profiles show
+/// their current `name` instead of the original slug, falling back to the raw
+/// id only when the profile no longer exists.
+@visibleForTesting
+String resolveSubagentProfileDisplayName(
+  String profileId,
+  Iterable<SubagentProfile> profiles,
+) {
+  final id = profileId.trim();
+  if (id.isEmpty) return '';
+  final profile = SubagentProfiles.resolve(id, profiles);
+  final name = (profile?.name ?? '').trim();
+  return name.isNotEmpty ? name : id;
+}
+
+/// P1-2: compact one-line summary shown under a `spawn_subagent` tool card.
+@visibleForTesting
+String formatSubagentTraceSummary(
+  AppLocalizations l10n,
+  Map<String, dynamic> trace, {
+  required Iterable<SubagentProfile> profiles,
+  Map<String, dynamic> arguments = const <String, dynamic>{},
+}) {
+  final traceProfile = (trace['profile'] ?? '').toString().trim();
+  final argAgent = (arguments['agent'] ?? '').toString().trim();
+  final rawProfileId = traceProfile.isNotEmpty ? traceProfile : argAgent;
+  String? leadingLabel;
+  if (rawProfileId.isNotEmpty) {
+    leadingLabel = resolveSubagentProfileDisplayName(rawProfileId, profiles);
+  } else {
+    final rawRole = (arguments['role'] ?? '').toString().trim();
+    if (rawRole.isNotEmpty) {
+      final firstLine = rawRole.split('\n').first.trim();
+      if (firstLine.isNotEmpty) {
+        final runes = firstLine.runes.toList(growable: false);
+        leadingLabel = runes.length > 40
+            ? '${String.fromCharCodes(runes.take(40))}…'
+            : firstLine;
+      }
+    }
+  }
+  final steps = trace['steps'] is num ? (trace['steps'] as num).toInt() : 0;
+  final calls = trace['toolCalls'] is num
+      ? (trace['toolCalls'] as num).toInt()
+      : 0;
+  final tokens = trace['tokens'] is num ? (trace['tokens'] as num).toInt() : 0;
+  final running = (trace['running'] ?? '').toString();
+  return [
+    if (leadingLabel != null && leadingLabel.isNotEmpty) leadingLabel,
+    if (steps > 0) l10n.subagentTraceSteps(steps.toString()),
+    if (calls > 0) l10n.subagentTraceToolCalls(calls.toString()),
+    if (tokens > 0) l10n.subagentTraceTokens(_formatTokenCount(tokens)),
+    if (running.isNotEmpty)
+      l10n.subagentTraceRunningTool(toolDisplayName(l10n, running)),
+  ].join(' · ');
+}
+
 /// User-initiated `@profile` delegation card. Sits in the process group above
 /// the assistant's final answer; Continue only reuses an actually stored
 /// helper session (the trace carries its id).
@@ -3635,15 +3704,16 @@ class DelegatedSubagentCard extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final settings = context.watch<SettingsProvider>();
     final trace = part.subagentTrace;
-    final profileId = (part.arguments['agent'] ?? trace?['profile'] ?? '')
-        .toString();
-    final profile = profileId.isEmpty
-        ? null
-        : SubagentProfiles.resolve(profileId, settings.subagentProfiles);
-    final profileName = (profile?.name ?? '').trim();
-    final name = profileName.isNotEmpty
-        ? profileName
-        : (profileId.isEmpty ? l10n.toolNameDelegateSubagent : profileId);
+    final argAgent = (part.arguments['agent'] ?? '').toString().trim();
+    final traceProfile = (trace?['profile'] ?? '').toString().trim();
+    final profileId = argAgent.isNotEmpty ? argAgent : traceProfile;
+    final resolvedName = resolveSubagentProfileDisplayName(
+      profileId,
+      _safeSubagentProfiles(settings),
+    );
+    final name = resolvedName.isNotEmpty
+        ? resolvedName
+        : l10n.toolNameDelegateSubagent;
     final sessionId = (trace?['sessionId'] ?? '').toString();
     final canContinue =
         !part.loading &&
@@ -3903,6 +3973,10 @@ bool isSuccessfulTodoToolPart(ToolUIPart part) {
   return !isTodoToolErrorContent(part.content);
 }
 
+@visibleForTesting
+Widget buildToolCallItemForTest({required ToolUIPart part}) =>
+    _ToolCallItem(part: part);
+
 class _ToolCallItem extends StatelessWidget {
   const _ToolCallItem({
     required this.part,
@@ -4047,12 +4121,11 @@ class _ToolCallItem extends StatelessWidget {
       );
     }
 
-    final subagentTraceSummary =
-        part.toolName == spawnSubagentToolName &&
-            (part.subagentTrace?.isNotEmpty ?? false)
-        ? _subagentTraceSummary(
+    final subagentTraceSummary = part.toolName == spawnSubagentToolName
+        ? formatSubagentTraceSummary(
             l10n,
-            part.subagentTrace!,
+            part.subagentTrace ?? const <String, dynamic>{},
+            profiles: _safeSubagentProfiles(settings),
             arguments: part.arguments,
           )
         : '';
@@ -4146,7 +4219,8 @@ class _ToolCallItem extends StatelessWidget {
                 // P1-2: helper trace — one summary line plus an expandable
                 // per-tool list. Restored cards get it from persisted extras.
                 if (part.toolName == spawnSubagentToolName &&
-                    (part.subagentTrace?.isNotEmpty ?? false)) ...[
+                    (subagentTraceSummary.isNotEmpty ||
+                        (part.subagentTrace?.isNotEmpty ?? false))) ...[
                   if (subagentTraceSummary.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
@@ -4159,10 +4233,11 @@ class _ToolCallItem extends StatelessWidget {
                       ),
                     ),
                   ],
-                  SubagentTraceExpander(
-                    trace: part.subagentTrace!,
-                    color: cardTextColor,
-                  ),
+                  if (part.subagentTrace?.isNotEmpty ?? false)
+                    SubagentTraceExpander(
+                      trace: part.subagentTrace!,
+                      color: cardTextColor,
+                    ),
                 ],
                 if (part.toolName == 'shell_run' && part.loading)
                   Padding(
@@ -4218,46 +4293,6 @@ class _ToolCallItem extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  /// P1-2: compact one-line summary shown under the tool title.
-  String _subagentTraceSummary(
-    AppLocalizations l10n,
-    Map<String, dynamic> trace, {
-    Map<String, dynamic> arguments = const <String, dynamic>{},
-  }) {
-    final profile = (trace['profile'] ?? '').toString().trim();
-    String? leadingLabel;
-    if (profile.isNotEmpty) {
-      leadingLabel = profile;
-    } else {
-      final rawRole = (arguments['role'] ?? '').toString().trim();
-      if (rawRole.isNotEmpty) {
-        final firstLine = rawRole.split('\n').first.trim();
-        if (firstLine.isNotEmpty) {
-          final runes = firstLine.runes.toList(growable: false);
-          leadingLabel = runes.length > 40
-              ? '${String.fromCharCodes(runes.take(40))}…'
-              : firstLine;
-        }
-      }
-    }
-    final steps = trace['steps'] is num ? (trace['steps'] as num).toInt() : 0;
-    final calls = trace['toolCalls'] is num
-        ? (trace['toolCalls'] as num).toInt()
-        : 0;
-    final tokens = trace['tokens'] is num
-        ? (trace['tokens'] as num).toInt()
-        : 0;
-    final running = (trace['running'] ?? '').toString();
-    return [
-      if (leadingLabel != null && leadingLabel.isNotEmpty) leadingLabel,
-      if (steps > 0) l10n.subagentTraceSteps(steps.toString()),
-      if (calls > 0) l10n.subagentTraceToolCalls(calls.toString()),
-      if (tokens > 0) l10n.subagentTraceTokens(_formatTokenCount(tokens)),
-      if (running.isNotEmpty)
-        l10n.subagentTraceRunningTool(toolDisplayName(l10n, running)),
-    ].join(' · ');
   }
 
   /// P1-2: trace section for the detail dialog / sheet.

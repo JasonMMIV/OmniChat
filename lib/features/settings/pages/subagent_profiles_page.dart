@@ -163,6 +163,8 @@ class _ConcurrencyCard extends StatelessWidget {
   }
 }
 
+enum _SubagentToolAccessMode { all, custom, none }
+
 class _ProfileRow extends StatelessWidget {
   const _ProfileRow({required this.profile, required this.onTap});
 
@@ -173,7 +175,6 @@ class _ProfileRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
-    final toolCount = profile.allowedTools?.length;
     final contextLabel = switch (profile.contextMode) {
       SubagentContextMode.none => null,
       SubagentContextMode.toolResults => l10n.subagentProfileContextToolResults,
@@ -189,7 +190,7 @@ class _ProfileRow extends StatelessWidget {
     final detail = [
       if (profile.readOnly) l10n.subagentProfileReadOnly,
       if (contextLabel != null) contextLabel,
-      if (toolCount != null) l10n.subagentProfileToolsCount('$toolCount'),
+      subagentProfileToolsSummary(l10n, profile),
       model,
     ].join(' · ');
 
@@ -275,10 +276,10 @@ class _SubagentProfileEditorPageState
   late final TextEditingController _maxSteps;
   late final TextEditingController _tokenBudget;
   late final TextEditingController _customTools;
-  late final Set<String> _allowedTools = <String>{
-    ...?widget.initial?.allowedTools,
-  };
-  late bool _restrictTools = widget.initial?.allowedTools != null;
+  late final Set<String> _allowedTools;
+  late _SubagentToolAccessMode _toolAccessMode = _initialToolAccessMode(
+    widget.initial?.allowedTools,
+  );
   late bool _readOnly = widget.initial?.readOnly ?? false;
   late SubagentContextMode _contextMode =
       widget.initial?.contextMode ?? SubagentContextMode.none;
@@ -287,6 +288,14 @@ class _SubagentProfileEditorPageState
   String? _error;
   String? _liveError;
   bool _draftTouched = false;
+
+  static _SubagentToolAccessMode _initialToolAccessMode(
+    Set<String>? allowedTools,
+  ) {
+    if (allowedTools == null) return _SubagentToolAccessMode.all;
+    if (allowedTools.isEmpty) return _SubagentToolAccessMode.none;
+    return _SubagentToolAccessMode.custom;
+  }
 
   static SubagentProfile _newProfile() =>
       const SubagentProfile(id: '', name: '', description: '');
@@ -302,8 +311,10 @@ class _SubagentProfileEditorPageState
       text: _base.tokenBudget?.toString() ?? '',
     );
     final selectable = _selectableTools.toSet();
+    final initialAllowed = _base.allowedTools ?? const <String>{};
+    _allowedTools = initialAllowed.where(selectable.contains).toSet();
     _customTools = TextEditingController(
-      text: (_base.allowedTools ?? const <String>{})
+      text: initialAllowed
           .where((name) => !selectable.contains(name))
           .join(', '),
     );
@@ -451,31 +462,29 @@ class _SubagentProfileEditorPageState
             ),
             const Divider(height: 20),
             _sectionLabel(context, l10n.subagentProfileAllowedTools),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(
-                l10n.subagentProfileAllowedTools,
-                style: const TextStyle(fontSize: 13),
-              ),
-              subtitle: Text(
-                l10n.subagentProfileAllowedToolsHint,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  color: cs.onSurface.withValues(alpha: 0.55),
+            _toolAccessPicker(context, l10n),
+            if (_toolAccessMode == _SubagentToolAccessMode.custom) ...[
+              if (_effectiveCustomTools().isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(2, 6, 2, 2),
+                  child: Text(
+                    l10n.subagentProfileToolsCustomEmptyWarning,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      height: 1.35,
+                      color: cs.error,
+                    ),
+                  ),
                 ),
-              ),
-              value: _restrictTools,
-              onChanged: (v) => setState(() => _restrictTools = v),
-            ),
-            if (_restrictTools)
+              const SizedBox(height: 6),
               for (final name in _selectableTools) _toolCheckbox(name, l10n),
-            if (_restrictTools)
               _field(
                 l10n.subagentProfileCustomTools,
                 _customTools,
                 maxLines: 2,
                 hint: l10n.subagentProfileCustomToolsHint,
               ),
+            ],
             const Divider(height: 20),
             _sectionLabel(context, l10n.subagentProfileMaxSteps),
             _field(
@@ -616,20 +625,22 @@ class _SubagentProfileEditorPageState
     return result;
   }
 
+  Set<String> _effectiveCustomTools() =>
+      <String>{..._allowedTools, ..._parsedCustomTools()}
+          .where((name) => !_readOnly || !subagentWriteToolNames.contains(name))
+          .toSet();
+
   SubagentProfile _buildProfile({required String id, required bool builtIn}) {
     return SubagentProfile(
       id: id,
       name: _name.text.trim(),
       description: _description.text.trim(),
       instructions: _instructions.text.trim(),
-      allowedTools: _restrictTools
-          ? <String>{..._allowedTools, ..._parsedCustomTools()}
-                .where(
-                  (name) =>
-                      !_readOnly || !subagentWriteToolNames.contains(name),
-                )
-                .toSet()
-          : null,
+      allowedTools: switch (_toolAccessMode) {
+        _SubagentToolAccessMode.all => null,
+        _SubagentToolAccessMode.none => const <String>{},
+        _SubagentToolAccessMode.custom => _effectiveCustomTools(),
+      },
       readOnly: _readOnly,
       contextMode: _contextMode,
       providerKey: _providerKey,
@@ -637,6 +648,69 @@ class _SubagentProfileEditorPageState
       maxSteps: int.tryParse(_maxSteps.text.trim()),
       tokenBudget: int.tryParse(_tokenBudget.text.trim()),
       builtIn: builtIn,
+    );
+  }
+
+  Widget _toolAccessPicker(BuildContext context, AppLocalizations l10n) {
+    final cs = Theme.of(context).colorScheme;
+    final hint = switch (_toolAccessMode) {
+      _SubagentToolAccessMode.all => l10n.subagentProfileToolsAllHint,
+      _SubagentToolAccessMode.custom => l10n.subagentProfileToolsCustomHint,
+      _SubagentToolAccessMode.none => l10n.subagentProfileToolsNoneHint,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        DropdownButtonFormField<_SubagentToolAccessMode>(
+          key: const ValueKey('subagent-profile-tool-access-field'),
+          initialValue: _toolAccessMode,
+          isExpanded: true,
+          decoration: _inputDecoration(l10n.subagentProfileAllowedTools),
+          items: [
+            DropdownMenuItem<_SubagentToolAccessMode>(
+              value: _SubagentToolAccessMode.all,
+              child: Text(
+                l10n.subagentProfileToolsAll,
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+            DropdownMenuItem<_SubagentToolAccessMode>(
+              value: _SubagentToolAccessMode.custom,
+              child: Text(
+                l10n.subagentProfileToolsCustom,
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+            DropdownMenuItem<_SubagentToolAccessMode>(
+              value: _SubagentToolAccessMode.none,
+              child: Text(
+                l10n.subagentProfileToolsNone,
+                style: const TextStyle(fontSize: 13),
+              ),
+            ),
+          ],
+          onChanged: (value) {
+            if (value == null) return;
+            setState(() {
+              _draftTouched = true;
+              _toolAccessMode = value;
+              _liveError = _computeLiveError();
+            });
+          },
+        ),
+        const SizedBox(height: 6),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Text(
+            hint,
+            style: TextStyle(
+              fontSize: 11.5,
+              height: 1.35,
+              color: cs.onSurface.withValues(alpha: 0.55),
+            ),
+          ),
+        ),
+      ],
     );
   }
 

@@ -15,7 +15,11 @@ import 'package:OmniChat/l10n/app_localizations.dart';
 
 /// Minimal SettingsProvider double: only the switches AddonsMenuContent reads.
 class _FakeSettingsProvider extends ChangeNotifier implements SettingsProvider {
+  _FakeSettingsProvider({List<SubagentProfile>? profiles})
+    : _profiles = profiles ?? SubagentProfiles.builtIns;
+
   bool subagentEnabled = true;
+  final List<SubagentProfile> _profiles;
 
   @override
   bool get planningEnabled => true;
@@ -35,7 +39,7 @@ class _FakeSettingsProvider extends ChangeNotifier implements SettingsProvider {
   }
 
   @override
-  List<SubagentProfile> get subagentProfiles => SubagentProfiles.builtIns;
+  List<SubagentProfile> get subagentProfiles => _profiles;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -244,5 +248,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2/2 · Smart'), findsOneWidget);
     expect(find.text('Subagents'), findsNothing);
+  });
+
+  testWidgets('subagent picker shows All tools, count, and No tools', (
+    tester,
+  ) async {
+    await _withPlatform(TargetPlatform.windows, () async {
+      final settings = _FakeSettingsProvider(
+        profiles: [
+          ...SubagentProfiles.builtIns,
+          const SubagentProfile(
+            id: 'no_tools_helper',
+            name: 'No Tools Helper',
+            description: 'd',
+            readOnly: true,
+            allowedTools: <String>{},
+          ),
+        ],
+      );
+      addTearDown(settings.dispose);
+      await _pumpMenu(tester, settings);
+
+      await tester.tap(find.text('Subagents'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('general · All tools'), findsOneWidget);
+      expect(find.textContaining('explore · Read-only · 7 tools'), findsOneWidget);
+      expect(
+        find.textContaining('no_tools_helper · Read-only · No tools'),
+        findsOneWidget,
+      );
+    });
   });
 }

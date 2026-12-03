@@ -2,6 +2,20 @@ import 'package:flutter/material.dart';
 
 import '../../core/services/agent/subagent_profiles.dart';
 import '../../icons/lucide_adapter.dart';
+import '../../l10n/app_localizations.dart';
+
+/// Compact localized summary of a profile's tool-access configuration
+/// ("All tools" / "No tools" / "{count} tools"), shared by Settings and the
+/// Add-ons subagent picker so the two lists can never drift.
+String subagentProfileToolsSummary(
+  AppLocalizations l10n,
+  SubagentProfile profile,
+) {
+  final allowed = profile.allowedTools;
+  if (allowed == null) return l10n.subagentProfileToolsAll;
+  if (allowed.isEmpty) return l10n.subagentProfileToolsNoneShort;
+  return l10n.subagentProfileToolsCount('${allowed.length}');
+}
 
 /// Role icon for a subagent profile.
 ///

@@ -7463,14 +7463,37 @@ class AppLocalizationsZh extends AppLocalizations {
   String get subagentProfileAllowedTools => '允许的工具';
 
   @override
-  String get subagentProfileAllowedToolsHint =>
-      '留空 = 允许所有子工具。只读设定档会强制封锁写入、shell 与记忆写入工具。';
+  String get subagentProfileToolsAll => '所有工具';
+
+  @override
+  String get subagentProfileToolsCustom => '仅允许勾选的工具';
+
+  @override
+  String get subagentProfileToolsNone => '不使用任何工具';
+
+  @override
+  String get subagentProfileToolsNoneShort => '无工具';
+
+  @override
+  String get subagentProfileToolsAllHint =>
+      '允许所有符合条件的子工具（即使开启「只读」，读取与 search_web／web_fetch 等联网工具仍可使用）。';
+
+  @override
+  String get subagentProfileToolsCustomHint => '仅允许下方勾选或手动填入的工具，其余工具一律封锁。';
+
+  @override
+  String get subagentProfileToolsNoneHint => '停用此设定档的所有工具（仅依提示词与继承的上下文进行纯推理）。';
+
+  @override
+  String get subagentProfileToolsCustomEmptyWarning =>
+      '尚未勾选或填入任何工具——现在保存将会停用此设定档的所有工具。';
 
   @override
   String get subagentProfileReadOnly => '只读';
 
   @override
-  String get subagentProfileReadOnlySubtitle => '一律封锁写入、shell 与记忆写入工具。';
+  String get subagentProfileReadOnlySubtitle =>
+      '一律封锁写入、shell 与记忆写入工具；读取与联网工具除非下方限制，否则仍可使用。';
 
   @override
   String get subagentProfileModel => '模型';
@@ -14869,14 +14892,37 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get subagentProfileAllowedTools => '允许的工具';
 
   @override
-  String get subagentProfileAllowedToolsHint =>
-      '留空 = 允许所有子工具。只读设定档会强制封锁写入、shell 与记忆写入工具。';
+  String get subagentProfileToolsAll => '所有工具';
+
+  @override
+  String get subagentProfileToolsCustom => '仅允许勾选的工具';
+
+  @override
+  String get subagentProfileToolsNone => '不使用任何工具';
+
+  @override
+  String get subagentProfileToolsNoneShort => '无工具';
+
+  @override
+  String get subagentProfileToolsAllHint =>
+      '允许所有符合条件的子工具（即使开启「只读」，读取与 search_web／web_fetch 等联网工具仍可使用）。';
+
+  @override
+  String get subagentProfileToolsCustomHint => '仅允许下方勾选或手动填入的工具，其余工具一律封锁。';
+
+  @override
+  String get subagentProfileToolsNoneHint => '停用此设定档的所有工具（仅依提示词与继承的上下文进行纯推理）。';
+
+  @override
+  String get subagentProfileToolsCustomEmptyWarning =>
+      '尚未勾选或填入任何工具——现在保存将会停用此设定档的所有工具。';
 
   @override
   String get subagentProfileReadOnly => '只读';
 
   @override
-  String get subagentProfileReadOnlySubtitle => '一律封锁写入、shell 与记忆写入工具。';
+  String get subagentProfileReadOnlySubtitle =>
+      '一律封锁写入、shell 与记忆写入工具；读取与联网工具除非下方限制，否则仍可使用。';
 
   @override
   String get subagentProfileModel => '模型';
@@ -22374,14 +22420,37 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get subagentProfileAllowedTools => '允許的工具';
 
   @override
-  String get subagentProfileAllowedToolsHint =>
-      '留空 = 允許所有子工具。唯讀設定檔會強制封鎖寫入、shell 與記憶寫入工具。';
+  String get subagentProfileToolsAll => '所有工具';
+
+  @override
+  String get subagentProfileToolsCustom => '僅允許勾選的工具';
+
+  @override
+  String get subagentProfileToolsNone => '不使用任何工具';
+
+  @override
+  String get subagentProfileToolsNoneShort => '無工具';
+
+  @override
+  String get subagentProfileToolsAllHint =>
+      '允許所有符合條件的子工具（即使開啟「唯讀」，讀取與 search_web／web_fetch 等聯網工具仍可使用）。';
+
+  @override
+  String get subagentProfileToolsCustomHint => '僅允許下方勾選或手動填入的工具，其餘工具一律封鎖。';
+
+  @override
+  String get subagentProfileToolsNoneHint => '停用此設定檔的所有工具（僅依提示詞與繼承的上下文進行純推理）。';
+
+  @override
+  String get subagentProfileToolsCustomEmptyWarning =>
+      '尚未勾選或填入任何工具——現在儲存將會停用此設定檔的所有工具。';
 
   @override
   String get subagentProfileReadOnly => '唯讀';
 
   @override
-  String get subagentProfileReadOnlySubtitle => '一律封鎖寫入、shell 與記憶寫入工具。';
+  String get subagentProfileReadOnlySubtitle =>
+      '一律封鎖寫入、shell 與記憶寫入工具；讀取與聯網工具除非下方限制，否則仍可使用。';
 
   @override
   String get subagentProfileModel => '模型';
