@@ -44,6 +44,7 @@ import '../../../desktop/skills_popover.dart';
 import '../services/android_incoming_share.dart';
 import '../widgets/skills_sheet.dart';
 import '../../../desktop/desktop_context_menu.dart';
+import '../../../desktop/context_checkpoints_dialog.dart';
 import '../../chat/widgets/bottom_tools_sheet.dart';
 import '../../chat/widgets/reasoning_budget_sheet.dart';
 import '../../chat/widgets/compress_context_dialog.dart';
@@ -1227,6 +1228,17 @@ class _HomePageState extends State<HomePage>
   }
 
   Widget _buildChatInputBar(BuildContext context, {required bool isTablet}) {
+    final contextCheckpoints = _controller.currentConversation == null
+        ? const <ContextCheckpoint>[]
+        : _controller.getContextCheckpoints(
+            _controller.currentConversation!.id,
+          );
+    final hasActiveContextCheckpoint = contextCheckpoints.any(
+      (checkpoint) => checkpoint.isActive,
+    );
+    final hasContextCheckpoints = contextCheckpoints.any(
+      (checkpoint) => checkpoint.isManageable,
+    );
     return ChatInputSection(
       inputBarKey: _inputBarKey,
       inputFocus: _inputFocus,
@@ -1345,13 +1357,11 @@ class _HomePageState extends State<HomePage>
       onToggleAiTeam: _openAiTeamSettings,
       onClearContext: _controller.clearContext,
       contextIsolated: _controller.isContextIsolated,
-      hasActiveContextCheckpoint:
-          _controller.currentConversation != null &&
-          _controller
-              .getContextCheckpoints(_controller.currentConversation!.id)
-              .any((checkpoint) => checkpoint.isActive),
+      hasActiveContextCheckpoint: hasActiveContextCheckpoint,
+      hasContextCheckpoints: hasContextCheckpoints,
       onCompressContext: _handleDesktopCompressContext,
       onOpenContextManagement: _showContextManagementSheet,
+      onOpenContextCheckpoints: _showDesktopContextCheckpointsDialog,
       onRefreshContextUsage: _controller.refreshContextUsage,
       isDictating: _controller.isDictating,
       dictationPaused: _controller.dictationPaused,
@@ -1819,6 +1829,30 @@ class _HomePageState extends State<HomePage>
           },
         );
       },
+    );
+  }
+
+  Future<void> _showDesktopContextCheckpointsDialog() async {
+    final conversation = _controller.currentConversation;
+    if (conversation == null) return;
+    await showDesktopContextCheckpointsDialog(
+      context,
+      listenable: _controller,
+      checkpoints: () => _controller.getContextCheckpoints(conversation.id),
+      onEdit: (checkpoint) => unawaited(_editCheckpointSummary(checkpoint)),
+      onRestoreOriginal: (checkpoint) => unawaited(
+        _controller.editCheckpointSummary(
+          checkpoint.id,
+          checkpoint.originalSummary,
+        ),
+      ),
+      onRecompress: (checkpoint) =>
+          unawaited(_showCompressContextOptions(recompressTarget: checkpoint)),
+      onRevoke: (checkpoint) =>
+          unawaited(_controller.revokeCheckpoint(checkpoint.id)),
+      onRestore: (checkpoint) =>
+          unawaited(_controller.restoreCheckpoint(checkpoint.id)),
+      onDelete: (checkpoint) => unawaited(_confirmDeleteCheckpoint(checkpoint)),
     );
   }
 

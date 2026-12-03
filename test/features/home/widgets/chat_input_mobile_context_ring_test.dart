@@ -21,6 +21,9 @@ Future<void> _pumpBar(
   bool withOverflowActions = false,
   bool contextIsolated = false,
   bool hasActiveContextCheckpoint = false,
+  bool hasContextCheckpoints = false,
+  TargetPlatform platform = TargetPlatform.android,
+  VoidCallback? onOpenContextCheckpoints,
 }) async {
   await tester.pumpWidget(
     MultiProvider(
@@ -30,6 +33,7 @@ Future<void> _pumpBar(
       ],
       child: MaterialApp(
         locale: const Locale('en'),
+        theme: ThemeData(platform: platform),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
@@ -38,9 +42,11 @@ Future<void> _pumpBar(
             showMoreButton: showMoreButton,
             contextIsolated: contextIsolated,
             hasActiveContextCheckpoint: hasActiveContextCheckpoint,
+            hasContextCheckpoints: hasContextCheckpoints,
             onClearContext: () {},
             onCompressContext: () {},
             onOpenContextManagement: onOpenContextManagement,
+            onOpenContextCheckpoints: onOpenContextCheckpoints,
             onRefreshContextUsage: onRefreshContextUsage,
             // Extra buttons so the wide-layout row overflows at a testable
             // window width (the default order puts `context` second-to-last).
@@ -101,6 +107,41 @@ void main() {
     await tester.pump();
     expect(opened, isTrue);
   });
+
+  testWidgets(
+    'narrow desktop context action keeps the anchored menu instead of the sheet',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final usage = ValueNotifier<ContextUsageSnapshot?>(
+        const ContextUsageSnapshot(
+          usedTokens: 6600,
+          maxTokens: 512000,
+          measured: true,
+          estimated: false,
+        ),
+      );
+      addTearDown(usage.dispose);
+      var mobileOpened = false;
+
+      await _pumpBar(
+        tester,
+        usage: usage,
+        platform: TargetPlatform.windows,
+        onOpenContextManagement: () => mobileOpened = true,
+      );
+
+      await tester.tap(find.byType(ContextUsageButtonIcon));
+      await tester.pumpAndSettle();
+
+      expect(mobileOpened, isFalse);
+      expect(find.text('Compress Context'), findsOneWidget);
+      expect(find.text('Isolate Context'), findsOneWidget);
+    },
+  );
 
   testWidgets('narrow layout does not add a context button without a ring', (
     tester,
@@ -179,6 +220,7 @@ void main() {
       );
       addTearDown(usage.dispose);
       var opened = false;
+      var mobileSheetOpened = false;
 
       await _pumpBar(
         tester,
@@ -186,7 +228,9 @@ void main() {
         showMoreButton: false,
         withOverflowActions: true,
         hasActiveContextCheckpoint: true,
-        onOpenContextManagement: () => opened = true,
+        hasContextCheckpoints: true,
+        onOpenContextManagement: () => mobileSheetOpened = true,
+        onOpenContextCheckpoints: () => opened = true,
       );
 
       await tester.tap(find.byIcon(Lucide.Plus));
@@ -204,6 +248,7 @@ void main() {
       await tester.tap(find.text('Context checkpoints'));
       await tester.pumpAndSettle();
       expect(opened, isTrue);
+      expect(mobileSheetOpened, isFalse);
     },
   );
 
@@ -231,7 +276,9 @@ void main() {
       showMoreButton: false,
       withOverflowActions: true,
       hasActiveContextCheckpoint: true,
+      hasContextCheckpoints: true,
       onOpenContextManagement: () {},
+      onOpenContextCheckpoints: () {},
     );
 
     await tester.tap(find.byIcon(Lucide.Plus));
@@ -247,6 +294,33 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets(
+    'desktop context menu hides checkpoint management when none exist',
+    (tester) async {
+      tester.view.physicalSize = const Size(1000, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var opened = false;
+      await _pumpBar(
+        tester,
+        usage: null,
+        showMoreButton: false,
+        hasContextCheckpoints: false,
+        onOpenContextCheckpoints: () => opened = true,
+      );
+
+      await tester.tap(find.byTooltip('Context Management'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Context checkpoints'), findsNothing);
+      expect(find.text('Compress Context'), findsOneWidget);
+      expect(find.text('Isolate Context'), findsOneWidget);
+      expect(opened, isFalse);
+    },
+  );
 
   testWidgets('desktop context menu offers isolate when nothing is isolated', (
     tester,

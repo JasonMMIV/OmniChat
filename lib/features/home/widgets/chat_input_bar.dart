@@ -163,8 +163,10 @@ class ChatInputBar extends StatefulWidget {
     this.onClearContext,
     this.contextIsolated = false,
     this.hasActiveContextCheckpoint = false,
+    this.hasContextCheckpoints = false,
     this.onCompressContext,
     this.onOpenContextManagement,
+    this.onOpenContextCheckpoints,
     this.onRefreshContextUsage,
     this.onLongPressInstruction,
     this.onVoiceChat,
@@ -245,11 +247,20 @@ class ChatInputBar extends StatefulWidget {
   /// context-management menu label/icon.
   final bool contextIsolated;
   final bool hasActiveContextCheckpoint;
+
+  /// Whether the conversation has any active or revoked checkpoint worth
+  /// managing. The desktop menu hides its checkpoint entry when this is false.
+  final bool hasContextCheckpoints;
   final VoidCallback? onCompressContext;
 
   /// Opens the mobile context-management sheet when the narrow-layout usage
   /// ring is tapped. Null keeps the anchored menu fallback.
   final VoidCallback? onOpenContextManagement;
+
+  /// Opens the desktop checkpoint manager. Kept separate from
+  /// [onOpenContextManagement] so Windows never falls back to the mobile
+  /// bottom sheet.
+  final VoidCallback? onOpenContextCheckpoints;
 
   /// Recomputes the usage snapshot before the desktop anchored menu opens.
   final VoidCallback? onRefreshContextUsage;
@@ -1563,13 +1574,14 @@ class _ChatInputBarState extends State<ChatInputBar>
       // ellipsizing the denominator.
       minMenuWidth: hasUsage ? 280 : null,
       items: [
-        if (widget.onOpenContextManagement != null)
+        if (widget.hasContextCheckpoints &&
+            widget.onOpenContextCheckpoints != null)
           DesktopContextMenuItem(
             icon: Lucide.ListTree,
             label: l10n.contextManagementCheckpointsTitle,
             onTap: () {
               Haptics.light();
-              widget.onOpenContextManagement?.call();
+              widget.onOpenContextCheckpoints?.call();
             },
           ),
         if (widget.onCompressContext != null)
@@ -1599,6 +1611,18 @@ class _ChatInputBarState extends State<ChatInputBar>
   /// the context-management sheet, everything else keeps the anchored menu.
   void _handleContextActionTap(BuildContext context) {
     if (widget.showMoreButton) {
+      // A desktop window can be narrower than the tablet breakpoint. Keep the
+      // desktop anchored menu there too; the mobile bottom sheet must stay
+      // mobile-only even when the window is resized.
+      if (_isDesktopPlatform(context)) {
+        _showContextManagementMenu(
+          context,
+          anchorKey: _contextMgmtAnchorKey.currentContext == null
+              ? _leftOverflowAnchorKey
+              : _contextMgmtAnchorKey,
+        );
+        return;
+      }
       final open = widget.onOpenContextManagement;
       if (open != null) {
         Haptics.light();
@@ -1617,6 +1641,13 @@ class _ChatInputBarState extends State<ChatInputBar>
           ? _leftOverflowAnchorKey
           : _contextMgmtAnchorKey,
     );
+  }
+
+  bool _isDesktopPlatform(BuildContext context) {
+    final platform = Theme.of(context).platform;
+    return platform == TargetPlatform.windows ||
+        platform == TargetPlatform.macOS ||
+        platform == TargetPlatform.linux;
   }
 
   Widget _buildResponsiveBottomRow(

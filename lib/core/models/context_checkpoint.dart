@@ -138,6 +138,13 @@ class ContextCheckpoint {
 
   bool get isActive => status == ContextCheckpointStatus.active;
 
+  /// Whether the management UI should show this row.
+  ///
+  /// Superseded rows are retained for audit/restore-chain bookkeeping but are
+  /// not directly manageable; active and revoked rows are.
+  bool get isManageable =>
+      isActive || status == ContextCheckpointStatus.revoked;
+
   bool get hasKeepRange => keepFromGroupId != null;
 
   ContextCheckpoint copyWith({

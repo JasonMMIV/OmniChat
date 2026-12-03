@@ -78,8 +78,10 @@ class ChatInputSection extends StatelessWidget {
     this.onClearContext,
     this.contextIsolated = false,
     this.hasActiveContextCheckpoint = false,
+    this.hasContextCheckpoints = false,
     this.onCompressContext,
     this.onOpenContextManagement,
+    this.onOpenContextCheckpoints,
     this.onRefreshContextUsage,
     this.contextUsage,
     this.isDictating = false,
@@ -137,11 +139,20 @@ class ChatInputSection extends StatelessWidget {
   /// context-management menu label/icon.
   final bool contextIsolated;
   final bool hasActiveContextCheckpoint;
+
+  /// Whether the conversation has any active or revoked checkpoint worth
+  /// managing. The desktop menu hides its checkpoint entry when this is false.
+  final bool hasContextCheckpoints;
   final VoidCallback? onCompressContext;
 
   /// Opens the mobile context-management sheet when the narrow-layout usage
   /// ring is tapped. Null keeps the anchored menu fallback.
   final VoidCallback? onOpenContextManagement;
+
+  /// Opens the desktop checkpoint manager. Kept separate from
+  /// [onOpenContextManagement] so Windows never falls back to the mobile
+  /// bottom sheet.
+  final VoidCallback? onOpenContextCheckpoints;
 
   /// Recomputes the usage snapshot before the desktop anchored menu opens.
   final VoidCallback? onRefreshContextUsage;
@@ -287,8 +298,10 @@ class ChatInputSection extends StatelessWidget {
       onClearContext: onClearContext,
       contextIsolated: contextIsolated,
       hasActiveContextCheckpoint: hasActiveContextCheckpoint,
+      hasContextCheckpoints: hasContextCheckpoints,
       onCompressContext: onCompressContext,
       onOpenContextManagement: onOpenContextManagement,
+      onOpenContextCheckpoints: onOpenContextCheckpoints,
       onRefreshContextUsage: onRefreshContextUsage,
       contextUsage: contextUsage,
       isEditing: isEditing,

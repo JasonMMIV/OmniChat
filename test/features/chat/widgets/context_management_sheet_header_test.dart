@@ -56,18 +56,22 @@ const _knownWindow = ContextUsageSnapshot(
 );
 
 void main() {
-  testWidgets('header shows above the options when the window is known',
-      (tester) async {
+  testWidgets('header shows above the options when the window is known', (
+    tester,
+  ) async {
     await tester.pumpWidget(
-      wrapSheet(contextUsage: ValueNotifier<ContextUsageSnapshot?>(_knownWindow)),
+      wrapSheet(
+        contextUsage: ValueNotifier<ContextUsageSnapshot?>(_knownWindow),
+      ),
     );
     expect(find.text('12.3k / 200.0k'), findsOneWidget);
     expect(find.byIcon(Lucide.package2), findsOneWidget);
     expect(find.byIcon(Lucide.SeparatorHorizontal), findsOneWidget);
   });
 
-  testWidgets('header is absent when there is no snapshot; options intact',
-      (tester) async {
+  testWidgets('header is absent when there is no snapshot; options intact', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       wrapSheet(contextUsage: ValueNotifier<ContextUsageSnapshot?>(null)),
     );
@@ -76,8 +80,9 @@ void main() {
     expect(find.byIcon(Lucide.SeparatorHorizontal), findsOneWidget);
   });
 
-  testWidgets('header shows used / ... while the window is unknown',
-      (tester) async {
+  testWidgets('header shows used / ... while the window is unknown', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       wrapSheet(
         contextUsage: ValueNotifier<ContextUsageSnapshot?>(
@@ -96,21 +101,33 @@ void main() {
     expect(find.byIcon(Lucide.SeparatorHorizontal), findsOneWidget);
   });
 
-  testWidgets('option callbacks still fire with a header present',
-      (tester) async {
+  testWidgets('option callbacks still fire with a header present', (
+    tester,
+  ) async {
     var compressed = false;
     var cleared = false;
-    await tester.pumpWidget(wrapSheet(
-      contextUsage: ValueNotifier<ContextUsageSnapshot?>(_knownWindow),
-      onCompress: () => compressed = true,
-      onClear: () => cleared = true,
-    ));
+    await tester.pumpWidget(
+      wrapSheet(
+        contextUsage: ValueNotifier<ContextUsageSnapshot?>(_knownWindow),
+        onCompress: () => compressed = true,
+        onClear: () => cleared = true,
+      ),
+    );
     await tester.tap(find.byIcon(Lucide.package2));
     await tester.pump();
     expect(compressed, isTrue);
     await tester.tap(find.byIcon(Lucide.SeparatorHorizontal));
     await tester.pump();
     expect(cleared, isTrue);
+  });
+
+  testWidgets('checkpoint section is hidden when no checkpoints exist', (
+    tester,
+  ) async {
+    await tester.pumpWidget(wrapSheet());
+
+    expect(find.text('Context checkpoints'), findsNothing);
+    expect(find.text('No manual compression checkpoints yet'), findsNothing);
   });
 
   testWidgets('header reacts to a notifier update while open', (tester) async {

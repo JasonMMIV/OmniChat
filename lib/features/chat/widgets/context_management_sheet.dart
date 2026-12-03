@@ -9,7 +9,7 @@ import '../../../shared/widgets/ios_tactile.dart';
 import '../../../theme/app_font_weights.dart';
 import '../../home/services/context_usage_service.dart';
 import '../../home/widgets/context_usage_ring.dart';
-import 'context_checkpoint_card.dart';
+import 'context_checkpoint_section.dart';
 
 /// Bottom sheet for mobile: compress context or isolate context.
 class ContextManagementSheet extends StatelessWidget {
@@ -150,7 +150,7 @@ class ContextManagementSheet extends StatelessWidget {
               },
             ),
           const SizedBox(height: 6),
-          _CheckpointSection(
+          ContextCheckpointSection(
             checkpoints: contextCheckpoints,
             onEditCheckpoint: onEditCheckpoint,
             onRestoreOriginalCheckpoint: onRestoreOriginalCheckpoint,
@@ -194,98 +194,6 @@ class ContextManagementSheet extends StatelessWidget {
           const SizedBox(height: 8),
         ],
       ),
-    );
-  }
-}
-
-class _CheckpointSection extends StatelessWidget {
-  const _CheckpointSection({
-    required this.checkpoints,
-    this.onEditCheckpoint,
-    this.onRestoreOriginalCheckpoint,
-    this.onRecompressCheckpoint,
-    this.onRevokeCheckpoint,
-    this.onRestoreCheckpoint,
-    this.onDeleteCheckpoint,
-  });
-
-  final List<ContextCheckpoint> checkpoints;
-  final void Function(ContextCheckpoint checkpoint)? onEditCheckpoint;
-  final void Function(ContextCheckpoint checkpoint)?
-  onRestoreOriginalCheckpoint;
-  final void Function(ContextCheckpoint checkpoint)? onRecompressCheckpoint;
-  final void Function(ContextCheckpoint checkpoint)? onRevokeCheckpoint;
-  final void Function(ContextCheckpoint checkpoint)? onRestoreCheckpoint;
-  final void Function(ContextCheckpoint checkpoint)? onDeleteCheckpoint;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final cs = Theme.of(context).colorScheme;
-    final ordered = List<ContextCheckpoint>.of(checkpoints)
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    final active = ordered.where((c) => c.isActive).toList(growable: false);
-    final revoked = ordered
-        .where((c) => c.status == ContextCheckpointStatus.revoked)
-        .toList(growable: false);
-    final visible = <ContextCheckpoint>[...active, ...revoked];
-    if (visible.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Text(
-          l10n.contextManagementNoCheckpoints,
-          style: TextStyle(
-            fontSize: 12.5,
-            color: cs.onSurface.withValues(alpha: 0.5),
-          ),
-        ),
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 2, top: 2),
-          child: Text(
-            l10n.contextManagementCheckpointsTitle,
-            style: TextStyle(
-              fontSize: 11.5,
-              letterSpacing: 0.2,
-              fontWeight: AppFontWeights.semibold,
-              color: cs.onSurface.withValues(alpha: 0.5),
-            ),
-          ),
-        ),
-        for (final checkpoint in visible)
-          ContextCheckpointCard(
-            checkpoint: checkpoint,
-            active: checkpoint.isActive,
-            sourceDeleted: false,
-            summaryTooLarge:
-                checkpoint.sourceTokens > 0 &&
-                checkpoint.summaryTokens >=
-                    (checkpoint.sourceTokens * 0.5).round(),
-            onEdit: onEditCheckpoint == null
-                ? null
-                : () => onEditCheckpoint!(checkpoint),
-            onRestoreOriginal: onRestoreOriginalCheckpoint == null
-                ? null
-                : () => onRestoreOriginalCheckpoint!(checkpoint),
-            onRecompress: onRecompressCheckpoint == null || !checkpoint.isActive
-                ? null
-                : () => onRecompressCheckpoint!(checkpoint),
-            onRevoke: onRevokeCheckpoint == null || !checkpoint.isActive
-                ? null
-                : () => onRevokeCheckpoint!(checkpoint),
-            onRestore: onRestoreCheckpoint == null || checkpoint.isActive
-                ? null
-                : () => onRestoreCheckpoint!(checkpoint),
-            onDelete: onDeleteCheckpoint == null || checkpoint.isActive
-                ? null
-                : () => onDeleteCheckpoint!(checkpoint),
-          ),
-        const SizedBox(height: 4),
-      ],
     );
   }
 }
