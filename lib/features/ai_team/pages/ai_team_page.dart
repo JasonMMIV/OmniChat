@@ -44,7 +44,7 @@ class _AiTeamPageState extends State<AiTeamPage> {
     final provider = context.read<AiTeamProvider>();
     final l = l10n;
     final initial = provider.useDefaultProposalPrompt
-        ? l.aiTeamDefaultProposalPrompt
+        ? AiTeamConfigDefaults.defaultProposalPrompt
         : provider.proposalPrompt;
     final result = await _showPromptEditor(
       title: l.aiTeamProposalPromptLabel,
@@ -60,7 +60,7 @@ class _AiTeamPageState extends State<AiTeamPage> {
     final provider = context.read<AiTeamProvider>();
     final l = l10n;
     final initial = provider.useDefaultAggregatorPrompt
-        ? l.aiTeamDefaultAggregatorPrompt
+        ? AiTeamConfigDefaults.defaultAggregatorPrompt
         : provider.aggregatorPrompt;
     final result = await _showPromptEditor(
       title: l.aiTeamAggregatorPromptLabel,
@@ -382,7 +382,7 @@ class _AiTeamPageState extends State<AiTeamPage> {
                 icon: Lucide.FileText,
                 title: l10n.aiTeamProposalPromptLabel,
                 subtitle: provider.useDefaultProposalPrompt
-                    ? l10n.aiTeamDefaultProposalPrompt
+                    ? AiTeamConfigDefaults.defaultProposalPrompt
                     : provider.proposalPrompt,
                 maxLines: 2,
                 onTap: _editProposalPrompt,
@@ -398,7 +398,7 @@ class _AiTeamPageState extends State<AiTeamPage> {
                 icon: Lucide.FileText,
                 title: l10n.aiTeamAggregatorPromptLabel,
                 subtitle: provider.useDefaultAggregatorPrompt
-                    ? l10n.aiTeamDefaultAggregatorPrompt
+                    ? AiTeamConfigDefaults.defaultAggregatorPrompt
                     : provider.aggregatorPrompt,
                 maxLines: 2,
                 onTap: _editAggregatorPrompt,

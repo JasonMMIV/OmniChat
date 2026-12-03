@@ -3114,12 +3114,12 @@ class ChatActions {
 
     final isChain = aiTeamConfig.mode == AiTeamMode.chain;
 
-    // Resolve effective prompts: l10n default or user-customized
+    // Resolve effective prompts: built-in default or user-customized
     final effectiveProposalPrompt = aiTeamConfig.useDefaultProposalPrompt
-        ? l10n.aiTeamDefaultProposalPrompt
+        ? AiTeamConfigDefaults.defaultProposalPrompt
         : aiTeamConfig.proposalSystemPrompt;
     final effectiveAggregatorPrompt = aiTeamConfig.useDefaultAggregatorPrompt
-        ? l10n.aiTeamDefaultAggregatorPrompt
+        ? AiTeamConfigDefaults.defaultAggregatorPrompt
         : aiTeamConfig.aggregatorSystemPrompt;
 
     final effectiveChainProposerPrompt =
