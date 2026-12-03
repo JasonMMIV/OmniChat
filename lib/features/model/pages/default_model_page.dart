@@ -4,6 +4,7 @@ import '../../../core/providers/settings_provider.dart';
 import 'package:provider/provider.dart';
 import '../../../icons/lucide_adapter.dart';
 import '../../../core/providers/settings_provider.dart';
+import '../widgets/compress_template_sheet.dart';
 import '../widgets/model_select_sheet.dart';
 import '../widgets/ocr_prompt_sheet.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -453,99 +454,23 @@ class DefaultModelPage extends StatelessWidget {
 
   Future<void> _showCompressPromptSheet(BuildContext context) async {
     final cs = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context)!;
     final settings = context.read<SettingsProvider>();
-    final controller = TextEditingController(
-      text: settings.compressCustomTemplate,
-    );
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: cs.surface,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-      builder: (ctx) {
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: EdgeInsets.only(
-              left: 16,
-              right: 16,
-              top: 12,
-              bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(color: cs.onSurface.withOpacity(0.2), borderRadius: BorderRadius.circular(999)),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(l10n.settingsCompressCustomTemplateTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 4),
-                Text(
-                  l10n.settingsCompressCustomTemplateDesc,
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.35,
-                    color: cs.onSurface.withOpacity(0.6),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: controller,
-                  maxLines: 10,
-                  decoration: InputDecoration(
-                    hintText: l10n.defaultModelPageCompressPromptHint,
-                    filled: true,
-                    fillColor: Theme.of(ctx).brightness == Brightness.dark ? Colors.white10 : const Color(0xFFF2F3F5),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.outlineVariant.withOpacity(0.4))),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.outlineVariant.withOpacity(0.4))),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.primary.withOpacity(0.5))),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    TextButton(
-                      onPressed: () async {
-                        await settings.setCompressCustomTemplate('');
-                        controller.text = settings.compressCustomTemplate;
-                      },
-                      child: Text(l10n.defaultModelPageResetDefault),
-                    ),
-                    const Spacer(),
-                    FilledButton(
-                      onPressed: () async {
-                        await settings.setCompressCustomTemplate(
-                          controller.text.trim(),
-                        );
-                        if (ctx.mounted) Navigator.of(ctx).pop();
-                      },
-                      child: Text(l10n.defaultModelPageSave),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  l10n.defaultModelPageCompressVars(
-                    '{source_material}',
-                    '{locale}',
-                  ),
-                  style: TextStyle(
-                    color: cs.onSurface.withOpacity(0.6),
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+      builder: (_) => CompressTemplateSheet(
+        initialCustomTemplate: settings.compressCustomTemplate,
+        initialTemplateId: settings.compressTemplateId,
+        onSave: (customTemplate, templateId) async {
+          await settings.setCompressCustomTemplate(customTemplate);
+          await settings.setCompressTemplateId(templateId);
+        },
+        onReset: () async {
+          await settings.setCompressCustomTemplate('');
+        },
+      ),
     );
   }
 

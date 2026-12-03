@@ -56,6 +56,30 @@ String recommendedCompressionTemplate({required bool rangeHasToolEvents}) =>
     ? kCompressionTemplateCodeAgent
     : kCompressionTemplateGeneral;
 
+/// Built-in body used by the custom-template editor for [templateId].
+///
+/// Unknown ids fall back to `general`, matching [buildCompressionPrompt].
+String builtInCompressionTemplateText(String templateId) =>
+    templateId == kCompressionTemplateCodeAgent
+    ? _codeAgentTemplateText
+    : _generalTemplateText;
+
+/// Returns the built-in id when [text] is exactly one of the built-in bodies.
+///
+/// The settings editor uses this to avoid persisting an identical custom
+/// override when the user saves an untouched pre-filled template.
+String? builtInCompressionTemplateIdForText(String text) {
+  final normalized = text.trim();
+  if (normalized.isEmpty) return null;
+  if (normalized == _generalTemplateText.trim()) {
+    return kCompressionTemplateGeneral;
+  }
+  if (normalized == _codeAgentTemplateText.trim()) {
+    return kCompressionTemplateCodeAgent;
+  }
+  return null;
+}
+
 CompressionPrompt buildCompressionPrompt(CompressionPromptInput input) {
   final templateId = kCompressionTemplateIds.contains(input.templateId)
       ? input.templateId
@@ -70,9 +94,7 @@ CompressionPrompt buildCompressionPrompt(CompressionPromptInput input) {
 
   final body = effectiveTemplate == kCompressionTemplateCustom
       ? _applyCustomTemplate(input)
-      : (effectiveTemplate == kCompressionTemplateCodeAgent
-            ? _codeAgentTemplateText
-            : _generalTemplateText);
+      : builtInCompressionTemplateText(effectiveTemplate);
 
   final focus = (input.focus ?? '').trim();
   final buffer = StringBuffer()

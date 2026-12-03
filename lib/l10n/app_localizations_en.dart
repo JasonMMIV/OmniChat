@@ -1154,7 +1154,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsCompressCustomTemplateDesc =>
-      'Leave empty to use the built-in templates. Supports the source_material, locale, focus and target_tokens placeholders.';
+      'Starts from the selected built-in template; an existing custom template is shown instead. Saving unchanged built-in text keeps using the built-in template. Supports the source_material, locale, focus and target_tokens placeholders.';
 
   @override
   String get instructionInjectionEditTitle => 'Edit';
@@ -5081,6 +5081,20 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get defaultModelPageCompressPromptHint =>
       'Enter prompt template for context compression';
+
+  @override
+  String get defaultModelPageCompressBaseTemplate => 'Base template';
+
+  @override
+  String get defaultModelPageCompressReplaceTemplateTitle =>
+      'Replace current template?';
+
+  @override
+  String get defaultModelPageCompressReplaceTemplateBody =>
+      'Switching the base template will replace the current editor content.';
+
+  @override
+  String get defaultModelPageCompressReplaceTemplateConfirm => 'Replace';
 
   @override
   String get defaultModelPageGreetingModelTitle => 'Greeting Model';

@@ -31,4 +31,51 @@ void main() {
       1,
     );
   });
+
+  test('built-in template text and id round-trip for the editor', () {
+    final general = builtInCompressionTemplateText(kCompressionTemplateGeneral);
+    final code = builtInCompressionTemplateText(kCompressionTemplateCodeAgent);
+
+    expect(general, contains('## Next Steps'));
+    expect(code, contains('## Tool Results & Artifacts'));
+    expect(
+      builtInCompressionTemplateIdForText(general),
+      kCompressionTemplateGeneral,
+    );
+    expect(
+      builtInCompressionTemplateIdForText('  ${general.trim()}  '),
+      kCompressionTemplateGeneral,
+    );
+    expect(
+      builtInCompressionTemplateIdForText(code),
+      kCompressionTemplateCodeAgent,
+    );
+    expect(builtInCompressionTemplateIdForText('custom body'), isNull);
+    expect(builtInCompressionTemplateIdForText(''), isNull);
+    expect(builtInCompressionTemplateText('unknown'), general);
+  });
+
+  test('built-in bodies are used when no custom template is set', () {
+    final general = buildCompressionPrompt(
+      const CompressionPromptInput(
+        templateId: kCompressionTemplateGeneral,
+        sourceMaterial: 'source',
+        locale: 'en',
+        targetTokens: 1000,
+      ),
+    );
+    final code = buildCompressionPrompt(
+      const CompressionPromptInput(
+        templateId: kCompressionTemplateCodeAgent,
+        sourceMaterial: 'source',
+        locale: 'en',
+        targetTokens: 1000,
+      ),
+    );
+
+    expect(general.templateId, kCompressionTemplateGeneral);
+    expect(general.instruction, contains('## Next Steps'));
+    expect(code.templateId, kCompressionTemplateCodeAgent);
+    expect(code.instruction, contains('## Tool Results & Artifacts'));
+  });
 }

@@ -2240,7 +2240,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsCompressCustomTemplateDesc.
   ///
   /// In en, this message translates to:
-  /// **'Leave empty to use the built-in templates. Supports the source_material, locale, focus and target_tokens placeholders.'**
+  /// **'Starts from the selected built-in template; an existing custom template is shown instead. Saving unchanged built-in text keeps using the built-in template. Supports the source_material, locale, focus and target_tokens placeholders.'**
   String get settingsCompressCustomTemplateDesc;
 
   /// No description provided for @instructionInjectionEditTitle.
@@ -9491,6 +9491,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter prompt template for context compression'**
   String get defaultModelPageCompressPromptHint;
+
+  /// No description provided for @defaultModelPageCompressBaseTemplate.
+  ///
+  /// In en, this message translates to:
+  /// **'Base template'**
+  String get defaultModelPageCompressBaseTemplate;
+
+  /// No description provided for @defaultModelPageCompressReplaceTemplateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace current template?'**
+  String get defaultModelPageCompressReplaceTemplateTitle;
+
+  /// No description provided for @defaultModelPageCompressReplaceTemplateBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Switching the base template will replace the current editor content.'**
+  String get defaultModelPageCompressReplaceTemplateBody;
+
+  /// No description provided for @defaultModelPageCompressReplaceTemplateConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get defaultModelPageCompressReplaceTemplateConfirm;
 
   /// No description provided for @defaultModelPageGreetingModelTitle.
   ///

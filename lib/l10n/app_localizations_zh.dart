@@ -1126,7 +1126,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsCompressCustomTemplateDesc =>
-      '留空使用内置模板；支持 source_material、locale、focus 与 target_tokens 变量。';
+      '以当前选用的内置模板为起点；若已有自定义模板则显示原内容。保留内置内容保存时仍会使用内置模板。支持 source_material、locale、focus 与 target_tokens 变量。';
 
   @override
   String get instructionInjectionEditTitle => '编辑指令注入';
@@ -4993,6 +4993,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get defaultModelPageCompressPromptHint => '输入用于上下文压缩的提示词模板';
 
   @override
+  String get defaultModelPageCompressBaseTemplate => '基础模板';
+
+  @override
+  String get defaultModelPageCompressReplaceTemplateTitle => '替换当前模板？';
+
+  @override
+  String get defaultModelPageCompressReplaceTemplateBody => '切换基础模板会替换当前的编辑内容。';
+
+  @override
+  String get defaultModelPageCompressReplaceTemplateConfirm => '替换';
+
+  @override
   String get defaultModelPageGreetingModelTitle => '问候语模型';
 
   @override
@@ -8660,7 +8672,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get settingsCompressCustomTemplateDesc =>
-      '留空使用内置模板；支持 source_material、locale、focus 与 target_tokens 变量。';
+      '以当前选用的内置模板为起点；若已有自定义模板则显示原内容。保留内置内容保存时仍会使用内置模板。支持 source_material、locale、focus 与 target_tokens 变量。';
 
   @override
   String get instructionInjectionEditTitle => '编辑指令注入';
@@ -12518,6 +12530,18 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get defaultModelPageCompressPromptHint => '输入用于上下文压缩的提示词模板';
 
   @override
+  String get defaultModelPageCompressBaseTemplate => '基础模板';
+
+  @override
+  String get defaultModelPageCompressReplaceTemplateTitle => '替换当前模板？';
+
+  @override
+  String get defaultModelPageCompressReplaceTemplateBody => '切换基础模板会替换当前的编辑内容。';
+
+  @override
+  String get defaultModelPageCompressReplaceTemplateConfirm => '替换';
+
+  @override
   String defaultModelPageCompressVars(String contentVar, String localeVar) {
     return '变量：对话内容：$contentVar，语言：$localeVar';
   }
@@ -15955,7 +15979,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get compressContextApplyToNewChat => '套用到新對話';
 
   @override
-  String get compressContextApplyToNewChatDesc => '克隆摘要與保留輪次；原對話保持不變。';
+  String get compressContextApplyToNewChatDesc => '複製摘要與保留輪次；原對話保持不變。';
 
   @override
   String get compressContextRecompressTitle => '重新壓縮此檢查點';
@@ -16096,7 +16120,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get settingsCompressCustomTemplateDesc =>
-      '留空使用內建模板；支援 source_material、locale、focus 與 target_tokens 變數。';
+      '以目前選用的內建模板為起點；若已有自訂模板則顯示原內容。保留內建內容儲存時仍會使用內建模板。支援 source_material、locale、focus 與 target_tokens 變數。';
 
   @override
   String get instructionInjectionEditTitle => '編輯指令注入';
@@ -19952,6 +19976,18 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get defaultModelPageCompressPromptHint => '輸入用於上下文壓縮的提示詞範本';
+
+  @override
+  String get defaultModelPageCompressBaseTemplate => '基礎模板';
+
+  @override
+  String get defaultModelPageCompressReplaceTemplateTitle => '取代目前模板？';
+
+  @override
+  String get defaultModelPageCompressReplaceTemplateBody => '切換基礎模板會取代目前的編輯內容。';
+
+  @override
+  String get defaultModelPageCompressReplaceTemplateConfirm => '取代';
 
   @override
   String get defaultModelPageGreetingModelTitle => '問候語模型';
