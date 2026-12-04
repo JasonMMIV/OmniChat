@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../models/token_usage.dart';
 import 'agent/compaction/context_trim.dart';
 import 'agent/subagent.dart';
 import 'api/chat_stream_chunk.dart';
@@ -63,6 +64,7 @@ class AiTeamStepOutput {
     required this.reasoning,
     required this.uiToolCalls,
     required this.evidenceCalls,
+    this.usage = const TokenUsage(),
   });
 
   final String providerKey;
@@ -80,6 +82,11 @@ class AiTeamStepOutput {
   /// aggregator. Never persisted to `aiTeamProposalsJson`.
   final List<AiTeamToolEvidence> evidenceCalls;
 
+  /// Token usage reported by this step's transport. Multi-round (tool) steps
+  /// carry the run's cumulative total; callers fold it into the message's
+  /// helper-token bucket, never into `promptTokens`.
+  final TokenUsage usage;
+
   Map<String, dynamic> toPersistedProposalJson() => <String, dynamic>{
         'providerKey': providerKey,
         'modelId': modelId,
@@ -89,6 +96,24 @@ class AiTeamStepOutput {
         'label': label,
       };
 }
+
+/// Token total for one AI Team step. Providers may fill `totalTokens` or only
+/// the prompt/completion split, so the fallback matches the terminal
+/// contract used by the agent loop.
+int aiTeamStepTokens(AiTeamStepOutput step) {
+  final usage = step.usage;
+  return usage.totalTokens > 0
+      ? usage.totalTokens
+      : usage.promptTokens + usage.completionTokens;
+}
+
+/// Summed token total for the whole proposal/critic phase.
+///
+/// These are helper tokens: callers fold them into the message's `totalTokens`
+/// (cost) but never into `promptTokens` — the context ring stays anchored to
+/// the aggregator's prompt.
+int aiTeamProposerTokens(Iterable<AiTeamStepOutput> steps) =>
+    steps.fold(0, (sum, step) => sum + aiTeamStepTokens(step));
 
 class _MutableToolEntry {
   _MutableToolEntry({
@@ -127,6 +152,8 @@ class AiTeamStepAccumulator {
   int _currentRoundToolStartIndex = 0;
   final Map<String, int> _pendingClientToolCounts = <String, int>{};
   int _pendingAnonymousClientTools = 0;
+  TokenUsage _usage = const TokenUsage();
+  int _maxTotalTokens = 0;
 
   String get liveContent => _currentRoundContent.toString();
 
@@ -147,7 +174,17 @@ class AiTeamStepAccumulator {
       }
       _pendingClientToolCounts.clear();
       _pendingAnonymousClientTools = 0;
+      // A discarded retry attempt must not leak its usage into the step.
+      _usage = const TokenUsage();
+      _maxTotalTokens = 0;
       return;
+    }
+
+    if (chunk.usage != null) {
+      _usage = chunk.usage!;
+    }
+    if (chunk.totalTokens > _maxTotalTokens) {
+      _maxTotalTokens = chunk.totalTokens;
     }
 
     if (chunk.content.isNotEmpty) {
@@ -358,6 +395,28 @@ class AiTeamStepAccumulator {
     _currentRoundToolStartIndex = _entries.length;
   }
 
+  /// Token usage reported by this step's transport.
+  ///
+  /// `AgentOrchestrator` holds every tool-round terminal and releases exactly
+  /// one, so the last snapshot is the step's cumulative usage. The released
+  /// terminal carries the cumulative total in `totalTokens` (sum of per-round
+  /// maxima) while `usage.totalTokens` is the last round only — take the
+  /// larger of the two so multi-round (tool) steps are not undercounted.
+  TokenUsage get usage {
+    // The released terminal's chunk `totalTokens` is the run's cumulative
+    // total; `usage.totalTokens` is the last round only. Prefer the larger.
+    final total = math.max(_maxTotalTokens, _usage.totalTokens);
+    if (total == _usage.totalTokens) return _usage;
+    return TokenUsage(
+      promptTokens: _usage.promptTokens,
+      completionTokens: _usage.completionTokens,
+      cachedTokens: _usage.cachedTokens,
+      totalTokens: total,
+      subagentTokens: _usage.subagentTokens,
+      messageUsage: _usage.messageUsage,
+    );
+  }
+
   AiTeamStepOutput buildOutput({
     required String providerKey,
     required String modelId,
@@ -395,6 +454,7 @@ class AiTeamStepAccumulator {
       reasoning: liveReasoning,
       uiToolCalls: uiToolCalls,
       evidenceCalls: evidenceCalls,
+      usage: usage,
     );
   }
 }

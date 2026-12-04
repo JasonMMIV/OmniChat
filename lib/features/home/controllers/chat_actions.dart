@@ -3352,6 +3352,13 @@ class ChatActions {
       }
     }
 
+    // Proposers/critics are helpers: their tokens belong to the message's
+    // total (cost) but never to `promptTokens` — the context ring measures
+    // the aggregator's prompt only (same contract as subagents, P1-4).
+    // `AgentOrchestrator` releases one terminal per step, so each step's
+    // usage is already its multi-round cumulative total.
+    final proposerTokens = aiTeamProposerTokens(stepOutputs);
+
     _aiTeamInProposalPhase = false;
 
     // Clear progress text before aggregator starts
@@ -3362,7 +3369,14 @@ class ChatActions {
     // If cancelled or all proposals empty, show stopped
     if (_aiTeamCancelled ||
         stepOutputs.every((s) => s.content.trim().isEmpty)) {
-      await _handleAiTeamStopped(ctx.assistantMessage, stepOutputs);
+      await _handleAiTeamStopped(
+        ctx.assistantMessage,
+        stepOutputs,
+        // Proposer-spawned subagents report into ctx.subagentUsage (not into
+        // any step's usage); on the stopped path no aggregator terminal ever
+        // folds them, so add them here. Never do this on the success path.
+        totalTokens: proposerTokens + (ctx.subagentUsage?.tokens ?? 0),
+      );
       return;
     }
 
@@ -3421,6 +3435,13 @@ class ChatActions {
       workspacePath: ctx.workspacePath,
       subagentLaunch: ctx.subagentLaunch,
     );
+
+    // Fold the proposal phase into the same helper-token bucket the aggregator
+    // terminal reports (`subagentTokens`); prompt and cache watermarks stay
+    // untouched.
+    if (proposerTokens > 0) {
+      ctx.subagentUsage?.add(proposerTokens);
+    }
 
     // Execute aggregator generation (standard flow, subscription registered in _conversationStreams per K1)
     await _executeGeneration(
@@ -3547,6 +3568,7 @@ class ChatActions {
         completer.future,
         _aiTeamCancelCompleter!.future.then(
           (_) => AiTeamStepOutput(
+            usage: accumulator.usage,
             providerKey: providerKey,
             modelId: modelId,
             label: label,
@@ -3566,10 +3588,16 @@ class ChatActions {
 
   /// Handle AI Team stopped (cancelled or all proposals failed).
   /// R5: Persists partial proposals if any non-empty content exists.
+  ///
+  /// [totalTokens] is the honest spend of the stopped run: proposer/critic
+  /// step usage plus helper tokens. The aggregation phase never ran, so the
+  /// caller owns that sum; do NOT pass helper tokens here on the success
+  /// path — the aggregator terminal already folds them (double count).
   Future<void> _handleAiTeamStopped(
     ChatMessage assistantMessage,
-    List<AiTeamStepOutput> steps,
-  ) async {
+    List<AiTeamStepOutput> steps, {
+    int totalTokens = 0,
+  }) async {
     const l10nReason = 'AI Team stopped';
 
     // R5: Persist partial proposals if any non-empty
@@ -3594,6 +3622,9 @@ class ChatActions {
     await chatService.updateMessage(
       assistantMessage.id,
       content: l10nReason,
+      // A stopped team still spent the proposers' tokens; keep the honest
+      // total so the message stats do not fall back to a text estimate.
+      totalTokens: totalTokens > 0 ? totalTokens : null,
       isStreaming: false,
       aiTeamProposalsJson: proposalsJson,
     );
@@ -3602,6 +3633,7 @@ class ChatActions {
     if (idx != -1) {
       _messages[idx] = _messages[idx].copyWith(
         content: l10nReason,
+        totalTokens: totalTokens > 0 ? totalTokens : null,
         isStreaming: false,
         aiTeamProposalsJson: proposalsJson,
       );
