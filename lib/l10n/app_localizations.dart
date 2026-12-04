@@ -2222,14 +2222,8 @@ abstract class AppLocalizations {
   /// No description provided for @settingsCompressThinkingTitle.
   ///
   /// In en, this message translates to:
-  /// **'Enable thinking during compression'**
+  /// **'Enable thinking'**
   String get settingsCompressThinkingTitle;
-
-  /// No description provided for @settingsCompressThinkingDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'Off by default. Some third-party gateways reject thinking parameters on utility calls.'**
-  String get settingsCompressThinkingDesc;
 
   /// No description provided for @settingsAnswerReviewThinkingTitle.
   ///

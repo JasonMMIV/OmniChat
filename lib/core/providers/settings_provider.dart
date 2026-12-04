@@ -976,7 +976,7 @@ class SettingsProvider extends ChangeNotifier {
         ? defaultCompressPrompt
         : compressp;
     _compressGenerationThinkingEnabled =
-        prefs.getBool(_compressGenerationThinkingEnabledKey) ?? false;
+        prefs.getBool(_compressGenerationThinkingEnabledKey) ?? true;
     _compressKeepTurns = prefs.getInt(_compressKeepTurnsKey);
     final templateId = prefs.getString(_compressTemplateIdKey);
     _compressTemplateId =
@@ -3270,9 +3270,10 @@ Requirements:
   Future<void> resetCompressPrompt() async =>
       setCompressPrompt(defaultCompressPrompt);
 
-  /// Manual compression thinking toggle. Defaults OFF: most gateway models
-  /// either ignore or reject a thinking budget on utility calls.
-  bool _compressGenerationThinkingEnabled = false;
+  /// Manual compression thinking toggle. Defaults ON; users can disable it
+  /// for gateway models that ignore or reject a thinking budget on utility
+  /// calls.
+  bool _compressGenerationThinkingEnabled = true;
   bool get compressGenerationThinkingEnabled =>
       _compressGenerationThinkingEnabled;
 
@@ -3285,7 +3286,7 @@ Requirements:
   }
 
   Future<void> resetCompressGenerationThinkingEnabled() async =>
-      setCompressGenerationThinkingEnabled(false);
+      setCompressGenerationThinkingEnabled(true);
 
   int? compressGenerationThinkingBudgetFor(int? assistantBudget) {
     if (!_compressGenerationThinkingEnabled) return 0;

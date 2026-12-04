@@ -1115,11 +1115,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get contextManagementSuggestCompress => '上下文再次接近上限，建议执行压缩。';
 
   @override
-  String get settingsCompressThinkingTitle => '压缩时启用思考';
-
-  @override
-  String get settingsCompressThinkingDesc =>
-      '默认关闭；部分第三方 gateway 会拒绝公用调用的 thinking 参数。';
+  String get settingsCompressThinkingTitle => '是否开启思考';
 
   @override
   String get settingsAnswerReviewThinkingTitle => '自我审查时启用思考';
@@ -8688,11 +8684,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get contextManagementSuggestCompress => '上下文再次接近上限，建议执行压缩。';
 
   @override
-  String get settingsCompressThinkingTitle => '压缩时启用思考';
-
-  @override
-  String get settingsCompressThinkingDesc =>
-      '默认关闭；部分第三方 gateway 会拒绝公用调用的 thinking 参数。';
+  String get settingsCompressThinkingTitle => '是否开启思考';
 
   @override
   String get settingsAnswerReviewThinkingTitle => '自我审查时启用思考';
@@ -16163,11 +16155,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get contextManagementSuggestCompress => '上下文再次接近上限，建議執行壓縮。';
 
   @override
-  String get settingsCompressThinkingTitle => '壓縮時啟用思考';
-
-  @override
-  String get settingsCompressThinkingDesc =>
-      '預設關閉；部分第三方 gateway 會拒絕公用呼叫的 thinking 參數。';
+  String get settingsCompressThinkingTitle => '是否開啟思考';
 
   @override
   String get settingsAnswerReviewThinkingTitle => '自我審查時啟用思考';

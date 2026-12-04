@@ -1141,12 +1141,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Context is approaching the limit again — consider compressing.';
 
   @override
-  String get settingsCompressThinkingTitle =>
-      'Enable thinking during compression';
-
-  @override
-  String get settingsCompressThinkingDesc =>
-      'Off by default. Some third-party gateways reject thinking parameters on utility calls.';
+  String get settingsCompressThinkingTitle => 'Enable thinking';
 
   @override
   String get settingsAnswerReviewThinkingTitle =>
