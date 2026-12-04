@@ -43,6 +43,7 @@ import '../../../shared/widgets/ios_switch.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../utils/brand_assets.dart';
 import '../../../utils/avatar_cache.dart';
+import '../../../utils/citation_markers.dart';
 import 'chat_message_widget.dart' show ToolUIPart;
 import 'answer_review_card.dart';
 
@@ -160,6 +161,52 @@ _Parsed _parseContent(String raw) {
     idx++;
   }
   return _Parsed(buffer.toString().trim(), images, docs);
+}
+
+/// Materializes the message's `[citation](index:id)` markers for a plain-text
+/// export.
+///
+/// The in-app renderer turns each marker into a tappable numbered pill backed
+/// by the message's `search_web` / `builtin_search` results; an exported file
+/// has no renderer, so the marker must be resolved here (dead `index:id`
+/// links would otherwise ship in the file). Fenced/inline code is untouched.
+///
+/// Returns the rewritten content plus the ready-to-append source list — the
+/// caller writes [references] at the very end of the message block so it does
+/// not sit above inline images or attachments.
+Future<({String text, String references})> _resolveExportContent(
+  AppLocalizations l10n,
+  ChatService service,
+  ChatMessage message, {
+  required bool markdown,
+}) async {
+  final raw = message.content;
+  if (!hasCitationMarkers(raw)) {
+    return (text: raw, references: '');
+  }
+  var citations = const <Map<String, dynamic>>[];
+  try {
+    citations = await service.getSearchCitations(message.id);
+  } catch (_) {}
+  final resolved = resolveCitationMarkers(
+    raw,
+    citations,
+    markdown: markdown,
+  );
+  if (resolved.sources.isEmpty) {
+    return (text: resolved.text, references: '');
+  }
+  final header = l10n.chatMessageWidgetCitationsTitle(
+    resolved.sources.length,
+  );
+  return (
+    text: resolved.text,
+    references: formatCitationReferences(
+      resolved.sources,
+      header: header,
+      markdown: markdown,
+    ),
+  );
 }
 
 String _softBreakMd(String input) {
@@ -596,6 +643,14 @@ Future<void> showChatExportSheet(
   required Conversation conversation,
   required List<ChatMessage> selectedMessages,
 }) async {
+  // Citation resolution reads the message's persisted search parts; the SQLite
+  // facade loads tool bodies per conversation.
+  try {
+    await context.read<ChatService>().ensureToolEventsLoaded(
+      selectedMessages.map((message) => message.id),
+    );
+  } catch (_) {}
+  if (!context.mounted) return;
   final cs = Theme.of(context).colorScheme;
   try {
     if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
@@ -753,7 +808,13 @@ class _ExportDialogState extends State<_ExportDialog> {
           : l10n.messageExportSheetDefaultTitle;
       final time = _formatTime(pctx, msg.timestamp);
 
-      final parsed = _parseContent(msg.content);
+      final resolved = await _resolveExportContent(
+        l10n,
+        service,
+        msg,
+        markdown: true,
+      );
+      final parsed = _parseContent(resolved.text);
 
       final buf = StringBuffer();
       buf.writeln('# $title');
@@ -786,6 +847,10 @@ class _ExportDialogState extends State<_ExportDialog> {
       }
       final review = _answerReviewMarkdown(pctx, service, msg);
       if (review.isNotEmpty) buf.writeln(review);
+      if (resolved.references.isNotEmpty) {
+        buf.writeln(resolved.references);
+        buf.writeln('');
+      }
 
       final filename =
           'chat-export-${DateTime.now().millisecondsSinceEpoch}.md';
@@ -832,7 +897,13 @@ class _ExportDialogState extends State<_ExportDialog> {
           : l10n.messageExportSheetDefaultTitle;
       final time = _formatTime(pctx, msg.timestamp);
 
-      final parsed = _parseContent(msg.content);
+      final resolved = await _resolveExportContent(
+        l10n,
+        service,
+        msg,
+        markdown: false,
+      );
+      final parsed = _parseContent(resolved.text);
 
       final buf = StringBuffer();
       buf.writeln(title);
@@ -848,6 +919,10 @@ class _ExportDialogState extends State<_ExportDialog> {
       }
       final review = _answerReviewMarkdown(pctx, service, msg);
       if (review.isNotEmpty) buf.writeln(review);
+      if (resolved.references.isNotEmpty) {
+        buf.writeln(resolved.references);
+        buf.writeln('');
+      }
 
       final filename =
           'chat-export-${DateTime.now().millisecondsSinceEpoch}.txt';
@@ -1116,7 +1191,13 @@ class _BatchExportDialogState extends State<_BatchExportDialog> {
         final time = _formatTime(pctx, msg.timestamp);
         buf.writeln('> $time · ${_getRoleName(pctx, msg)}');
         buf.writeln('');
-        final parsed = _parseContent(msg.content);
+        final resolved = await _resolveExportContent(
+          l10n,
+          service,
+          msg,
+          markdown: true,
+        );
+        final parsed = _parseContent(resolved.text);
         if (parsed.text.isNotEmpty) {
           buf.writeln(parsed.text);
           buf.writeln('');
@@ -1143,6 +1224,10 @@ class _BatchExportDialogState extends State<_BatchExportDialog> {
         }
         final review = _answerReviewMarkdown(pctx, service, msg);
         if (review.isNotEmpty) buf.writeln(review);
+        if (resolved.references.isNotEmpty) {
+          buf.writeln(resolved.references);
+          buf.writeln('');
+        }
         buf.writeln('\n---\n');
       }
 
@@ -1190,6 +1275,7 @@ class _BatchExportDialogState extends State<_BatchExportDialog> {
     if (mounted) await Navigator.of(context).maybePop();
     try {
       final pctx = widget.parentContext;
+      final service = pctx.read<ChatService>();
       final conv = widget.conversation;
       final l10n = AppLocalizations.of(pctx)!;
       final title = (conv.title.trim().isNotEmpty)
@@ -1202,13 +1288,23 @@ class _BatchExportDialogState extends State<_BatchExportDialog> {
         final time = _formatTime(pctx, msg.timestamp);
         buf.writeln('$time · ${_getRoleName(pctx, msg)}');
         buf.writeln('');
-        final parsed = _parseContent(msg.content);
+        final resolved = await _resolveExportContent(
+          l10n,
+          service,
+          msg,
+          markdown: false,
+        );
+        final parsed = _parseContent(resolved.text);
         if (parsed.text.isNotEmpty) {
           buf.writeln(parsed.text);
           buf.writeln('');
         }
         for (final d in parsed.docs) {
           buf.writeln('- ${d.fileName} (${d.mime})');
+        }
+        if (resolved.references.isNotEmpty) {
+          buf.writeln(resolved.references);
+          buf.writeln('');
         }
         buf.writeln('\n---\n');
       }
@@ -1516,7 +1612,13 @@ class _BatchExportSheetState extends State<_BatchExportSheet> {
         final time = _formatTime(ctx, msg.timestamp);
         buf.writeln('> $time · ${_getRoleName(ctx, msg)}');
         buf.writeln('');
-        final parsed = _parseContent(msg.content);
+        final resolved = await _resolveExportContent(
+          l10n,
+          service,
+          msg,
+          markdown: true,
+        );
+        final parsed = _parseContent(resolved.text);
         if (parsed.text.isNotEmpty) {
           buf.writeln(parsed.text);
           buf.writeln('');
@@ -1543,6 +1645,10 @@ class _BatchExportSheetState extends State<_BatchExportSheet> {
         }
         final review = _answerReviewMarkdown(ctx, service, msg);
         if (review.isNotEmpty) buf.writeln(review);
+        if (resolved.references.isNotEmpty) {
+          buf.writeln(resolved.references);
+          buf.writeln('');
+        }
         buf.writeln('\n---\n');
       }
 
@@ -1633,6 +1739,7 @@ class _BatchExportSheetState extends State<_BatchExportSheet> {
         );
       }
       final ctx = context;
+      final service = ctx.read<ChatService>();
       final conv = widget.conversation;
       final l10n = AppLocalizations.of(ctx)!;
       final title = (conv.title.trim().isNotEmpty)
@@ -1645,13 +1752,23 @@ class _BatchExportSheetState extends State<_BatchExportSheet> {
         final time = _formatTime(ctx, msg.timestamp);
         buf.writeln('$time · ${_getRoleName(ctx, msg)}');
         buf.writeln('');
-        final parsed = _parseContent(msg.content);
+        final resolved = await _resolveExportContent(
+          l10n,
+          service,
+          msg,
+          markdown: false,
+        );
+        final parsed = _parseContent(resolved.text);
         if (parsed.text.isNotEmpty) {
           buf.writeln(parsed.text);
           buf.writeln('');
         }
         for (final d in parsed.docs) {
           buf.writeln('- ${d.fileName} (${d.mime})');
+        }
+        if (resolved.references.isNotEmpty) {
+          buf.writeln(resolved.references);
+          buf.writeln('');
         }
         buf.writeln('\n---\n');
       }
@@ -1966,7 +2083,13 @@ class _ExportSheetState extends State<_ExportSheet> {
           : l10n.messageExportSheetDefaultTitle;
       final time = _formatTime(ctx, msg.timestamp);
 
-      final parsed = _parseContent(msg.content);
+      final resolved = await _resolveExportContent(
+        l10n,
+        service,
+        msg,
+        markdown: true,
+      );
+      final parsed = _parseContent(resolved.text);
 
       final buf = StringBuffer();
       buf.writeln('# $title');
@@ -2001,6 +2124,10 @@ class _ExportSheetState extends State<_ExportSheet> {
       }
       final review = _answerReviewMarkdown(ctx, service, msg);
       if (review.isNotEmpty) buf.writeln(review);
+      if (resolved.references.isNotEmpty) {
+        buf.writeln(resolved.references);
+        buf.writeln('');
+      }
 
       final filename =
           'chat-export-${DateTime.now().millisecondsSinceEpoch}.md';
@@ -2074,7 +2201,13 @@ class _ExportSheetState extends State<_ExportSheet> {
           : l10n.messageExportSheetDefaultTitle;
       final time = _formatTime(ctx, msg.timestamp);
 
-      final parsed = _parseContent(msg.content);
+      final resolved = await _resolveExportContent(
+        l10n,
+        service,
+        msg,
+        markdown: false,
+      );
+      final parsed = _parseContent(resolved.text);
 
       final buf = StringBuffer();
       buf.writeln(title);
@@ -2090,6 +2223,10 @@ class _ExportSheetState extends State<_ExportSheet> {
       }
       final review = _answerReviewMarkdown(ctx, service, msg);
       if (review.isNotEmpty) buf.writeln(review);
+      if (resolved.references.isNotEmpty) {
+        buf.writeln(resolved.references);
+        buf.writeln('');
+      }
 
       final filename =
           'chat-export-${DateTime.now().millisecondsSinceEpoch}.txt';
@@ -4264,7 +4401,13 @@ Future<String> _buildConversationMarkdown(
         .format(msg.timestamp);
     buf.writeln('> $time · ${_getRoleName(context, msg)}');
     buf.writeln('');
-    final parsed = _parseContent(msg.content);
+    final resolved = await _resolveExportContent(
+      l10n,
+      service,
+      msg,
+      markdown: true,
+    );
+    final parsed = _parseContent(resolved.text);
     if (parsed.text.isNotEmpty) {
       buf.writeln(parsed.text);
       buf.writeln('');
@@ -4291,6 +4434,10 @@ Future<String> _buildConversationMarkdown(
     }
     final review = _answerReviewMarkdown(context, service, msg);
     if (review.isNotEmpty) buf.writeln(review);
+    if (resolved.references.isNotEmpty) {
+      buf.writeln(resolved.references);
+      buf.writeln('');
+    }
     buf.writeln('\n---\n');
   }
   return buf.toString();
@@ -4311,7 +4458,13 @@ Future<String> _buildConversationTxt(
         .format(msg.timestamp);
     buf.writeln('$time · ${_getRoleName(context, msg)}');
     buf.writeln('');
-    final parsed = _parseContent(msg.content);
+    final resolved = await _resolveExportContent(
+      l10n,
+      service,
+      msg,
+      markdown: false,
+    );
+    final parsed = _parseContent(resolved.text);
     if (parsed.text.isNotEmpty) {
       buf.writeln(parsed.text);
       buf.writeln('');
@@ -4321,6 +4474,10 @@ Future<String> _buildConversationTxt(
     }
     final review = _answerReviewMarkdown(context, service, msg);
     if (review.isNotEmpty) buf.writeln(review);
+    if (resolved.references.isNotEmpty) {
+      buf.writeln(resolved.references);
+      buf.writeln('');
+    }
     buf.writeln('\n---\n');
   }
   return buf.toString();
