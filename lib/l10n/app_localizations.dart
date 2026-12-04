@@ -2228,14 +2228,8 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAnswerReviewThinkingTitle.
   ///
   /// In en, this message translates to:
-  /// **'Enable thinking during self-review'**
+  /// **'Enable thinking'**
   String get settingsAnswerReviewThinkingTitle;
-
-  /// No description provided for @settingsAnswerReviewThinkingDesc.
-  ///
-  /// In en, this message translates to:
-  /// **'On by default (follows chat model thinking strength). Turning off lowers cost but may reduce review quality or break same-model cache.'**
-  String get settingsAnswerReviewThinkingDesc;
 
   /// No description provided for @settingsCompressCustomTemplateTitle.
   ///

@@ -1144,12 +1144,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsCompressThinkingTitle => 'Enable thinking';
 
   @override
-  String get settingsAnswerReviewThinkingTitle =>
-      'Enable thinking during self-review';
-
-  @override
-  String get settingsAnswerReviewThinkingDesc =>
-      'On by default (follows chat model thinking strength). Turning off lowers cost but may reduce review quality or break same-model cache.';
+  String get settingsAnswerReviewThinkingTitle => 'Enable thinking';
 
   @override
   String get settingsCompressCustomTemplateTitle =>

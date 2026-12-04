@@ -962,29 +962,15 @@ class _AnswerReviewThinkingSwitchRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  l10n.settingsAnswerReviewThinkingTitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: cs.onSurface.withOpacity(0.92),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  l10n.settingsAnswerReviewThinkingDesc,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    height: 1.35,
-                    color: cs.onSurface.withOpacity(0.55),
-                  ),
-                ),
-              ],
+            child: Text(
+              l10n.settingsAnswerReviewThinkingTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: cs.onSurface.withOpacity(0.92),
+              ),
             ),
           ),
           const SizedBox(width: 16),

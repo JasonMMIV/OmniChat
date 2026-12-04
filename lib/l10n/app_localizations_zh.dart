@@ -1118,11 +1118,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsCompressThinkingTitle => '是否开启思考';
 
   @override
-  String get settingsAnswerReviewThinkingTitle => '自我审查时启用思考';
-
-  @override
-  String get settingsAnswerReviewThinkingDesc =>
-      '默认开启（跟随对话模型思考强度）。关闭可降低成本，但可能降低审查质量或使同模型缓存失效。';
+  String get settingsAnswerReviewThinkingTitle => '是否开启思考';
 
   @override
   String get settingsCompressCustomTemplateTitle => '自定义压缩模板';
@@ -8687,11 +8683,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get settingsCompressThinkingTitle => '是否开启思考';
 
   @override
-  String get settingsAnswerReviewThinkingTitle => '自我审查时启用思考';
-
-  @override
-  String get settingsAnswerReviewThinkingDesc =>
-      '默认开启（跟随对话模型思考强度）。关闭可降低成本，但可能降低审查质量或使同模型缓存失效。';
+  String get settingsAnswerReviewThinkingTitle => '是否开启思考';
 
   @override
   String get settingsCompressCustomTemplateTitle => '自定义压缩模板';
@@ -16158,11 +16150,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get settingsCompressThinkingTitle => '是否開啟思考';
 
   @override
-  String get settingsAnswerReviewThinkingTitle => '自我審查時啟用思考';
-
-  @override
-  String get settingsAnswerReviewThinkingDesc =>
-      '預設開啟（跟隨對話模型思考強度）。關閉可降低成本，但可能降低審查品質或使同模型快取失效。';
+  String get settingsAnswerReviewThinkingTitle => '是否開啟思考';
 
   @override
   String get settingsCompressCustomTemplateTitle => '自訂壓縮模板';

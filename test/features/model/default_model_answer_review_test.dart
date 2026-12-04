@@ -24,11 +24,14 @@ Future<SettingsProvider> _loadedProvider() async {
   return sp;
 }
 
-Widget _wrap(SettingsProvider sp) {
+Widget _wrap(
+  SettingsProvider sp, {
+  Locale locale = const Locale('en'),
+}) {
   return ChangeNotifierProvider<SettingsProvider>.value(
     value: sp,
     child: MaterialApp(
-      locale: const Locale('en'),
+      locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: const DefaultModelPage(),
@@ -68,15 +71,24 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Self-Review Model'), findsOneWidget);
-    expect(find.text('Enable thinking during self-review'), findsOneWidget);
+    final reviewCard = find
+        .ancestor(
+          of: find.text('Self-Review Model'),
+          matching: find.byType(Column),
+        )
+        .first;
+    expect(
+      find.descendant(of: reviewCard, matching: find.text('Enable thinking')),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('follows chat model thinking strength'),
+      findsNothing,
+    );
 
     // Toggle the Self-Review thinking switch off and back on.
-    final thinkingRow = find.ancestor(
-      of: find.text('Enable thinking during self-review'),
-      matching: find.byType(Row),
-    );
     final thinkingSwitch = find.descendant(
-      of: thinkingRow,
+      of: reviewCard,
       matching: find.byType(Switch),
     );
     expect(tester.widget<Switch>(thinkingSwitch).value, isTrue);
@@ -116,5 +128,50 @@ void main() {
     await tester.tap(find.text('Reset'));
     await tester.pumpAndSettle();
     expect(sp.answerReviewPrompt, SettingsProvider.defaultAnswerReviewPrompt);
+  });
+
+  testWidgets('DefaultModelPage Self-Review card displays 是否開啟思考 without description in zh_Hant', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final sp = await _loadedProvider();
+    await tester.pumpWidget(
+      _wrap(
+        sp,
+        locale: const Locale.fromSubtags(
+          languageCode: 'zh',
+          scriptCode: 'Hant',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final listView = find.byType(ListView);
+    await tester.scrollUntilVisible(
+      find.text('自我審查模型'),
+      300,
+      scrollable: find.descendant(
+        of: listView,
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final reviewCard = find
+        .ancestor(
+          of: find.text('自我審查模型'),
+          matching: find.byType(Column),
+        )
+        .first;
+    expect(
+      find.descendant(of: reviewCard, matching: find.text('是否開啟思考')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('自我審查時啟用思考'), findsNothing);
+    expect(find.textContaining('跟隨對話模型思考強度'), findsNothing);
   });
 }
