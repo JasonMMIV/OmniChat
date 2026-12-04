@@ -42,6 +42,7 @@ class SkillDefinition {
     required this.description,
     this.license,
     this.disableModelInvocation = false,
+    this.disableSelfReview = false,
     required this.content,
     required this.filePath,
     required this.scope,
@@ -61,6 +62,10 @@ class SkillDefinition {
   /// `true` = hidden from the `<available_skills>` list; still loadable via
   /// the `skill` tool by name or the `/skill <name>` command.
   final bool disableModelInvocation;
+
+  /// `true` = skill explicitly opts out of `smart`-mode Answer Review via
+  /// frontmatter `self-review: false` (or `disable-self-review: true`).
+  final bool disableSelfReview;
 
   /// Complete SKILL.md text (frontmatter included) — this is what the `skill`
   /// tool returns. `/skill <name>` injects it with the frontmatter stripped
@@ -84,6 +89,7 @@ class SkillDefinition {
     String? description,
     String? license,
     bool? disableModelInvocation,
+    bool? disableSelfReview,
     String? content,
     String? filePath,
     SkillScope? scope,
@@ -97,6 +103,7 @@ class SkillDefinition {
       license: license ?? this.license,
       disableModelInvocation:
           disableModelInvocation ?? this.disableModelInvocation,
+      disableSelfReview: disableSelfReview ?? this.disableSelfReview,
       content: content ?? this.content,
       filePath: filePath ?? this.filePath,
       scope: scope ?? this.scope,

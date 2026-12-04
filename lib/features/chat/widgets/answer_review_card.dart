@@ -434,6 +434,7 @@ class _AnswerReviewCardState extends State<AnswerReviewCard> {
       'revision_failed' => l10n.chatAnswerReviewFailRevisionFailed,
       'revision_paused' => l10n.chatAnswerReviewFailRevisionPaused,
       'revision_tool_call' => l10n.chatAnswerReviewFailRevisionToolCall,
+      'revision_patch_failed' => l10n.chatAnswerReviewFailRevisionPatchFailed,
       'cancelled' => l10n.chatAnswerReviewFailCancelled,
       'interrupted' => l10n.chatAnswerReviewFailInterrupted,
       _ => null,

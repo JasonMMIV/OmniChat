@@ -93,16 +93,45 @@ void main() {
   });
 
   group('resolveInMessages', () {
-    SkillDefinition skill(String name, {bool disabled = false}) {
+    SkillDefinition skill(
+      String name, {
+      bool disabled = false,
+      bool disableSelfReview = false,
+    }) {
       return SkillDefinition(
         name: name,
         description: 'desc of $name',
         disableModelInvocation: disabled,
+        disableSelfReview: disableSelfReview,
         content: '---\nname: $name\ndescription: desc of $name\n---\n\nBody of $name.',
         filePath: '/skills/$name/SKILL.md',
         scope: SkillScope.global,
       );
     }
+
+    test('lastUserMessageDisablesSelfReview only checks the last user turn', () {
+      final olderTurnMessages = <Map<String, dynamic>>[
+        {'role': 'user', 'content': '/skill deep-research topic'},
+        {'role': 'assistant', 'content': 'report'},
+        {'role': 'user', 'content': 'follow up question'},
+      ];
+      final resOlder = SkillInvocations.resolveInMessages(
+        olderTurnMessages,
+        loadSkill: (name) => skill(name, disableSelfReview: name == 'deep-research'),
+      );
+      expect(resOlder.lastUserMessageDisablesSelfReview, isFalse);
+
+      final currentTurnMessages = <Map<String, dynamic>>[
+        {'role': 'user', 'content': 'hi'},
+        {'role': 'assistant', 'content': 'hello'},
+        {'role': 'user', 'content': '/skill deep-research new topic'},
+      ];
+      final resCurrent = SkillInvocations.resolveInMessages(
+        currentTurnMessages,
+        loadSkill: (name) => skill(name, disableSelfReview: name == 'deep-research'),
+      );
+      expect(resCurrent.lastUserMessageDisablesSelfReview, isTrue);
+    });
 
     List<Map<String, dynamic>> messagesWithUser(String content) => [
           {'role': 'system', 'content': 'You are helpful.'},

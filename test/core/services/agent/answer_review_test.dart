@@ -585,4 +585,374 @@ void main() {
       expect(s.messageUsage, isNull);
     });
   });
+
+  // ------------------------------------------------------------------
+  // TokenUsage.withReviewUsage (Answer Review v2 promptTokens isolation)
+  // ------------------------------------------------------------------
+  group('TokenUsage.withReviewUsage', () {
+    test('keeps main promptTokens/cachedTokens, accumulates total/completion/cost', () {
+      const main = TokenUsage(
+        promptTokens: 36000,
+        completionTokens: 3000,
+        cachedTokens: 30000,
+        totalTokens: 39000,
+        subagentTokens: 500,
+        messageUsage: MessageUsage(costUsd: 0.10, inputTokens: 36000),
+      );
+      const review = TokenUsage(
+        promptTokens: 40000,
+        completionTokens: 400,
+        cachedTokens: 38000,
+        totalTokens: 40400,
+        messageUsage: MessageUsage(costUsd: 0.02, inputTokens: 40000),
+      );
+      final combined = main.withReviewUsage(review);
+      expect(combined.promptTokens, 36000);
+      expect(combined.cachedTokens, 30000);
+      expect(combined.completionTokens, 3400);
+      expect(combined.totalTokens, 79400);
+      expect(combined.subagentTokens, 500);
+      expect(combined.messageUsage!.costUsd, closeTo(0.12, 1e-9));
+    });
+  });
+
+  // ------------------------------------------------------------------
+  // Answer Review v2: first-line verdict, custom prompts, 4B dedup, R2 patch
+  // ------------------------------------------------------------------
+  group('v2 parser & custom prompt & 4B dedup & R2 patch', () {
+    test('first non-empty line verdict takes precedence over later prose', () {
+      expect(
+        parseReviewVerdict('**PASS**\nNo need to REVISE anything.').verdict,
+        'pass',
+      );
+      expect(
+        parseReviewVerdict('Verdict: PASS\nEven if someone asked to REVISE, it is fine.').verdict,
+        'pass',
+      );
+      final r = parseReviewVerdict('- **REVISE**: Not ready to PASS yet.');
+      expect(r.verdict, 'revise');
+      expect(r.rawFeedback, contains('Not ready to PASS yet.'));
+      expect(r.revisionFeedback(), contains('Not ready to PASS yet.'));
+    });
+
+    test('custom prompt replaces placeholders or auto-attaches draft', () {
+      final withPlaceholder = reviewInstruction(
+        'BODY',
+        availableTools: const <String>['web_fetch'],
+        customPrompt: 'Check:\n{{draft}}\nAvail: {{tools}}',
+        preserveToolsOnWire: true,
+      );
+      expect(withPlaceholder, contains('[ANSWER REVIEW'));
+      expect(withPlaceholder, contains('Check:\nBODY\nAvail: Tools available to the assistant: web_fetch.'));
+      expect(withPlaceholder, contains('Do not call any tools'));
+
+      final withoutPlaceholder = reviewInstruction(
+        'BODY',
+        customPrompt: '用繁體中文嚴格審查。',
+        preserveToolsOnWire: false,
+      );
+      expect(withoutPlaceholder, contains('用繁體中文嚴格審查。'));
+      expect(withoutPlaceholder, contains('<draft>\nBODY\n</draft>'));
+
+      final sameModelDefault = reviewInstruction(
+        'BODY',
+        customPrompt: kDefaultAnswerReviewPrompt,
+        preserveToolsOnWire: true,
+        draftInPriorAssistantTurn: true,
+      );
+      expect(sameModelDefault, contains('Review your draft answer directly above'));
+      expect(sameModelDefault, isNot(contains('<draft>')));
+      expect(sameModelDefault, isNot(contains('Review the draft answer below')));
+    });
+
+    test('Option 4B dedup skips only smart mode and never always mode', () {
+      expect(
+        shouldReviewDraft(
+          mode: AnswerReviewMode.smart,
+          draft: 'a' * 1000,
+          executedCallCount: 2,
+          auditSubagentCompleted: true,
+        ),
+        isFalse,
+      );
+      expect(
+        answerReviewSkipReason(
+          mode: AnswerReviewMode.smart,
+          draft: 'a' * 1000,
+          executedCallCount: 2,
+          auditSubagentCompleted: true,
+        ),
+        'dedup_subagent',
+      );
+      expect(
+        answerReviewSkipReason(
+          mode: AnswerReviewMode.smart,
+          draft: 'a' * 1000,
+          executedCallCount: 2,
+          skillDisablesSelfReview: true,
+        ),
+        'dedup_skill',
+      );
+      expect(
+        shouldReviewDraft(
+          mode: AnswerReviewMode.always,
+          draft: 'a' * 1000,
+          executedCallCount: 2,
+          auditSubagentCompleted: true,
+          skillDisablesSelfReview: true,
+        ),
+        isTrue,
+      );
+    });
+
+    test('isAuditSubagentIdentifier matches reviewer/audit and rejects general/explore', () {
+      expect(isAuditSubagentIdentifier(profileId: 'reviewer'), isTrue);
+      expect(isAuditSubagentIdentifier(role: 'research-auditor'), isTrue);
+      expect(isAuditSubagentIdentifier(role: '事後審查員'), isTrue);
+      expect(isAuditSubagentIdentifier(profileId: 'explore'), isFalse);
+      expect(isAuditSubagentIdentifier(profileId: 'researcher'), isFalse);
+      expect(isAuditSubagentIdentifier(profileId: 'coder'), isFalse);
+    });
+
+    test('applyRevisionOutput: single & multi-block SEARCH/REPLACE + tolerant line_trimmed', () {
+      const draft = 'Title\n  value = 10\nFooter\nNote: old.';
+      const patch = '''
+```
+<<<<<<< SEARCH
+value = 10
+=======
+value = 20
+>>>>>>> REPLACE
+
+<<<<<<< SEARCH
+Note: old.
+=======
+Note: verified.
+>>>>>>> REPLACE
+```
+''';
+      final res = applyRevisionOutput(draft, patch);
+      expect(res.ok, isTrue);
+      expect(res.mode, 'patch');
+      expect(res.appliedCount, 2);
+      expect(res.text, 'Title\n  value = 20\nFooter\nNote: verified.');
+    });
+
+    test('applyRevisionOutput: block_anchor & uniqueness guard & malformed rejection', () {
+      const draft = 'Start\nmiddle A\nEnd\n\nStart\nmiddle A\nEnd';
+      // Duplicate match (count == 2) must fail-open.
+      const ambiguousPatch = '''
+<<<<<<< SEARCH
+Start
+middle A
+End
+=======
+Start
+middle B
+End
+>>>>>>> REPLACE
+''';
+      final ambig = applyRevisionOutput(draft, ambiguousPatch);
+      expect(ambig.ok, isFalse);
+      expect(ambig.failReason, 'revision_patch_failed');
+
+      // Missing match fails.
+      const missingPatch = '''
+<<<<<<< SEARCH
+does not exist
+=======
+new text
+>>>>>>> REPLACE
+''';
+      expect(applyRevisionOutput(draft, missingPatch).ok, isFalse);
+
+      // Unclosed marker fails.
+      const unclosed = '<<<<<<< SEARCH\nStart\n=======\nX';
+      expect(applyRevisionOutput(draft, unclosed).ok, isFalse);
+
+      // Stray prose outside patch blocks fails.
+      const proseOutside = 'Here is the fix:\n<<<<<<< SEARCH\nStart\n=======\nX\n>>>>>>> REPLACE';
+      expect(applyRevisionOutput(draft, proseOutside).ok, isFalse);
+
+      // Empty search fails.
+      const emptySearch = '<<<<<<< SEARCH\n   \n=======\nX\n>>>>>>> REPLACE';
+      expect(applyRevisionOutput(draft, emptySearch).ok, isFalse);
+
+      // Full-text rewrite (no markers, even with Setext `=======`) succeeds as rewrite.
+      const rewrite = 'New Heading\n=======\nFull rewritten body.';
+      final rw = applyRevisionOutput(draft, rewrite);
+      expect(rw.ok, isTrue);
+      expect(rw.mode, 'rewrite');
+      expect(rw.text, rewrite);
+    });
+
+    test('applyRevisionOutput: #1 malformed variant markers & unified diffs fail-open without breaking prose tutorials', () {
+      const draft = 'Alpha line\nBeta line\nGamma line';
+
+      // Variant conflict markers with trailing label must NOT leak as full rewrite.
+      const variantLabel = '''
+<<<<<<< SEARCH: 標題
+Alpha line
+=======
+Alpha updated
+>>>>>>> REPLACE
+''';
+      final rVariant = applyRevisionOutput(draft, variantLabel);
+      expect(rVariant.ok, isFalse);
+      expect(rVariant.failReason, 'revision_patch_failed');
+
+      const altConflict = '''
+```
+<<<<<<< ORIGINAL
+Alpha line
+=======
+Alpha updated
+>>>>>>> UPDATED
+```
+''';
+      final rAlt = applyRevisionOutput(draft, altConflict);
+      expect(rAlt.ok, isFalse);
+      expect(rAlt.failReason, 'revision_patch_failed');
+
+      // Unified diffs (bare or outer fenced) must NOT leak as rewrite.
+      const bareDiff = '--- a/answer.md\n+++ b/answer.md\n@@ -1,2 +1,2 @@\n-Alpha line\n+Alpha 2';
+      expect(applyRevisionOutput(draft, bareDiff).failReason, 'revision_patch_failed');
+
+      const fencedDiff = '```diff\n--- a/answer.md\n+++ b/answer.md\n@@ -1,2 +1,2 @@\n-Alpha line\n+Alpha 2\n```';
+      expect(applyRevisionOutput(draft, fencedDiff).failReason, 'revision_patch_failed');
+
+      // Legitimate Markdown `---` horizontal rules and fenced tutorials MUST still pass as rewrite.
+      const proseWithHr = 'Updated section\n\n---\n\nSecond section.';
+      final rwHr = applyRevisionOutput(draft, proseWithHr);
+      expect(rwHr.ok, isTrue);
+      expect(rwHr.mode, 'rewrite');
+
+      const proseWithDiffTutorial = '''
+Here is how to read a unified diff:
+
+```diff
+--- a/example.txt
++++ b/example.txt
+@@ -1,2 +1,2 @@
+-old
++new
+```
+
+Hope that clarifies!
+''';
+      final rwTut = applyRevisionOutput(draft, proseWithDiffTutorial);
+      expect(rwTut.ok, isTrue);
+      expect(rwTut.mode, 'rewrite');
+
+      const proseWithConflictTutorial = '''
+When Git shows a merge conflict, it looks like this:
+
+```
+<<<<<<< HEAD
+ours
+=======
+theirs
+>>>>>>> feature
+```
+
+Resolve both markers before committing.
+''';
+      final rwConflictTut = applyRevisionOutput(draft, proseWithConflictTutorial);
+      expect(rwConflictTut.ok, isTrue);
+      expect(rwConflictTut.mode, 'rewrite');
+    });
+
+    test('applyRevisionOutput: per-block code fences & fenced code inside SEARCH/REPLACE body', () {
+      const draft = 'Intro text\n\n```dart\nfinal x = 1;\n```\n\nOutro text';
+      const perBlockFenced = '''
+```
+<<<<<<< SEARCH
+Intro text
+=======
+Updated intro
+>>>>>>> REPLACE
+```
+
+```
+<<<<<<< SEARCH
+```dart
+final x = 1;
+```
+=======
+```dart
+final x = 2;
+```
+>>>>>>> REPLACE
+```
+''';
+      final res = applyRevisionOutput(draft, perBlockFenced);
+      expect(res.ok, isTrue);
+      expect(res.mode, 'patch');
+      expect(res.appliedCount, 2);
+      expect(res.text, 'Updated intro\n\n```dart\nfinal x = 2;\n```\n\nOutro text');
+    });
+
+    test('parseReviewVerdict: #2 negation guards, explicit verdict lines, and fail-open', () {
+      final negatedRevise = parseReviewVerdict('No issues found — no REVISE needed.');
+      expect(negatedRevise.verdict, 'pass');
+      expect(negatedRevise.parsed, isFalse);
+
+      final lowercaseNothing = parseReviewVerdict('Looks good, nothing to revise.');
+      expect(lowercaseNothing.verdict, 'pass');
+      expect(lowercaseNothing.parsed, isFalse);
+
+      final negatedPass = parseReviewVerdict(
+        'The draft does not PASS because step 2 is wrong.',
+      );
+      expect(negatedPass.verdict, 'pass');
+      expect(negatedPass.parsed, isFalse);
+
+      final standaloneSecondLine = parseReviewVerdict(
+        'Checked calculations:\nREVISE\n1. Fix 12% to 8%.',
+      );
+      expect(standaloneSecondLine.verdict, 'revise');
+      expect(standaloneSecondLine.parsed, isTrue);
+      expect(standaloneSecondLine.rawFeedback, contains('Fix 12% to 8%.'));
+
+      final trailingVerdictLabel = parseReviewVerdict(
+        'Everything checks out.\nVerdict: PASS',
+      );
+      expect(trailingVerdictLabel.verdict, 'pass');
+      expect(trailingVerdictLabel.parsed, isTrue);
+
+      final trailingStandalonePass = parseReviewVerdict(
+        'Summary: accurate.\nPASS',
+      );
+      expect(trailingStandalonePass.verdict, 'pass');
+      expect(trailingStandalonePass.parsed, isTrue);
+
+      final unnegatedUpperRevise = parseReviewVerdict(
+        'Section 2 needs a fix — REVISE the table.',
+      );
+      expect(unnegatedUpperRevise.verdict, 'revise');
+      expect(unnegatedUpperRevise.parsed, isTrue);
+    });
+
+    test('isAuditSubagentIdentifier: #6 word/camelCase boundaries exclude Previewer', () {
+      expect(isAuditSubagentIdentifier(profileId: 'Previewer'), isFalse);
+      expect(isAuditSubagentIdentifier(profileId: 'ui-preview'), isFalse);
+      expect(isAuditSubagentIdentifier(profileName: 'PreviewAgent'), isFalse);
+      expect(isAuditSubagentIdentifier(role: 'markdown_previewer'), isFalse);
+      expect(isAuditSubagentIdentifier(role: 'auditorium'), isFalse);
+
+      expect(isAuditSubagentIdentifier(profileId: 'code_reviewer'), isTrue);
+      expect(isAuditSubagentIdentifier(profileName: 'CodeReviewer'), isTrue);
+      expect(isAuditSubagentIdentifier(profileName: 'HTTPReviewer'), isTrue);
+      expect(isAuditSubagentIdentifier(role: 'fact_verifier'), isTrue);
+      expect(isAuditSubagentIdentifier(role: 'ReviewAgent'), isTrue);
+    });
+
+    test('buildDefaultAnswerReviewPrompt: #7 derives both above/below variants from shared tail', () {
+      expect(buildDefaultAnswerReviewPrompt(draftAbove: false), kDefaultAnswerReviewPrompt);
+      final above = buildDefaultAnswerReviewPrompt(draftAbove: true);
+      expect(above, contains('directly above'));
+      expect(above, contains('answer PASS'));
+      expect(above, contains('answer\nREVISE'));
+    });
+  });
 }

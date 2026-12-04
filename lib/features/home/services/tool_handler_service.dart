@@ -961,6 +961,7 @@ class ToolHandlerService {
     // tools, custom headers/body, output cap). Null on callers that have no
     // generation context (e.g. the single-call approval resume path).
     SubagentLaunchConfig? subagentContext,
+    AnswerReviewTurnSignals? answerReviewSignals,
   }) {
     final mcp = contextProvider.read<McpProvider>();
     final toolSvc = contextProvider.read<McpToolService>();
@@ -1243,6 +1244,9 @@ class ToolHandlerService {
           );
           final outcome = run.outcome;
           if (outcome != null) {
+            if (run.isAuditAgent && outcome.isComplete) {
+              answerReviewSignals?.auditSubagentCompleted = true;
+            }
             await _persistSubagentExtras(
               messageId: messageId,
               toolCallId: toolCallId,
@@ -1347,6 +1351,9 @@ class ToolHandlerService {
               'available_skills': _invocableSkillNames(skills),
               'tool': name,
             });
+          }
+          if (skill.disableSelfReview) {
+            answerReviewSignals?.skillDisablesSelfReview = true;
           }
           // Skill content is guidance text, not tool data — the cap stays
           // for the 32KB budget only (PLAN_AGENT_SKILLS.md §6.1/§11).
@@ -2455,6 +2462,11 @@ class ToolHandlerService {
           result: effectiveOutcome.toToolResultJson(),
         ),
         outcome: effectiveOutcome,
+        isAuditAgent: isAuditSubagentIdentifier(
+          profileId: effectiveProfile.id,
+          profileName: effectiveProfile.name,
+          role: guardedSpec.role,
+        ),
       );
     } finally {
       _activeSubagentCancels.remove(cancelRun);
@@ -2954,10 +2966,15 @@ class _PendingDecision {
 /// used for UI-only extras (trace/usage). [outcome] is null for a call that
 /// never started (bad args / unknown agent / unavailable context).
 class SubagentRunResult {
-  const SubagentRunResult({required this.json, required this.outcome});
+  const SubagentRunResult({
+    required this.json,
+    required this.outcome,
+    this.isAuditAgent = false,
+  });
 
   final String json;
   final SubagentOutcome? outcome;
+  final bool isAuditAgent;
 }
 
 /// Monotonic per-process helper sequence: every spawn gets a unique request id

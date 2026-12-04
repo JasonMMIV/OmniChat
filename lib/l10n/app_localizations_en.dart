@@ -1149,6 +1149,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Off by default. Some third-party gateways reject thinking parameters on utility calls.';
 
   @override
+  String get settingsAnswerReviewThinkingTitle =>
+      'Enable thinking during self-review';
+
+  @override
+  String get settingsAnswerReviewThinkingDesc =>
+      'On by default (follows chat model thinking strength). Turning off lowers cost but may reduce review quality or break same-model cache.';
+
+  @override
   String get settingsCompressCustomTemplateTitle =>
       'Custom compression template';
 
@@ -3896,14 +3904,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'The revision needs tool approval; original answer kept';
 
   @override
+  String get chatAnswerReviewFailRevisionPatchFailed =>
+      'Could not apply localized edits cleanly; original answer kept';
+
+  @override
   String get chatAnswerReviewFailCancelled => 'Cancelled by you';
 
   @override
   String get chatAnswerReviewFailInterrupted => 'Interrupted before completion';
 
   @override
-  String get chatAnswerReviewReviewingHint =>
-      'The same model is self-reviewing the draft.';
+  String get chatAnswerReviewReviewingHint => 'Reviewing the draft answer.';
 
   @override
   String chatAnswerReviewGroupSummary(String status, int count) {
@@ -5106,6 +5117,25 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get defaultModelPageGreetingPromptHint =>
       'Enter prompt template for generating greeting message';
+
+  @override
+  String get defaultModelPageAnswerReviewModelTitle => 'Self-Review Model';
+
+  @override
+  String get defaultModelPageAnswerReviewModelSubtitle =>
+      'Used to audit draft answers when Self-Review is enabled';
+
+  @override
+  String get defaultModelPageAnswerReviewPromptHint =>
+      'Enter custom prompt for self-review';
+
+  @override
+  String defaultModelPageAnswerReviewPromptVars(
+    String draftVar,
+    String toolsVar,
+  ) {
+    return 'Optional variables: $draftVar, $toolsVar. Reply PASS or REVISE.';
+  }
 
   @override
   String defaultModelPageCompressVars(String contentVar, String localeVar) {

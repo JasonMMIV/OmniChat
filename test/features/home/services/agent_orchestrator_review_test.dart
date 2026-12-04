@@ -210,14 +210,19 @@ void main() {
         .map((c) => c.reviewPhase)
         .toList();
     expect(phases, <String>['reviewing', 'reviewed', 'revising']);
-    // Revision deltas stream as plain content chunks.
-    expect(chunks.any((c) => c.content == 'revised '), isTrue);
-    expect(chunks.any((c) => c.content == 'text'), isTrue);
+    // R2 atomic replacement: revision text deltas are buffered and emitted as
+    // a single `replaceContent` chunk so the draft stays visible until ready.
+    expect(
+      chunks.any((c) => c.replaceContent && c.content == 'revised text'),
+      isTrue,
+    );
+    expect(chunks.any((c) => c.content == 'revised '), isFalse);
     expect(chunks.where((c) => c.isDone), hasLength(1));
     expect(chunks.last.reviewed, isTrue);
     final revisedReport = chunks.last.reviewReport!;
     expect(revisedReport.phase, 'revised');
     expect(revisedReport.verdict, 'revise');
+    expect(revisedReport.revisionMode, 'rewrite');
     expect(revisedReport.issues.single.severity, 'blocker');
     expect(revisedReport.revisionMs, greaterThanOrEqualTo(0));
     // The revision's own terminal was never forwarded as-is: the only
@@ -766,9 +771,10 @@ void main() {
 
     expect(chunks.where((c) => c.isDone), hasLength(1));
     final turn = reviewMessages.single;
-    final instruction = turn.last['content'] as String;
-    expect(instruction, contains('final answer'));
-    expect(instruction, isNot(contains('let me check the file...')));
+    expect(turn.last['role'], 'user');
+    expect(turn[turn.length - 2]['role'], 'assistant');
+    expect(turn[turn.length - 2]['content'], 'final answer');
+    expect(jsonEncode(turn), isNot(contains('let me check the file...')));
   });
 
   test('main run L1 retry clears the draft: only the new attempt is '
@@ -809,9 +815,10 @@ void main() {
         )
         .toList();
 
-    final instruction = reviewMessages.single.last['content'] as String;
-    expect(instruction, contains('good answer'));
-    expect(instruction, isNot(contains('broken partial')));
+    final turn = reviewMessages.single;
+    expect(turn[turn.length - 2]['role'], 'assistant');
+    expect(turn[turn.length - 2]['content'], 'good answer');
+    expect(jsonEncode(turn), isNot(contains('broken partial')));
     expect(chunks.where((c) => c.isDone), hasLength(1));
     expect(chunks.last.reviewed, isTrue);
   });
@@ -1008,10 +1015,15 @@ void main() {
       ),
       isTrue,
     );
-    // Tool-round preamble is cleared; only the final round stays visible.
-    expect(chunks.any((c) => c.replaceContent && c.content.isEmpty), isTrue);
+    // Tool-round preamble never reaches the UI; the final answer replaces
+    // the draft atomically once ready.
+    expect(chunks.any((c) => c.content.contains('Looking for an image')), isFalse);
     expect(
-      chunks.any((c) => c.content == 'Final answer with the cat image.'),
+      chunks.any(
+        (c) =>
+            c.replaceContent &&
+            c.content == 'Final answer with the cat image.',
+      ),
       isTrue,
     );
     expect(chunks.where((c) => c.isDone), hasLength(1));
@@ -1161,8 +1173,8 @@ void main() {
   // ------------------------------------------------------------------
   // Transport parameter contract (production path: sendRoundImpl)
   // ------------------------------------------------------------------
-  test('review round goes out text-only: no tools, verdict maxTokens, '
-      'stream off, sanitized extra body', () async {
+  test('same-model review preserves wire parity: extraBody, streamOutput, '
+      'no verdict maxTokens cap, multi-turn continuation', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final bodies = <Map<String, dynamic>>[];
     final subs = <StreamSubscription<HttpRequest>>[];
@@ -1222,7 +1234,6 @@ void main() {
           ],
           extraBody: <String, dynamic>{
             'tools': <dynamic>[],
-            'messages': <dynamic>[],
             'temperature_top': 'keep-me',
           },
           answerReview: const AnswerReviewConfig(mode: AnswerReviewMode.always),
@@ -1232,41 +1243,34 @@ void main() {
     expect(chunks.last.reviewed, isTrue, reason: 'verdict body was PASS');
     expect(bodies, hasLength(2));
 
+    final mainBody = bodies[0];
     final reviewBody = bodies[1];
-    // Text-only contract (§5.2 invariant 3): the sanitizer removed every
-    // tool / stream / request-shape override key from the extra body.
-    expect(reviewBody.containsKey('tools'), isFalse);
+    // Same-model Cache-Safe contract (v2): extraBody and streamOutput match
+    // the main request verbatim so the prompt-cache prefix stays intact.
+    expect(reviewBody['tools'], mainBody['tools']);
     expect(reviewBody['stream'], anyOf(isFalse, isNull));
     expect(reviewBody['messages'], isA<List>());
     expect(reviewBody['temperature_top'], 'keep-me');
     // No verdict cap: the review inherits the main run's (absent) max_tokens
-    // and sends none. Always-thinking models must be free to spend their
-    // reasoning tokens before the JSON verdict.
+    // and sends none.
     expect(reviewBody.containsKey('max_tokens'), isFalse);
-    // The review inherits the main run's reasoning effort (null/auto here),
-    // so a plain model sends no reasoning keys at all.
     expect(reviewBody.containsKey('reasoning_effort'), isFalse);
     expect(reviewBody.containsKey('reasoning'), isFalse);
     expect(reviewBody.containsKey('thinking'), isFalse);
-    // The review instruction rides the last user message.
+    // Multi-turn continuation: assistant(draft) followed by user(review).
     final reviewMessages = reviewBody['messages'] as List;
     expect(reviewMessages.last['role'], 'user');
+    expect((reviewMessages.last['content'] as String), contains('[ANSWER REVIEW'));
+    expect(reviewMessages[reviewMessages.length - 2]['role'], 'assistant');
     expect(
-      (reviewMessages.last['content'] as String),
-      contains('[ANSWER REVIEW'),
+      reviewMessages[reviewMessages.length - 2]['content'],
+      'hello from the wire',
     );
-    expect(
-      (reviewMessages.last['content'] as String),
-      contains('hello from the wire'),
-    );
-
-    final mainBody = bodies[0];
-    // Main request still carries the (unsanitized) extra body values.
     expect(mainBody.containsKey('tools'), isTrue);
   });
 
   test(
-    'revision request is a normal agent-loop request carrying tools',
+    'same-model review preserves tools & tool_choice=auto and revision continues prefix',
     () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       final bodies = <Map<String, dynamic>>[];
@@ -1280,17 +1284,7 @@ void main() {
           final content = call == 1
               ? 'draft from the wire'
               : call == 2
-              ? jsonEncode(<String, dynamic>{
-                  'verdict': 'revise',
-                  'issues': [
-                    <String, dynamic>{
-                      'severity': 'major',
-                      'location': 'answer',
-                      'problem': 'Missing image.',
-                      'fix': 'Use image_search.',
-                    },
-                  ],
-                })
+              ? 'REVISE: Use image_search to illustrate.'
               : 'revised answer from the wire';
           req.response.headers.contentType = ContentType.json;
           req.response.write(
@@ -1357,13 +1351,532 @@ void main() {
 
       expect(chunks.last.reviewed, isTrue);
       expect(bodies, hasLength(3));
-      // Review remains text-only.
-      expect(bodies[1].containsKey('tools'), isFalse);
-      // Revision is a normal loop: it carries the tool schema and the repair
-      // instruction.
+      // Same-model review preserves tools + tool_choice=auto for KV-cache reuse.
+      expect(bodies[1]['tools'], isA<List>());
+      expect((bodies[1]['tools'] as List), hasLength(1));
+      expect(bodies[1]['tool_choice'], 'auto');
+      // Revision preserves tools and extends the exact review conversation.
       expect(bodies[2]['tools'], isA<List>());
-      expect((bodies[2]['tools'] as List), isNotEmpty);
-      expect(jsonEncode(bodies[2]), contains('[ANSWER REVISION'));
+      expect((bodies[2]['tools'] as List), hasLength(1));
+      final revMsgs = bodies[2]['messages'] as List;
+      expect(revMsgs, hasLength(5));
+      expect(revMsgs[1]['role'], 'assistant');
+      expect(revMsgs[1]['content'], 'draft from the wire');
+      expect(revMsgs[2]['role'], 'user');
+      expect(revMsgs[3]['role'], 'assistant');
+      expect(revMsgs[3]['content'], 'REVISE: Use image_search to illustrate.');
+      expect(revMsgs[4]['role'], 'user');
+      expect(revMsgs[4]['content'], contains('[ANSWER REVISION'));
     },
   );
+
+  // ------------------------------------------------------------------
+  // Answer Review v2: promptTokens isolation, R2 patch, 4B dedup, cross-model
+  // ------------------------------------------------------------------
+  test('terminal usage.promptTokens stays pinned to main run (no 3x inflation)', () async {
+    var reviewCall = 0;
+    final chunks = await AgentOrchestrator()
+        .run(
+          config: _config(),
+          modelId: 'm',
+          requestId: 'r-prompt-isolation',
+          streamOutput: true,
+          messages: const [
+            {'role': 'user', 'content': 'hi'},
+          ],
+          onToolCall: (name, args, {String? toolCallId}) async => 'R',
+          sendRound: (msgs) async => Stream<ChatStreamChunk>.fromIterable(
+            <ChatStreamChunk>[
+              _text('draft'),
+              _done(
+                usage: const TokenUsage(
+                  promptTokens: 36000,
+                  completionTokens: 2000,
+                  cachedTokens: 30000,
+                  totalTokens: 38000,
+                ),
+              ),
+            ],
+          ),
+          reviewSendRound: (msgs) async {
+            reviewCall++;
+            if (reviewCall == 1) {
+              return Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
+                _text('REVISE: fix x'),
+                _done(
+                  usage: const TokenUsage(
+                    promptTokens: 40000,
+                    completionTokens: 300,
+                    cachedTokens: 36000,
+                    totalTokens: 40300,
+                  ),
+                ),
+              ]);
+            }
+            return Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
+              _text('revised body'),
+              _done(
+                usage: const TokenUsage(
+                  promptTokens: 41000,
+                  completionTokens: 500,
+                  cachedTokens: 39000,
+                  totalTokens: 41500,
+                ),
+              ),
+            ]);
+          },
+          answerReview: const AnswerReviewConfig(mode: AnswerReviewMode.always),
+        )
+        .toList();
+
+    final terminal = chunks.last;
+    expect(terminal.usage!.promptTokens, 36000);
+    expect(terminal.usage!.cachedTokens, 30000);
+    expect(terminal.usage!.completionTokens, 2800);
+    expect(terminal.reviewUsage!.totalTokens, 81800);
+    expect(terminal.totalTokens, 38000 + 81800);
+  });
+
+  test('R2 patch mode applies SEARCH/REPLACE atomically and fail-opens on mismatch', () async {
+    var reviewCall = 0;
+    final okChunks = await AgentOrchestrator()
+        .run(
+          config: _config(),
+          modelId: 'm',
+          requestId: 'r-patch-ok',
+          streamOutput: true,
+          messages: const [
+            {'role': 'user', 'content': 'hi'},
+          ],
+          sendRound: (msgs) async => Stream<ChatStreamChunk>.fromIterable(
+            <ChatStreamChunk>[
+              _text('Line 1\nYear: 2020\nLine 3'),
+              _done(),
+            ],
+          ),
+          reviewSendRound: (msgs) async {
+            reviewCall++;
+            if (reviewCall == 1) return _verdictRound('REVISE: Year is 2024.');
+            return _verdictRound(
+              '<<<<<<< SEARCH\nYear: 2020\n=======\nYear: 2024\n>>>>>>> REPLACE',
+            );
+          },
+          answerReview: const AnswerReviewConfig(mode: AnswerReviewMode.always),
+        )
+        .toList();
+
+    expect(
+      okChunks.any(
+        (c) => c.replaceContent && c.content == 'Line 1\nYear: 2024\nLine 3',
+      ),
+      isTrue,
+    );
+    expect(okChunks.last.reviewed, isTrue);
+    expect(okChunks.last.reviewReport?.revisionMode, 'patch');
+
+    var failCall = 0;
+    final failChunks = await AgentOrchestrator()
+        .run(
+          config: _config(),
+          modelId: 'm',
+          requestId: 'r-patch-fail',
+          streamOutput: true,
+          messages: const [
+            {'role': 'user', 'content': 'hi'},
+          ],
+          sendRound: (msgs) async => Stream<ChatStreamChunk>.fromIterable(
+            <ChatStreamChunk>[_text('Original body'), _done()],
+          ),
+          reviewSendRound: (msgs) async {
+            failCall++;
+            if (failCall == 1) return _verdictRound('REVISE: Fix line.');
+            return _verdictRound(
+              '<<<<<<< SEARCH\nMissing line\n=======\nNew\n>>>>>>> REPLACE',
+            );
+          },
+          answerReview: const AnswerReviewConfig(mode: AnswerReviewMode.always),
+        )
+        .toList();
+
+    expect(failChunks.last.reviewed, isFalse);
+    expect(failChunks.last.reviewReport?.phase, 'revision_failed');
+    expect(failChunks.last.reviewReport?.failReason, 'revision_patch_failed');
+  });
+
+  test('Option 4B dedup skips smart mode when turnSignals set, never skips always', () async {
+    var reviewCalls = 0;
+    final skipped = await AgentOrchestrator()
+        .run(
+          config: _config(),
+          modelId: 'm',
+          requestId: 'r-4b-smart',
+          streamOutput: true,
+          messages: const [
+            {'role': 'user', 'content': 'research'},
+          ],
+          sendRound: (msgs) async => Stream<ChatStreamChunk>.fromIterable(
+            <ChatStreamChunk>[_text('a' * 1000), _done()],
+          ),
+          reviewSendRound: (msgs) async {
+            reviewCalls++;
+            return _verdictRound('PASS');
+          },
+          answerReview: AnswerReviewConfig(
+            mode: AnswerReviewMode.smart,
+            turnSignals: AnswerReviewTurnSignals(auditSubagentCompleted: true),
+          ),
+        )
+        .toList();
+    expect(reviewCalls, 0);
+    expect(skipped.last.reviewed, isFalse);
+
+    await AgentOrchestrator()
+        .run(
+          config: _config(),
+          modelId: 'm',
+          requestId: 'r-4b-always',
+          streamOutput: true,
+          messages: const [
+            {'role': 'user', 'content': 'research'},
+          ],
+          sendRound: (msgs) async => Stream<ChatStreamChunk>.fromIterable(
+            <ChatStreamChunk>[_text('a' * 1000), _done()],
+          ),
+          reviewSendRound: (msgs) async {
+            reviewCalls++;
+            return _verdictRound('PASS');
+          },
+          answerReview: AnswerReviewConfig(
+            mode: AnswerReviewMode.always,
+            turnSignals: AnswerReviewTurnSignals(
+              auditSubagentCompleted: true,
+              skillDisablesSelfReview: true,
+            ),
+          ),
+        )
+        .toList();
+    expect(reviewCalls, 1);
+  });
+
+  test('same-model review stray tool_calls fail-open without execution', () async {
+    var executed = false;
+    final chunks = await AgentOrchestrator()
+        .run(
+          config: _config(),
+          modelId: 'm',
+          requestId: 'r-review-stray-tc',
+          streamOutput: true,
+          messages: const [
+            {'role': 'user', 'content': 'hi'},
+          ],
+          onToolCall: (name, args, {String? toolCallId}) async {
+            executed = true;
+            return 'ok';
+          },
+          sendRound: (msgs) async => Stream<ChatStreamChunk>.fromIterable(
+            <ChatStreamChunk>[_text('safe draft'), _done()],
+          ),
+          reviewSendRound: (msgs) async =>
+              Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
+                _tools(),
+                _done(),
+              ]),
+          answerReview: const AnswerReviewConfig(mode: AnswerReviewMode.always),
+        )
+        .toList();
+
+    expect(executed, isFalse);
+    expect(chunks.last.reviewed, isFalse);
+    expect(chunks.last.reviewReport?.failReason, 'tool_call');
+  });
+
+  test('cross-model reviewer uses projected context, respects thinkingEnabled, and revises on main', () async {
+    final mainServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final reviewServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final mainBodies = <Map<String, dynamic>>[];
+    final reviewBodies = <Map<String, dynamic>>[];
+
+    final mainSub = mainServer.listen((req) async {
+      final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+      mainBodies.add(body);
+      final isToolFollowup = (body['messages'] as List).any((m) => m['role'] == 'tool');
+      final isRevision = mainBodies.length >= 3;
+      req.response.headers.contentType = ContentType.json;
+      if (!isToolFollowup && !isRevision) {
+        req.response.write(jsonEncode({
+          'id': 'm1',
+          'object': 'chat.completion',
+          'created': 1,
+          'model': 'main-m',
+          'choices': [
+            {
+              'index': 0,
+              'message': {
+                'role': 'assistant',
+                'content': '',
+                'tool_calls': [
+                  {
+                    'id': 'call_1',
+                    'type': 'function',
+                    'function': {'name': 'file_read', 'arguments': '{"path":"a.txt"}'},
+                  },
+                ],
+              },
+              'finish_reason': 'tool_calls',
+            },
+          ],
+        }));
+      } else {
+        req.response.write(jsonEncode({
+          'id': 'm2',
+          'object': 'chat.completion',
+          'created': 1,
+          'model': 'main-m',
+          'choices': [
+            {
+              'index': 0,
+              'message': {
+                'role': 'assistant',
+                'content': isRevision ? 'revised main answer' : 'draft main answer',
+              },
+              'finish_reason': 'stop',
+            },
+          ],
+        }));
+      }
+      await req.response.close();
+    });
+
+    final revSub = reviewServer.listen((req) async {
+      final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+      reviewBodies.add(body);
+      req.response.headers.contentType = ContentType.json;
+      req.response.write(jsonEncode({
+        'id': 'r1',
+        'object': 'chat.completion',
+        'created': 1,
+        'model': 'rev-m',
+        'choices': [
+          {
+            'index': 0,
+            'message': {'role': 'assistant', 'content': 'REVISE: Improve details.'},
+            'finish_reason': 'stop',
+          },
+        ],
+      }));
+      await req.response.close();
+    });
+
+    addTearDown(() async {
+      await mainSub.cancel();
+      await revSub.cancel();
+      await mainServer.close(force: true);
+      await reviewServer.close(force: true);
+    });
+
+    final mainCfg = ProviderConfig(
+      id: 'main-p',
+      enabled: true,
+      name: 'Main',
+      apiKey: 'k1',
+      baseUrl: 'http://127.0.0.1:${mainServer.port}',
+      providerType: ProviderKind.openai,
+      models: const ['main-m'],
+    );
+    final revCfg = ProviderConfig(
+      id: 'rev-p',
+      enabled: true,
+      name: 'Rev',
+      apiKey: 'k2',
+      baseUrl: 'http://127.0.0.1:${reviewServer.port}',
+      providerType: ProviderKind.openai,
+      models: const ['rev-m'],
+    );
+    const tool = <String, dynamic>{
+      'type': 'function',
+      'function': <String, dynamic>{
+        'name': 'file_read',
+        'description': 'read file',
+        'parameters': <String, dynamic>{'type': 'object', 'properties': <String, dynamic>{}},
+      },
+    };
+
+    final chunks = await AgentOrchestrator()
+        .run(
+          config: mainCfg,
+          modelId: 'main-m',
+          requestId: 'r-cross',
+          streamOutput: false,
+          thinkingBudget: 16000,
+          temperature: 1.1,
+          topP: 0.9,
+          extraBody: const {'main_only_key': 'secret'},
+          messages: const [
+            {'role': 'user', 'content': 'read a.txt'},
+          ],
+          tools: const [tool],
+          onToolCall: (name, args, {String? toolCallId}) async => 'file-body',
+          answerReview: AnswerReviewConfig(
+            mode: AnswerReviewMode.always,
+            reviewerConfig: revCfg,
+            reviewerModelId: 'rev-m',
+            thinkingEnabled: false,
+            reviewThinkingBudget: 0,
+            customReviewPrompt: 'Check carefully',
+          ),
+        )
+        .toList();
+
+    expect(reviewBodies, hasLength(1));
+    expect(mainBodies, hasLength(3), reason: 'tool round + draft + revision on main');
+    final revReq = reviewBodies.single;
+    expect(revReq['model'], 'rev-m');
+    expect(revReq.containsKey('tools'), isFalse);
+    expect(revReq.containsKey('main_only_key'), isFalse);
+    expect(
+      revReq.containsKey('temperature'),
+      isFalse,
+      reason: 'cross-model reviewer must not inherit main temperature',
+    );
+    expect(
+      revReq.containsKey('top_p'),
+      isFalse,
+      reason: 'cross-model reviewer must not inherit main top_p',
+    );
+    expect(mainBodies.first['temperature'], 1.1);
+    expect(mainBodies.first['top_p'], 0.9);
+    expect(mainBodies.last['temperature'], 1.1);
+    expect(mainBodies.last['top_p'], 0.9);
+    final revMsgs = revReq['messages'] as List;
+    expect(revMsgs, hasLength(1));
+    expect(revMsgs.single['role'], 'user');
+    final revPrompt = revMsgs.single['content'] as String;
+    expect(revPrompt, contains('<tool_evidence'));
+    expect(revPrompt, contains('Check carefully'));
+    expect(revPrompt, contains('<draft>\ndraft main answer\n</draft>'));
+    expect(chunks.last.reviewed, isTrue);
+    expect(chunks.last.reviewReport?.modelId, 'rev-m');
+    expect(mainBodies.last.containsKey('tools'), isTrue);
+  });
+
+  test('userImagePaths non-empty without tools merges review into trailing user message', () async {
+    final tempFile = File('${Directory.systemTemp.path}/omnichat_review_img_${DateTime.now().microsecondsSinceEpoch}.png');
+    await tempFile.writeAsBytes(const <int>[137, 80, 78, 71, 13, 10, 26, 10]);
+    addTearDown(() async {
+      if (await tempFile.exists()) await tempFile.delete();
+    });
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final bodies = <Map<String, dynamic>>[];
+    final sub = server.listen((req) async {
+      bodies.add(jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>);
+      req.response.headers.contentType = ContentType.json;
+      req.response.write(jsonEncode({
+        'id': 'x',
+        'object': 'chat.completion',
+        'created': 1,
+        'model': 'gpt-4o',
+        'choices': [
+          {
+            'index': 0,
+            'message': {
+              'role': 'assistant',
+              'content': bodies.length == 2 ? 'PASS' : 'looks like png',
+            },
+            'finish_reason': 'stop',
+          },
+        ],
+      }));
+      await req.response.close();
+    });
+    addTearDown(() async {
+      await sub.cancel();
+      await server.close(force: true);
+    });
+
+    final cfg = ProviderConfig(
+      id: 'vision-p',
+      enabled: true,
+      name: 'Vision',
+      apiKey: 'k',
+      baseUrl: 'http://127.0.0.1:${server.port}',
+      providerType: ProviderKind.openai,
+      models: const ['gpt-4o'],
+    );
+    await AgentOrchestrator()
+        .run(
+          config: cfg,
+          modelId: 'gpt-4o',
+          requestId: 'r-img',
+          streamOutput: false,
+          userImagePaths: <String>[tempFile.path],
+          messages: const [
+            {'role': 'user', 'content': 'what is this?'},
+          ],
+          answerReview: const AnswerReviewConfig(mode: AnswerReviewMode.always),
+        )
+        .toList();
+
+    expect(bodies, hasLength(2));
+    final reviewMsgs = bodies[1]['messages'] as List;
+    expect(reviewMsgs, hasLength(1), reason: 'merged into trailing user so image stays attached');
+    expect(reviewMsgs.single['role'], 'user');
+    final parts = reviewMsgs.single['content'] as List;
+    expect(parts.any((p) => (p as Map)['type'] == 'image_url'), isTrue);
+  });
+
+  test('AnswerReviewConfig.reviewThinkingBudget overrides main thinkingBudget on the wire', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final bodies = <Map<String, dynamic>>[];
+    final sub = server.listen((req) async {
+      bodies.add(jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>);
+      req.response.headers.contentType = ContentType.json;
+      req.response.write(jsonEncode({
+        'id': 'msg_${bodies.length}',
+        'type': 'message',
+        'role': 'assistant',
+        'model': 'claude-3-7-sonnet-20250219',
+        'content': [
+          {'type': 'text', 'text': bodies.length == 2 ? 'PASS' : 'draft text'},
+        ],
+        'stop_reason': 'end_turn',
+        'usage': {'input_tokens': 10, 'output_tokens': 5},
+      }));
+      await req.response.close();
+    });
+    addTearDown(() async {
+      await sub.cancel();
+      await server.close(force: true);
+    });
+
+    final cfg = ProviderConfig(
+      id: 'anthropic-p',
+      enabled: true,
+      name: 'Anthropic',
+      apiKey: 'k',
+      baseUrl: 'http://127.0.0.1:${server.port}',
+      providerType: ProviderKind.claude,
+      models: const ['claude-3-7-sonnet-20250219'],
+    );
+    await AgentOrchestrator()
+        .run(
+          config: cfg,
+          modelId: 'claude-3-7-sonnet-20250219',
+          requestId: 'r-budget',
+          streamOutput: false,
+          thinkingBudget: 16000,
+          messages: const [
+            {'role': 'user', 'content': 'hello'},
+          ],
+          answerReview: const AnswerReviewConfig(
+            mode: AnswerReviewMode.always,
+            reviewThinkingBudget: 4096,
+          ),
+        )
+        .toList();
+
+    expect(bodies, hasLength(2));
+    expect((bodies[0]['thinking'] as Map?)?['budget_tokens'], 16000);
+    expect((bodies[1]['thinking'] as Map?)?['budget_tokens'], 4096);
+  });
 }

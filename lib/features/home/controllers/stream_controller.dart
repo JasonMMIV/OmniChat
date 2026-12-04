@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../../../core/models/answer_review.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/token_usage.dart';
+import '../../../core/services/agent/answer_review.dart'
+    show AnswerReviewTurnSignals;
 import '../../../core/services/agent/checkpoint/agent_run_journal.dart';
 import '../../../core/services/agent/subagent.dart';
 import '../../../core/providers/settings_provider.dart';
@@ -1511,6 +1513,7 @@ class GenerationContext {
     this.subagentUsage,
     this.workspacePath,
     this.subagentLaunch,
+    this.answerReviewSignals,
   });
 
   final ChatMessage assistantMessage;
@@ -1549,6 +1552,9 @@ class GenerationContext {
   /// Snapshot used by `spawn_subagent` (reused by AI Team isolated
   /// proposer/critic tool handlers).
   final SubagentLaunchConfig? subagentLaunch;
+
+  /// Option 4B per-run signals for `smart`-mode Answer Review deduplication.
+  final AnswerReviewTurnSignals? answerReviewSignals;
 }
 
 /// State object for streaming message generation.

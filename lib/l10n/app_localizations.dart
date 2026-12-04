@@ -2231,6 +2231,18 @@ abstract class AppLocalizations {
   /// **'Off by default. Some third-party gateways reject thinking parameters on utility calls.'**
   String get settingsCompressThinkingDesc;
 
+  /// No description provided for @settingsAnswerReviewThinkingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable thinking during self-review'**
+  String get settingsAnswerReviewThinkingTitle;
+
+  /// No description provided for @settingsAnswerReviewThinkingDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'On by default (follows chat model thinking strength). Turning off lowers cost but may reduce review quality or break same-model cache.'**
+  String get settingsAnswerReviewThinkingDesc;
+
   /// No description provided for @settingsCompressCustomTemplateTitle.
   ///
   /// In en, this message translates to:
@@ -7239,6 +7251,12 @@ abstract class AppLocalizations {
   /// **'The revision needs tool approval; original answer kept'**
   String get chatAnswerReviewFailRevisionPaused;
 
+  /// No description provided for @chatAnswerReviewFailRevisionPatchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not apply localized edits cleanly; original answer kept'**
+  String get chatAnswerReviewFailRevisionPatchFailed;
+
   /// No description provided for @chatAnswerReviewFailCancelled.
   ///
   /// In en, this message translates to:
@@ -7254,7 +7272,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatAnswerReviewReviewingHint.
   ///
   /// In en, this message translates to:
-  /// **'The same model is self-reviewing the draft.'**
+  /// **'Reviewing the draft answer.'**
   String get chatAnswerReviewReviewingHint;
 
   /// No description provided for @chatAnswerReviewGroupSummary.
@@ -9533,6 +9551,33 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter prompt template for generating greeting message'**
   String get defaultModelPageGreetingPromptHint;
+
+  /// No description provided for @defaultModelPageAnswerReviewModelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Self-Review Model'**
+  String get defaultModelPageAnswerReviewModelTitle;
+
+  /// No description provided for @defaultModelPageAnswerReviewModelSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Used to audit draft answers when Self-Review is enabled'**
+  String get defaultModelPageAnswerReviewModelSubtitle;
+
+  /// No description provided for @defaultModelPageAnswerReviewPromptHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter custom prompt for self-review'**
+  String get defaultModelPageAnswerReviewPromptHint;
+
+  /// No description provided for @defaultModelPageAnswerReviewPromptVars.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional variables: {draftVar}, {toolsVar}. Reply PASS or REVISE.'**
+  String defaultModelPageAnswerReviewPromptVars(
+    String draftVar,
+    String toolsVar,
+  );
 
   /// No description provided for @defaultModelPageCompressVars.
   ///

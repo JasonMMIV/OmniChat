@@ -1,5 +1,5 @@
-/// Per-run state machine for the Answer Review v1 stream phases
-/// (`docs/answer_review_plan.md` §9.1, `docs/answer_review_cards_plan.md` §3).
+/// Per-run state machine for the Answer Review v2 stream phases
+/// (`docs/answer_review_v2_plan.md`).
 ///
 /// Pure Dart and unit-testable. One instance lives on [StreamingState]
 /// (`stream_controller.dart`) for the duration of a single generation run.
@@ -20,8 +20,8 @@ class AnswerReviewStreamState {
   /// Review + revision tokens (the terminal's `reviewUsage` subset).
   int reviewTokens = 0;
 
-  /// The draft captured at `reviewing` time. The revision clears the visible
-  /// content, so this is the only copy the card can show while revising.
+  /// The draft captured at `reviewing` time so the card can still inspect or
+  /// render a diff once an atomic revision replaces the bubble content.
   String? draft;
 
   /// Latest report emitted by the orchestrator (or synthesized locally).

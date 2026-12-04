@@ -7,6 +7,8 @@ import '../../../core/models/chat_message.dart';
 import '../../../core/providers/model_provider.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/agent/agent_loop.dart' show AgentToolCall;
+import '../../../core/services/agent/answer_review.dart'
+    show AnswerReviewTurnSignals;
 import '../../../core/services/agent/subagent.dart';
 import '../../../core/services/api/tool_result_images.dart';
 import '../../../core/services/chat/chat_service.dart';
@@ -164,6 +166,7 @@ class GenerationController {
     String? approvedResolvedPath,
     String? approvedShellCommand,
     SubagentLaunchConfig? subagentContext,
+    AnswerReviewTurnSignals? answerReviewSignals,
   }) {
     return toolHandlerService.buildToolCallHandler(
       settings,
@@ -174,6 +177,7 @@ class GenerationController {
       approvedResolvedPath: approvedResolvedPath,
       approvedShellCommand: approvedShellCommand,
       subagentContext: subagentContext,
+      answerReviewSignals: answerReviewSignals,
     );
   }
 
@@ -250,6 +254,7 @@ class GenerationController {
     SubagentUsageAccumulator? subagentUsage,
     String? workspacePath,
     SubagentLaunchConfig? subagentLaunch,
+    AnswerReviewTurnSignals? answerReviewSignals,
   }) {
     return stream_ctrl.GenerationContext(
       assistantMessage: assistantMessage,
@@ -272,6 +277,7 @@ class GenerationController {
       subagentUsage: subagentUsage,
       workspacePath: workspacePath,
       subagentLaunch: subagentLaunch,
+      answerReviewSignals: answerReviewSignals,
     );
   }
 }

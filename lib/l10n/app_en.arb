@@ -507,6 +507,8 @@
   "contextManagementSuggestCompress": "Context is approaching the limit again — consider compressing.",
   "settingsCompressThinkingTitle": "Enable thinking during compression",
   "settingsCompressThinkingDesc": "Off by default. Some third-party gateways reject thinking parameters on utility calls.",
+  "settingsAnswerReviewThinkingTitle": "Enable thinking during self-review",
+  "settingsAnswerReviewThinkingDesc": "On by default (follows chat model thinking strength). Turning off lowers cost but may reduce review quality or break same-model cache.",
   "settingsCompressCustomTemplateTitle": "Custom compression template",
   "settingsCompressCustomTemplateDesc": "Starts from the selected built-in template; an existing custom template is shown instead. Saving unchanged built-in text keeps using the built-in template. Supports the source_material, locale, focus and target_tokens placeholders.",
   "instructionInjectionEditTitle": "Edit",
@@ -1779,9 +1781,10 @@
   "chatAnswerReviewFailRevisionFailed": "The revision failed; original answer kept",
   "chatAnswerReviewFailRevisionToolCall": "The revision emitted an unparseable tool call; original answer kept",
   "chatAnswerReviewFailRevisionPaused": "The revision needs tool approval; original answer kept",
+  "chatAnswerReviewFailRevisionPatchFailed": "Could not apply localized edits cleanly; original answer kept",
   "chatAnswerReviewFailCancelled": "Cancelled by you",
   "chatAnswerReviewFailInterrupted": "Interrupted before completion",
-  "chatAnswerReviewReviewingHint": "The same model is self-reviewing the draft.",
+  "chatAnswerReviewReviewingHint": "Reviewing the draft answer.",
   "chatAnswerReviewGroupSummary": "{status} · {count} issues",
   "@chatAnswerReviewGroupSummary": {
     "placeholders": {"status": {"type": "String"}, "count": {"type": "int"}}
@@ -2292,6 +2295,20 @@
   "defaultModelPageGreetingModelTitle": "Greeting Model",
   "defaultModelPageGreetingModelSubtitle": "Used for generating background greeting message on App launch",
   "defaultModelPageGreetingPromptHint": "Enter prompt template for generating greeting message",
+  "defaultModelPageAnswerReviewModelTitle": "Self-Review Model",
+  "defaultModelPageAnswerReviewModelSubtitle": "Used to audit draft answers when Self-Review is enabled",
+  "defaultModelPageAnswerReviewPromptHint": "Enter custom prompt for self-review",
+  "defaultModelPageAnswerReviewPromptVars": "Optional variables: {draftVar}, {toolsVar}. Reply PASS or REVISE.",
+  "@defaultModelPageAnswerReviewPromptVars": {
+    "placeholders": {
+      "draftVar": {
+        "type": "String"
+      },
+      "toolsVar": {
+        "type": "String"
+      }
+    }
+  },
   "defaultModelPageCompressVars": "Variables: conversation: {contentVar}, language: {localeVar}",
   "@defaultModelPageCompressVars": {
     "placeholders": {

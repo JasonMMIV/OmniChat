@@ -82,6 +82,27 @@ class TokenUsage {
     );
   }
 
+  /// Fold internal answer-review / revision usage onto the main run's usage
+  /// without inflating the context-window watermark (`promptTokens` /
+  /// `cachedTokens`). Only `completionTokens`, `totalTokens`, and cost
+  /// snapshots (`messageUsage`) are accumulated (Answer Review v2).
+  TokenUsage withReviewUsage(TokenUsage review) {
+    final baseTotal = totalTokens > 0
+        ? totalTokens
+        : promptTokens + completionTokens + subagentTokens;
+    final revTotal = review.totalTokens > 0
+        ? review.totalTokens
+        : review.promptTokens + review.completionTokens;
+    return TokenUsage(
+      promptTokens: promptTokens,
+      completionTokens: completionTokens + review.completionTokens,
+      cachedTokens: cachedTokens,
+      totalTokens: baseTotal + revTotal,
+      subagentTokens: subagentTokens,
+      messageUsage: MessageUsage.accumulate(messageUsage, review.messageUsage),
+    );
+  }
+
   /// Token counts still follow the streaming max semantics; costs are summed.
   /// Use this only at multi-round tool aggregation points.
   TokenUsage accumulate(TokenUsage other) {

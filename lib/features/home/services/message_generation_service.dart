@@ -12,6 +12,8 @@ import '../../../core/services/chat/compression/context_projection.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/model_provider.dart';
 import '../../../core/providers/skills_provider.dart';
+import '../../../core/services/agent/answer_review.dart'
+    show AnswerReviewTurnSignals;
 import '../../../core/services/agent/compaction/compaction_trigger.dart';
 import '../../../core/services/agent/subagent.dart';
 import '../../../core/services/agent/subagent_context.dart';
@@ -76,6 +78,9 @@ class PreparedGeneration {
   /// instead of resolving the same conversation twice.
   final String? workspacePath;
 
+  /// Option 4B per-run signals for `smart`-mode Answer Review deduplication.
+  final AnswerReviewTurnSignals? answerReviewSignals;
+
   PreparedGeneration({
     required this.apiMessages,
     required this.toolDefs,
@@ -86,6 +91,7 @@ class PreparedGeneration {
     this.subagentUsage,
     this.subagentLaunch,
     this.workspacePath,
+    this.answerReviewSignals,
   });
 }
 
@@ -439,6 +445,7 @@ class MessageGenerationService {
     // request and never start the skill; 2026-10-06 hands-on fix). Pure
     // function over the in-memory assembly; Hive history is never
     // rewritten.
+    var skillDisablesSelfReview = false;
     try {
       final resolution = SkillInvocations.resolveInMessages(
         apiMessages,
@@ -448,6 +455,7 @@ class MessageGenerationService {
           globalRoot: SkillService.cachedGlobalRoot,
         ),
       );
+      skillDisablesSelfReview = resolution.lastUserMessageDisablesSelfReview;
       if (!suppressWarnings && resolution.failedNames.isNotEmpty) {
         final firstName = resolution.failedNames.first;
         final warning =
@@ -657,6 +665,9 @@ class MessageGenerationService {
       parentContext: parentContext,
       onUsage: subagentUsage.add,
     );
+    final answerReviewSignals = AnswerReviewTurnSignals(
+      skillDisablesSelfReview: skillDisablesSelfReview,
+    );
     final onToolCall = toolDefs.isNotEmpty
         ? generationController.buildToolCallHandler(
             settings,
@@ -669,6 +680,7 @@ class MessageGenerationService {
             // assistant's custom headers/body + output cap, the run's sampling
             // settings, and the brief material (P0-3).
             subagentContext: subagentLaunch,
+            answerReviewSignals: answerReviewSignals,
           )
         : null;
 
@@ -685,6 +697,7 @@ class MessageGenerationService {
       subagentUsage: subagentUsage,
       subagentLaunch: subagentLaunch,
       workspacePath: workspacePath,
+      answerReviewSignals: answerReviewSignals,
     );
   }
 
@@ -783,6 +796,7 @@ class MessageGenerationService {
       subagentUsage: prepared.subagentUsage,
       workspacePath: prepared.workspacePath,
       subagentLaunch: prepared.subagentLaunch,
+      answerReviewSignals: prepared.answerReviewSignals,
     );
   }
 

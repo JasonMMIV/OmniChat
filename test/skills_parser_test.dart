@@ -105,6 +105,29 @@ Body text.
         '---\nname: git-release\ndescription: d\ndisable-model-invocation: true\n---\n',
       );
       expect(skill!.disableModelInvocation, isTrue);
+      expect(skill.disableSelfReview, isFalse);
+    });
+
+    test('parses self-review: false and disable-self-review: true', () {
+      final s1 = parse(
+        '---\nname: git-release\ndescription: d\nself-review: false\n---\n',
+      );
+      expect(s1!.disableSelfReview, isTrue);
+
+      final s2 = parse(
+        '---\nname: git-release\ndescription: d\nself_review: FALSE\n---\n',
+      );
+      expect(s2!.disableSelfReview, isTrue);
+
+      final s3 = parse(
+        '---\nname: git-release\ndescription: d\ndisable-self-review: true\n---\n',
+      );
+      expect(s3!.disableSelfReview, isTrue);
+
+      final s4 = parse(
+        '---\nname: git-release\ndescription: d\nself-review: true\n---\n',
+      );
+      expect(s4!.disableSelfReview, isFalse);
     });
 
     test('parses quoted values', () {

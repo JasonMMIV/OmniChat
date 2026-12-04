@@ -1122,6 +1122,13 @@ class AppLocalizationsZh extends AppLocalizations {
       '默认关闭；部分第三方 gateway 会拒绝公用调用的 thinking 参数。';
 
   @override
+  String get settingsAnswerReviewThinkingTitle => '自我审查时启用思考';
+
+  @override
+  String get settingsAnswerReviewThinkingDesc =>
+      '默认开启（跟随对话模型思考强度）。关闭可降低成本，但可能降低审查质量或使同模型缓存失效。';
+
+  @override
   String get settingsCompressCustomTemplateTitle => '自定义压缩模板';
 
   @override
@@ -3818,13 +3825,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatAnswerReviewFailRevisionPaused => '修正需要工具审批，已保留原回答';
 
   @override
+  String get chatAnswerReviewFailRevisionPatchFailed => '局部补丁套用失败，已保留原回答';
+
+  @override
   String get chatAnswerReviewFailCancelled => '已由你取消';
 
   @override
   String get chatAnswerReviewFailInterrupted => '完成前中断';
 
   @override
-  String get chatAnswerReviewReviewingHint => '正在以相同模型自我审查初稿。';
+  String get chatAnswerReviewReviewingHint => '正在审查初稿内容。';
 
   @override
   String chatAnswerReviewGroupSummary(String status, int count) {
@@ -5012,6 +5022,23 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get defaultModelPageGreetingPromptHint => '输入用于生成开场问候语的提示词模板';
+
+  @override
+  String get defaultModelPageAnswerReviewModelTitle => '自我审查模型';
+
+  @override
+  String get defaultModelPageAnswerReviewModelSubtitle => '启用自我审查时，用于审查初稿的模型';
+
+  @override
+  String get defaultModelPageAnswerReviewPromptHint => '输入自定义自我审查提示词';
+
+  @override
+  String defaultModelPageAnswerReviewPromptVars(
+    String draftVar,
+    String toolsVar,
+  ) {
+    return '可选变量：$draftVar、$toolsVar。请回复 PASS 或 REVISE。';
+  }
 
   @override
   String defaultModelPageCompressVars(String contentVar, String localeVar) {
@@ -8668,6 +8695,13 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
       '默认关闭；部分第三方 gateway 会拒绝公用调用的 thinking 参数。';
 
   @override
+  String get settingsAnswerReviewThinkingTitle => '自我审查时启用思考';
+
+  @override
+  String get settingsAnswerReviewThinkingDesc =>
+      '默认开启（跟随对话模型思考强度）。关闭可降低成本，但可能降低审查质量或使同模型缓存失效。';
+
+  @override
   String get settingsCompressCustomTemplateTitle => '自定义压缩模板';
 
   @override
@@ -11355,13 +11389,16 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get chatAnswerReviewFailRevisionPaused => '修正需要工具审批，已保留原回答';
 
   @override
+  String get chatAnswerReviewFailRevisionPatchFailed => '局部补丁套用失败，已保留原回答';
+
+  @override
   String get chatAnswerReviewFailCancelled => '已由你取消';
 
   @override
   String get chatAnswerReviewFailInterrupted => '完成前中断';
 
   @override
-  String get chatAnswerReviewReviewingHint => '正在以相同模型自我审查初稿。';
+  String get chatAnswerReviewReviewingHint => '正在审查初稿内容。';
 
   @override
   String chatAnswerReviewGroupSummary(String status, int count) {
@@ -12540,6 +12577,23 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get defaultModelPageCompressReplaceTemplateConfirm => '替换';
+
+  @override
+  String get defaultModelPageAnswerReviewModelTitle => '自我审查模型';
+
+  @override
+  String get defaultModelPageAnswerReviewModelSubtitle => '启用自我审查时，用于审查初稿的模型';
+
+  @override
+  String get defaultModelPageAnswerReviewPromptHint => '输入自定义自我审查提示词';
+
+  @override
+  String defaultModelPageAnswerReviewPromptVars(
+    String draftVar,
+    String toolsVar,
+  ) {
+    return '可选变量：$draftVar、$toolsVar。请回复 PASS 或 REVISE。';
+  }
 
   @override
   String defaultModelPageCompressVars(String contentVar, String localeVar) {
@@ -16116,6 +16170,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       '預設關閉；部分第三方 gateway 會拒絕公用呼叫的 thinking 參數。';
 
   @override
+  String get settingsAnswerReviewThinkingTitle => '自我審查時啟用思考';
+
+  @override
+  String get settingsAnswerReviewThinkingDesc =>
+      '預設開啟（跟隨對話模型思考強度）。關閉可降低成本，但可能降低審查品質或使同模型快取失效。';
+
+  @override
   String get settingsCompressCustomTemplateTitle => '自訂壓縮模板';
 
   @override
@@ -18802,13 +18863,16 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get chatAnswerReviewFailRevisionPaused => '修正需要工具審批，已保留原回答';
 
   @override
+  String get chatAnswerReviewFailRevisionPatchFailed => '局部修補套用失敗，已保留原回答';
+
+  @override
   String get chatAnswerReviewFailCancelled => '已由你取消';
 
   @override
   String get chatAnswerReviewFailInterrupted => '完成前中斷';
 
   @override
-  String get chatAnswerReviewReviewingHint => '正在以相同模型自我審查初稿。';
+  String get chatAnswerReviewReviewingHint => '正在審查初稿內容。';
 
   @override
   String chatAnswerReviewGroupSummary(String status, int count) {
@@ -19997,6 +20061,23 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get defaultModelPageGreetingPromptHint => '輸入用於生成開場問候語的提示詞範本';
+
+  @override
+  String get defaultModelPageAnswerReviewModelTitle => '自我審查模型';
+
+  @override
+  String get defaultModelPageAnswerReviewModelSubtitle => '啟用自我審查時，用於審查初稿的模型';
+
+  @override
+  String get defaultModelPageAnswerReviewPromptHint => '輸入自訂自我審查提示詞';
+
+  @override
+  String defaultModelPageAnswerReviewPromptVars(
+    String draftVar,
+    String toolsVar,
+  ) {
+    return '可選變數：$draftVar、$toolsVar。請回覆 PASS 或 REVISE。';
+  }
 
   @override
   String defaultModelPageCompressVars(String contentVar, String localeVar) {

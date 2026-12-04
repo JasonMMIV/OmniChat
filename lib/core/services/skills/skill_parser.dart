@@ -55,6 +55,15 @@ class SkillParser {
     final license = fm['license'];
     final disableRaw = fm['disable-model-invocation']?.toLowerCase();
     final disableModelInvocation = disableRaw == 'true';
+    final selfReviewRaw = (fm['self-review'] ?? fm['self_review'])
+        ?.trim()
+        .toLowerCase();
+    final disableSelfReviewFlag =
+        (fm['disable-self-review'] ?? fm['disable_self_review'])
+            ?.trim()
+            .toLowerCase();
+    final disableSelfReview =
+        selfReviewRaw == 'false' || disableSelfReviewFlag == 'true';
 
     // Best-effort provenance from the metadata block (stamped by our own
     // installer; absent for skills installed by other tools).
@@ -71,6 +80,7 @@ class SkillParser {
       description: clampDescription(description),
       license: (license == null || license.isEmpty) ? null : license,
       disableModelInvocation: disableModelInvocation,
+      disableSelfReview: disableSelfReview,
       content: content,
       filePath: filePath,
       scope: scope,

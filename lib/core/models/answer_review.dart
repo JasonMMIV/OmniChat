@@ -68,6 +68,24 @@ abstract final class AnswerReviewPhase {
 /// `message_parts.kind` for the per-message review row.
 const String kAnswerReviewPartKind = 'answer_review';
 
+const String _kDefaultAnswerReviewPromptSuffix = '''
+If the draft is correct and complete, answer PASS. If it needs changes, answer
+REVISE and explain what should be fixed.''';
+
+/// Default open-ended self-review prompt shared between [SettingsProvider] and
+/// `lib/core/services/agent/answer_review.dart` (Answer Review v2).
+const String kDefaultAnswerReviewPrompt =
+    'Review the draft answer below. The conversation and any tool results are above.\n'
+    '$_kDefaultAnswerReviewPromptSuffix';
+
+/// Builds the default self-review prompt targeting either a draft placed below
+/// (`<draft>...</draft>`) or directly above in the preceding assistant turn.
+String buildDefaultAnswerReviewPrompt({bool draftAbove = false}) {
+  if (!draftAbove) return kDefaultAnswerReviewPrompt;
+  return 'Review your draft answer directly above. The conversation and any tool results are above.\n'
+      '$_kDefaultAnswerReviewPromptSuffix';
+}
+
 // ---------------------------------------------------------------------------
 // Review issue
 // ---------------------------------------------------------------------------
@@ -132,6 +150,7 @@ class AnswerReviewReport {
     this.modelId,
     this.draftChars = 0,
     this.draftTruncated = false,
+    this.revisionMode,
     this.startedAtMs,
     this.finishedAtMs,
   });
@@ -154,7 +173,7 @@ class AnswerReviewReport {
   final bool reviewed;
 
   /// `timeout` / `error` / `empty` / `malformed` / `revision_failed` /
-  /// `revision_paused` / `revision_tool_call`.
+  /// `revision_paused` / `revision_tool_call` / `revision_patch_failed`.
   final String? failReason;
 
   final int reviewMs;
@@ -163,6 +182,9 @@ class AnswerReviewReport {
   final String? modelId;
   final int draftChars;
   final bool draftTruncated;
+
+  /// `patch` | `rewrite` | null (Answer Review v2 R2 revision mode).
+  final String? revisionMode;
   final int? startedAtMs;
   final int? finishedAtMs;
 
@@ -194,6 +216,7 @@ class AnswerReviewReport {
     String? modelId,
     int? draftChars,
     bool? draftTruncated,
+    String? revisionMode,
     int? startedAtMs,
     int? finishedAtMs,
   }) {
@@ -211,6 +234,7 @@ class AnswerReviewReport {
       modelId: modelId ?? this.modelId,
       draftChars: draftChars ?? this.draftChars,
       draftTruncated: draftTruncated ?? this.draftTruncated,
+      revisionMode: revisionMode ?? this.revisionMode,
       startedAtMs: startedAtMs ?? this.startedAtMs,
       finishedAtMs: finishedAtMs ?? this.finishedAtMs,
     );
@@ -230,6 +254,7 @@ class AnswerReviewReport {
     if (modelId != null) 'modelId': modelId,
     'draftChars': draftChars,
     'draftTruncated': draftTruncated,
+    if (revisionMode != null) 'revisionMode': revisionMode,
     if (startedAtMs != null) 'startedAtMs': startedAtMs,
     if (finishedAtMs != null) 'finishedAtMs': finishedAtMs,
   };
@@ -258,6 +283,7 @@ class AnswerReviewReport {
       modelId: json['modelId']?.toString(),
       draftChars: _int(json['draftChars'], 0),
       draftTruncated: json['draftTruncated'] == true,
+      revisionMode: json['revisionMode']?.toString(),
       startedAtMs: _nullableInt(json['startedAtMs']),
       finishedAtMs: _nullableInt(json['finishedAtMs']),
     );

@@ -152,6 +152,13 @@ class SettingsProvider extends ChangeNotifier {
   // (backup_preferences.dart): it travels with backups across devices like
   // the other global preferences.
   static const String _answerReviewModeKey = 'answer_review_v1';
+  // Answer Review v2 (docs/answer_review_v2_plan.md §5.1): optional reviewer
+  // model (`providerKey::modelId`, null = follow current chat model), custom
+  // self-review prompt, and review-round thinking toggle (default true).
+  static const String _answerReviewModelKey = 'answer_review_model_v1';
+  static const String _answerReviewPromptKey = 'answer_review_prompt_v1';
+  static const String _answerReviewThinkingEnabledKey =
+      'answer_review_thinking_enabled_v1';
   // Agent Skills: preload skill descriptions into the LLM context (registers
   // the `skill` tool). Global behavior preference — synced via backup, NOT in
   // `_localOnlyKeys` (PLAN_AGENT_SKILLS.md §5).
@@ -1020,6 +1027,21 @@ class SettingsProvider extends ChangeNotifier {
     _answerReviewMode = AnswerReviewModeCodec.fromValue(
       prefs.getString(_answerReviewModeKey),
     );
+    final reviewSel = prefs.getString(_answerReviewModelKey);
+    if (reviewSel != null && reviewSel.contains('::')) {
+      final parts = reviewSel.split('::');
+      if (parts.length >= 2) {
+        _answerReviewModelProvider = parts[0];
+        _answerReviewModelId = parts.sublist(1).join('::');
+      }
+    }
+    final reviewPromptRaw = prefs.getString(_answerReviewPromptKey);
+    _answerReviewPrompt =
+        (reviewPromptRaw == null || reviewPromptRaw.trim().isEmpty)
+        ? defaultAnswerReviewPrompt
+        : reviewPromptRaw;
+    _answerReviewThinkingEnabled =
+        prefs.getBool(_answerReviewThinkingEnabledKey) ?? true;
     _skillsPreloadEnabled = prefs.getBool(_skillsPreloadEnabledKey) ?? true;
     _workspaceToolsDisabled =
         (prefs.getStringList(_workspaceToolsDisabledKey) ?? const <String>[])
@@ -2525,6 +2547,12 @@ class SettingsProvider extends ChangeNotifier {
       await prefs.remove(_compressModelKey);
       changed = true;
     }
+    if (_answerReviewModelProvider == providerKey) {
+      _answerReviewModelProvider = null;
+      _answerReviewModelId = null;
+      await prefs.remove(_answerReviewModelKey);
+      changed = true;
+    }
     if (changed) notifyListeners();
   }
 
@@ -2607,6 +2635,13 @@ class SettingsProvider extends ChangeNotifier {
       await prefs.remove(_compressModelKey);
       changed = true;
     }
+    if (_answerReviewModelProvider == providerKey &&
+        _answerReviewModelId == modelId) {
+      _answerReviewModelProvider = null;
+      _answerReviewModelId = null;
+      await prefs.remove(_answerReviewModelKey);
+      changed = true;
+    }
     // Also remove from pinned if applicable (deletion), unless the caller is
     // only disabling the model for now.
     final pinKey = '$providerKey::$modelId';
@@ -2657,6 +2692,11 @@ class SettingsProvider extends ChangeNotifier {
       _compressModelProvider = null;
       _compressModelId = null;
       await prefs.remove(_compressModelKey);
+    }
+    if (_answerReviewModelProvider == key) {
+      _answerReviewModelProvider = null;
+      _answerReviewModelId = null;
+      await prefs.remove(_answerReviewModelKey);
     }
     if (_memoryOrganizeModelProvider == key) {
       _memoryOrganizeModelProvider = null;
@@ -3599,7 +3639,7 @@ Synthesize your reasoning and research into a clear final response adapted to th
   }
 
   // Behavior: Answer Review v1 — audit the draft before the final answer is
-  // released, rewriting once on blocker/major issues (default off).
+  // released, rewriting once on issues (default off).
   AnswerReviewMode _answerReviewMode = AnswerReviewMode.off;
   AnswerReviewMode get answerReviewMode => _answerReviewMode;
   Future<void> setAnswerReviewMode(AnswerReviewMode mode) async {
@@ -3608,6 +3648,72 @@ Synthesize your reasoning and research into a clear final response adapted to th
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_answerReviewModeKey, mode.value);
+  }
+
+  // Answer Review v2: optional dedicated reviewer model (null = follow current
+  // chat model), customizable self-review prompt, and review-round thinking
+  // toggle (default true = follow chat model's thinking budget).
+  String? _answerReviewModelProvider;
+  String? _answerReviewModelId;
+  String? get answerReviewModelProvider => _answerReviewModelProvider;
+  String? get answerReviewModelId => _answerReviewModelId;
+
+  Future<void> setAnswerReviewModel(String providerKey, String modelId) async {
+    _answerReviewModelProvider = providerKey;
+    _answerReviewModelId = modelId;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_answerReviewModelKey, '$providerKey::$modelId');
+  }
+
+  Future<void> resetAnswerReviewModel() async {
+    _answerReviewModelProvider = null;
+    _answerReviewModelId = null;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_answerReviewModelKey);
+  }
+
+  static const String defaultAnswerReviewPrompt = kDefaultAnswerReviewPrompt;
+  String _answerReviewPrompt = defaultAnswerReviewPrompt;
+  String get answerReviewPrompt => _answerReviewPrompt;
+
+  Future<void> setAnswerReviewPrompt(String prompt) async {
+    final trimmed = prompt.trim();
+    if (trimmed.isEmpty || trimmed == defaultAnswerReviewPrompt.trim()) {
+      await resetAnswerReviewPrompt();
+      return;
+    }
+    _answerReviewPrompt = trimmed;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_answerReviewPromptKey, trimmed);
+  }
+
+  Future<void> resetAnswerReviewPrompt() async {
+    _answerReviewPrompt = defaultAnswerReviewPrompt;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_answerReviewPromptKey);
+  }
+
+  bool _answerReviewThinkingEnabled = true;
+  bool get answerReviewThinkingEnabled => _answerReviewThinkingEnabled;
+
+  Future<void> setAnswerReviewThinkingEnabled(bool enabled) async {
+    if (_answerReviewThinkingEnabled == enabled) return;
+    _answerReviewThinkingEnabled = enabled;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_answerReviewThinkingEnabledKey, enabled);
+  }
+
+  Future<void> resetAnswerReviewThinkingEnabled() async =>
+      setAnswerReviewThinkingEnabled(true);
+
+  int? answerReviewThinkingBudgetFor(int? assistantBudget) {
+    if (!_answerReviewThinkingEnabled) return 0;
+    return assistantBudget ?? _thinkingBudget;
   }
 
   // Agent Skills: preload skill descriptions (default on — zero-config).
@@ -4340,6 +4446,10 @@ Synthesize your reasoning and research into a clear final response adapted to th
     bool? searchEnabled,
     bool? searchAutoTestOnLaunch,
     AnswerReviewMode? answerReviewMode,
+    String? answerReviewModelProvider,
+    String? answerReviewModelId,
+    String? answerReviewPrompt,
+    bool? answerReviewThinkingEnabled,
   }) {
     final copy = SettingsProvider();
     copy._academicConfig = academicConfig ?? _academicConfig;
@@ -4401,6 +4511,12 @@ Synthesize your reasoning and research into a clear final response adapted to th
     copy._replayToolResults = _replayToolResults;
     copy._sendToolImages = _sendToolImages;
     copy._answerReviewMode = answerReviewMode ?? _answerReviewMode;
+    copy._answerReviewModelProvider =
+        answerReviewModelProvider ?? _answerReviewModelProvider;
+    copy._answerReviewModelId = answerReviewModelId ?? _answerReviewModelId;
+    copy._answerReviewPrompt = answerReviewPrompt ?? _answerReviewPrompt;
+    copy._answerReviewThinkingEnabled =
+        answerReviewThinkingEnabled ?? _answerReviewThinkingEnabled;
     copy._skillsPreloadEnabled = _skillsPreloadEnabled;
     copy._workspaceToolsDisabled = _workspaceToolsDisabled;
     copy._subagentProfiles = _subagentProfiles;

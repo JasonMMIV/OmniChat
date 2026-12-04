@@ -2993,11 +2993,29 @@ class ChatActions {
       // Owner token = this segment's assistant message id (F5).
       steeringMailbox.activate(state.conversationId, state.messageId);
     }
-    // Review is streaming-chat-only (§5.2 invariant 12): non-streaming runs
-    // and the opt-out callers keep the off config.
-    final answerReview = (enableAnswerReview && ctx.streamOutput)
-        ? AnswerReviewConfig(mode: ctx.settings.answerReviewMode)
-        : const AnswerReviewConfig.off();
+    // Review is streaming-chat-only (§5.2 invariant 12): non-streaming runs,
+    // opt-out callers, and AnswerReviewMode.off keep the off config.
+    final answerReview = await resolveAnswerReviewConfig(
+      settings: ctx.settings,
+      enableAnswerReview: enableAnswerReview,
+      streamOutput: ctx.streamOutput,
+      mainProviderKey: ctx.providerKey,
+      mainModelId: ctx.modelId,
+      assistantThinkingBudget: ctx.assistant?.thinkingBudget,
+      workspacePath: ctx.workspacePath,
+      turnSignals: ctx.answerReviewSignals,
+      resolveContextWindow: (revProviderKey, revModelId) =>
+          _resolveAiTeamTargetContextWindow(
+            ctx.settings,
+            revProviderKey,
+            revModelId,
+          ),
+      onReviewerUnavailable: (revProviderKey, revModelId) => FlutterLogger.log(
+        'answer_review.reviewer_fallback reason=unavailable '
+        'provider=$revProviderKey model=$revModelId',
+        tag: 'answer_review',
+      ),
+    );
     final assistant = ctx.assistant;
     final conversationId = state.conversationId;
 
@@ -3732,9 +3750,10 @@ class ChatActions {
     }
   }
 
-  /// Answer Review v1 status chunk handler (§9.3): switches the review
-  /// card and, on `revising`, backs up + clears the on-screen draft.
-  /// Usage / totalTokens / tool cards are intentionally untouched.
+  /// Answer Review v2 status chunk handler: updates the review card and, on
+  /// `revising`, backs up the draft while keeping it visible until the final
+  /// `replaceContent` chunk arrives. Usage / totalTokens / tool cards are
+  /// intentionally untouched.
   Future<void> _handleReviewPhaseChunk(
     ChatStreamChunk chunk,
     stream_ctrl.StreamingState state,
@@ -3780,15 +3799,11 @@ class ChatActions {
         );
         break;
       case kReviewPhaseRevising:
-        // Back up the draft BEFORE anything clears it so a cancel / error
-        // mid-revision can restore what the user saw.
+        // Back up the draft BEFORE entering revision so cancel / error can
+        // still restore what the user saw. Answer Review v2 (R2): keep the
+        // existing draft visible on screen until the atomic replacement chunk
+        // arrives (never blank the bubble or flash raw SEARCH/REPLACE markers).
         state.answerReview.beginRevision(state.fullContentRaw);
-        // The revised text replaces the draft: a signature captured from the
-        // draft no longer matches the new text, and the throttle timer must
-        // not race with the revision's content writes.
-        streamController.clearGeminiThoughtSignature(messageId);
-        streamController.cancelThrottleTimer(messageId);
-        state.fullContentRaw = '';
         final revisingReport = (chunk.reviewReport ?? state.answerReview.report)
             ?.copyWith(phase: AnswerReviewPhase.revising, reviewed: false);
         if (revisingReport != null) {
@@ -3805,10 +3820,6 @@ class ChatActions {
             report: revisingReport,
           );
         }
-        // DB and `_messages` keep the draft during the revision (§9.4): a
-        // cancel or crash must never lose the original answer in favor of a
-        // half-revised stream. Only the live notifier shows the revision.
-        notifier.updateContent(messageId, '', state.totalTokens);
         break;
       case kReviewPhaseRevisionFailed:
         final report = chunk.reviewReport ?? state.answerReview.report;

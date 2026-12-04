@@ -142,53 +142,96 @@ class AgentOrchestrator {
           toolImagePolicy: toolImagePolicy,
         ));
 
-    // Internal review transport binding (§10.3): text-only, the `_review`
-    // request-id suffix (cancelStreaming cancels it), images are NOT re-sent
-    // (they already travelled with the main run), and the extra body is
-    // sanitized of every tool / stream / request-shape override. The revision
-    // has its own binding below because it is a normal agent loop with tools.
+    // Answer Review v2 reviewer resolution: same-model vs cross-model.
+    // A reviewer that matches the main run's (provider, model) uses the
+    // Cache-Safe same-model path; a distinct reviewer uses projected context.
+    final configuredReviewerModel = (answerReview.reviewerModelId ?? '').trim();
+    final isCrossModelReviewer =
+        answerReview.reviewerConfig != null &&
+        configuredReviewerModel.isNotEmpty &&
+        !(answerReview.reviewerConfig!.id == config.id &&
+            configuredReviewerModel == modelId);
+    final effectiveReviewerConfig = isCrossModelReviewer
+        ? answerReview.reviewerConfig!
+        : config;
+    final effectiveReviewerModelId = isCrossModelReviewer
+        ? configuredReviewerModel
+        : modelId;
+    final effectiveReviewThinkingBudget =
+        answerReview.reviewThinkingBudget ??
+        (answerReview.thinkingEnabled ? thinkingBudget : 0);
+
+    // Internal review transport binding:
+    // - Same-model (Answer Review v2): Cache-Safe prefix parity — preserves the
+    //   main run's `tools` (and `tool_choice: 'auto'`), `webFetchEnabled`,
+    //   `extraHeaders`, `extraBody`, `toolImagePolicy`, and `sessionId`.
+    // - Cross-model: clean projected context, `tools: null`, `webFetchEnabled:
+    //   false`, no foreign `extraHeaders`/`extraBody`/`sessionId`.
+    // Both use the `_review` request-id suffix so `cancelStreaming` cancels it.
     Future<Stream<ChatStreamChunk>> reviewRound({
       required List<Map<String, dynamic>> reviewMessages,
       required bool stream,
+      required bool hasTrailingUserImages,
       int? maxTokensOverride,
     }) async {
       final injected = reviewSendRound;
       if (injected != null) return injected(reviewMessages);
+      if (isCrossModelReviewer) {
+        return sendRoundImpl(
+          config: effectiveReviewerConfig,
+          modelId: effectiveReviewerModelId,
+          messages: reviewMessages,
+          userImagePaths: null,
+          imageAspectRatio: null,
+          thinkingBudget: effectiveReviewThinkingBudget,
+          temperature: null,
+          topP: null,
+          maxTokens: maxTokensOverride,
+          tools: null,
+          extraHeaders: null,
+          extraBody: null,
+          webFetchEnabled: false,
+          streamOutput: stream,
+          requestId: '${requestId}_review',
+          sessionId: null,
+          toolImagePolicy: null,
+        );
+      }
       return sendRoundImpl(
         config: config,
         modelId: modelId,
         messages: reviewMessages,
-        userImagePaths: null,
+        userImagePaths: hasTrailingUserImages ? userImagePaths : null,
         imageAspectRatio: null,
-        thinkingBudget: thinkingBudget,
+        thinkingBudget: effectiveReviewThinkingBudget,
         temperature: temperature,
         topP: topP,
         maxTokens: maxTokensOverride,
-        tools: null,
+        tools: tools,
         extraHeaders: extraHeaders,
-        extraBody: sanitizeReviewExtraBody(extraBody),
-        webFetchEnabled: false,
+        extraBody: extraBody,
+        webFetchEnabled: webFetchEnabled,
         streamOutput: stream,
         requestId: '${requestId}_review',
         sessionId: sessionId,
-        toolImagePolicy: null,
+        toolImagePolicy: toolImagePolicy,
       );
     }
 
-    // Revision binding: a normal agent loop with the main run's tools. It uses
-    // the same `_review` request id so a deliberate stop cancels whichever
-    // revision round is in flight, and the same extra body as the main run
-    // (the review-only text sanitizer must not strip the tools it needs).
+    // Revision binding: always runs on the main run's model with the main
+    // run's tools and thinking budget so it can call tools and reuse the main
+    // prompt cache prefix.
     Future<Stream<ChatStreamChunk>> revisionRound(
-      List<Map<String, dynamic>> revisionMessages,
-    ) {
+      List<Map<String, dynamic>> revisionMessages, {
+      required bool hasTrailingUserImages,
+    }) {
       final injected = reviewSendRound;
       if (injected != null) return injected(revisionMessages);
       return sendRoundImpl(
         config: config,
         modelId: modelId,
         messages: revisionMessages,
-        userImagePaths: null,
+        userImagePaths: hasTrailingUserImages ? userImagePaths : null,
         imageAspectRatio: null,
         thinkingBudget: thinkingBudget,
         temperature: temperature,
@@ -351,15 +394,22 @@ class AgentOrchestrator {
           final baseTokensUsed = observedTotal > 0 ? observedTotal : tokensUsed;
 
           final draftText = draft.toString();
-          if (!answerReview.enabled ||
-              !shouldReviewDraft(
-                mode: answerReview.mode,
-                draft: draftText,
-                executedCallCount: executedCallCount,
-              )) {
+          final auditSubagentCompleted =
+              answerReview.turnSignals?.auditSubagentCompleted ?? false;
+          final skillDisablesSelfReview =
+              answerReview.turnSignals?.skillDisablesSelfReview ?? false;
+          final skipReason = !answerReview.enabled
+              ? answerReview.mode.value
+              : answerReviewSkipReason(
+                  mode: answerReview.mode,
+                  draft: draftText,
+                  executedCallCount: executedCallCount,
+                  auditSubagentCompleted: auditSubagentCompleted,
+                  skillDisablesSelfReview: skillDisablesSelfReview,
+                );
+          if (skipReason != null) {
             developer.log(
-              'answer_review.skip reason='
-              '${!answerReview.enabled ? answerReview.mode.value : (draftText.trim().isEmpty ? 'empty' : 'gate')}',
+              'answer_review.skip reason=$skipReason',
               name: 'answer_review',
             );
             yield _releaseHeldTerminal(
@@ -372,8 +422,34 @@ class AgentOrchestrator {
             return;
           }
 
+          final hasTrailingUserImages =
+              (userImagePaths?.isNotEmpty == true) &&
+              messages.isNotEmpty &&
+              messages.last['role'] == 'user';
+          final availableTools = reviewToolNames(tools);
+          final reviewMessages = isCrossModelReviewer
+              ? buildCrossModelReviewMessages(
+                  working: messages,
+                  draft: draftText,
+                  availableTools: availableTools,
+                  customPrompt: answerReview.customReviewPrompt,
+                  workspacePath: answerReview.workspacePath,
+                  reviewerContextWindowTokens:
+                      answerReview.reviewerContextWindowTokens,
+                )
+              : buildSameModelReviewMessages(
+                  working: messages,
+                  draft: draftText,
+                  availableTools: availableTools,
+                  customPrompt: answerReview.customReviewPrompt,
+                  preserveToolsOnWire: tools != null && tools.isNotEmpty,
+                  hasTrailingUserImages: hasTrailingUserImages,
+                );
+
           developer.log(
             'answer_review.start mode=${answerReview.mode.value} '
+            'crossModel=$isCrossModelReviewer '
+            'reviewer=$effectiveReviewerModelId '
             'executedCalls=$executedCallCount draftChars=${draftText.length}',
             name: 'answer_review',
           );
@@ -388,6 +464,7 @@ class AgentOrchestrator {
             reviewPhase: kReviewPhaseReviewing,
             reviewReport: AnswerReviewReport(
               phase: AnswerReviewPhase.reviewing,
+              modelId: effectiveReviewerModelId,
               draftChars: draftChars,
               startedAtMs: reviewStartedAt.millisecondsSinceEpoch,
             ),
@@ -395,17 +472,14 @@ class AgentOrchestrator {
           final reviewWatch = Stopwatch()..start();
           final reviewCollected = await _collectRound(
             reviewRound(
-              reviewMessages: buildReviewTurn(
-                working: messages,
-                draft: draftText,
-                availableTools: reviewToolNames(tools),
-              ),
-              stream: false,
+              reviewMessages: reviewMessages,
+              stream: streamOutput,
+              hasTrailingUserImages:
+                  !isCrossModelReviewer && hasTrailingUserImages,
               // No verdict cap by default: always-thinking models bill
               // reasoning against `max_tokens` (Agnes burned 1200 tokens on
               // thinking and returned an empty body). A configured cap still
-              // wins when set. Reasoning effort is intentionally inherited
-              // from the main run (quality over cost).
+              // wins when set.
               maxTokensOverride: answerReview.maxReviewTokens,
             ),
             timeout: answerReview.reviewTimeout,
@@ -428,7 +502,7 @@ class AgentOrchestrator {
               failReason: reviewCollected.failureReason ?? 'error',
               reviewMs: reviewMs,
               reviewTokens: _usageTotal(reviewCollected.resolvedUsage),
-              modelId: modelId,
+              modelId: effectiveReviewerModelId,
               draftChars: draftChars,
               startedAtMs: reviewStartedAt.millisecondsSinceEpoch,
               finishedAtMs: DateTime.now().millisecondsSinceEpoch,
@@ -470,7 +544,7 @@ class AgentOrchestrator {
 
           if (!verdict.isRevise) {
             // PASS: release the draft untouched. `reviewed` is only true when
-            // the verdict JSON actually parsed — a malformed (fail-open PASS)
+            // the verdict actually parsed — a malformed (fail-open PASS)
             // response never completed the review (§8.1). A malformed body
             // is reported as `failed_open/malformed`, not as an ordinary
             // PASS, so the card does not claim a review it never completed.
@@ -486,7 +560,7 @@ class AgentOrchestrator {
               failReason: completed ? null : 'malformed',
               reviewMs: reviewMs,
               reviewTokens: _usageTotal(reviewCollected.resolvedUsage),
-              modelId: modelId,
+              modelId: effectiveReviewerModelId,
               draftChars: draftChars,
               startedAtMs: reviewStartedAt.millisecondsSinceEpoch,
               finishedAtMs: DateTime.now().millisecondsSinceEpoch,
@@ -509,7 +583,7 @@ class AgentOrchestrator {
             return;
           }
 
-          // --- Revision call (normal agent loop; at most once; §5.2) ---
+          // --- Revision call (normal agent loop on main model; R2 atomic apply) ---
           final revisingReport = AnswerReviewReport(
             phase: AnswerReviewPhase.revising,
             verdict: verdict.verdict,
@@ -518,7 +592,7 @@ class AgentOrchestrator {
             reviewed: false,
             reviewMs: reviewMs,
             reviewTokens: _usageTotal(reviewCollected.resolvedUsage),
-            modelId: modelId,
+            modelId: effectiveReviewerModelId,
             draftChars: draftChars,
             startedAtMs: reviewStartedAt.millisecondsSinceEpoch,
           );
@@ -538,10 +612,26 @@ class AgentOrchestrator {
             reviewReport: revisingReport,
           );
 
+          final revisionMessages = isCrossModelReviewer
+              ? buildCrossModelRevisionMessages(
+                  working: messages,
+                  draft: draftText,
+                  feedback: verdict.revisionFeedback(),
+                  hasTrailingUserImages: hasTrailingUserImages,
+                )
+              : buildSameModelRevisionMessages(
+                  reviewMessages: reviewMessages,
+                  rawReviewVerdict: reviewCollected.content,
+                  feedback: verdict.revisionFeedback(),
+                  working: messages,
+                  draft: draftText,
+                  hasTrailingUserImages: hasTrailingUserImages,
+                );
+
           // The revision is a normal agent loop: it can call tools, observe
-          // their results, and only then produce the rewritten answer. Every
-          // tool-round preamble is discarded at the loop boundary so the final
-          // revision is the last round's text, not scaffolding.
+          // their results, and only then produce either SEARCH/REPLACE blocks
+          // or a full rewrite. Text deltas stay buffered so the draft remains
+          // visible until atomic replacement (no blank bubble or raw markers).
           final revisionText = StringBuffer();
           var revisionSawTerminal = false;
           var revisionFailed = false;
@@ -553,12 +643,11 @@ class AgentOrchestrator {
           try {
             final revisionEvents = _withDeadline(
               runAgentLoop(
-                messages: buildRevisionTurn(
-                  working: messages,
-                  draft: draftText,
-                  issuesJson: verdict.blockingIssuesJson(),
+                messages: revisionMessages,
+                sendRound: (msgs) => revisionRound(
+                  msgs,
+                  hasTrailingUserImages: hasTrailingUserImages,
                 ),
-                sendRound: revisionRound,
                 onToolCall: (call) => toolHandler(
                   call.name,
                   call.arguments,
@@ -582,25 +671,14 @@ class AgentOrchestrator {
                 case AgentStreamEvent(:final chunk):
                   if (chunk.errorKind != null) {
                     // L1 retry inside a revision round: drop the partial
-                    // preamble and let the reissued attempt stream from zero.
+                    // buffer and let the reissued attempt collect from zero.
                     revisionText.clear();
                     revisionRoundUsage = _CollectedRound();
                     revisionSawTerminal = false;
-                    yield ChatStreamChunk(
-                      content: '',
-                      isDone: false,
-                      totalTokens: 0,
-                      replaceContent: true,
-                    );
                     continue;
                   }
                   if (chunk.content.isNotEmpty) {
                     revisionText.write(chunk.content);
-                    yield ChatStreamChunk(
-                      content: chunk.content,
-                      isDone: false,
-                      totalTokens: 0,
-                    );
                   }
                   if ((chunk.toolCalls ?? const []).isNotEmpty) {
                     yield ChatStreamChunk(
@@ -627,23 +705,12 @@ class AgentOrchestrator {
                   break;
                 case AgentRoundFinishedEvent():
                   // A tool round's text is a preamble, not the final answer.
-                  // Bank its usage and clear both the buffer and the live
-                  // bubble; the tool cards stay visible.
                   revisionUsage = revisionUsage.sum(
                     revisionRoundUsage.resolvedUsage,
                   );
                   revisionRoundUsage = _CollectedRound();
-                  final hadPreamble = revisionText.isNotEmpty;
                   revisionText.clear();
                   revisionSawTerminal = false;
-                  if (hadPreamble) {
-                    yield ChatStreamChunk(
-                      content: '',
-                      isDone: false,
-                      totalTokens: 0,
-                      replaceContent: true,
-                    );
-                  }
                 case AgentRunFinishedEvent(:final reason):
                   revisionUsage = revisionUsage.sum(
                     revisionRoundUsage.resolvedUsage,
@@ -674,27 +741,25 @@ class AgentOrchestrator {
           revisionWatch.stop();
           final revisionMs = revisionWatch.elapsedMilliseconds;
           final revisedText = revisionText.toString();
-          // The revision loop has tools now. Raw tool-call markup in the
-          // final text still means the provider/model failed to emit a
-          // structured call; keep the original draft rather than replace it
-          // with markup.
           final revisionProducedToolMarkup = containsToolCallMarkup(
             revisedText,
           );
-          final revisionOk =
+          final revisionBaseOk =
               !revisionFailed &&
               revisionSawTerminal &&
               revisedText.trim().isNotEmpty &&
               !revisionProducedToolMarkup;
+          final patchResult = revisionBaseOk
+              ? applyRevisionOutput(draftText, revisedText)
+              : null;
+          final revisionOk = patchResult != null && patchResult.ok;
           final revisionFailReason = revisionProducedToolMarkup
               ? 'revision_tool_call'
-              : (revisionFailureReason ?? 'revision_failed');
+              : (patchResult != null && !patchResult.ok
+                    ? (patchResult.failReason ?? 'revision_patch_failed')
+                    : (revisionFailureReason ?? 'revision_failed'));
 
           if (!revisionOk) {
-            // Fail-open: revision errored / timed out / paused for approval /
-            // came back empty or truncated. Restore the original draft via a
-            // replace-content chunk, then close with a non-reviewed terminal
-            // (§8.3 D.4).
             developer.log(
               'answer_review.fail_open reason=$revisionFailReason '
               'sawTerminal=$revisionSawTerminal paused=$revisionPaused '
@@ -709,6 +774,7 @@ class AgentOrchestrator {
               phase: AnswerReviewPhase.revisionFailed,
               reviewed: false,
               failReason: revisionFailReason,
+              revisionMode: patchResult?.mode,
               revisionMs: revisionMs,
               reviewTokens: _usageTotal(reviewUsage),
               finishedAtMs: DateTime.now().millisecondsSinceEpoch,
@@ -738,12 +804,20 @@ class AgentOrchestrator {
           }
 
           developer.log(
-            'answer_review.revision ok=true chars=${revisedText.trim().length}',
+            'answer_review.revision ok=true mode=${patchResult.mode} '
+            'applied=${patchResult.appliedCount} chars=${patchResult.text.trim().length}',
             name: 'answer_review',
+          );
+          yield ChatStreamChunk(
+            content: patchResult.text,
+            isDone: false,
+            totalTokens: 0,
+            replaceContent: true,
           );
           final report = revisingReport.copyWith(
             phase: AnswerReviewPhase.revised,
             reviewed: true,
+            revisionMode: patchResult.mode,
             revisionMs: revisionMs,
             reviewTokens: _usageTotal(reviewUsage),
             finishedAtMs: DateTime.now().millisecondsSinceEpoch,
@@ -908,8 +982,9 @@ Stream<T> _withDeadline<T>(Stream<T> source, {required Duration? timeout}) {
     return null;
   }
   if (!collected.sawTerminal || collected.content.trim().isEmpty) {
+    final reason = collected.sawToolCalls ? 'tool_call' : 'empty';
     developer.log(
-      'answer_review.fail_open reason=empty',
+      'answer_review.fail_open reason=$reason',
       name: 'answer_review',
     );
     return null;
@@ -924,11 +999,13 @@ Stream<T> _withDeadline<T>(Stream<T> source, {required Duration? timeout}) {
   return (verdict: verdict, completed: verdict.parsed);
 }
 
-/// Compose the single final terminal from the held transport terminal
-/// (§8.4): usage = (held.usage ?? zero) + reviewUsage (additive `sum`),
-/// totalTokens = max(held.totalTokens, kernel cumulative) + reviewUsage.total
-/// (prompt + completion fallback). [reviewUsage] rides along as the
-/// display-only subset — the UI must not add it a second time.
+/// Compose the single final terminal from the held transport terminal:
+/// `usage` applies `withReviewUsage(reviewUsage)` (pinning `promptTokens` and
+/// `cachedTokens` to the main run while summing `completionTokens`,
+/// `totalTokens`, and `messageUsage`), and `totalTokens` accumulates
+/// `max(held.totalTokens, kernel cumulative) + helperTotal + reviewTotal`.
+/// [reviewUsage] rides along as the display-only subset — the UI must not add
+/// it a second time.
 ChatStreamChunk _releaseHeldTerminal({
   required ChatStreamChunk held,
   required int tokensUsed,
@@ -951,7 +1028,7 @@ ChatStreamChunk _releaseHeldTerminal({
       (held.usage == null && !hasReviewUsage && !hasHelperUsage)
       ? held.usage
       : (held.usage ?? const TokenUsage())
-            .sum(reviewUsage)
+            .withReviewUsage(reviewUsage)
             .sum(
               TokenUsage(subagentTokens: helperTotal, totalTokens: helperTotal),
             );
@@ -980,6 +1057,7 @@ class _CollectedRound {
   TokenUsage _usage = const TokenUsage();
   int _maxTotal = 0;
   bool sawTerminal = false;
+  bool sawToolCalls = false;
   bool errored = false;
   bool timedOut = false;
 
@@ -988,8 +1066,10 @@ class _CollectedRound {
       // L1 retry inside the internal round: the attempt re-issues the whole
       // request, so the previously collected text restarts from blank (§5.3).
       _content.clear();
+      sawToolCalls = false;
       return;
     }
+    if ((chunk.toolCalls ?? const []).isNotEmpty) sawToolCalls = true;
     if (chunk.content.isNotEmpty) _content.write(chunk.content);
     if (chunk.usage != null) _usage = chunk.usage!;
     if (chunk.totalTokens > _maxTotal) _maxTotal = chunk.totalTokens;
@@ -1017,6 +1097,7 @@ class _CollectedRound {
   String? get failureReason {
     if (timedOut) return 'timeout';
     if (errored) return 'error';
+    if (sawToolCalls && content.trim().isEmpty) return 'tool_call';
     if (!sawTerminal || content.trim().isEmpty) return 'empty';
     return null;
   }

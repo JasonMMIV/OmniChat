@@ -205,6 +205,34 @@ class DefaultModelPage extends StatelessWidget {
             configAction: () => _showGreetingPromptSheet(context),
             extra: _GreetingThinkingSwitchRow(settings: settings, l10n: l10n, cs: cs),
           ),
+          const SizedBox(height: 16),
+          _ModelCard(
+            icon: Lucide.ScanSearch,
+            title: l10n.defaultModelPageAnswerReviewModelTitle,
+            subtitle: l10n.defaultModelPageAnswerReviewModelSubtitle,
+            modelProvider: settings.answerReviewModelProvider,
+            modelId: settings.answerReviewModelId,
+            fallbackProvider: settings.currentModelProvider,
+            fallbackModelId: settings.currentModelId,
+            onReset: () async {
+              await context.read<SettingsProvider>().resetAnswerReviewModel();
+            },
+            onPick: () async {
+              final sel = await showModelSelector(context);
+              if (sel != null && context.mounted) {
+                await context.read<SettingsProvider>().setAnswerReviewModel(
+                  sel.providerKey,
+                  sel.modelId,
+                );
+              }
+            },
+            configAction: () => _showAnswerReviewPromptSheet(context),
+            extra: _AnswerReviewThinkingSwitchRow(
+              settings: settings,
+              l10n: l10n,
+              cs: cs,
+            ),
+          ),
         ],
       ),
     );
@@ -549,6 +577,85 @@ class DefaultModelPage extends StatelessWidget {
       },
     );
   }
+
+  Future<void> _showAnswerReviewPromptSheet(BuildContext context) async {
+    final cs = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
+    final settings = context.read<SettingsProvider>();
+    final controller = TextEditingController(text: settings.answerReviewPrompt);
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: cs.surface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (ctx) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 12,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(color: cs.onSurface.withOpacity(0.2), borderRadius: BorderRadius.circular(999)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(l10n.defaultModelPagePromptLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: controller,
+                  maxLines: 8,
+                  decoration: InputDecoration(
+                    hintText: l10n.defaultModelPageAnswerReviewPromptHint,
+                    filled: true,
+                    fillColor: Theme.of(ctx).brightness == Brightness.dark ? Colors.white10 : const Color(0xFFF2F3F5),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.outlineVariant.withOpacity(0.4))),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.outlineVariant.withOpacity(0.4))),
+                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.primary.withOpacity(0.5))),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    TextButton(
+                      onPressed: () async {
+                        await settings.resetAnswerReviewPrompt();
+                        controller.text = settings.answerReviewPrompt;
+                      },
+                      child: Text(l10n.defaultModelPageResetDefault),
+                    ),
+                    const Spacer(),
+                    FilledButton(
+                      onPressed: () async {
+                        await settings.setAnswerReviewPrompt(controller.text.trim());
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                      },
+                      child: Text(l10n.defaultModelPageSave),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  l10n.defaultModelPageAnswerReviewPromptVars('{{draft}}', '{{tools}}'),
+                  style: TextStyle(color: cs.onSurface.withOpacity(0.6), fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _ModelCard extends StatelessWidget {
@@ -842,6 +949,62 @@ class _GreetingThinkingSwitchRow extends StatelessWidget {
           Switch(
             value: value,
             onChanged: settings.setGreetingGenerationThinkingEnabled,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _AnswerReviewThinkingSwitchRow extends StatelessWidget {
+  const _AnswerReviewThinkingSwitchRow({
+    required this.settings,
+    required this.l10n,
+    required this.cs,
+  });
+
+  final SettingsProvider settings;
+  final AppLocalizations l10n;
+  final ColorScheme cs;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = settings.answerReviewThinkingEnabled;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.settingsAnswerReviewThinkingTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: cs.onSurface.withOpacity(0.92),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  l10n.settingsAnswerReviewThinkingDesc,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.35,
+                    color: cs.onSurface.withOpacity(0.55),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          Switch(
+            value: value,
+            onChanged: settings.setAnswerReviewThinkingEnabled,
           ),
         ],
       ),

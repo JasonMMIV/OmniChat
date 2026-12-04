@@ -52,6 +52,7 @@ class SkillInvocationResolution {
   const SkillInvocationResolution({
     this.failedNames = const <String>[],
     this.changed = false,
+    this.lastUserMessageDisablesSelfReview = false,
   });
 
   /// Valid-format names that did not resolve to an installed skill.
@@ -59,6 +60,11 @@ class SkillInvocationResolution {
 
   /// True when any message was rewritten (token removed or block appended).
   final bool changed;
+
+  /// True when at least one skill loaded in the **last** user message has
+  /// `disableSelfReview == true` (`self-review: false`). Older turns are
+  /// ignored so a previous skill invocation never suppresses later turns.
+  final bool lastUserMessageDisablesSelfReview;
 }
 
 class SkillInvocations {
@@ -129,9 +135,18 @@ class SkillInvocations {
     required SkillDefinition? Function(String name) loadSkill,
   }) {
     var changed = false;
+    var lastUserMessageDisablesSelfReview = false;
     final failed = <String>[];
+    var lastUserIndex = -1;
+    for (var i = apiMessages.length - 1; i >= 0; i--) {
+      if (apiMessages[i]['role'] == 'user') {
+        lastUserIndex = i;
+        break;
+      }
+    }
 
-    for (final message in apiMessages) {
+    for (var i = 0; i < apiMessages.length; i++) {
+      final message = apiMessages[i];
       if (message['role'] != 'user') continue;
       final content = message['content'];
       if (content is! String || content.isEmpty) continue;
@@ -159,6 +174,9 @@ class SkillInvocations {
             );
           }
           continue; // token stays in the message (§9)
+        }
+        if (i == lastUserIndex && skill.disableSelfReview) {
+          lastUserMessageDisablesSelfReview = true;
         }
         if (seenNames.add(inv.name)) {
           // Frontmatter is stripped from the activated payload (2026-10-06):
@@ -201,7 +219,11 @@ class SkillInvocations {
       changed = true;
     }
 
-    return SkillInvocationResolution(failedNames: failed, changed: changed);
+    return SkillInvocationResolution(
+      failedNames: failed,
+      changed: changed,
+      lastUserMessageDisablesSelfReview: lastUserMessageDisablesSelfReview,
+    );
   }
 
   static String _xmlEscape(String text) => text
