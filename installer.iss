@@ -1,5 +1,5 @@
 #define MyAppName "OmniChat"
-#define MyAppVersion "1.30.1"
+#define MyAppVersion "1.31.0"
 #define MyAppPublisher "Psyche"
 #define MyAppExeName "OmniChat.exe"
 
@@ -13,7 +13,7 @@ DefaultDirName={autopf}\{#MyAppName}
 UsePreviousAppDir=yes
 DefaultGroupName={#MyAppName}
 OutputDir=.
-OutputBaseFilename=OmniChat_windows_v1.30.1_setup
+OutputBaseFilename=OmniChat_windows_v1.31.0_setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
