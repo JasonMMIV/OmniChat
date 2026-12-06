@@ -291,7 +291,10 @@ class ChatActions {
         ? null
         : SubagentProfiles.resolve(
             mention.profileId,
-            settings.subagentProfiles,
+            // Desktop-only profiles (`browser_use`) must not be resolvable on
+            // Android/iOS; otherwise a typed `@browser_use` would create a
+            // delegation card only to fail inside `_runSubagent`.
+            SubagentProfiles.visibleForPlatform(settings.subagentProfiles),
           );
     if (delegatedProfile != null &&
         mention != null &&
@@ -744,6 +747,7 @@ class ChatActions {
           resultJson: cancelledJson,
           trace: cancelledTrace,
           interrupted: true,
+          imagePath: result.screenshotPath,
         );
         return;
       }
@@ -772,6 +776,10 @@ class ChatActions {
         extras: <String, dynamic>{
           'subagentTrace': trace,
           if (outcome != null) 'subagentTokens': tokens,
+          // UI-only preview on the delegated card (same preserved key the
+          // normal tool cards render); never enters the model context.
+          if ((result.screenshotPath ?? '').trim().isNotEmpty)
+            'imagePath': result.screenshotPath,
         },
       );
       await _finishDelegatedToolCard(
@@ -780,6 +788,7 @@ class ChatActions {
         resultJson: result.json,
         trace: trace,
         interrupted: outcome?.error != null,
+        imagePath: result.screenshotPath,
       );
 
       streamController.streamingContentNotifier.updateContent(
@@ -881,6 +890,7 @@ class ChatActions {
     required String resultJson,
     required Map<String, dynamic> trace,
     required bool interrupted,
+    String? imagePath,
   }) async {
     final parts = List<ToolUIPart>.of(
       streamController.getToolParts(messageId) ?? const <ToolUIPart>[],
@@ -893,6 +903,7 @@ class ChatActions {
         contentLoaded: true,
         status: interrupted ? kPartStatusInterrupted : kPartStatusCompleted,
         subagentTrace: trace,
+        imagePath: imagePath,
       );
       streamController.setToolParts(messageId, parts);
       streamController.streamingContentNotifier.notifyToolPartsUpdated(

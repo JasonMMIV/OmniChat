@@ -156,7 +156,9 @@ class _AddonsMenuContentState extends State<AddonsMenuContent> {
         settings.isWorkspaceToolEnabled(todoToolName);
     final askUserOn = settings.isWorkspaceToolEnabled(askUserToolName);
     final subagentOn = settings.isWorkspaceToolEnabled(spawnSubagentToolName);
-    final subagentProfiles = settings.subagentProfiles;
+    final subagentProfiles = SubagentProfiles.visibleForPlatform(
+      settings.subagentProfiles,
+    );
     final reviewMode = settings.answerReviewMode;
     final advancedOnCount =
         (subagentOn ? 1 : 0) + (reviewMode != AnswerReviewMode.off ? 1 : 0);
@@ -757,7 +759,9 @@ class _SubagentMenuContent extends StatelessWidget {
       listenable: settings,
       builder: (context, _) {
         final enabled = settings.isWorkspaceToolEnabled(spawnSubagentToolName);
-        final profiles = settings.subagentProfiles;
+        final profiles = SubagentProfiles.visibleForPlatform(
+          settings.subagentProfiles,
+        );
         return Padding(
           padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
           child: Column(

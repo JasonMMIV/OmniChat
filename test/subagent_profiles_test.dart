@@ -13,6 +13,7 @@ void main() {
         'reviewer',
         'researcher',
         'coder',
+        'browser_use',
       });
       for (final profile in SubagentProfiles.builtIns) {
         expect(profile.builtIn, isTrue);
@@ -39,7 +40,10 @@ void main() {
         const SubagentProfile(id: 'Bad Id', name: 'Bad', description: 'd'),
       ]);
       expect(
-        merged.map((p) => p.id).take(5).toList(),
+        merged
+            .map((p) => p.id)
+            .take(SubagentProfiles.builtIns.length)
+            .toList(),
         SubagentProfiles.builtIns.map((p) => p.id).toList(),
       );
       expect(merged.where((p) => p.id == 'custom'), hasLength(1));
@@ -411,6 +415,106 @@ void main() {
         SubagentContextMode.toolResults.clampTo(SubagentContextMode.conversation),
         SubagentContextMode.toolResults,
       );
+    });
+  });
+
+  group('browser_use scoped authorization (Phase 2 §3.4)', () {
+    test('built-in profile is desktop-only and owns the scoped preset', () {
+      final browser = SubagentProfiles.builtIn('browser_use');
+      expect(browser.hasScopedMcp, isTrue);
+      expect(browser.scopedMcpPresetId, 'chrome_devtools');
+      expect(browser.scopedToolPrefixes, <String>{'chrome_devtools__'});
+      expect(browser.desktopOnly, isTrue);
+      expect(browser.allowedTools, isEmpty);
+      expect(browser.instructions.length, lessThanOrEqualTo(8000));
+      expect(browser.maxSteps, 16);
+    });
+
+    test('permits() allows scoped tools while blocking parent tools', () {
+      final browser = SubagentProfiles.builtIn('browser_use');
+      expect(browser.permits('chrome_devtools__click'), isTrue);
+      expect(browser.permits('chrome_devtools__take_snapshot'), isTrue);
+      expect(browser.permits('file_write'), isFalse);
+      expect(browser.permits('shell_run'), isFalse);
+      expect(browser.permits('web_fetch'), isFalse);
+    });
+
+    test('read-only still refuses write tools even with a prefix', () {
+      const profile = SubagentProfile(
+        id: 'scoped_ro',
+        name: 'Scoped RO',
+        description: 'd',
+        readOnly: true,
+        allowedTools: <String>{},
+        scopedMcpPresetId: 'chrome_devtools',
+        scopedToolPrefixes: <String>{'chrome_devtools__'},
+      );
+      expect(profile.permits('chrome_devtools__click'), isTrue);
+      expect(profile.permits('file_write'), isFalse);
+    });
+
+    test('copyWith preserves the scoped wiring (B6)', () {
+      final browser = SubagentProfiles.builtIn('browser_use');
+      final copy = browser.copyWith(name: 'Renamed', builtIn: true);
+      expect(copy.scopedMcpPresetId, 'chrome_devtools');
+      expect(copy.scopedToolPrefixes, <String>{'chrome_devtools__'});
+      expect(copy.desktopOnly, isTrue);
+    });
+
+    test('mergeWithBuiltIns keeps scoped fields on a stored override', () {
+      final merged = SubagentProfiles.mergeWithBuiltIns(<SubagentProfile>[
+        const SubagentProfile(
+          id: 'browser_use',
+          name: 'Browser Use (edited)',
+          description: 'edited',
+        ),
+      ]);
+      final browser = merged.firstWhere((p) => p.id == 'browser_use');
+      expect(browser.name, 'Browser Use (edited)');
+      expect(browser.builtIn, isTrue);
+      expect(browser.hasScopedMcp, isTrue);
+      expect(browser.desktopOnly, isTrue);
+    });
+
+    test('tryFromJson restores scoped fields for a legacy stored built-in', () {
+      final parsed = SubagentProfile.tryFromJson(<String, dynamic>{
+        'id': 'browser_use',
+        'name': 'Browser Use',
+        'description': 'legacy JSON without new fields',
+      });
+      expect(parsed, isNotNull);
+      expect(parsed!.hasScopedMcp, isTrue);
+      expect(parsed.scopedToolPrefixes, <String>{'chrome_devtools__'});
+      expect(parsed.desktopOnly, isTrue);
+    });
+
+    test('toJson round-trips scoped fields for custom profiles', () {
+      const custom = SubagentProfile(
+        id: 'custom_scoped',
+        name: 'Custom Scoped',
+        description: 'd',
+        scopedMcpPresetId: 'chrome_devtools',
+        scopedToolPrefixes: <String>{'chrome_devtools__'},
+        desktopOnly: true,
+      );
+      final parsed = SubagentProfile.tryFromJson(custom.toJson())!;
+      expect(parsed.scopedMcpPresetId, 'chrome_devtools');
+      expect(parsed.scopedToolPrefixes, <String>{'chrome_devtools__'});
+      expect(parsed.desktopOnly, isTrue);
+    });
+
+    test('visibleForPlatform hides desktop-only profiles on mobile', () {
+      final desktop = SubagentProfiles.visibleForPlatform(
+        SubagentProfiles.builtIns,
+        isDesktop: true,
+      );
+      final mobile = SubagentProfiles.visibleForPlatform(
+        SubagentProfiles.builtIns,
+        isDesktop: false,
+      );
+      expect(desktop.any((p) => p.id == 'browser_use'), isTrue);
+      expect(mobile.any((p) => p.id == 'browser_use'), isFalse);
+      expect(mobile.any((p) => p.id == 'general'), isTrue);
     });
   });
 

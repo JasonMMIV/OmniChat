@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 
 import 'dart:convert';
 
-import 'package:provider/provider.dart';
 import 'package:mcp_client/mcp_client.dart' as mcp;
 
 import '../../providers/mcp_provider.dart';
@@ -23,6 +22,109 @@ class McpToolCallText {
   const McpToolCallText(this.text, this.images);
   final String text;
   final List<McpImagePayload> images;
+}
+
+/// Phase 1 §2.4: flatten one MCP `CallToolResult` into text + image payloads.
+///
+/// Shared by [McpToolService] and the Phase 2 `ScopedMcpPool` so both paths
+/// treat `isError: true` results and binary resources identically:
+/// * `isError` content is preserved as normal text (the connection is alive);
+/// * a base64 `image/*` resource becomes an [McpImagePayload];
+/// * any other `blob` becomes a readable size summary instead of a giant
+///   base64 string or a bare `resource: uri`.
+McpToolCallText extractMcpCallOutput(mcp.CallToolResult res) {
+  final buf = StringBuffer();
+  final images = <McpImagePayload>[];
+
+  for (final c in res.content) {
+    try {
+      if (c is mcp.TextContent) {
+        if (c.text.trim().isNotEmpty) buf.writeln(c.text);
+        continue;
+      }
+      if (c is mcp.ResourceContent) {
+        final text = (c.text ?? '').toString();
+        if (text.trim().isNotEmpty) {
+          buf.writeln(text);
+          continue;
+        }
+        final blob = (c.blob ?? '').toString();
+        final mime = (c.mimeType ?? '').toString();
+        if (blob.isNotEmpty) {
+          if (mime.startsWith('image/')) {
+            images.add(McpImagePayload(mimeType: mime, base64: blob));
+          } else {
+            buf.writeln(
+              '[Binary resource ${c.uri}: ${mime.isEmpty ? 'application/octet-stream' : mime}, '
+              '~${_approxBase64Bytes(blob)} bytes, not displayable]',
+            );
+          }
+          continue;
+        }
+        if (c.uri.isNotEmpty) buf.writeln('resource: ${c.uri}');
+        continue;
+      }
+      if (c is mcp.ImageContent) {
+        final data = (c.data ?? '').toString();
+        if (data.isNotEmpty) {
+          images.add(
+            McpImagePayload(mimeType: c.mimeType, base64: data),
+          );
+          continue;
+        }
+        final url = (c.url ?? '').toString();
+        final mime = c.mimeType;
+        buf.writeln('[image:${url.isNotEmpty ? url : mime}]');
+        continue;
+      }
+      // Dynamic accessors some adapters expose.
+      final dynamic dyn = c;
+      try {
+        final text = dyn.text as String?;
+        if (text != null && text.trim().isNotEmpty) {
+          buf.writeln(text);
+          continue;
+        }
+      } catch (_) {}
+      try {
+        final uri = dyn.uri as String?;
+        if (uri != null && uri.isNotEmpty) {
+          buf.writeln('resource: $uri');
+          continue;
+        }
+      } catch (_) {}
+      try {
+        final json = (dyn.toJson as dynamic).call();
+        buf.writeln(const JsonEncoder.withIndent('  ').convert(json));
+        continue;
+      } catch (_) {}
+      final fallback = c.toString();
+      if (!fallback.startsWith('Instance of')) buf.writeln(fallback);
+    } catch (_) {
+      // A single unparseable content item must not lose the rest.
+    }
+  }
+
+  if (res.isError == true && buf.isEmpty) {
+    buf.writeln(
+      'The MCP server reported an error (isError: true) with no text content.',
+    );
+  }
+  return McpToolCallText(buf.toString().trim(), images);
+}
+
+/// Approximate decoded size of a base64 payload without decoding it.
+int _approxBase64Bytes(String base64) {
+  final trimmed = base64.trim();
+  if (trimmed.isEmpty) return 0;
+  var padding = 0;
+  if (trimmed.endsWith('==')) {
+    padding = 2;
+  } else if (trimmed.endsWith('=')) {
+    padding = 1;
+  }
+  final size = (trimmed.length * 3) ~/ 4 - padding;
+  return size < 0 ? 0 : size;
 }
 
 class McpToolService extends ChangeNotifier {
@@ -148,59 +250,12 @@ class McpToolService extends ChangeNotifier {
       }
       return '';
     }
-    final buf = StringBuffer();
-    // Be liberal in what we accept: many servers return different content variants.
-    for (final c in res.content) {
-      try {
-        // Known types from mcp_client
-        if (c is mcp.TextContent) {
-          if ((c.text).trim().isNotEmpty) buf.writeln(c.text);
-          continue;
-        }
-        if (c is mcp.ResourceContent) {
-          final t = (c.text ?? '').toString();
-          if (t.trim().isNotEmpty) {
-            buf.writeln(t);
-          } else {
-            final uri = (c.uri).toString();
-            if (uri.isNotEmpty) buf.writeln('resource: $uri');
-          }
-          continue;
-        }
-        if (c is mcp.ImageContent) {
-          final url = (c.url ?? '').toString();
-          final mime = (c.mimeType ?? '').toString();
-          buf.writeln('[image:${url.isNotEmpty ? url : mime}]');
-          continue;
-        }
-        // Try dynamic accessors that some adapters may expose
-        final dyn = c as dynamic;
-        try {
-          final txt = (dyn.text as String?);
-          if (txt != null && txt.trim().isNotEmpty) {
-            buf.writeln(txt);
-            continue;
-          }
-        } catch (_) {}
-        try {
-          final uri = (dyn.uri as String?);
-          if (uri != null && uri.isNotEmpty) {
-            buf.writeln('resource: $uri');
-            continue;
-          }
-        } catch (_) {}
-        // As a last resort, serialize to JSON if available
-        try {
-          final json = (dyn.toJson as dynamic).call();
-          buf.writeln(const JsonEncoder.withIndent('  ').convert(json));
-          continue;
-        } catch (_) {}
-        // Fallback to a readable string (avoid Instance of ... when possible)
-        final s = c.toString();
-        if (!s.startsWith('Instance of')) buf.writeln(s);
-      } catch (_) {
-        // ignore single content parse errors and continue
-      }
+    // One shared flattening implementation (Phase 1 §2.4); text-only callers
+    // still get a marker for base64 screenshots instead of dropping them.
+    final out = extractMcpCallOutput(res);
+    final buf = StringBuffer(out.text);
+    for (final image in out.images) {
+      buf.writeln('[image:${image.mimeType}]');
     }
     return buf.toString().trim();
   }
@@ -254,71 +309,7 @@ class McpToolService extends ChangeNotifier {
           const [],
         );
       }
-      final buf = StringBuffer();
-      final images = <McpImagePayload>[];
-      for (final c in res.content) {
-        try {
-          if (c is mcp.TextContent) {
-            if ((c.text).trim().isNotEmpty) buf.writeln(c.text);
-            continue;
-          }
-          if (c is mcp.ResourceContent) {
-            final t = (c.text ?? '').toString();
-            if (t.trim().isNotEmpty) {
-              buf.writeln(t);
-            } else {
-              final uri = (c.uri).toString();
-              if (uri.isNotEmpty) buf.writeln('resource: $uri');
-            }
-            continue;
-          }
-          if (c is mcp.ImageContent) {
-            // P3-1: base64 payloads (Playwright screenshots) ride along; the
-            // tool handler persists them and appends `[image:<abs-path>]`
-            // markers plus card extras. URL-based images keep the old marker.
-            final data = (c.data ?? '').toString();
-            if (data.isNotEmpty) {
-              images.add(
-                McpImagePayload(
-                  mimeType: (c.mimeType ?? 'image/png').toString(),
-                  base64: data,
-                ),
-              );
-              continue;
-            }
-            final url = (c.url ?? '').toString();
-            final mime = (c.mimeType ?? '').toString();
-            buf.writeln('[image:${url.isNotEmpty ? url : mime}]');
-            continue;
-          }
-          final dyn = c as dynamic;
-          try {
-            final txt = (dyn.text as String?);
-            if (txt != null && txt.trim().isNotEmpty) {
-              buf.writeln(txt);
-              continue;
-            }
-          } catch (_) {}
-          try {
-            final uri = (dyn.uri as String?);
-            if (uri != null && uri.isNotEmpty) {
-              buf.writeln('resource: $uri');
-              continue;
-            }
-          } catch (_) {}
-          try {
-            final json = (dyn.toJson as dynamic).call();
-            buf.writeln(const JsonEncoder.withIndent('  ').convert(json));
-            continue;
-          } catch (_) {}
-          final fallback = c.toString();
-          if (!fallback.startsWith('Instance of')) buf.writeln(fallback);
-        } catch (e, st) {
-          // debugPrint('[MCP/Call/TextParseError] server=${server.id} tool=$toolName type=${c.runtimeType} err=$e');
-          // debugPrint(st.toString());
-        }
-      }
-      return McpToolCallText(buf.toString().trim(), images);
+      return extractMcpCallOutput(res);
     }
     return const McpToolCallText('', []);
   }

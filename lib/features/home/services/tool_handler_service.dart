@@ -20,8 +20,11 @@ import '../../../core/services/agent/subagent_session_store.dart';
 import '../../../core/services/api/chat_stream_chunk.dart';
 import '../../../core/services/api/learned_context_windows.dart';
 import '../../../core/services/api/tool_result_images.dart';
+import '../../../core/services/mcp/browser_use_environment.dart';
+import '../../../core/services/mcp/chrome_devtools_mcp_spec.dart';
 import '../../../core/services/mcp/mcp_screenshot_store.dart';
 import '../../../core/services/mcp/mcp_tool_service.dart';
+import '../../../core/services/mcp/scoped_mcp_pool.dart';
 import '../../../core/services/search/search_tool_service.dart';
 import '../../../core/services/chat/chat_service.dart';
 import '../../../core/services/chat/todo_models.dart';
@@ -53,6 +56,7 @@ import '../../../core/services/memory/memory_tool_handler.dart';
 import '../../../core/services/memory/memory_tools.dart';
 import '../../../core/services/chat/recent_chats_tool_handler.dart';
 import '../../../core/services/chat/recent_chats_tools.dart';
+import '../../../utils/platform_utils.dart';
 import 'file_workspace_prompt.dart';
 
 /// 工具调用处理服务
@@ -238,7 +242,10 @@ class ToolHandlerService {
       m.remove('const');
     }
 
-    // Flatten anyOf/oneOf/allOf to first variant for simplicity
+    // Flatten anyOf/oneOf/allOf to ONE variant. Pick the first NON-NULL
+    // variant: blindly taking `.first` turned `anyOf: [{type: null}, {...}]`
+    // into a `type: "null"` declaration that no provider accepts (Phase 1
+    // §2.3).
     for (final key in [
       'anyOf',
       'oneOf',
@@ -248,8 +255,8 @@ class ToolHandlerService {
       'all_of',
     ]) {
       if (m[key] is List && (m[key] as List).isNotEmpty) {
-        final first = (m[key] as List).first;
-        final flattened = _sanitizeNode(first, kind);
+        final variant = _firstNonNullVariant(m[key] as List);
+        final flattened = _sanitizeNode(variant, kind);
         m.remove(key);
         if (flattened is Map<String, dynamic>) {
           m
@@ -261,9 +268,13 @@ class ToolHandlerService {
       }
     }
 
-    // Normalize type array to single type
+    // Normalize a type array (`['number', 'null']`) to its first non-null
+    // member; `null` is not a JSON-Schema type any provider accepts here.
     final t = m['type'];
-    if (t is List && t.isNotEmpty) m['type'] = t.first.toString();
+    if (t is List && t.isNotEmpty) {
+      final nonNull = t.where((e) => e.toString() != 'null').toList();
+      m['type'] = (nonNull.isEmpty ? t.first : nonNull.first).toString();
+    }
 
     // Normalize items array to single item
     final items = m['items'];
@@ -278,6 +289,13 @@ class ToolHandlerService {
         norm[k] = _sanitizeNode(v, kind);
       });
       m['properties'] = norm;
+    }
+    // `additionalProperties` may carry a schema that also needs sanitizing.
+    if (m['additionalProperties'] is Map) {
+      m['additionalProperties'] = _sanitizeNode(
+        m['additionalProperties'],
+        kind,
+      );
     }
 
     // Keep only allowed keys based on provider
@@ -296,6 +314,9 @@ class ToolHandlerService {
       case ProviderKind.openai:
       case ProviderKind.neuralwatt:
       case ProviderKind.claude:
+        // OpenAI / Claude accept (and benefit from) numeric bounds and
+        // `additionalProperties`; dropping them forced the model to guess
+        // (Phase 1 §2.3). Google stays on its strict subset to avoid a 400.
         allowed = {
           'type',
           'description',
@@ -303,11 +324,32 @@ class ToolHandlerService {
           'required',
           'items',
           'enum',
+          'minimum',
+          'maximum',
+          'additionalProperties',
         };
         break;
     }
     m.removeWhere((k, v) => !allowed.contains(k));
     return m;
+  }
+
+  /// First variant that is not a pure `type: null` schema.
+  static dynamic _firstNonNullVariant(List variants) {
+    bool isNullVariant(dynamic node) {
+      if (node is! Map) return false;
+      final type = node['type'];
+      if (type == 'null') return true;
+      if (type is List && type.isNotEmpty) {
+        return type.every((item) => item.toString() == 'null');
+      }
+      return false;
+    }
+
+    for (final variant in variants) {
+      if (!isNullVariant(variant)) return variant;
+    }
+    return variants.first;
   }
 
   static Map<String, dynamic> _deepCloneMap(Map<String, dynamic> input) {
@@ -594,16 +636,22 @@ class ToolHandlerService {
     } catch (_) {
       profiles = SubagentProfiles.builtIns;
     }
+    // Phase 2: desktop-only profiles (browser_use) must never be advertised
+    // to a model running on Android/iOS.
+    profiles = SubagentProfiles.visibleForPlatform(profiles);
     var ids = SubagentProfiles.availableIds(profiles);
     if (ids.isEmpty) {
-      profiles = SubagentProfiles.builtIns;
+      profiles = SubagentProfiles.visibleForPlatform(SubagentProfiles.builtIns);
       ids = SubagentProfiles.availableIds(profiles);
     }
     var summary = profiles
         .map((profile) {
           final traits = <String>[
             if (profile.readOnly) 'read-only',
-            if (profile.allowedTools != null && profile.allowedTools!.isEmpty)
+            if (profile.hasScopedMcp)
+              'Chrome DevTools'
+            else if (profile.allowedTools != null &&
+                profile.allowedTools!.isEmpty)
               'no tools',
             if (profile.contextMode != SubagentContextMode.none)
               'context: ${profile.contextMode.wireName}',
@@ -962,6 +1010,11 @@ class ToolHandlerService {
     // generation context (e.g. the single-call approval resume path).
     SubagentLaunchConfig? subagentContext,
     AnswerReviewTurnSignals? answerReviewSignals,
+    // Phase 2: the on-demand Chrome DevTools session owned by THIS helper run.
+    // Only the child handler receives it; the parent can never reach it.
+    ScopedMcpSession? scopedMcpSession,
+    // UI-only: last screenshot the scoped browser took (parent card preview).
+    void Function(String path)? onScopedScreenshot,
   }) {
     final mcp = contextProvider.read<McpProvider>();
     final toolSvc = contextProvider.read<McpToolService>();
@@ -1012,6 +1065,19 @@ class ToolHandlerService {
           'message': '$subject does not permit "$name".',
           'tool': name,
         });
+      }
+
+      // Phase 2: scoped `chrome_devtools__*` tools route straight to the pool.
+      // They are not workspace tools, carry no approval (the helper has no
+      // approval card) and never pass through `McpToolService.resolveCallTarget`.
+      if (scopedMcpSession != null &&
+          name.startsWith(ChromeDevToolsMcpSpec.toolPrefix)) {
+        return _runScopedMcpTool(
+          scopedMcpSession,
+          name,
+          args,
+          onScreenshot: onScopedScreenshot,
+        );
       }
 
       // Defense in depth: a tool disabled globally (or by the workspace
@@ -1254,6 +1320,12 @@ class ToolHandlerService {
               args: args,
               content: run.json,
               outcome: outcome,
+              // `imagePath` is the preserved, UI-only key the tool card already
+              // renders as a thumbnail; it is never sent to the parent model.
+              extraExtras: <String, dynamic>{
+                if ((run.screenshotPath ?? '').trim().isNotEmpty)
+                  'imagePath': run.screenshotPath,
+              },
             );
           }
           return run.json;
@@ -1524,6 +1596,65 @@ class ToolHandlerService {
     };
   }
 
+  /// Execute one scoped Chrome DevTools tool and persist any screenshot to
+  /// the app cache (never the workspace). Text + `[image:<path>]` markers are
+  /// returned to the helper, whose `runImagePolicy` can attach the image.
+  Future<String> _runScopedMcpTool(
+    ScopedMcpSession session,
+    String prefixedName,
+    Map<String, dynamic> args, {
+    void Function(String path)? onScreenshot,
+  }) async {
+    final rawName = prefixedName.substring(
+      ChromeDevToolsMcpSpec.toolPrefix.length,
+    );
+    try {
+      final out = await ScopedMcpPool.instance.callTool(session, rawName, args);
+      var text = out.text;
+      if (out.images.isNotEmpty) {
+        final savedPaths = <String>[];
+        for (final image in out.images) {
+          final saved = await McpScreenshotStore.save(
+            mimeType: image.mimeType,
+            base64Data: image.base64,
+          );
+          if (saved != null) {
+            savedPaths.add(saved);
+            ToolImageAccessLedger.allow(saved);
+          }
+        }
+        if (savedPaths.isNotEmpty) {
+          // Cap before appending markers so truncation never cuts the image
+          // reference the model needs.
+          final capped = ToolResultCaps.cap(
+            toolName: prefixedName,
+            result: text,
+          );
+          final markers = savedPaths.map((p) => '[image:$p]').join('\n');
+          text = capped.isEmpty ? markers : '$capped\n$markers';
+          onScreenshot?.call(savedPaths.last);
+          // Return the already-capped text: a second `ToolResultCaps.cap`
+          // after appending markers could re-truncate and cut the very image
+          // reference we just appended.
+          return text;
+        }
+      }
+      return ToolResultCaps.cap(toolName: prefixedName, result: text);
+    } on ScopedMcpException catch (e) {
+      // Fail fast: the session is already evicted; the helper must report the
+      // failure instead of retrying loop-style against a dead browser.
+      return jsonEncode(<String, dynamic>{
+        'type': 'tool_error',
+        'error': 'browser_mcp_failed',
+        'message': e.message,
+        'tool': prefixedName,
+        'instruction':
+            'Stop the browser work and report this exact failure. Do not '
+            'retry the same call in a loop.',
+      });
+    }
+  }
+
   /// Run a user-initiated `@profile` delegation.
   ///
   /// This is the same runner/handler path as `spawn_subagent`, but it is not
@@ -1637,7 +1768,9 @@ class ToolHandlerService {
   /// query the session store or compute the child list a second time. When the
   /// handler already has the profile and session, an expired session cannot
   /// silently turn into a zero-tool helper.
-  SubagentLaunchResolution resolveSubagentLaunchFrom({
+  /// Pure and static so the launch resolution (including the scoped-MCP
+  /// verdict) can be asserted without a provider tree.
+  static SubagentLaunchResolution resolveSubagentLaunchFrom({
     required SubagentLaunchConfig launch,
     required SubagentSpec spec,
     SubagentProfile? namedProfile,
@@ -1706,7 +1839,12 @@ class ToolHandlerService {
       session: session,
       childTools: childTools,
       availableChildToolNames: availableChildToolNames,
-      readOnlyEffective: isSubagentReadOnlyEffective(childTools: childTools),
+      // Scoped-MCP runs are ALWAYS serial: the child list may be empty before
+      // the scoped tools are appended, which the pure-read predicate would
+      // otherwise judge as parallel-safe.
+      readOnlyEffective: namedProfile?.hasScopedMcp == true
+          ? false
+          : isSubagentReadOnlyEffective(childTools: childTools),
       contextMode: contextMode,
       maxSteps: budgets.maxSteps,
       tokenBudget: budgets.tokenBudget,
@@ -1813,13 +1951,25 @@ class ToolHandlerService {
         return _subagentError(
           'unknown_agent',
           'Unknown agent "${spec.profileId}". Available preset profiles: '
-              '${SubagentProfiles.availableIds(profiles).join(', ')}. To create '
+              '${SubagentProfiles.availableIds(SubagentProfiles.visibleForPlatform(profiles)).join(', ')}. To create '
               'a custom ad-hoc subagent where you choose all parameters freely, '
               'omit "agent" and specify your custom "role" (plus any '
               '"context_mode", "read_only", "allowed_tools", "max_steps", or '
               '"token_budget").',
         );
       }
+    }
+
+    // Desktop-only profiles are rejected before any provider/session work:
+    // `@browser_use` on Android/iOS must not build a delegation card or spend
+    // a round only to fail inside the scoped branch.
+    if (namedProfile?.desktopOnly == true && !PlatformUtils.isDesktop) {
+      return _subagentError(
+        'unsupported_platform',
+        'The "${namedProfile!.name}" profile is desktop-only and cannot run '
+            'on this platform. Use the tools available in this conversation '
+            'instead.',
+      );
     }
 
     // A5: a preset profile may pre-bind a provider/model. Custom ad-hoc
@@ -1973,8 +2123,12 @@ class ToolHandlerService {
     final wantsFullFork = session != null
         ? session.isFullFork
         : effectiveContextMode == SubagentContextMode.full;
+    // A scoped-MCP profile must never take the Cache-Safe Fork path: the fork
+    // transmits the parent's unfiltered `tools`, which would drop every
+    // `chrome_devtools__*` definition from the wire (Phase 2 §3.5 B1).
     final canFullFork =
         wantsFullFork &&
+        !effectiveProfile.hasScopedMcp &&
         sameModelAsParent &&
         (session != null || effectiveLaunch.parentContext != null);
     final runSpec = SubagentSpec(
@@ -2036,6 +2190,11 @@ class ToolHandlerService {
     );
 
     var cancelled = false;
+    // Declared before the cancel callback so stopping a browser helper can
+    // release its live session immediately instead of leaving a hidden Chrome
+    // alive until the 20-minute reaper.
+    ScopedMcpSession? scopedSession;
+    var runCompleted = false;
     final cancelCompleter = Completer<void>();
     void cancelTransport(String requestId) =>
         (subagentCancelRequest ?? ChatApiService.cancelRequest)(requestId);
@@ -2047,6 +2206,10 @@ class ToolHandlerService {
       // The wrap-up is a separate transport request; stopping the helper
       // while it runs must cancel that one too.
       cancelTransport('${runId}_summary');
+      final session = scopedSession;
+      if (session != null) {
+        unawaited(ScopedMcpPool.instance.release(session));
+      }
     }
 
     _activeSubagentCancels.add(cancelRun);
@@ -2076,9 +2239,89 @@ class ToolHandlerService {
     }
 
     try {
+      // Phase 2: acquire the on-demand Chrome DevTools session BEFORE the
+      // child tool list is frozen, and append its tools to the SAME list used
+      // by the brief, the runner predicate and the wire request.
+      var scopedToolDefs = const <Map<String, dynamic>>[];
+      var lastScopedScreenshot = '';
+      if (effectiveProfile.hasScopedMcp) {
+        if (!PlatformUtils.isDesktop) {
+          return _subagentError(
+            'unsupported_platform',
+            'The Browser Use profile is desktop-only. Use the tools available '
+                'in this conversation instead.',
+          );
+        }
+        var customBrowserPath = '';
+        try {
+          customBrowserPath = settings.browserUseExecutablePath;
+        } catch (_) {}
+        final readiness = await BrowserUseEnvironment.check(
+          customBrowserPath: customBrowserPath,
+        );
+        if (!readiness.isReady) {
+          return _subagentUnavailable(readiness.diagnostic);
+        }
+        try {
+          // Always pin the exact detected executable: a custom path or an
+          // Edge/Chromium install is invisible to chrome-devtools-mcp's own
+          // channel lookup.
+          final launchSpec = ChromeDevToolsMcpSpec.buildLaunchSpec(
+            browser: readiness.browser,
+            useExplicitExecutablePath: true,
+            // Per-conversation pool isolation: a Stop in one chat must not
+            // kill another chat's live browser. Without a conversation id,
+            // fall back to the message (never a silent shared entry).
+            scopeKey: (conversationId ?? '').trim().isNotEmpty
+                ? conversationId!.trim()
+                : (messageId ?? '__unscoped__'),
+          );
+          final session = await ScopedMcpPool.instance.acquire(
+            launchSpec,
+            cancelWhen: cancelCompleter.future,
+          );
+          scopedSession = session;
+          final providerKind = ProviderConfig.classify(
+            config.id,
+            explicitType: config.providerType,
+          );
+          scopedToolDefs = <Map<String, dynamic>>[
+            for (final entry in session.toolSchemas.entries)
+              {
+                'type': 'function',
+                'function': {
+                  'name': '${ChromeDevToolsMcpSpec.toolPrefix}${entry.key}',
+                  'description': () {
+                    final provided =
+                        (session.toolDescriptions[entry.key] ?? '').trim();
+                    return provided.isEmpty
+                        ? 'Chrome DevTools: ${entry.key}'
+                        : provided;
+                  }(),
+                  'parameters': sanitizeToolParametersForProvider(
+                    entry.value,
+                    providerKind,
+                  ),
+                },
+              },
+          ];
+        } on ScopedMcpCancelledException {
+          return _subagentError(
+            'cancelled',
+            'The browser helper was stopped before it started.',
+          );
+        } on ScopedMcpException catch (e) {
+          return _subagentUnavailable(e.message);
+        }
+      }
+
       // Single source of truth: the shared resolver already filtered the child
-      // tool list (profile / session / caller allowlists + read-only guard).
-      final childTools = resolvedChildTools;
+      // tool list (profile / session / caller allowlists + read-only guard)
+      // and the scoped browser tools were appended above.
+      final childTools = <Map<String, dynamic>>[
+        ...resolvedChildTools,
+        ...scopedToolDefs,
+      ];
       ToolCallHandler? childHandler;
       try {
         childHandler = buildToolCallHandler(
@@ -2094,6 +2337,8 @@ class ToolHandlerService {
             childTools,
             profile: effectiveProfile,
           ),
+          scopedMcpSession: scopedSession,
+          onScopedScreenshot: (path) => lastScopedScreenshot = path,
         );
       } catch (e) {
         return _subagentUnavailable('the tool context is unavailable: $e');
@@ -2452,16 +2697,25 @@ class ToolHandlerService {
         'trimmed=${effectiveOutcome.contextTrimmed} '
         'summarySource=${effectiveOutcome.summarySource.wireName} '
         'gateWaitMs=${effectiveOutcome.gateWaitMs} '
-        'rateLimit429=${effectiveOutcome.rateLimit429Count}',
+        'rateLimit429=${effectiveOutcome.rateLimit429Count} '
+        'scopedScreenshot=$lastScopedScreenshot',
         tag: 'subagent',
       );
 
+      // Only a healthy completion may keep the browser pooled for the next
+      // delegation. Timeout/error/cancel outcomes are returned NORMALLY by
+      // `SubagentRunner.run()`, so the fact that it returned is not enough —
+      // the `finally` release must still run for those outcomes.
+      runCompleted = subagentOutcomeKeepsBrowserSession(effectiveOutcome);
       return SubagentRunResult(
         json: ToolResultCaps.cap(
           toolName: spawnSubagentToolName,
           result: effectiveOutcome.toToolResultJson(),
         ),
         outcome: effectiveOutcome,
+        screenshotPath: lastScopedScreenshot.isEmpty
+            ? null
+            : lastScopedScreenshot,
         isAuditAgent: isAuditSubagentIdentifier(
           profileId: effectiveProfile.id,
           profileName: effectiveProfile.name,
@@ -2470,6 +2724,12 @@ class ToolHandlerService {
       );
     } finally {
       _activeSubagentCancels.remove(cancelRun);
+      // Cancel/error paths release the browser session right away; a normal
+      // completion keeps it pooled for the next delegation (Phase 2 reuse).
+      final session = scopedSession;
+      if (!runCompleted && session != null) {
+        await ScopedMcpPool.instance.release(session);
+      }
     }
   }
 
@@ -2501,6 +2761,7 @@ class ToolHandlerService {
     required Map<String, dynamic> args,
     required String content,
     required SubagentOutcome outcome,
+    Map<String, dynamic> extraExtras = const <String, dynamic>{},
   }) async {
     // PR 3: serialize per parent message. Parallel helpers finishing in the
     // same event-loop turn would otherwise interleave `upsertToolEvent` with
@@ -2518,6 +2779,7 @@ class ToolHandlerService {
         args: args,
         content: content,
         outcome: outcome,
+        extraExtras: extraExtras,
       ),
     );
     _subagentPersistQueues[key] = next;
@@ -2537,6 +2799,7 @@ class ToolHandlerService {
     required Map<String, dynamic> args,
     required String content,
     required SubagentOutcome outcome,
+    Map<String, dynamic> extraExtras = const <String, dynamic>{},
   }) async {
     if (messageId == null) return;
     final id = (toolCallId ?? '').trim();
@@ -2557,6 +2820,7 @@ class ToolHandlerService {
         extras: <String, dynamic>{
           'subagentTrace': trace,
           'subagentTokens': outcome.tokensUsed,
+          ...extraExtras,
         },
       );
     } catch (_) {
@@ -2970,12 +3234,31 @@ class SubagentRunResult {
     required this.json,
     required this.outcome,
     this.isAuditAgent = false,
+    this.screenshotPath,
   });
 
   final String json;
   final SubagentOutcome? outcome;
   final bool isAuditAgent;
+
+  /// Last scoped-browser screenshot (app cache path), shown on the parent
+  /// `spawn_subagent` card so the user can spot-check what the helper saw.
+  final String? screenshotPath;
 }
+
+/// True when a helper outcome may keep its scoped MCP session pooled.
+///
+/// Only a healthy, non-empty, non-partial completion reuses the browser.
+/// Timeout/error/cancel/partial and empty-summary runs release it in the
+/// `finally` so a wedged or budget-stopped helper never leaves a hidden
+/// Chrome alive until the idle reaper. The transcript is still stored for a
+/// follow-up session, which can start a fresh browser.
+bool subagentOutcomeKeepsBrowserSession(SubagentOutcome outcome) =>
+    !outcome.cancelled &&
+    outcome.error == null &&
+    !outcome.timedOut &&
+    !outcome.partial &&
+    outcome.summary.trim().isNotEmpty;
 
 /// Monotonic per-process helper sequence: every spawn gets a unique request id
 /// so cancelling one helper can never cancel another (or the parent run).

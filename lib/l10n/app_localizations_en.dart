@@ -5358,6 +5358,57 @@ class AppLocalizationsEn extends AppLocalizations {
       'STDIO · npx @playwright/mcp@latest — screenshots, console errors and click checks. Requires Node.js 20+.';
 
   @override
+  String get mcpServerEditSheetChromeDevtoolsPreset =>
+      'Chrome DevTools (Headless)';
+
+  @override
+  String get mcpServerEditSheetChromeDevtoolsPresetHint =>
+      'STDIO · npx chrome-devtools-mcp@1.15.0 — headless, isolated, screenshots and console checks. Requires Node.js 20+.';
+
+  @override
+  String get browserUseEnvironmentTitle => 'Browser Use environment';
+
+  @override
+  String get browserUseStatusChecking => 'Checking Chrome and Node.js…';
+
+  @override
+  String get browserUseStatusReady => 'Ready';
+
+  @override
+  String get browserUseStatusMissingBrowser =>
+      'No Chrome / Chromium / Edge installation was found. Install Google Chrome, or set a browser executable below.';
+
+  @override
+  String get browserUseStatusMissingNode =>
+      'Node.js 20+ (npx) was not found on PATH. Install Node.js first.';
+
+  @override
+  String get browserUseStatusMissingBoth =>
+      'Neither a browser (Chrome/Chromium/Edge) nor Node.js (npx) was found. Install both first.';
+
+  @override
+  String get browserUseStatusUnsupported =>
+      'Browser Use is only available on Windows, macOS and Linux.';
+
+  @override
+  String get browserUseExecutablePathLabel =>
+      'Custom browser executable (optional)';
+
+  @override
+  String get browserUseExecutablePathHint => 'Auto-detect when empty';
+
+  @override
+  String get browserUseRecheck => 'Recheck';
+
+  @override
+  String get browserUseIsolatedNote =>
+      'Runs headless with --isolated: a clean browser profile with no everyday cookies or logins. Best for public pages or a local dev server.';
+
+  @override
+  String get browserUseScopedToolsBadge =>
+      'On-demand built-in tools: Chrome DevTools MCP';
+
+  @override
   String get mcpTransportOptionStdio => 'STDIO';
 
   @override
@@ -7695,6 +7746,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get subagentProfileToolsNoneShort => 'No tools';
 
   @override
+  String get subagentProfileToolsScopedMcp => 'Chrome DevTools';
+
+  @override
   String get subagentProfileToolsAllHint =>
       'Allows every eligible child tool (including read and web tools when Read-only is enabled).';
 
@@ -7705,6 +7759,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get subagentProfileToolsNoneHint =>
       'Disables all tools for this profile (pure reasoning from the prompt and inherited context).';
+
+  @override
+  String get subagentProfileToolsScopedOnly => 'Only Chrome DevTools';
+
+  @override
+  String get subagentProfileToolsScopedOnlyHint =>
+      'Uses the on-demand Chrome DevTools MCP tools only; no parent tools are added. Tick read-only tools below if you also want workspace context.';
 
   @override
   String get subagentProfileToolsCustomEmptyWarning =>

@@ -190,8 +190,11 @@ List<SubagentProfile> filterAutocompleteSubagents(
   List<SubagentProfile> profiles,
   String query,
 ) {
+  // Desktop-only profiles (`browser_use`) must never appear in the `@` menu
+  // on Android/iOS (Phase 2 platform visibility).
+  final visible = SubagentProfiles.visibleForPlatform(profiles);
   final q = query.trim().toLowerCase();
-  if (q.isEmpty) return List<SubagentProfile>.of(profiles);
+  if (q.isEmpty) return List<SubagentProfile>.of(visible);
 
   final out = <SubagentProfile>[];
   final seen = <String>{};
@@ -200,18 +203,18 @@ List<SubagentProfile> filterAutocompleteSubagents(
     if (seen.add(p.id)) out.add(p);
   }
 
-  for (final p in profiles) {
+  for (final p in visible) {
     if (p.id.toLowerCase().startsWith(q) ||
         p.name.toLowerCase().startsWith(q)) {
       addMatch(p);
     }
   }
-  for (final p in profiles) {
+  for (final p in visible) {
     if (p.id.toLowerCase().contains(q) || p.name.toLowerCase().contains(q)) {
       addMatch(p);
     }
   }
-  for (final p in profiles) {
+  for (final p in visible) {
     if (p.description.toLowerCase().contains(q)) addMatch(p);
   }
   return out;

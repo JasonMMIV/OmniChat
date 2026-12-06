@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io' show Process;
+
 import 'package:meta/meta.dart';
 import 'package:logging/logging.dart';
 
@@ -47,6 +50,12 @@ class McpClientConfig {
   /// Timeout for individual requests
   final Duration requestTimeout;
 
+  /// Timeout for the initial `initialize` handshake. Decoupled from
+  /// [requestTimeout] so a first `npx` download (which can take a minute)
+  /// is not cut short by the normal tool-call timeout. Null = use
+  /// [requestTimeout].
+  final Duration? handshakeTimeout;
+
   /// Whether to enable debug logging
   final bool enableDebugLogging;
 
@@ -57,6 +66,7 @@ class McpClientConfig {
     this.maxRetries = 3,
     this.retryDelay = const Duration(seconds: 2),
     this.requestTimeout = const Duration(seconds: 30),
+    this.handshakeTimeout,
     this.enableDebugLogging = false,
   });
 
@@ -68,6 +78,7 @@ class McpClientConfig {
     int? maxRetries,
     Duration? retryDelay,
     Duration? requestTimeout,
+    Duration? handshakeTimeout,
     bool? enableDebugLogging,
   }) {
     return McpClientConfig(
@@ -77,6 +88,7 @@ class McpClientConfig {
       maxRetries: maxRetries ?? this.maxRetries,
       retryDelay: retryDelay ?? this.retryDelay,
       requestTimeout: requestTimeout ?? this.requestTimeout,
+      handshakeTimeout: handshakeTimeout ?? this.handshakeTimeout,
       enableDebugLogging: enableDebugLogging ?? this.enableDebugLogging,
     );
   }
@@ -91,6 +103,7 @@ class McpClientConfig {
           maxRetries == other.maxRetries &&
           retryDelay == other.retryDelay &&
           requestTimeout == other.requestTimeout &&
+          handshakeTimeout == other.handshakeTimeout &&
           enableDebugLogging == other.enableDebugLogging;
 
   @override
@@ -101,6 +114,7 @@ class McpClientConfig {
     maxRetries,
     retryDelay,
     requestTimeout,
+    handshakeTimeout,
     enableDebugLogging,
   );
 
@@ -113,6 +127,7 @@ class McpClientConfig {
       'maxRetries: $maxRetries, '
       'retryDelay: $retryDelay, '
       'requestTimeout: $requestTimeout, '
+      'handshakeTimeout: $handshakeTimeout, '
       'enableDebugLogging: $enableDebugLogging)';
 }
 
@@ -127,6 +142,9 @@ sealed class TransportConfig {
     List<String> arguments,
     String? workingDirectory,
     Map<String, String>? environment,
+    bool includeParentEnvironment,
+    void Function(Process process)? onProcessStarted,
+    FutureOr<void> Function(int pid)? onProcessTerminate,
   }) = StdioTransportConfig;
 
   /// Configuration for SSE transport with all features
@@ -167,11 +185,28 @@ final class StdioTransportConfig extends TransportConfig {
   final String? workingDirectory;
   final Map<String, String>? environment;
 
+  /// When false, [Process.start] receives ONLY [environment] — no inherited
+  /// parent variables. Scoped MCP sessions use this to hard-isolate the
+  /// child from the user's environment. Default true keeps every existing
+  /// user-configured STDIO server byte-for-byte compatible.
+  final bool includeParentEnvironment;
+
+  /// Called with the freshly spawned process (used to attach a Windows Job
+  /// Object / registry entry for process-tree cleanup).
+  final void Function(Process process)? onProcessStarted;
+
+  /// Called from `_cleanup()` BEFORE the fallback `kill()`; the callback owns
+  /// terminating the whole tree (Windows Job Object or taskkill /T).
+  final FutureOr<void> Function(int pid)? onProcessTerminate;
+
   const StdioTransportConfig({
     required this.command,
     this.arguments = const [],
     this.workingDirectory,
     this.environment,
+    this.includeParentEnvironment = true,
+    this.onProcessStarted,
+    this.onProcessTerminate,
   });
 }
 
@@ -251,6 +286,7 @@ class McpClient {
       version: config.version,
       capabilities: config.capabilities,
       requestTimeout: config.requestTimeout,
+      handshakeTimeout: config.handshakeTimeout,
     );
   }
 
@@ -281,12 +317,18 @@ class McpClient {
         arguments: final arguments,
         workingDirectory: final workingDirectory,
         environment: final environment,
+        includeParentEnvironment: final includeParentEnvironment,
+        onProcessStarted: final onProcessStarted,
+        onProcessTerminate: final onProcessTerminate,
       ) =>
         StdioClientTransport.create(
           command: command,
           arguments: arguments,
           workingDirectory: workingDirectory,
           environment: environment,
+          includeParentEnvironment: includeParentEnvironment,
+          onProcessStarted: onProcessStarted,
+          onProcessTerminate: onProcessTerminate,
         ),
       SseTransportConfig(
         serverUrl: final serverUrl,
@@ -384,6 +426,9 @@ class McpClient {
     List<String> arguments = const [],
     String? workingDirectory,
     Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+    void Function(Process process)? onProcessStarted,
+    FutureOr<void> Function(int pid)? onProcessTerminate,
   }) {
     return Results.catchingAsync(
       () => StdioClientTransport.create(
@@ -391,6 +436,9 @@ class McpClient {
         arguments: arguments,
         workingDirectory: workingDirectory,
         environment: environment,
+        includeParentEnvironment: includeParentEnvironment,
+        onProcessStarted: onProcessStarted,
+        onProcessTerminate: onProcessTerminate,
       ),
     );
   }
@@ -431,12 +479,14 @@ class McpClient {
     required String version,
     bool enableDebugLogging = false,
     Duration? requestTimeout,
+    Duration? handshakeTimeout,
   }) {
     return McpClientConfig(
       name: name,
       version: version,
       enableDebugLogging: enableDebugLogging,
       requestTimeout: requestTimeout ?? const Duration(seconds: 30),
+      handshakeTimeout: handshakeTimeout,
     );
   }
 

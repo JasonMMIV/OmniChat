@@ -9,7 +9,10 @@ import '../services/mcp/academic/academic_server.dart';
 import '../services/mcp/image_search/image_search_server.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+import '../services/mcp/mcp_arg_repair.dart';
 import '../services/mcp/playwright_mcp_preset.dart';
+import '../services/mcp/scoped_mcp_pool.dart';
+import '../services/mcp/stdio_process_guard.dart';
 
 /// Transport type: SSE, Streamable HTTP, and STDIO (desktop-only).
 enum McpTransportType { sse, http, stdio, inmemory }
@@ -206,6 +209,19 @@ class McpServerConfig {
       );
     }
   }
+}
+
+/// Phase 1 §2.4: whether an MCP call error must take the reconnect path.
+///
+/// * `McpError` with a non-null `code` is a JSON-RPC **error response** — the
+///   connection is alive and a retry/reconnect would throw away a healthy
+///   headless browser. Return the structured error to the model instead.
+/// * `McpError` with a null code (`Transport disconnected`, `Request timed
+///   out`, `Failed to send request`) or any non-protocol exception is a
+///   transport failure: reconnect.
+bool isMcpTransportFailure(Object error) {
+  if (error is mcp.McpError) return error.code == null;
+  return true;
 }
 
 class McpProvider extends ChangeNotifier {
@@ -980,6 +996,7 @@ class McpProvider extends ChangeNotifier {
     _errors.remove(id);
     notifyListeners();
 
+    String? stdioStderr;
     try {
       // Log connect intent and parameters
       // debugPrint('[MCP/Connect] id=$id name=${server.name} transport=${server.transport.name}');
@@ -1000,6 +1017,9 @@ class McpProvider extends ChangeNotifier {
         // Turn on library-internal verbose logs
         enableDebugLogging: false,
         requestTimeout: _requestTimeout,
+        // First `npx` download can take a minute; the handshake must not be
+        // cut short by the normal per-request timeout (Phase 1 §2.1).
+        handshakeTimeout: const Duration(seconds: 90),
       );
 
       // In-memory builtin server path
@@ -1033,43 +1053,55 @@ class McpProvider extends ChangeNotifier {
       }
 
       final mergedHeaders = <String, String>{...server.headers};
-      final transportConfig = () {
-        if (server.transport == McpTransportType.sse) {
-          return mcp.TransportConfig.sse(
-            serverUrl: server.url,
-            headers: mergedHeaders.isEmpty ? null : mergedHeaders,
-          );
-        } else if (server.transport == McpTransportType.http) {
-          return mcp.TransportConfig.streamableHttp(
-            baseUrl: server.url,
-            headers: mergedHeaders.isEmpty ? null : mergedHeaders,
-            timeout: _requestTimeout,
-          );
-        } else {
-          // STDIO; only supported on desktop
-          if (!_isDesktopPlatform()) {
-            throw StateError('STDIO transport not supported on this platform');
-          }
-          final cmd = server.command;
-          if (cmd == null || cmd.isEmpty) {
-            throw StateError('STDIO command is empty');
-          }
-          return mcp.TransportConfig.stdio(
+      late mcp.Client client;
+      if (server.transport == McpTransportType.stdio) {
+        // STDIO is a dedicated path (Phase 1 §2.1): direct `connect` instead
+        // of `connectWithRetry` (which would reuse an already-closed
+        // transport), plus the process-tree callbacks and the bounded stderr
+        // tail so a startup failure can explain itself.
+        if (!_isDesktopPlatform()) {
+          throw StateError('STDIO transport not supported on this platform');
+        }
+        final cmd = server.command;
+        if (cmd == null || cmd.isEmpty) {
+          throw StateError('STDIO command is empty');
+        }
+        mcp.StdioClientTransport? transport;
+        try {
+          transport = await mcp.StdioClientTransport.create(
             command: cmd,
             arguments: server.args,
             workingDirectory: server.workingDirectory,
             environment: server.env.isEmpty ? null : server.env,
+            // User-configured STDIO servers keep the historical inherited
+            // environment; only scoped MCP sessions scrub it.
+            includeParentEnvironment: true,
+            onProcessStarted: StdioProcessGuard.instance.attach,
+            onProcessTerminate: StdioProcessGuard.instance.terminateTree,
           );
+          client = mcp.McpClient.createClient(clientConfig);
+          await client.connect(transport);
+        } catch (_) {
+          stdioStderr = transport?.recentStderr;
+          rethrow;
         }
-      }();
-
-      // debugPrint('[MCP/Connect] creating client (enableDebugLogging=true) ...');
-      final clientResult = await mcp.McpClient.createAndConnect(
-        config: clientConfig,
-        transportConfig: transportConfig,
-      );
-
-      final client = clientResult.fold((c) => c, (err) => throw err);
+      } else {
+        final transportConfig = server.transport == McpTransportType.sse
+            ? mcp.TransportConfig.sse(
+                serverUrl: server.url,
+                headers: mergedHeaders.isEmpty ? null : mergedHeaders,
+              )
+            : mcp.TransportConfig.streamableHttp(
+                baseUrl: server.url,
+                headers: mergedHeaders.isEmpty ? null : mergedHeaders,
+                timeout: _requestTimeout,
+              );
+        final clientResult = await mcp.McpClient.createAndConnect(
+          config: clientConfig,
+          transportConfig: transportConfig,
+        );
+        client = clientResult.fold((c) => c, (err) => throw err);
+      }
       _clients[id] = client;
       _status[id] = McpStatus.connected;
       _errors.remove(id);
@@ -1090,7 +1122,11 @@ class McpProvider extends ChangeNotifier {
       // P3-1: STDIO spawn/handshake failures get an actionable hint (the
       // common case is Node.js/npx or the package not being installed).
       _errors[id] = server.transport == McpTransportType.stdio
-          ? McpStdioDiagnostics.describeConnectError(e, command: server.command)
+          ? McpStdioDiagnostics.describeConnectError(
+              e,
+              command: server.command,
+              stderr: stdioStderr,
+            )
           : e.toString();
       notifyListeners();
     }
@@ -1197,8 +1233,8 @@ class McpProvider extends ChangeNotifier {
       final schema = cfg?.schema;
       if (schema == null || schema.isEmpty) return args;
       final cloned = jsonDecode(jsonEncode(args)) as Map<String, dynamic>;
-      var normalized = _normalizeBySchema(cloned, schema, propertyName: null);
-      if (normalized is! Map<String, dynamic>) return args;
+      // Phase 1 §2.2: conservative repair — never fills absent optional keys.
+      var normalized = repairMcpToolArguments(cloned, schema);
       normalized = _normalizeSpecialCases(toolName, normalized);
       return normalized;
     } catch (_) {
@@ -1258,160 +1294,6 @@ class McpProvider extends ChangeNotifier {
     return args;
   }
 
-  dynamic _normalizeBySchema(dynamic value, Map<String, dynamic> schema, {String? propertyName}) {
-    try {
-      // Handle anyOf/oneOf by choosing first matching branch; if value is null, attempt defaults
-      final List<Map<String, dynamic>> unions = _schemaUnions(schema);
-      if (unions.isNotEmpty) {
-        // Heuristic only for certain fields (e.g., sources) — DO NOT apply globally.
-        if (value is String && propertyName == 'sources') {
-          final objBranch = unions.firstWhere(
-              (m) => _schemaTypes(m).contains('object') && ((m['properties'] as Map?)?.containsKey('type') ?? false),
-              orElse: () => const {});
-          if (objBranch.isNotEmpty) {
-            return _normalizeBySchema({'type': value}, objBranch, propertyName: propertyName);
-          }
-        }
-        for (final branch in unions) {
-          try {
-            return _normalizeBySchema(value, branch, propertyName: propertyName);
-          } catch (_) {
-            // try next branch
-          }
-        }
-        // fallthrough to first branch
-        return _normalizeBySchema(value, unions.first, propertyName: propertyName);
-      }
-
-      final declaredTypes = _schemaTypes(schema);
-      if (declaredTypes.contains('object')) {
-        final props = (schema['properties'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
-        final req = (schema['required'] as List?)?.map((e) => e.toString()).toSet() ?? const <String>{};
-        final out = <String, dynamic>{};
-        final input = (value is Map) ? (value as Map).cast<String, dynamic>() : const <String, dynamic>{};
-        // copy passthrough unknowns
-        input.forEach((k, v) {
-          if (!props.containsKey(k)) out[k] = v;
-        });
-        for (final entry in props.entries) {
-          final key = entry.key;
-          final propSchema = (entry.value is Map) ? (entry.value as Map).cast<String, dynamic>() : const <String, dynamic>{};
-          dynamic v = input.containsKey(key) ? input[key] : null;
-          if (v == null) {
-            if (propSchema.containsKey('default')) {
-              v = propSchema['default'];
-            } else {
-              final enumVals = _schemaEnum(propSchema);
-              if (enumVals.isNotEmpty) {
-                v = enumVals.first;
-              } else if (key == 'waitFor' && _schemaTypes(propSchema).any((t) => t == 'number' || t == 'integer')) {
-                v = 0; // pragmatic default often acceptable for waitFor
-              }
-            }
-          }
-          if (v != null) {
-            out[key] = _normalizeBySchema(v, propSchema, propertyName: key);
-          } else if (!req.contains(key)) {
-            // omit optional nulls
-          } else {
-            // keep as null for required to let server validate if still missing
-          }
-        }
-        return out;
-      }
-
-      if (declaredTypes.contains('array')) {
-        final items = (schema['items'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
-        final list = (value is List) ? value : [value];
-        final out = [];
-        for (final item in list) {
-          dynamic iv = item;
-          // Heuristic only for sources array, not for other arrays like formats
-          final itemTypes = _schemaTypes(items);
-          if (propertyName == 'sources' && item is String && itemTypes.contains('object')) {
-            final itemProps = (items['properties'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
-            if (itemProps.containsKey('type')) {
-              iv = {'type': item};
-            }
-          }
-          out.add(_normalizeBySchema(iv, items, propertyName: propertyName));
-        }
-        return out;
-      }
-
-      if (declaredTypes.contains('boolean')) {
-        if (value is bool) return value;
-        if (value is String) {
-          final s = value.toLowerCase();
-          if (s == 'true' || s == '1' || s == 'yes') return true;
-          if (s == 'false' || s == '0' || s == 'no') return false;
-        }
-        return value;
-      }
-
-      if (declaredTypes.contains('integer')) {
-        if (value is int) return value;
-        if (value is num) return value.toInt();
-        if (value is String) {
-          final p = int.tryParse(value);
-          if (p != null) return p;
-        }
-        return value;
-      }
-
-      if (declaredTypes.contains('number')) {
-        if (value is num) return value;
-        if (value is String) {
-          final p = double.tryParse(value);
-          if (p != null) return p;
-        }
-        return value;
-      }
-
-      if (declaredTypes.contains('string')) {
-        if (value == null) return value;
-        if (value is String) {
-          final enums = _schemaEnum(schema);
-          if (enums.isNotEmpty && !enums.contains(value)) {
-            // keep original; server will validate
-          }
-          return value;
-        }
-        return value.toString();
-      }
-
-      // no declared type: return as-is
-      return value;
-    } catch (_) {
-      return value;
-    }
-  }
-
-  List<Map<String, dynamic>> _schemaUnions(Map<String, dynamic> schema) {
-    final out = <Map<String, dynamic>>[];
-    final anyOf = schema['anyOf'];
-    final oneOf = schema['oneOf'];
-    if (anyOf is List) {
-      out.addAll(anyOf.whereType<Map>().map((e) => (e as Map).cast<String, dynamic>()));
-    }
-    if (oneOf is List) {
-      out.addAll(oneOf.whereType<Map>().map((e) => (e as Map).cast<String, dynamic>()));
-    }
-    return out;
-  }
-
-  List<String> _schemaTypes(Map<String, dynamic> schema) {
-    final t = schema['type'];
-    if (t is String) return [t];
-    if (t is List) return t.map((e) => e.toString()).toList();
-    return const [];
-  }
-
-  List<dynamic> _schemaEnum(Map<String, dynamic> schema) {
-    final e = schema['enum'];
-    if (e is List) return e;
-    return const [];
-  }
 
   Future<void> refreshTools(String id) async {
     final client = _clients[id];
@@ -1519,15 +1401,16 @@ class McpProvider extends ChangeNotifier {
       // debugPrint('[MCP/Call/Error] serverId=$serverId tool=$toolName');
       // _logMcpException('callTool', serverId: serverId, toolName: toolName, error: e, stack: st);
 
-      // If this is a parameter validation error from the server, do NOT disconnect.
-      try {
-        if (e is mcp.McpError && (e.code == -32602)) {
-          // Keep connection healthy status; surface error to caller via null
-          _errors[serverId] = e.toString();
-          // debugPrint('[MCP/Call] invalid arguments; skipping reconnect');
-          return null;
-        }
-      } catch (_) {}
+      // Phase 1 §2.4: a JSON-RPC error response (`McpError.code != null`, e.g.
+      // -32601/-32602/-32603) means the connection is healthy — the server
+      // understood the request and rejected it. Never reconnect for that:
+      // a single bad element id must not discard a live headless Chrome.
+      // `code == null` (Transport disconnected, Request timed out, Failed to
+      // send request) is a transport failure and keeps the reconnect path.
+      if (!isMcpTransportFailure(e)) {
+        _errors[serverId] = e.toString();
+        return null;
+      }
 
       _status[serverId] = McpStatus.error;
       _errors[serverId] = e.toString();
@@ -1661,6 +1544,20 @@ class McpProvider extends ChangeNotifier {
       t.cancel();
     }
     _heartbeats.clear();
+    // Phase 1: close every STDIO connection so its `onProcessTerminate`
+    // callback can kill the process tree, then sweep whatever leaked (the
+    // scoped MCP pool shares the same guard).
+    for (final client in _clients.values) {
+      try {
+        client.disconnect();
+      } catch (_) {}
+    }
+    _clients.clear();
+    _reconnecting.clear();
+    // Drain (not permanent dispose): a provider recreation in the same
+    // process must not disarm process-tree protection or the scoped pool.
+    unawaited(ScopedMcpPool.instance.drainAll());
+    unawaited(StdioProcessGuard.instance.drainAll());
     super.dispose();
   }
 

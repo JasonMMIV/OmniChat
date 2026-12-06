@@ -4,9 +4,11 @@ import 'package:provider/provider.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/agent/subagent_profiles.dart';
 import '../../../core/services/file/file_tool_service.dart';
+import '../../../core/services/mcp/browser_use_environment.dart';
 import '../../../icons/lucide_adapter.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/subagent_profile_icon.dart';
+import '../../../utils/platform_utils.dart';
 
 /// P1-1 (A1): the subagent profile registry editor.
 ///
@@ -23,7 +25,12 @@ class SubagentProfilesPage extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     final settings = context.watch<SettingsProvider>();
-    final profiles = settings.subagentProfiles;
+    // Desktop-only profiles are hidden on Android/iOS; storage keeps them.
+    final profiles = SubagentProfiles.visibleForPlatform(
+      settings.subagentProfiles,
+    );
+    final showBrowserUseCard = PlatformUtils.isDesktop &&
+        profiles.any((profile) => profile.hasScopedMcp);
 
     return Scaffold(
       appBar: AppBar(
@@ -55,6 +62,10 @@ class SubagentProfilesPage extends StatelessWidget {
               value: settings.subagentMaxConcurrency,
               onChanged: settings.setSubagentMaxConcurrency,
             ),
+            if (showBrowserUseCard) ...[
+              const SizedBox(height: 12),
+              const _BrowserUseEnvironmentCard(),
+            ],
             const SizedBox(height: 12),
             for (final profile in profiles)
               Padding(
@@ -422,6 +433,39 @@ class _SubagentProfileEditorPageState
               maxLines: 6,
               hint: l10n.subagentProfileInstructionsHint,
             ),
+            if (_base.hasScopedMcp)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.primary.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: cs.primary.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Lucide.Globe, size: 16, color: cs.primary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          l10n.browserUseScopedToolsBadge,
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.35,
+                            color: cs.onSurface.withValues(alpha: 0.75),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             const SizedBox(height: 8),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -648,15 +692,27 @@ class _SubagentProfileEditorPageState
       maxSteps: int.tryParse(_maxSteps.text.trim()),
       tokenBudget: int.tryParse(_tokenBudget.text.trim()),
       builtIn: builtIn,
+      // Scoped wiring is not user-editable but must survive a save (and a
+      // duplicate), or editing `browser_use` would silently disable its
+      // on-demand Chrome DevTools tools until the next built-in merge.
+      scopedMcpPresetId: _base.scopedMcpPresetId,
+      scopedToolPrefixes: _base.scopedToolPrefixes,
+      desktopOnly: _base.desktopOnly,
     );
   }
 
   Widget _toolAccessPicker(BuildContext context, AppLocalizations l10n) {
     final cs = Theme.of(context).colorScheme;
+    // A scoped profile (`browser_use`) with `allowedTools: {}` is NOT a pure
+    // reasoning helper: it still owns the on-demand Chrome DevTools tools. The
+    // generic "No tools" copy would contradict the badge above.
+    final scopedOnly = _base.hasScopedMcp;
     final hint = switch (_toolAccessMode) {
       _SubagentToolAccessMode.all => l10n.subagentProfileToolsAllHint,
       _SubagentToolAccessMode.custom => l10n.subagentProfileToolsCustomHint,
-      _SubagentToolAccessMode.none => l10n.subagentProfileToolsNoneHint,
+      _SubagentToolAccessMode.none => scopedOnly
+          ? l10n.subagentProfileToolsScopedOnlyHint
+          : l10n.subagentProfileToolsNoneHint,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -684,7 +740,9 @@ class _SubagentProfileEditorPageState
             DropdownMenuItem<_SubagentToolAccessMode>(
               value: _SubagentToolAccessMode.none,
               child: Text(
-                l10n.subagentProfileToolsNone,
+                scopedOnly
+                    ? l10n.subagentProfileToolsScopedOnly
+                    : l10n.subagentProfileToolsNone,
                 style: const TextStyle(fontSize: 13),
               ),
             ),
@@ -1144,5 +1202,193 @@ class _SubagentProfileEditorPageState
     if (id.isEmpty) return '';
     if (!RegExp(r'^[a-z]').hasMatch(id)) id = 'a$id';
     return id.length > 40 ? id.substring(0, 40) : id;
+  }
+}
+
+/// Phase 2: desktop readiness + custom browser path for `browser_use`.
+///
+/// The probe is fully async, so the card renders immediately with a
+/// placeholder and updates when `npx`/Chrome detection finishes. A custom
+/// path is stored device-locally (`browser_use_executable_path_v1`).
+class _BrowserUseEnvironmentCard extends StatefulWidget {
+  const _BrowserUseEnvironmentCard();
+
+  @override
+  State<_BrowserUseEnvironmentCard> createState() =>
+      _BrowserUseEnvironmentCardState();
+}
+
+class _BrowserUseEnvironmentCardState
+    extends State<_BrowserUseEnvironmentCard> {
+  late final TextEditingController _pathController;
+  Future<BrowserUseReadiness>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _pathController = TextEditingController();
+  }
+
+  /// Test doubles implement the provider via `noSuchMethod`; never let the
+  /// card crash a settings-page test because one newer getter is absent.
+  String _customPath(SettingsProvider settings) {
+    try {
+      return settings.browserUseExecutablePath;
+    } catch (_) {
+      return '';
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final settings = context.read<SettingsProvider>();
+    if (_future == null) {
+      final path = _customPath(settings);
+      _pathController.text = path;
+      _future = BrowserUseEnvironment.check(
+        customBrowserPath: path,
+        forceRefresh: true,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _pathController.dispose();
+    super.dispose();
+  }
+
+  void _recheck() {
+    final settings = context.read<SettingsProvider>();
+    setState(() {
+      _future = BrowserUseEnvironment.check(
+        customBrowserPath: _customPath(settings),
+        forceRefresh: true,
+      );
+    });
+  }
+
+  Future<void> _savePath(String value) async {
+    final settings = context.read<SettingsProvider>();
+    await settings.setBrowserUseExecutablePath(value.trim());
+    if (!mounted) return;
+    _recheck();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.surfaceContainerHighest.withValues(alpha: 0.35),
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Lucide.Globe,
+                  size: 18,
+                  color: cs.onSurface.withValues(alpha: 0.8),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.browserUseEnvironmentTitle,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: l10n.browserUseRecheck,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _recheck,
+                  icon: const Icon(Lucide.RefreshCw, size: 16),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            FutureBuilder<BrowserUseReadiness>(
+              future: _future,
+              builder: (context, snapshot) {
+                final readiness = snapshot.data;
+                final String text;
+                final Color color;
+                if (readiness == null) {
+                  text = l10n.browserUseStatusChecking;
+                  color = cs.onSurface.withValues(alpha: 0.6);
+                } else if (readiness.isReady) {
+                  text =
+                      '${l10n.browserUseStatusReady} — ${readiness.browser?.label ?? ''}';
+                  color = Colors.green.shade600;
+                } else {
+                  text = switch (readiness.status) {
+                    BrowserUseReadinessStatus.unsupportedPlatform =>
+                      l10n.browserUseStatusUnsupported,
+                    BrowserUseReadinessStatus.missingBrowser =>
+                      l10n.browserUseStatusMissingBrowser,
+                    BrowserUseReadinessStatus.missingNode =>
+                      l10n.browserUseStatusMissingNode,
+                    BrowserUseReadinessStatus.missingBoth =>
+                      l10n.browserUseStatusMissingBoth,
+                    BrowserUseReadinessStatus.ready =>
+                      l10n.browserUseStatusReady,
+                  };
+                  color = cs.error;
+                }
+                return Text(
+                  text,
+                  style: TextStyle(fontSize: 12, height: 1.35, color: color),
+                );
+              },
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const ValueKey('browser-use-executable-path-field'),
+              controller: _pathController,
+              style: const TextStyle(fontSize: 13),
+              decoration: InputDecoration(
+                labelText: l10n.browserUseExecutablePathLabel,
+                hintText: l10n.browserUseExecutablePathHint,
+                labelStyle: TextStyle(
+                  fontSize: 13,
+                  color: cs.onSurface.withValues(alpha: 0.6),
+                ),
+                hintStyle: TextStyle(
+                  fontSize: 13,
+                  color: cs.onSurface.withValues(alpha: 0.45),
+                ),
+                isDense: true,
+                suffixIcon: IconButton(
+                  icon: const Icon(Lucide.Check, size: 16),
+                  tooltip: l10n.subagentProfileSave,
+                  onPressed: () => _savePath(_pathController.text),
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              onSubmitted: _savePath,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              l10n.browserUseIsolatedNote,
+              style: TextStyle(
+                fontSize: 11.5,
+                height: 1.4,
+                color: cs.onSurface.withValues(alpha: 0.55),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

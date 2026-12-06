@@ -25,6 +25,9 @@ class SharedPreferencesAsync {
     'display_chat_font_scale_v1',
     // Long-image export tiling: memory limits differ per device; never sync.
     'long_image_tiling_v1',
+    // `browser_use`: an absolute browser executable path only exists on the
+    // machine that set it (Phase 2 §3.1 D1).
+    'browser_use_executable_path_v1',
   };
 
   static Future<SharedPreferencesAsync> get instance async {

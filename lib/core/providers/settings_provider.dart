@@ -28,6 +28,7 @@ import '../models/workspace_config.dart';
 import '../models/memory_entry.dart';
 import '../services/memory/memory_block_builder.dart';
 import '../services/chat/recent_chats_prompts.dart';
+import '../services/mcp/browser_use_environment.dart';
 import '../services/agent/subagent_profiles.dart';
 import '../services/haptics.dart';
 import '../services/screen_wakelock.dart';
@@ -349,6 +350,12 @@ class SettingsProvider extends ChangeNotifier {
   static const String webFetchAllowPostKey = 'web_fetch_allow_post_v1';
   static const String webFetchAllowPrivateHostsKey =
       'web_fetch_allow_private_hosts_v1';
+
+  /// Phase 2 `browser_use`: optional custom Chrome/Chromium/Edge executable.
+  /// Empty = auto-detect. Device-local (`_localOnlyKeys`): an absolute path on
+  /// this machine is meaningless on another one.
+  static const String browserUseExecutablePathKey =
+      'browser_use_executable_path_v1';
   // Standalone academic MCP config (PubMed / Semantic Scholar API keys),
   // independent from the web search services list.
   static const String _academicConfigKey = 'academic_search_config_v1';
@@ -568,6 +575,21 @@ class SettingsProvider extends ChangeNotifier {
 
   bool _webFetchAllowPrivateHosts = false;
   bool get webFetchAllowPrivateHosts => _webFetchAllowPrivateHosts;
+
+  /// `browser_use` custom browser executable path (`''` = auto-detect).
+  String _browserUseExecutablePath = '';
+  String get browserUseExecutablePath => _browserUseExecutablePath;
+
+  Future<void> setBrowserUseExecutablePath(String path) async {
+    final normalized = path.trim();
+    if (_browserUseExecutablePath == normalized) return;
+    _browserUseExecutablePath = normalized;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(browserUseExecutablePathKey, normalized);
+    // Drop the cached readiness probe so the next check uses the new path.
+    BrowserUseEnvironment.invalidateCache();
+  }
 
   // Ephemeral connection test results: serviceId -> connected (true), failed (false), or null (not tested)
   final Map<String, bool?> _searchConnection = <String, bool?>{};
@@ -1292,6 +1314,8 @@ class SettingsProvider extends ChangeNotifier {
     // retired fetch MCP entry is migrated separately by McpProvider.
     _webFetchEnabled = prefs.getBool(webFetchEnabledKey) ?? true;
     _webFetchSource = prefs.getString(webFetchSourceKey) ?? 'local';
+    _browserUseExecutablePath =
+        prefs.getString(browserUseExecutablePathKey) ?? '';
     _webFetchAllowPost = prefs.getBool(webFetchAllowPostKey) ?? false;
     _webFetchAllowPrivateHosts =
         prefs.getBool(webFetchAllowPrivateHostsKey) ?? false;
@@ -4479,6 +4503,7 @@ Synthesize your reasoning and research into a clear final response adapted to th
     copy._chatInputButtonOrder = _chatInputButtonOrder;
     copy._chatInputButtonHidden = _chatInputButtonHidden;
     copy._themeMode = _themeMode;
+    copy._browserUseExecutablePath = _browserUseExecutablePath;
     copy._providerConfigs = _providerConfigs;
     copy._pinnedModels.addAll(_pinnedModels);
     copy._currentModelProvider = _currentModelProvider;

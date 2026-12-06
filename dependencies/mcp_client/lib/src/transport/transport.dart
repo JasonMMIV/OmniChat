@@ -31,20 +31,46 @@ class StdioClientTransport implements ClientTransport {
   final List<StreamSubscription> _processSubscriptions = [];
   final _closeCompleter = Completer<void>();
 
+  /// Kept separately from [_processSubscriptions] so a natural exit can drain
+  /// the pipe before cancelling it.
+  StreamSubscription? _stderrSubscription;
+  Timer? _stderrDrainTimer;
+
   // Message queue for synchronized sending
   final _messageQueue = Queue<String>();
   bool _isSending = false;
 
-  StdioClientTransport._internal(this._process) {
+  // Idempotent cleanup guard: close(), a transport error and a stream closure
+  // can all race. Terminating a process tree twice can kill a PID that the OS
+  // already reused, so the first caller owns cleanup.
+  bool _cleanedUp = false;
+
+  /// Owns process-tree termination (Windows Job Object / taskkill).
+  final FutureOr<void> Function(int pid)? _onProcessTerminate;
+
+  /// Bounded tail of stderr used to explain startup/call failures.
+  static const int _maxStderrChars = 8192;
+  String _stderrTail = '';
+
+  StdioClientTransport._internal(this._process, this._onProcessTerminate) {
     _initialize();
   }
 
-  /// Create a new STDIO transport by spawning a process
+  /// Create a new STDIO transport by spawning a process.
+  ///
+  /// [includeParentEnvironment] is forwarded to [Process.start]; scoped MCP
+  /// sessions pass `false` together with a scrubbed [environment] so no
+  /// ambient secrets reach the child. [onProcessStarted] runs immediately
+  /// after spawn (attach a Job Object / pid registry); [onProcessTerminate]
+  /// runs from `_cleanup()` before the plain `kill()` fallback.
   static Future<StdioClientTransport> create({
     required String command,
     List<String> arguments = const [],
     String? workingDirectory,
     Map<String, String>? environment,
+    bool includeParentEnvironment = true,
+    void Function(Process process)? onProcessStarted,
+    FutureOr<void> Function(int pid)? onProcessTerminate,
   }) async {
     _logger.debug('Starting process: $command ${arguments.join(' ')}');
 
@@ -53,17 +79,33 @@ class StdioClientTransport implements ClientTransport {
       arguments,
       workingDirectory: workingDirectory,
       environment: environment,
+      includeParentEnvironment: includeParentEnvironment,
+      runInShell: false,
     );
 
-    return StdioClientTransport._internal(process);
+    if (onProcessStarted != null) {
+      try {
+        onProcessStarted(process);
+      } catch (e) {
+        _logger.debug('onProcessStarted callback failed: $e');
+      }
+    }
+
+    return StdioClientTransport._internal(process, onProcessTerminate);
   }
+
+  /// Last 8 KB of the child's stderr (diagnostics only; never protocol data).
+  String get recentStderr => _stderrTail;
 
   void _initialize() {
     _logger.debug('Initializing STDIO transport');
 
-    // Process stdout stream and handle messages
+    // Process stdout stream and handle messages. `allowMalformed` is
+    // mandatory on Windows: a cp950/console-code-page line from a server (or
+    // a tool printing non-UTF-8 bytes) must not kill the transport with a
+    // FormatException.
     var stdoutSubscription = _process.stdout
-        .transform(utf8.decoder)
+        .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
         .where((line) => line.isNotEmpty)
         .map((line) {
@@ -100,15 +142,27 @@ class StdioClientTransport implements ClientTransport {
     // Store subscription for cleanup
     _processSubscriptions.add(stdoutSubscription);
 
-    // Log stderr output
-    var stderrSubscription = _process.stderr
-        .transform(utf8.decoder)
+    // Log stderr output and keep a bounded tail for diagnostics.
+    _stderrSubscription = _process.stderr
+        .transform(const Utf8Decoder(allowMalformed: true))
         .transform(const LineSplitter())
-        .listen((line) {
-          _logger.debug('Server stderr: $line');
-        });
-
-    _processSubscriptions.add(stderrSubscription);
+        .listen(
+          (line) {
+            _logger.debug('Server stderr: $line');
+            _appendStderr('$line\n');
+          },
+          onDone: () {
+            _stderrDrainTimer?.cancel();
+            _stderrDrainTimer = null;
+            _stderrSubscription = null;
+          },
+          onError: (Object _) {
+            _stderrDrainTimer?.cancel();
+            _stderrDrainTimer = null;
+            _stderrSubscription = null;
+          },
+          cancelOnError: false,
+        );
 
     // Handle process exit
     _process.exitCode.then((exitCode) {
@@ -130,13 +184,32 @@ class StdioClientTransport implements ClientTransport {
     if (!_closeCompleter.isCompleted) {
       _closeCompleter.complete();
     }
-    _cleanup();
+    // Let stderr drain: `exitCode`/stdout EOF commonly fire before the last
+    // buffered stderr lines are decoded, and a startup crash's real cause is
+    // only on stderr.
+    _cleanup(drainStderr: true);
   }
 
-  void _cleanup() {
-    // Cancel all subscriptions
+  void _appendStderr(String chunk) {
+    if (chunk.isEmpty) return;
+    _stderrTail += chunk;
+    if (_stderrTail.length > _maxStderrChars) {
+      _stderrTail = _stderrTail.substring(
+        _stderrTail.length - _maxStderrChars,
+      );
+    }
+  }
+
+  void _cleanup({bool drainStderr = false}) {
+    if (_cleanedUp) return;
+    _cleanedUp = true;
+
+    // Cancel protocol subscriptions (stdout) always. stderr is handled below
+    // because a natural exit should flush it before cancellation.
     for (var subscription in _processSubscriptions) {
-      subscription.cancel();
+      try {
+        subscription.cancel();
+      } catch (_) {}
     }
     _processSubscriptions.clear();
 
@@ -144,11 +217,71 @@ class StdioClientTransport implements ClientTransport {
       _messageController.close();
     }
 
-    // Ensure the process is terminated
+    // Close stdin first so a healthy child can exit on EOF by itself.
+    try {
+      _process.stdin.close();
+    } catch (_) {}
+
+    final stderrSubscription = _stderrSubscription;
+    _stderrDrainTimer?.cancel();
+    _stderrDrainTimer = null;
+    if (drainStderr && stderrSubscription != null) {
+      // Bounded drain: a detached grandchild could keep the pipe open after
+      // the tree kill; never leak the subscription (or this timer) forever.
+      _stderrDrainTimer = Timer(const Duration(seconds: 2), () {
+        _stderrDrainTimer = null;
+        if (identical(_stderrSubscription, stderrSubscription)) {
+          try {
+            stderrSubscription.cancel();
+          } catch (_) {}
+          _stderrSubscription = null;
+        }
+      });
+    } else {
+      try {
+        stderrSubscription?.cancel();
+      } catch (_) {}
+      _stderrSubscription = null;
+    }
+
+    // Let the owner terminate the whole tree (Windows Job Object /
+    // taskkill /T, POSIX pkill -P). The callback must finish its tree sweep
+    // BEFORE the direct child dies: once the parent exits, POSIX children
+    // reparent and Windows `/T` can no longer find the pid.
+    final onTerminate = _onProcessTerminate;
+    var killDeferred = false;
+    if (onTerminate != null) {
+      try {
+        final result = onTerminate(_process.pid);
+        if (result is Future) {
+          killDeferred = true;
+          var completed = false;
+          // Safety net: even if the callback future never completes (a hung
+          // taskkill/pkill on a wedged OS), the direct child must not survive.
+          final fallback = Timer(const Duration(seconds: 5), () {
+            if (!completed) _killDirectChild();
+          });
+          unawaited(
+            result.whenComplete(() {
+              completed = true;
+              fallback.cancel();
+              _killDirectChild();
+            }).catchError((Object _) {}),
+          );
+        }
+      } catch (e) {
+        _logger.debug('onProcessTerminate callback failed: $e');
+      }
+    }
+
+    if (!killDeferred) _killDirectChild();
+  }
+
+  /// Last-resort kill of the direct child (the callback owns the tree sweep).
+  void _killDirectChild() {
     try {
       _process.kill();
     } catch (e) {
-      // Process might already be terminated
       _logger.debug('Error killing process: $e');
     }
   }
@@ -217,6 +350,9 @@ class StdioClientTransport implements ClientTransport {
   @override
   void close() {
     _logger.debug('Closing StdioClientTransport');
+    if (!_closeCompleter.isCompleted) {
+      _closeCompleter.complete();
+    }
     _cleanup();
   }
 }

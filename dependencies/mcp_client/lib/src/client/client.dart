@@ -22,6 +22,11 @@ class Client {
   /// Timeout for individual requests
   final Duration requestTimeout;
 
+  /// Timeout for the initial `initialize` handshake. Null = [requestTimeout].
+  /// A first `npx` package download can take well over the normal request
+  /// budget; the handshake must not be cut short by it.
+  final Duration? handshakeTimeout;
+
   /// Protocol version this client implements
   final String protocolVersion = McpProtocol.defaultVersion;
 
@@ -87,6 +92,7 @@ class Client {
     required this.version,
     this.capabilities = const ClientCapabilities(),
     this.requestTimeout = const Duration(seconds: 30),
+    this.handshakeTimeout,
   });
 
   /// Connect the client to a transport
@@ -262,11 +268,15 @@ class Client {
       throw McpError('Client is not connected to a transport');
     }
 
-    final response = await _sendRequest('initialize', {
-      'protocolVersion': protocolVersion,
-      'clientInfo': {'name': name, 'version': version},
-      'capabilities': capabilities.toJson(),
-    });
+    final response = await _sendRequest(
+      'initialize',
+      {
+        'protocolVersion': protocolVersion,
+        'clientInfo': {'name': name, 'version': version},
+        'capabilities': capabilities.toJson(),
+      },
+      timeout: handshakeTimeout,
+    );
 
     if (response == null) {
       throw McpError('Failed to initialize: No response from server');
@@ -873,8 +883,9 @@ class Client {
   /// Send a JSON-RPC request
   Future<dynamic> _sendRequest(
     String method,
-    Map<String, dynamic> params,
-  ) async {
+    Map<String, dynamic> params, {
+    Duration? timeout,
+  }) async {
     if (!isConnected) {
       throw McpError('Client is not connected to a transport');
     }
@@ -905,7 +916,7 @@ class Client {
     try {
       // Add timeout for requests
       final result = await completer.future.timeout(
-        requestTimeout,
+        timeout ?? requestTimeout,
         onTimeout: () {
           _requestCompleters.remove(id);
           final error = McpError('Request timed out: $method');

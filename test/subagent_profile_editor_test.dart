@@ -200,6 +200,20 @@ void main() {
     expect(profile.allowedTools, isNot(contains('file_write')));
   });
 
+  testWidgets('a scoped profile shows Chrome DevTools, not No tools', (
+    tester,
+  ) async {
+    final settings = _FakeSettings();
+    await _pumpPage(tester, settings);
+
+    await tester.tap(find.text('Browser Use'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('On-demand built-in tools'), findsOneWidget);
+    expect(find.text('Only Chrome DevTools'), findsOneWidget);
+    expect(find.text('No tools'), findsNothing);
+  });
+
   testWidgets('a deleted provider does not crash the editor and blocks save', (
     tester,
   ) async {

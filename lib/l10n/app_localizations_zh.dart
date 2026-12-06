@@ -5259,6 +5259,54 @@ class AppLocalizationsZh extends AppLocalizations {
       'STDIO · npx @playwright/mcp@latest — 截图、console 错误与点击验证。需要 Node.js 20+。';
 
   @override
+  String get mcpServerEditSheetChromeDevtoolsPreset => 'Chrome DevTools（无头）';
+
+  @override
+  String get mcpServerEditSheetChromeDevtoolsPresetHint =>
+      'STDIO · npx chrome-devtools-mcp@1.15.0 — 无头、隔离运行，支持截图与控制台检查。需要 Node.js 20+。';
+
+  @override
+  String get browserUseEnvironmentTitle => 'Browser Use 运行环境';
+
+  @override
+  String get browserUseStatusChecking => '正在检查 Chrome 与 Node.js…';
+
+  @override
+  String get browserUseStatusReady => '就绪';
+
+  @override
+  String get browserUseStatusMissingBrowser =>
+      '未找到 Chrome / Chromium / Edge。请安装 Google Chrome，或在下方指定浏览器路径。';
+
+  @override
+  String get browserUseStatusMissingNode =>
+      'PATH 中未找到 Node.js 20+（npx）。请先安装 Node.js。';
+
+  @override
+  String get browserUseStatusMissingBoth =>
+      '未找到浏览器（Chrome/Chromium/Edge）与 Node.js（npx）。请先安装两者。';
+
+  @override
+  String get browserUseStatusUnsupported =>
+      'Browser Use 仅支持 Windows、macOS 与 Linux。';
+
+  @override
+  String get browserUseExecutablePathLabel => '自定义浏览器可执行文件（可选）';
+
+  @override
+  String get browserUseExecutablePathHint => '留空则自动检测';
+
+  @override
+  String get browserUseRecheck => '重新检查';
+
+  @override
+  String get browserUseIsolatedNote =>
+      '以 --isolated 无头运行：使用干净的浏览器配置，不含日常 Cookie 或登录状态。适合验证公开网页或本地开发服务器。';
+
+  @override
+  String get browserUseScopedToolsBadge => '按需内置工具：Chrome DevTools MCP';
+
+  @override
   String get mcpTransportOptionStdio => 'STDIO';
 
   @override
@@ -7506,6 +7554,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get subagentProfileToolsNoneShort => '无工具';
 
   @override
+  String get subagentProfileToolsScopedMcp => 'Chrome DevTools';
+
+  @override
   String get subagentProfileToolsAllHint =>
       '允许所有符合条件的子工具（即使开启「只读」，读取与 search_web／web_fetch 等联网工具仍可使用）。';
 
@@ -7514,6 +7565,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get subagentProfileToolsNoneHint => '停用此设定档的所有工具（仅依提示词与继承的上下文进行纯推理）。';
+
+  @override
+  String get subagentProfileToolsScopedOnly => '仅使用 Chrome DevTools';
+
+  @override
+  String get subagentProfileToolsScopedOnlyHint =>
+      '只使用按需的 Chrome DevTools MCP 工具，不附加任何父工具。若还需要工作区上下文，可在下方勾选只读工具。';
 
   @override
   String get subagentProfileToolsCustomEmptyWarning =>
@@ -12755,6 +12813,54 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
       'STDIO · npx @playwright/mcp@latest — 截图、console 错误与点击验证。需要 Node.js 20+。';
 
   @override
+  String get mcpServerEditSheetChromeDevtoolsPreset => 'Chrome DevTools（无头）';
+
+  @override
+  String get mcpServerEditSheetChromeDevtoolsPresetHint =>
+      'STDIO · npx chrome-devtools-mcp@1.15.0 — 无头、隔离运行，支持截图与控制台检查。需要 Node.js 20+。';
+
+  @override
+  String get browserUseEnvironmentTitle => 'Browser Use 运行环境';
+
+  @override
+  String get browserUseStatusChecking => '正在检查 Chrome 与 Node.js…';
+
+  @override
+  String get browserUseStatusReady => '就绪';
+
+  @override
+  String get browserUseStatusMissingBrowser =>
+      '未找到 Chrome / Chromium / Edge。请安装 Google Chrome，或在下方指定浏览器路径。';
+
+  @override
+  String get browserUseStatusMissingNode =>
+      'PATH 中未找到 Node.js 20+（npx）。请先安装 Node.js。';
+
+  @override
+  String get browserUseStatusMissingBoth =>
+      '未找到浏览器（Chrome/Chromium/Edge）与 Node.js（npx）。请先安装两者。';
+
+  @override
+  String get browserUseStatusUnsupported =>
+      'Browser Use 仅支持 Windows、macOS 与 Linux。';
+
+  @override
+  String get browserUseExecutablePathLabel => '自定义浏览器可执行文件（可选）';
+
+  @override
+  String get browserUseExecutablePathHint => '留空则自动检测';
+
+  @override
+  String get browserUseRecheck => '重新检查';
+
+  @override
+  String get browserUseIsolatedNote =>
+      '以 --isolated 无头运行：使用干净的浏览器配置，不含日常 Cookie 或登录状态。适合验证公开网页或本地开发服务器。';
+
+  @override
+  String get browserUseScopedToolsBadge => '按需内置工具：Chrome DevTools MCP';
+
+  @override
   String get mcpTransportOptionStdio => 'STDIO';
 
   @override
@@ -14966,6 +15072,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get subagentProfileToolsNoneShort => '无工具';
 
   @override
+  String get subagentProfileToolsScopedMcp => 'Chrome DevTools';
+
+  @override
   String get subagentProfileToolsAllHint =>
       '允许所有符合条件的子工具（即使开启「只读」，读取与 search_web／web_fetch 等联网工具仍可使用）。';
 
@@ -14974,6 +15083,13 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get subagentProfileToolsNoneHint => '停用此设定档的所有工具（仅依提示词与继承的上下文进行纯推理）。';
+
+  @override
+  String get subagentProfileToolsScopedOnly => '仅使用 Chrome DevTools';
+
+  @override
+  String get subagentProfileToolsScopedOnlyHint =>
+      '只使用按需的 Chrome DevTools MCP 工具，不附加任何父工具。若还需要工作区上下文，可在下方勾选只读工具。';
 
   @override
   String get subagentProfileToolsCustomEmptyWarning =>
@@ -20282,6 +20398,54 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       'STDIO · npx @playwright/mcp@latest — 截圖、console 錯誤與點擊驗證。需要 Node.js 20+。';
 
   @override
+  String get mcpServerEditSheetChromeDevtoolsPreset => 'Chrome DevTools（無頭）';
+
+  @override
+  String get mcpServerEditSheetChromeDevtoolsPresetHint =>
+      'STDIO · npx chrome-devtools-mcp@1.15.0 — 無頭、隔離執行，支援截圖與主控台檢查。需要 Node.js 20+。';
+
+  @override
+  String get browserUseEnvironmentTitle => 'Browser Use 執行環境';
+
+  @override
+  String get browserUseStatusChecking => '正在檢查 Chrome 與 Node.js…';
+
+  @override
+  String get browserUseStatusReady => '就緒';
+
+  @override
+  String get browserUseStatusMissingBrowser =>
+      '未找到 Chrome / Chromium / Edge。請安裝 Google Chrome，或在下方指定瀏覽器路徑。';
+
+  @override
+  String get browserUseStatusMissingNode =>
+      'PATH 中未找到 Node.js 20+（npx）。請先安裝 Node.js。';
+
+  @override
+  String get browserUseStatusMissingBoth =>
+      '未找到瀏覽器（Chrome/Chromium/Edge）與 Node.js（npx）。請先安裝兩者。';
+
+  @override
+  String get browserUseStatusUnsupported =>
+      'Browser Use 僅支援 Windows、macOS 與 Linux。';
+
+  @override
+  String get browserUseExecutablePathLabel => '自訂瀏覽器執行檔（選填）';
+
+  @override
+  String get browserUseExecutablePathHint => '留空則自動偵測';
+
+  @override
+  String get browserUseRecheck => '重新檢查';
+
+  @override
+  String get browserUseIsolatedNote =>
+      '以 --isolated 無頭執行：使用乾淨的瀏覽器設定，不含日常 Cookie 或登入狀態。適合驗證公開網頁或本機開發伺服器。';
+
+  @override
+  String get browserUseScopedToolsBadge => '按需內建工具：Chrome DevTools MCP';
+
+  @override
   String get mcpTransportOptionStdio => 'STDIO';
 
   @override
@@ -22525,6 +22689,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get subagentProfileToolsNoneShort => '無工具';
 
   @override
+  String get subagentProfileToolsScopedMcp => 'Chrome DevTools';
+
+  @override
   String get subagentProfileToolsAllHint =>
       '允許所有符合條件的子工具（即使開啟「唯讀」，讀取與 search_web／web_fetch 等聯網工具仍可使用）。';
 
@@ -22533,6 +22700,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get subagentProfileToolsNoneHint => '停用此設定檔的所有工具（僅依提示詞與繼承的上下文進行純推理）。';
+
+  @override
+  String get subagentProfileToolsScopedOnly => '僅使用 Chrome DevTools';
+
+  @override
+  String get subagentProfileToolsScopedOnlyHint =>
+      '只使用按需的 Chrome DevTools MCP 工具，不附加任何父工具。若還需要工作區脈絡，可在下方勾選唯讀工具。';
 
   @override
   String get subagentProfileToolsCustomEmptyWarning =>

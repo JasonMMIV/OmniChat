@@ -9993,6 +9993,90 @@ abstract class AppLocalizations {
   /// **'STDIO · npx @playwright/mcp@latest — screenshots, console errors and click checks. Requires Node.js 20+.'**
   String get mcpServerEditSheetPlaywrightPresetHint;
 
+  /// No description provided for @mcpServerEditSheetChromeDevtoolsPreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Chrome DevTools (Headless)'**
+  String get mcpServerEditSheetChromeDevtoolsPreset;
+
+  /// No description provided for @mcpServerEditSheetChromeDevtoolsPresetHint.
+  ///
+  /// In en, this message translates to:
+  /// **'STDIO · npx chrome-devtools-mcp@1.15.0 — headless, isolated, screenshots and console checks. Requires Node.js 20+.'**
+  String get mcpServerEditSheetChromeDevtoolsPresetHint;
+
+  /// No description provided for @browserUseEnvironmentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Browser Use environment'**
+  String get browserUseEnvironmentTitle;
+
+  /// No description provided for @browserUseStatusChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking Chrome and Node.js…'**
+  String get browserUseStatusChecking;
+
+  /// No description provided for @browserUseStatusReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get browserUseStatusReady;
+
+  /// No description provided for @browserUseStatusMissingBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'No Chrome / Chromium / Edge installation was found. Install Google Chrome, or set a browser executable below.'**
+  String get browserUseStatusMissingBrowser;
+
+  /// No description provided for @browserUseStatusMissingNode.
+  ///
+  /// In en, this message translates to:
+  /// **'Node.js 20+ (npx) was not found on PATH. Install Node.js first.'**
+  String get browserUseStatusMissingNode;
+
+  /// No description provided for @browserUseStatusMissingBoth.
+  ///
+  /// In en, this message translates to:
+  /// **'Neither a browser (Chrome/Chromium/Edge) nor Node.js (npx) was found. Install both first.'**
+  String get browserUseStatusMissingBoth;
+
+  /// No description provided for @browserUseStatusUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Browser Use is only available on Windows, macOS and Linux.'**
+  String get browserUseStatusUnsupported;
+
+  /// No description provided for @browserUseExecutablePathLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom browser executable (optional)'**
+  String get browserUseExecutablePathLabel;
+
+  /// No description provided for @browserUseExecutablePathHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-detect when empty'**
+  String get browserUseExecutablePathHint;
+
+  /// No description provided for @browserUseRecheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Recheck'**
+  String get browserUseRecheck;
+
+  /// No description provided for @browserUseIsolatedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs headless with --isolated: a clean browser profile with no everyday cookies or logins. Best for public pages or a local dev server.'**
+  String get browserUseIsolatedNote;
+
+  /// No description provided for @browserUseScopedToolsBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'On-demand built-in tools: Chrome DevTools MCP'**
+  String get browserUseScopedToolsBadge;
+
   /// No description provided for @mcpTransportOptionStdio.
   ///
   /// In en, this message translates to:
@@ -14229,6 +14313,12 @@ abstract class AppLocalizations {
   /// **'No tools'**
   String get subagentProfileToolsNoneShort;
 
+  /// No description provided for @subagentProfileToolsScopedMcp.
+  ///
+  /// In en, this message translates to:
+  /// **'Chrome DevTools'**
+  String get subagentProfileToolsScopedMcp;
+
   /// No description provided for @subagentProfileToolsAllHint.
   ///
   /// In en, this message translates to:
@@ -14246,6 +14336,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Disables all tools for this profile (pure reasoning from the prompt and inherited context).'**
   String get subagentProfileToolsNoneHint;
+
+  /// No description provided for @subagentProfileToolsScopedOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only Chrome DevTools'**
+  String get subagentProfileToolsScopedOnly;
+
+  /// No description provided for @subagentProfileToolsScopedOnlyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Uses the on-demand Chrome DevTools MCP tools only; no parent tools are added. Tick read-only tools below if you also want workspace context.'**
+  String get subagentProfileToolsScopedOnlyHint;
 
   /// No description provided for @subagentProfileToolsCustomEmptyWarning.
   ///

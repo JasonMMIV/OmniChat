@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../../core/services/haptics.dart';
 import '../../../icons/lucide_adapter.dart';
 import '../../../core/providers/mcp_provider.dart';
+import '../../../core/services/mcp/chrome_devtools_mcp_spec.dart';
 import '../../../core/services/mcp/playwright_mcp_preset.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../utils/platform_utils.dart';
@@ -243,7 +244,7 @@ class _McpServerEditSheetState extends State<_McpServerEditSheet> with SingleTic
             ),
           ])
         else ...[
-          // P3-1: one-tap Playwright preset (desktop only).
+          // P3-1 + Phase 2: one-tap browser QA presets (desktop only).
           if (!isEdit && PlatformUtils.isDesktop) ...[
             IosTileButton(
               icon: Lucide.Play,
@@ -254,6 +255,18 @@ class _McpServerEditSheetState extends State<_McpServerEditSheet> with SingleTic
             const SizedBox(height: 6),
             Text(
               l10n.mcpServerEditSheetPlaywrightPresetHint,
+              style: TextStyle(fontSize: 12, color: cs.onSurface.withOpacity(0.6)),
+            ),
+            const SizedBox(height: 10),
+            IosTileButton(
+              icon: Lucide.Globe,
+              label: l10n.mcpServerEditSheetChromeDevtoolsPreset,
+              backgroundColor: cs.secondaryContainer,
+              onTap: _applyChromeDevToolsPreset,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              l10n.mcpServerEditSheetChromeDevtoolsPresetHint,
               style: TextStyle(fontSize: 12, color: cs.onSurface.withOpacity(0.6)),
             ),
             const SizedBox(height: 10),
@@ -376,6 +389,19 @@ class _McpServerEditSheetState extends State<_McpServerEditSheet> with SingleTic
       _nameCtrl.text = PlaywrightMcpPreset.serverName;
       _commandCtrl.text = spec.command;
       _argsCtrl.text = spec.args.join(' ');
+    });
+  }
+
+  /// Phase 2: one-tap pinned `chrome-devtools-mcp@1.15.0` preset for advanced
+  /// users who want the browser tools on the MAIN agent (the built-in
+  /// `browser_use` subagent creates its own isolated session instead).
+  void _applyChromeDevToolsPreset() {
+    final spec = ChromeDevToolsMcpSpec.buildLaunchSpec();
+    setState(() {
+      _transport = McpTransportType.stdio;
+      _nameCtrl.text = ChromeDevToolsMcpSpec.serverName;
+      _commandCtrl.text = spec.command;
+      _argsCtrl.text = spec.arguments.join(' ');
     });
   }
 

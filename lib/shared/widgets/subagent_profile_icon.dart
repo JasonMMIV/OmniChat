@@ -12,6 +12,17 @@ String subagentProfileToolsSummary(
   SubagentProfile profile,
 ) {
   final allowed = profile.allowedTools;
+  // A scoped profile owns an on-demand MCP preset (`chrome_devtools__*`).
+  // Showing "No tools" for `browser_use` would be actively misleading — the
+  // parent model decides whether to delegate from this summary.
+  if (profile.hasScopedMcp) {
+    final scoped = l10n.subagentProfileToolsScopedMcp;
+    if (allowed == null) {
+      return '$scoped · ${l10n.subagentProfileToolsAll}';
+    }
+    if (allowed.isEmpty) return scoped;
+    return '$scoped + ${allowed.length}';
+  }
   if (allowed == null) return l10n.subagentProfileToolsAll;
   if (allowed.isEmpty) return l10n.subagentProfileToolsNoneShort;
   return l10n.subagentProfileToolsCount('${allowed.length}');
@@ -34,6 +45,8 @@ IconData subagentProfileIcon(String id) {
       return Lucide.UserRoundSearch;
     case 'coder':
       return Lucide.Code;
+    case 'browser_use':
+      return Lucide.Globe;
     default:
       return Lucide.ContactRound;
   }

@@ -5,6 +5,8 @@ import 'package:window_manager/window_manager.dart';
 
 import '../core/services/background/background_run_labels.dart';
 import '../core/services/background/background_run_monitor.dart';
+import '../core/services/mcp/scoped_mcp_pool.dart';
+import '../core/services/mcp/stdio_process_guard.dart';
 import '../l10n/app_localizations.dart';
 
 /// Desktop tray + window close behaviour controller.
@@ -200,8 +202,21 @@ class DesktopTrayController with TrayListener, WindowListener {
     } catch (_) {}
   }
 
+  /// Phase 2 §3.3: tear down every scoped MCP connection and its process tree
+  /// BEFORE the window is destroyed. `windowManager.destroy()` exits the Dart
+  /// isolate, so this must be awaited first or node/Chrome survive the app.
+  Future<void> _shutdownMcpProcesses() async {
+    try {
+      await ScopedMcpPool.instance.disposeAll();
+    } catch (_) {}
+    try {
+      await StdioProcessGuard.instance.disposeAll();
+    } catch (_) {}
+  }
+
   Future<void> _exitApp() async {
     if (!_isDesktop) return;
+    await _shutdownMcpProcesses();
     try {
       // On Windows we may have `preventClose` enabled to support
       // "close to tray". Temporarily disable it and send a normal
@@ -265,7 +280,13 @@ class DesktopTrayController with TrayListener, WindowListener {
     if (!_isDesktop) return;
     // Only intercept close when user enabled minimize-to-tray.
     final shouldIntercept = _showTraySetting && _minimizeToTrayOnClose;
-    if (!shouldIntercept) return;
+    if (!shouldIntercept) {
+      // Real close: the isolate is about to end, so sweep MCP process trees
+      // now. (With minimize-to-tray the app keeps running and the 20-minute
+      // pool reaper + browser `--idle-timeout 15m` handle cleanup.)
+      await _shutdownMcpProcesses();
+      return;
+    }
     try {
       final isPreventClose = await windowManager.isPreventClose();
       if (!isPreventClose) return;

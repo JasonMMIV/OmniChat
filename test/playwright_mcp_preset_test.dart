@@ -100,6 +100,30 @@ void main() {
       );
       expect(msg, contains('the configured command'));
     });
+
+    test('a Chrome launch failure on stderr gets its own guidance', () {
+      final msg = McpStdioDiagnostics.describeConnectError(
+        Exception('handshake failed'),
+        command: 'cmd',
+        stderr:
+            'Error: Could not find Chrome (ver. 143.0.7499.4). This can occur '
+            'if either the executable is not installed or the location is '
+            'incorrect.',
+      );
+      expect(msg, contains('No compatible Chrome'));
+      expect(msg, contains('Server stderr:'));
+      expect(msg, contains('Could not find Chrome'));
+    });
+
+    test('the stderr tail is clipped to 512 characters', () {
+      final long = 'x' * 2000;
+      final msg = McpStdioDiagnostics.describeConnectError(
+        Exception('failed'),
+        stderr: long,
+      );
+      expect(msg, contains('…'));
+      expect(msg.length, lessThan(2000));
+    });
   });
 
   /// Locks the exact copyWith call the STDIO save path in the server edit

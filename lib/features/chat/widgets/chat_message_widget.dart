@@ -3379,6 +3379,7 @@ class ToolUIPart {
     String? argumentsPreview,
     Map<String, dynamic>? imageSend,
     Map<String, dynamic>? subagentTrace,
+    String? imagePath,
     bool? approvalExecuting,
   }) {
     return ToolUIPart(
@@ -3397,7 +3398,7 @@ class ToolUIPart {
       diffAdded: diffAdded,
       diffRemoved: diffRemoved,
       diffText: diffText,
-      imagePath: imagePath,
+      imagePath: imagePath ?? this.imagePath,
       imageSend: imageSend ?? this.imageSend,
       subagentTrace: subagentTrace ?? this.subagentTrace,
       approvalExecuting: approvalExecuting ?? this.approvalExecuting,

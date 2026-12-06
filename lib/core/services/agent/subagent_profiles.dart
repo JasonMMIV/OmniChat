@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 // Named subagent profiles (docs/子代理P0-P1修正實作計畫.md P1-1).
 //
 // A profile is the *governance* layer of a helper run: a stable id, the
@@ -231,6 +233,9 @@ class SubagentProfile {
     this.maxSteps,
     this.tokenBudget,
     this.builtIn = false,
+    this.scopedMcpPresetId,
+    this.scopedToolPrefixes = const <String>{},
+    this.desktopOnly = false,
   });
 
   final String id;
@@ -262,12 +267,40 @@ class SubagentProfile {
   /// Built-ins are always present (may be replaced by the same id).
   final bool builtIn;
 
+  /// On-demand MCP preset this profile owns (`chrome_devtools` for
+  /// `browser_use`). Null = the profile uses only parent tools. Scoped
+  /// sessions are never written to `mcp_servers_v1`.
+  final String? scopedMcpPresetId;
+
+  /// Tool-name prefixes the scoped session exposes (`chrome_devtools__`).
+  /// These are allowed by [permits] without being listed in [allowedTools],
+  /// which is what lets a profile have `allowedTools: {}` (no parent tools)
+  /// while still driving the browser.
+  final Set<String> scopedToolPrefixes;
+
+  /// Desktop-only profiles are hidden from the model, `@` autocomplete,
+  /// Add-ons and the settings list on Android/iOS. The stored JSON is still
+  /// restored on another platform so a backup round-trip loses nothing.
+  final bool desktopOnly;
+
+  /// True when this profile owns an on-demand MCP preset.
+  bool get hasScopedMcp => (scopedMcpPresetId ?? '').trim().isNotEmpty;
+
   /// True when the profile follows the conversation's model.
   bool get followsConversationModel =>
       (providerKey ?? '').trim().isEmpty || (modelId ?? '').trim().isEmpty;
 
   /// Whether [toolName] may execute under this profile.
+  ///
+  /// Scoped prefixes are checked FIRST: a scoped profile intentionally has an
+  /// empty/no parent allowlist, so the normal allowlist branch would refuse
+  /// `chrome_devtools__*`. Read-only still wins over a prefix (defense in
+  /// depth, even though scoped profiles force `readOnlyEffective = false`).
   bool permits(String toolName) {
+    if (scopedToolPrefixes.any(toolName.startsWith)) {
+      if (readOnly && subagentWriteToolNames.contains(toolName)) return false;
+      return true;
+    }
     final allow = allowedTools;
     if (allow != null && !allow.contains(toolName)) return false;
     if (readOnly && subagentWriteToolNames.contains(toolName)) return false;
@@ -287,6 +320,9 @@ class SubagentProfile {
     int? maxSteps,
     int? tokenBudget,
     bool? builtIn,
+    String? scopedMcpPresetId,
+    Set<String>? scopedToolPrefixes,
+    bool? desktopOnly,
     bool clearModel = false,
     bool clearMaxSteps = false,
     bool clearTokenBudget = false,
@@ -307,6 +343,9 @@ class SubagentProfile {
       maxSteps: clearMaxSteps ? null : (maxSteps ?? this.maxSteps),
       tokenBudget: clearTokenBudget ? null : (tokenBudget ?? this.tokenBudget),
       builtIn: builtIn ?? this.builtIn,
+      scopedMcpPresetId: scopedMcpPresetId ?? this.scopedMcpPresetId,
+      scopedToolPrefixes: scopedToolPrefixes ?? this.scopedToolPrefixes,
+      desktopOnly: desktopOnly ?? this.desktopOnly,
     );
   }
 
@@ -324,6 +363,13 @@ class SubagentProfile {
     if (modelId != null && modelId!.trim().isNotEmpty) 'modelId': modelId,
     if (maxSteps != null) 'maxSteps': maxSteps,
     if (tokenBudget != null) 'tokenBudget': tokenBudget,
+    // Scoped fields ride along so a restored custom profile keeps working;
+    // built-ins re-read them from the registry on load.
+    if ((scopedMcpPresetId ?? '').trim().isNotEmpty)
+      'scopedMcpPresetId': scopedMcpPresetId,
+    if (scopedToolPrefixes.isNotEmpty)
+      'scopedToolPrefixes': scopedToolPrefixes.toList(growable: false),
+    if (desktopOnly) 'desktopOnly': true,
   };
 
   /// Fail-open parse: a malformed profile is skipped by the caller, never
@@ -370,6 +416,19 @@ class SubagentProfile {
     }
 
     final isBuiltIn = SubagentProfiles.builtInIds.contains(id);
+    // Built-ins are authority for the scoped wiring: an older stored JSON
+    // (from before these fields existed) must still load a working
+    // `browser_use`, and a hand-edited file must not silently re-point a
+    // built-in at another preset.
+    final builtInDefault = isBuiltIn ? SubagentProfiles.builtIn(id) : null;
+    final parsedScopedPreset =
+        (map['scopedMcpPresetId'] ?? '').toString().trim();
+    final rawPrefixes = map['scopedToolPrefixes'];
+    final parsedPrefixes = <String>{
+      if (rawPrefixes is List)
+        for (final item in rawPrefixes)
+          if (item.toString().trim().isNotEmpty) item.toString().trim(),
+    };
     final SubagentContextMode contextMode;
     if (map.containsKey('contextMode')) {
       contextMode =
@@ -394,6 +453,15 @@ class SubagentProfile {
       maxSteps: positiveInt(map['maxSteps']),
       tokenBudget: positiveInt(map['tokenBudget']),
       builtIn: isBuiltIn,
+      scopedMcpPresetId: builtInDefault != null
+          ? builtInDefault.scopedMcpPresetId
+          : (parsedScopedPreset.isEmpty ? null : parsedScopedPreset),
+      scopedToolPrefixes: builtInDefault != null
+          ? builtInDefault.scopedToolPrefixes
+          : parsedPrefixes,
+      desktopOnly: builtInDefault != null
+          ? builtInDefault.desktopOnly
+          : map['desktopOnly'] == true,
     );
   }
 }
@@ -492,6 +560,70 @@ abstract final class SubagentProfiles {
           'before reporting.',
       builtIn: true,
     ),
+    SubagentProfile(
+      id: 'browser_use',
+      name: 'Browser Use',
+      description:
+          'Drive a headless Chrome: click, fill forms, verify pages and read '
+          'console errors (desktop only).',
+      instructions:
+          'You are the Browser Use helper. You drive a real headless Chrome '
+          'through Chrome DevTools MCP tools whose names start with '
+          '`chrome_devtools__`. Keep the run short and verify what you report.\n'
+          '\n'
+          'WORKFLOW\n'
+          '1. Call `chrome_devtools__new_page` with the target URL and a UNIQUE '
+          '`isolatedContext` string (use the task slug). Never reuse a context '
+          'name across tasks. If the returned page id is unclear, call '
+          '`list_pages`.\n'
+          '2. Call `take_snapshot` to inspect the page. Interactive elements '
+          'get a `uid`; pass that uid to `click` / `fill` / `hover` / `drag`. '
+          'A snapshot goes stale after navigation or a DOM change, so take a '
+          'fresh one when an element is missing.\n'
+          '3. Every page-scoped tool requires a NUMERIC `pageId` from '
+          '`new_page` / `list_pages`. `press_key` takes `pageId` + `key` only '
+          '(there is no uid).\n'
+          '4. Prefer `includeSnapshot: true` on click/fill so the result is '
+          'visible without another round. Use `fill_form` for several inputs, '
+          '`wait_for` for async UI, and `handle_dialog` when a dialog blocks.\n'
+          '5. Use `evaluate_script` only for read-only checks (counts, computed '
+          'styles, scroll position). Do not script what a tool already does, '
+          'and never write files.\n'
+          '6. Take a screenshot ONLY when visual appearance matters (layout, '
+          'colors, images). Text snapshots are cheaper.\n'
+          '7. Before reporting a page as OK, call `list_console_messages` and '
+          'quote any error text with its source.\n'
+          '8. Before `close_page`, record `finalUrl` and `finalPageTitle` '
+          '(from `evaluate_script` location.href / document.title or the last '
+          'navigate result), then close the page.\n'
+          '\n'
+          'FAILURE POLICY - FAIL FAST\n'
+          '- If a tool returns an error, the connection is lost, or Chrome '
+          'cannot start: STOP and report the exact tool name and error. Never '
+          'launch a browser yourself, never use shell/file tools, and never '
+          'hand-write CDP or Playwright scripts.\n'
+          '- If a target disappeared (stale uid, closed page): take a fresh '
+          'snapshot or `list_pages` and retry once; if it still fails, report '
+          'it.\n'
+          '- The browser starts with `--isolated`: a clean profile with no user '
+          'cookies or logins. If the page requires a login, say so and stop.\n'
+          '\n'
+          'REPORT (final answer, under 400 words)\n'
+          '- finalUrl, finalPageTitle, and what you did (clicks / fills).\n'
+          '- PASS/FAIL per checked item, with the expected vs actual text.\n'
+          '- Console errors (exact text) and failed network requests, if any.\n'
+          '- Screenshot path(s) you took, if any.\n'
+          '- Anything you could not verify.',
+      // No parent tools: the only permitted tools are the scoped
+      // `chrome_devtools__*` family (allowed by scopedToolPrefixes). Users may
+      // still add read-only file tools in the editor if they want context.
+      allowedTools: <String>{},
+      maxSteps: 16,
+      builtIn: true,
+      scopedMcpPresetId: 'chrome_devtools',
+      scopedToolPrefixes: <String>{'chrome_devtools__'},
+      desktopOnly: true,
+    ),
   ];
 
   static final Set<String> builtInIds = <String>{
@@ -512,9 +644,25 @@ abstract final class SubagentProfiles {
     for (final p in stored) {
       if (!isValidId(p.id)) continue;
       if (!byId.containsKey(p.id)) order.add(p.id);
-      byId[p.id] = byId.containsKey(p.id) && builtInIds.contains(p.id)
-          ? p.copyWith(builtIn: true)
-          : p;
+      if (builtInIds.contains(p.id)) {
+        // A stored override may predate the scoped fields (or hand-built from
+        // a caller). Built-ins are authority for the scoped wiring, so merge
+        // it back instead of letting `copyWith(builtIn: true)` wipe it (B6).
+        final base = builtIn(p.id);
+        final storedPreset = (p.scopedMcpPresetId ?? '').trim();
+        byId[p.id] = p.copyWith(
+          builtIn: true,
+          scopedMcpPresetId: storedPreset.isEmpty
+              ? base.scopedMcpPresetId
+              : p.scopedMcpPresetId,
+          scopedToolPrefixes: p.scopedToolPrefixes.isEmpty
+              ? base.scopedToolPrefixes
+              : p.scopedToolPrefixes,
+          desktopOnly: p.desktopOnly || base.desktopOnly,
+        );
+      } else {
+        byId[p.id] = p;
+      }
       if (order.length >= maxProfiles) break;
     }
     return <SubagentProfile>[
@@ -542,6 +690,32 @@ abstract final class SubagentProfiles {
 
   static List<String> availableIds(Iterable<SubagentProfile> profiles) =>
       <String>[for (final p in profiles) p.id];
+
+  /// Platform visibility filter.
+  ///
+  /// Desktop-only profiles (`browser_use`) must never reach the model, the
+  /// `@` autocomplete, the Add-ons menu or the settings list on Android/iOS,
+  /// while the stored JSON keeps them so a backup restore on a desktop still
+  /// has the profile. [isDesktop] is injectable for tests.
+  static List<SubagentProfile> visibleForPlatform(
+    Iterable<SubagentProfile> profiles, {
+    bool? isDesktop,
+  }) {
+    final desktop = isDesktop ?? _isDesktopProcess();
+    if (desktop) return List<SubagentProfile>.of(profiles);
+    return <SubagentProfile>[
+      for (final profile in profiles)
+        if (!profile.desktopOnly) profile,
+    ];
+  }
+
+  static bool _isDesktopProcess() {
+    try {
+      return Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+    } catch (_) {
+      return false;
+    }
+  }
 
   /// Validation shared by the settings setter and the editor. Returns a
   /// localized-key-friendly error code, or null when valid.
