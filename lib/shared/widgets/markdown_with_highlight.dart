@@ -1474,8 +1474,8 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
                                       child: Tooltip(
                                         message: AppLocalizations.of(context)!.codeBlockPreviewButton,
                                         child: Padding(
-                                          padding: const EdgeInsets.all(6),
-                                          child: Icon(Lucide.Eye, size: 14, color: cs.onSurface.withOpacity(0.6)),
+                                          padding: const EdgeInsets.all(8),
+                                          child: Icon(Lucide.Eye, size: 16, color: cs.onSurface.withOpacity(0.6)),
                                         ),
                                       ),
                                     ),
@@ -1502,19 +1502,22 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
                                     child: Tooltip(
                                       message: AppLocalizations.of(context)!.shareProviderSheetCopyButton,
                                       child: Padding(
-                                        padding: const EdgeInsets.all(6),
-                                        child: Icon(Lucide.Copy, size: 14, color: cs.onSurface.withOpacity(0.6)),
+                                        padding: const EdgeInsets.all(8),
+                                        child: Icon(Lucide.Copy, size: 16, color: cs.onSurface.withOpacity(0.6)),
                                       ),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            AnimatedRotation(
-                              turns: _expanded ? 0.25 : 0.0, // right -> down
-                              duration: const Duration(milliseconds: 180),
-                              curve: Curves.easeOutCubic,
-                              child: Icon(Lucide.ChevronRight, size: 16, color: cs.onSurface.withOpacity(0.7)),
+                            Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: AnimatedRotation(
+                                turns: _expanded ? 0.25 : 0.0, // right -> down
+                                duration: const Duration(milliseconds: 180),
+                                curve: Curves.easeOutCubic,
+                                child: Icon(Lucide.ChevronRight, size: 16, color: cs.onSurface.withOpacity(0.7)),
+                              ),
                             ),
                           ],
                         ),
@@ -2273,8 +2276,8 @@ class _MermaidBlockState extends State<_MermaidBlock> {
                               child: Tooltip(
                                 message: l10n.shareProviderSheetCopyButton,
                                 child: Padding(
-                                  padding: const EdgeInsets.all(6),
-                                  child: Icon(Lucide.Copy, size: 14, color: cs.onSurface.withValues(alpha: 0.6)),
+                                  padding: const EdgeInsets.all(8),
+                                  child: Icon(Lucide.Copy, size: 16, color: cs.onSurface.withValues(alpha: 0.6)),
                                 ),
                               ),
                             ),
@@ -2294,8 +2297,8 @@ class _MermaidBlockState extends State<_MermaidBlock> {
                                 child: Tooltip(
                                   message: l10n.codeBlockDownloadButton,
                                   child: Padding(
-                                    padding: const EdgeInsets.all(6),
-                                    child: Icon(Lucide.Download, size: 14, color: cs.onSurface.withValues(alpha: 0.6)),
+                                    padding: const EdgeInsets.all(8),
+                                    child: Icon(Lucide.Download, size: 16, color: cs.onSurface.withValues(alpha: 0.6)),
                                   ),
                                 ),
                               ),
@@ -2313,7 +2316,7 @@ class _MermaidBlockState extends State<_MermaidBlock> {
                         overlayColor: Platform.isIOS ? const MaterialStatePropertyAll(Colors.transparent) : null,
                         borderRadius: BorderRadius.circular(6),
                         child: Padding(
-                          padding: const EdgeInsets.all(6),
+                          padding: const EdgeInsets.all(8),
                           child: AnimatedRotation(
                             turns: _expanded ? 0.25 : 0.0,
                             duration: const Duration(milliseconds: 180),
@@ -3028,8 +3031,8 @@ class _MarkdownTableToolbar extends StatelessWidget {
                 child: Tooltip(
                   message: l10n.shareProviderSheetCopyButton,
                   child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Icon(Lucide.Copy, size: 14, color: cs.onSurface.withOpacity(0.6)),
+                    padding: const EdgeInsets.all(8),
+                    child: Icon(Lucide.Copy, size: 16, color: cs.onSurface.withOpacity(0.6)),
                   ),
                 ),
               ),

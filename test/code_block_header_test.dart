@@ -71,6 +71,31 @@ void main() {
     }
   });
 
+  testWidgets('code block header actions keep a 32px tappable box', (
+    tester,
+  ) async {
+    final sp = await _loadedProvider();
+    // html fences show the preview action alongside download + copy.
+    await _pumpMd(tester, sp, '```html\n<div>x</div>\n```');
+
+    // Regression: the header actions keep a 32px tappable box around a 16px
+    // glyph. A previous redesign shrank them to 26x26.
+    const actions = <String, IconData>{
+      'preview': Lucide.Eye,
+      'download': Lucide.Download,
+      'copy': Lucide.Copy,
+    };
+    actions.forEach((name, icon) {
+      expect(tester.getSize(find.byIcon(icon)), const Size(16, 16));
+      final button = tester.getSize(
+        find
+            .ancestor(of: find.byIcon(icon), matching: find.byType(InkWell))
+            .first,
+      );
+      expect(button, const Size(32, 32), reason: '$name must stay 32x32');
+    });
+  });
+
   testWidgets('the fallback code block label follows the app locale', (
     tester,
   ) async {
