@@ -1230,7 +1230,6 @@
     }
   },
   "chatMessageWidgetNoResultYet": "Waiting",
-  "chatMessageWidgetLoadResult": "Tap to load result",
   "chatMessageWidgetLoadResultFailed": "Could not load the tool result.",
   "chatMessageWidgetArguments": "Args",
   "chatMessageWidgetResult": "Result",

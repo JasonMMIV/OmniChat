@@ -247,6 +247,31 @@ class StreamController {
     streamingContentNotifier.notifyToolPartsUpdated(messageId);
   }
 
+  /// Writes a lazily loaded detail back into the in-memory timeline part.
+  ///
+  /// The SQLite row remains the source of truth; this only avoids re-reading
+  /// arguments/content/diff on the next expand in the same session. Returns
+  /// true when a matching part was found.
+  bool applyToolDetail(
+    String messageId,
+    String toolCallId,
+    Map<String, dynamic> detail,
+  ) {
+    final id = toolCallId.trim();
+    if (id.isEmpty) return false;
+    final current = _toolParts[messageId];
+    if (current == null || current.isEmpty) return false;
+    final parts = List<ToolUIPart>.of(current);
+    for (var i = 0; i < parts.length; i++) {
+      if (parts[i].id != id) continue;
+      parts[i] = parts[i].withLoadedDetail(detail);
+      _toolParts[messageId] = dedupeToolPartsList(parts);
+      streamingContentNotifier.notifyToolPartsUpdated(messageId);
+      return true;
+    }
+    return false;
+  }
+
   /// Appends an already-finished tool part (no stream round involved) and
   /// notifies the tool-card listeners. Used by the Phase 3 user-initiated
   /// plan clear, which records a completed `write_todos(todos: [])` event.

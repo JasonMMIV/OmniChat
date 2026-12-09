@@ -828,7 +828,6 @@
   "chatMessageWidgetToolCall": "调用工具: {name}",
   "chatMessageWidgetToolResult": "调用工具: {name}",
   "chatMessageWidgetNoResultYet": "（暂无结果）",
-  "chatMessageWidgetLoadResult": "点击加载结果",
   "chatMessageWidgetLoadResultFailed": "无法加载工具结果。",
   "chatMessageWidgetArguments": "参数",
   "chatMessageWidgetResult": "结果",

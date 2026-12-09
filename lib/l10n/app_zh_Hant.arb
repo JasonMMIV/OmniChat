@@ -874,7 +874,6 @@
   "chatMessageWidgetToolCall": "呼叫工具: {name}",
   "chatMessageWidgetToolResult": "呼叫工具: {name}",
   "chatMessageWidgetNoResultYet": "（暫無結果）",
-  "chatMessageWidgetLoadResult": "點擊載入結果",
   "chatMessageWidgetLoadResultFailed": "無法載入工具結果。",
   "chatMessageWidgetArguments": "參數",
   "chatMessageWidgetResult": "結果",

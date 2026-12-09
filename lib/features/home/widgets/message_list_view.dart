@@ -115,6 +115,7 @@ class MessageListView extends StatelessWidget {
     this.buildPinnedStreamingIndicator,
     this.onSubmitAskUserAnswer,
     this.onResolveApproval,
+    this.onToolDetailLoaded,
     this.onContinueSubagent,
   });
 
@@ -196,6 +197,15 @@ class MessageListView extends StatelessWidget {
     required bool approve,
   })?
   onResolveApproval;
+
+  /// Writes a lazily loaded tool detail back into the timeline part so the
+  /// next expand can reuse the in-memory arguments/body/diff.
+  final void Function(
+    String assistantMessageId,
+    String toolCallId,
+    Map<String, dynamic> detail,
+  )?
+  onToolDetailLoaded;
 
   /// Direct `@profile` result card: Continue pre-fills the composer and keeps
   /// the helper session id for the next send.
@@ -893,6 +903,7 @@ class MessageListView extends StatelessWidget {
           : null,
       onSubmitAskUserAnswer: onSubmitAskUserAnswer,
       onResolveApproval: onResolveApproval,
+      onToolDetailLoaded: onToolDetailLoaded,
       onContinueSubagent: onContinueSubagent,
       onToggleProcessGroup: message.role == 'assistant'
           ? (open, forcedOpen) =>

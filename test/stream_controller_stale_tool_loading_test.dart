@@ -140,8 +140,7 @@ void main() {
   test('eager pending approval content does not show the loading spinner', () {
     final c = controller();
     final message = assistant(streaming: true);
-    final approvalJson =
-        '{"type":"approval_required","tool":"file_write"}';
+    final approvalJson = '{"type":"approval_required","tool":"file_write"}';
     final summaries = <ToolPartSummary>[
       ToolPartSummary(
         partId: 0,
@@ -172,4 +171,151 @@ void main() {
     expect(part.content, approvalJson);
     expect(part.status, kPartStatusPending);
   });
+
+  test('lazy detail write-back caches the body and marks the part loaded', () {
+    final c = controller();
+    final message = assistant(streaming: false);
+    c.restoreMessageUiState(
+      message,
+      getToolPartSummariesFromDb: (_) => <ToolPartSummary>[
+        ToolPartSummary(
+          partId: 0,
+          messageId: message.id,
+          ordinal: 0,
+          toolCallId: 'read',
+          toolName: 'file_read',
+          approvalState: kApprovalAuto,
+          status: kPartStatusCompleted,
+          contentLengthChars: 4,
+          argumentsLengthChars: 24,
+          argumentsPreview: '{"path":"a.txt"}',
+          updatedAt: DateTime(2026),
+          eagerContent: null,
+          eagerArgumentsJson: null,
+        ),
+      ],
+      getGeminiThoughtSigFromDb: (_) => null,
+    );
+
+    final applied = c.applyToolDetail(message.id, 'read', <String, dynamic>{
+      'arguments': <String, dynamic>{'path': 'a.txt', 'limit': 50},
+      'content': 'hello',
+      'diffText': '@@ -1 +1 @@\n-a\n+b',
+      'imagePath': '/tmp/out.png',
+      'imageSend': <String, dynamic>{'state': 'attached'},
+    });
+
+    expect(applied, isTrue);
+    final part = c.toolParts[message.id]!.single;
+    expect(part.contentLoaded, isTrue);
+    expect(part.content, 'hello');
+    expect(part.contentLength, 5);
+    expect(part.arguments, <String, dynamic>{'path': 'a.txt', 'limit': 50});
+    expect(part.diffText, '@@ -1 +1 @@\n-a\n+b');
+    expect(part.imagePath, '/tmp/out.png');
+    expect(part.imageSend?['state'], 'attached');
+  });
+
+  test('lazy detail write-back ignores unknown tool calls', () {
+    final c = controller();
+    final message = assistant(streaming: false);
+    c.restoreMessageUiState(
+      message,
+      getToolPartSummariesFromDb: (_) => pendingSummaries(),
+      getGeminiThoughtSigFromDb: (_) => null,
+    );
+
+    expect(c.applyToolDetail(message.id, 'missing', {'content': 'x'}), isFalse);
+    final part = c.toolParts[message.id]!.single;
+    expect(part.contentLoaded, isFalse);
+    expect(part.content, isNull);
+  });
+
+  test('lazy detail write-back ignores empty tool call ids', () {
+    final c = controller();
+    final message = assistant(streaming: false);
+    c.restoreMessageUiState(
+      message,
+      getToolPartSummariesFromDb: (_) => pendingSummaries(),
+      getGeminiThoughtSigFromDb: (_) => null,
+    );
+
+    expect(c.applyToolDetail(message.id, '   ', {'content': 'x'}), isFalse);
+    expect(c.toolParts[message.id]!.single.contentLoaded, isFalse);
+  });
+
+  test('lazy detail write-back ignores messages without in-memory parts', () {
+    final c = controller();
+
+    expect(
+      c.applyToolDetail('missing-message', 'call-1', {'content': 'x'}),
+      isFalse,
+    );
+  });
+
+  test(
+    'lazy detail write-back does not overwrite arguments with an empty map',
+    () {
+      final c = controller();
+      final message = assistant(streaming: false);
+      c.restoreMessageUiState(
+        message,
+        getToolPartSummariesFromDb: (_) => <ToolPartSummary>[
+          ToolPartSummary(
+            partId: 0,
+            messageId: message.id,
+            ordinal: 0,
+            toolCallId: 'read',
+            toolName: 'file_read',
+            approvalState: kApprovalAuto,
+            status: kPartStatusCompleted,
+            contentLengthChars: 4,
+            argumentsLengthChars: 24,
+            argumentsPreview: '{"path":"a.txt"}',
+            updatedAt: DateTime(2026),
+            eagerContent: null,
+            eagerArgumentsJson: null,
+          ),
+        ],
+        getGeminiThoughtSigFromDb: (_) => null,
+      );
+
+      final applied = c.applyToolDetail(message.id, 'read', <String, dynamic>{
+        'arguments': <String, dynamic>{},
+        'content': 'hello',
+      });
+
+      expect(applied, isTrue);
+      final part = c.toolParts[message.id]!.single;
+      expect(part.arguments, <String, dynamic>{'path': 'a.txt'});
+      expect(part.content, 'hello');
+      expect(part.contentLoaded, isTrue);
+    },
+  );
+
+  test(
+    'lazy detail write-back keeps a cached body when detail content is null',
+    () {
+      final c = controller();
+      final message = assistant(streaming: false);
+      c.restoreMessageUiState(
+        message,
+        getToolPartSummariesFromDb: (_) => pendingSummaries(),
+        getGeminiThoughtSigFromDb: (_) => null,
+      );
+
+      c.applyToolDetail(message.id, 'call-1', <String, dynamic>{
+        'arguments': <String, dynamic>{'url': 'https://example.com'},
+        'content': 'first body',
+      });
+      c.applyToolDetail(message.id, 'call-1', <String, dynamic>{
+        'arguments': <String, dynamic>{'url': 'https://example.org'},
+        'content': null,
+      });
+
+      final part = c.toolParts[message.id]!.single;
+      expect(part.content, 'first body');
+      expect(part.arguments, <String, dynamic>{'url': 'https://example.org'});
+    },
+  );
 }

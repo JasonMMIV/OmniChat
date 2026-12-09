@@ -2671,9 +2671,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatMessageWidgetNoResultYet => '（暂无结果）';
 
   @override
-  String get chatMessageWidgetLoadResult => '点击加载结果';
-
-  @override
   String get chatMessageWidgetLoadResultFailed => '无法加载工具结果。';
 
   @override
@@ -10294,9 +10291,6 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get chatMessageWidgetNoResultYet => '（暂无结果）';
 
   @override
-  String get chatMessageWidgetLoadResult => '点击加载结果';
-
-  @override
   String get chatMessageWidgetLoadResultFailed => '无法加载工具结果。';
 
   @override
@@ -17815,9 +17809,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get chatMessageWidgetNoResultYet => '（暫無結果）';
-
-  @override
-  String get chatMessageWidgetLoadResult => '點擊載入結果';
 
   @override
   String get chatMessageWidgetLoadResultFailed => '無法載入工具結果。';

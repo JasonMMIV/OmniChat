@@ -842,6 +842,22 @@ class HomePageController extends ChangeNotifier {
     _streamController.setProcessGroupOpen(messageId, open);
   }
 
+  /// Caches a lazily loaded tool detail on the timeline part. Skips the
+  /// rebuild when the message has no matching in-memory part (for example a
+  /// legacy tool-message row).
+  void applyToolDetail(
+    String assistantMessageId,
+    String toolCallId,
+    Map<String, dynamic> detail,
+  ) {
+    final applied = _streamController.applyToolDetail(
+      assistantMessageId,
+      toolCallId,
+      detail,
+    );
+    if (applied) notifyListeners();
+  }
+
   /// P1-3: resume generation after the user answers an `ask_user` decision
   /// card (upsert answer JSON into the pending tool event + continue).
   Future<void> submitAskUserAnswer(

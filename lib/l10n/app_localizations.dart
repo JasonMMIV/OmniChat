@@ -5153,12 +5153,6 @@ abstract class AppLocalizations {
   /// **'Waiting'**
   String get chatMessageWidgetNoResultYet;
 
-  /// No description provided for @chatMessageWidgetLoadResult.
-  ///
-  /// In en, this message translates to:
-  /// **'Tap to load result'**
-  String get chatMessageWidgetLoadResult;
-
   /// No description provided for @chatMessageWidgetLoadResultFailed.
   ///
   /// In en, this message translates to:

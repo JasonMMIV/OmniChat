@@ -204,6 +204,16 @@ class ChatMessageWidget extends StatefulWidget {
     required bool approve,
   })?
   onResolveApproval;
+
+  /// Writes a lazily loaded tool detail back into the in-memory timeline part
+  /// so reopening the same card does not query SQLite again.
+  final void Function(
+    String assistantMessageId,
+    String toolCallId,
+    Map<String, dynamic> detail,
+  )?
+  onToolDetailLoaded;
+
   // Direct @profile delegation result card: Continue reuses the helper
   // session id for the next composer send.
   final void Function(String profileId, String sessionId)? onContinueSubagent;
@@ -261,6 +271,7 @@ class ChatMessageWidget extends StatefulWidget {
     this.hideStreamingIndicator = false,
     this.onSubmitAskUserAnswer,
     this.onResolveApproval,
+    this.onToolDetailLoaded,
     this.onContinueSubagent,
     this.userInvokedSkillNames = const <String>[],
     this.showOAuthRecovery = false,
@@ -822,6 +833,7 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
         isLatestPlan: true,
         onSubmitAskUserAnswer: widget.onSubmitAskUserAnswer,
         onResolveApproval: widget.onResolveApproval,
+        onToolDetailLoaded: widget.onToolDetailLoaded,
       ),
     );
   }
@@ -2123,6 +2135,7 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
                               tool.index == _lastSuccessfulTodoPartIndex(tools),
                           onSubmitAskUserAnswer: widget.onSubmitAskUserAnswer,
                           onResolveApproval: widget.onResolveApproval,
+                          onToolDetailLoaded: widget.onToolDetailLoaded,
                           onContinueSubagent: widget.onContinueSubagent,
                         ),
                       },
@@ -3284,7 +3297,7 @@ class ToolUIPart {
   /// its body is loaded when the card is expanded (§9.5).
   final bool contentLoaded;
 
-  /// Character count from the summary, for the "load result" hint.
+  /// Character count from the summary; kept in sync when the body loads.
   final int contentLength;
 
   /// Persisted part status (`pending`/`completed`/`interrupted`/`denied`), or
@@ -3359,6 +3372,7 @@ class ToolUIPart {
   /// current value when omitted (`??`), so this cannot clear `content` or
   /// `status`; terminal rewrites construct a new part instead.
   ToolUIPart copyWith({
+    Map<String, dynamic>? arguments,
     String? content,
     bool? loading,
     bool? contentLoaded,
@@ -3368,12 +3382,13 @@ class ToolUIPart {
     Map<String, dynamic>? imageSend,
     Map<String, dynamic>? subagentTrace,
     String? imagePath,
+    String? diffText,
     bool? approvalExecuting,
   }) {
     return ToolUIPart(
       id: id,
       toolName: toolName,
-      arguments: arguments,
+      arguments: arguments ?? this.arguments,
       content: content ?? this.content,
       loading: loading ?? this.loading,
       contentLoaded: contentLoaded ?? this.contentLoaded,
@@ -3385,11 +3400,39 @@ class ToolUIPart {
       webFetchSource: webFetchSource,
       diffAdded: diffAdded,
       diffRemoved: diffRemoved,
-      diffText: diffText,
+      diffText: diffText ?? this.diffText,
       imagePath: imagePath ?? this.imagePath,
       imageSend: imageSend ?? this.imageSend,
       subagentTrace: subagentTrace ?? this.subagentTrace,
       approvalExecuting: approvalExecuting ?? this.approvalExecuting,
+    );
+  }
+
+  /// Merges a lazily loaded `loadToolEventDetail` payload into this part.
+  ///
+  /// The persisted row is the source of truth, but missing fields keep their
+  /// current values so a partial decode cannot wipe a live card. The detail
+  /// dialog and the timeline write-back both use this method so their field
+  /// mapping cannot drift apart.
+  ToolUIPart withLoadedDetail(Map<String, dynamic> detail) {
+    final rawArguments = detail['arguments'];
+    final mergedArguments = rawArguments is Map && rawArguments.isNotEmpty
+        ? rawArguments.map((k, v) => MapEntry(k.toString(), v))
+        : arguments;
+    final rawImageSend = detail['imageSend'];
+    final mergedImageSend = rawImageSend is Map
+        ? rawImageSend.map((k, v) => MapEntry(k.toString(), v))
+        : imageSend;
+    final loadedContent = detail['content']?.toString();
+    final mergedContent = loadedContent ?? content;
+    return copyWith(
+      arguments: mergedArguments,
+      content: mergedContent,
+      contentLoaded: true,
+      contentLength: mergedContent?.length ?? contentLength,
+      diffText: detail['diffText']?.toString(),
+      imagePath: detail['imagePath']?.toString(),
+      imageSend: mergedImageSend,
     );
   }
 }
@@ -3975,6 +4018,7 @@ class _ToolCallItem extends StatelessWidget {
     this.isLatestPlan = true,
     this.onSubmitAskUserAnswer,
     this.onResolveApproval,
+    this.onToolDetailLoaded,
     this.onContinueSubagent,
   });
   final ToolUIPart part;
@@ -4006,6 +4050,15 @@ class _ToolCallItem extends StatelessWidget {
     required bool approve,
   })?
   onResolveApproval;
+
+  /// Writes a lazily loaded tool detail back into the in-memory timeline part
+  /// so reopening the same card does not query SQLite again.
+  final void Function(
+    String assistantMessageId,
+    String toolCallId,
+    Map<String, dynamic> detail,
+  )?
+  onToolDetailLoaded;
 
   /// Direct @profile result card: Continue reuses the helper session.
   final void Function(String profileId, String sessionId)? onContinueSubagent;
@@ -4264,17 +4317,6 @@ class _ToolCallItem extends StatelessWidget {
                       color: cardTextColor.withOpacity(0.7),
                     ),
                   ),
-                ] else if (!part.contentLoaded &&
-                    !part.loading &&
-                    part.status == kPartStatusCompleted) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    l10n.chatMessageWidgetLoadResult,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: cardTextColor.withOpacity(0.65),
-                    ),
-                  ),
                 ],
               ],
             ),
@@ -4454,19 +4496,17 @@ class _ToolCallItem extends StatelessWidget {
             toolCallId: part.id,
           );
           if (detail != null) {
-            final rawArguments = detail['arguments'];
-            if (rawArguments is Map) {
-              arguments = rawArguments.map((k, v) => MapEntry(k.toString(), v));
-            }
-            content = detail['content']?.toString();
-            diffText = detail['diffText']?.toString() ?? diffText;
-            imagePath = detail['imagePath']?.toString() ?? imagePath;
-            final rawImageSend = detail['imageSend'];
-            if (rawImageSend is Map) {
-              imageSend = rawImageSend.map(
-                (key, value) => MapEntry(key.toString(), value),
-              );
-            }
+            final loaded = part.withLoadedDetail(detail);
+            arguments = loaded.arguments;
+            content = loaded.content;
+            diffText = loaded.diffText ?? '';
+            imagePath = loaded.imagePath;
+            imageSend = loaded.imageSend;
+            // Cache the loaded detail on the timeline part so the next expand
+            // (and the search-citation card) does not hit SQLite again. Safe
+            // after this widget is disposed: the callback only mutates the
+            // timeline controller, unlike the dialog/snackbar paths below.
+            onToolDetailLoaded?.call(messageId, part.id, detail);
           }
         } catch (_) {
           if (!context.mounted) return;

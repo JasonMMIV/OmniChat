@@ -1161,6 +1161,13 @@ class _HomePageState extends State<HomePage>
               approve: approve,
             );
           },
+      onToolDetailLoaded: (assistantMessageId, toolCallId, detail) {
+        // The message widget may have been disposed by the list while the
+        // detail load was in flight; only skip when the whole page (and its
+        // controller) is gone.
+        if (!mounted) return;
+        _controller.applyToolDetail(assistantMessageId, toolCallId, detail);
+      },
       onContinueSubagent: _continueSubagentSession,
     );
   }

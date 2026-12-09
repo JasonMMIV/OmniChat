@@ -2720,9 +2720,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatMessageWidgetNoResultYet => 'Waiting';
 
   @override
-  String get chatMessageWidgetLoadResult => 'Tap to load result';
-
-  @override
   String get chatMessageWidgetLoadResultFailed =>
       'Could not load the tool result.';
 
