@@ -71,14 +71,14 @@ void main() {
     }
   });
 
-  testWidgets('code block header actions keep a 32px tappable box', (
+  testWidgets('code block header actions keep a 38px tappable box', (
     tester,
   ) async {
     final sp = await _loadedProvider();
     // html fences show the preview action alongside download + copy.
     await _pumpMd(tester, sp, '```html\n<div>x</div>\n```');
 
-    // Regression: the header actions keep a 32px tappable box around a 16px
+    // Regression: the header actions keep a 38px tappable box around an 18px
     // glyph. A previous redesign shrank them to 26x26.
     const actions = <String, IconData>{
       'preview': Lucide.Eye,
@@ -86,13 +86,13 @@ void main() {
       'copy': Lucide.Copy,
     };
     actions.forEach((name, icon) {
-      expect(tester.getSize(find.byIcon(icon)), const Size(16, 16));
+      expect(tester.getSize(find.byIcon(icon)), const Size(18, 18));
       final button = tester.getSize(
         find
             .ancestor(of: find.byIcon(icon), matching: find.byType(InkWell))
             .first,
       );
-      expect(button, const Size(32, 32), reason: '$name must stay 32x32');
+      expect(button, const Size(38, 38), reason: '$name must stay 38x38');
     });
   });
 

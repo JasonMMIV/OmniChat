@@ -92,10 +92,10 @@ class CodeBlockDownloadButton extends StatelessWidget {
             : null,
         borderRadius: BorderRadius.circular(6),
         child: Padding(
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.all(10),
           child: Icon(
             Lucide.Download,
-            size: 16,
+            size: 18,
             color: cs.onSurface.withOpacity(0.6),
           ),
         ),

@@ -69,17 +69,17 @@ void main() {
     expect(find.byIcon(Lucide.Copy), findsOneWidget);
     expect(find.byIcon(Lucide.Download), findsOneWidget);
 
-    // Regression: the actions keep a 32px tappable box around a 16px glyph.
+    // Regression: the actions keep a 38px tappable box around an 18px glyph.
     // A previous redesign shrank them to 26x26.
     const actions = <String, IconData>{
       'copy': Lucide.Copy,
       'download': Lucide.Download,
     };
     actions.forEach((name, icon) {
-      expect(tester.getSize(find.byIcon(icon)), const Size(16, 16));
+      expect(tester.getSize(find.byIcon(icon)), const Size(18, 18));
       final button = tester
           .getSize(find.ancestor(of: find.byIcon(icon), matching: find.byType(InkWell)).first);
-      expect(button, const Size(32, 32), reason: '$name must stay 32x32');
+      expect(button, const Size(38, 38), reason: '$name must stay 38x38');
     });
     // The bitmap image is the default tab (no live WebView, no browser button).
     expect(find.byKey(const ValueKey('mermaid-preview-body')), findsOneWidget);

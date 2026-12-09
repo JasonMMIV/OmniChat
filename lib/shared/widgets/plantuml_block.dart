@@ -168,10 +168,10 @@ class _PlantUMLBlockState extends State<PlantUMLBlock> {
                               overlayColor: Platform.isIOS ? const MaterialStatePropertyAll(Colors.transparent) : null,
                               borderRadius: BorderRadius.circular(6),
                               child: Padding(
-                                padding: const EdgeInsets.all(8),
+                                padding: const EdgeInsets.all(10),
                                 child: Tooltip(
                                   message: l10n.shareProviderSheetCopyButton,
-                                  child: Icon(Lucide.Copy, size: 16, color: cs.onSurface.withValues(alpha: 0.6)),
+                                  child: Icon(Lucide.Copy, size: 18, color: cs.onSurface.withValues(alpha: 0.6)),
                                 ),
                               ),
                             ),
@@ -190,12 +190,12 @@ class _PlantUMLBlockState extends State<PlantUMLBlock> {
                         overlayColor: Platform.isIOS ? const MaterialStatePropertyAll(Colors.transparent) : null,
                         borderRadius: BorderRadius.circular(6),
                         child: Padding(
-                          padding: const EdgeInsets.all(8),
+                          padding: const EdgeInsets.all(10),
                           child: AnimatedRotation(
                             turns: _expanded ? 0.25 : 0.0,
                             duration: const Duration(milliseconds: 180),
                             curve: Curves.easeOutCubic,
-                            child: Icon(Lucide.ChevronRight, size: 16, color: cs.onSurface.withValues(alpha: 0.7)),
+                            child: Icon(Lucide.ChevronRight, size: 18, color: cs.onSurface.withValues(alpha: 0.7)),
                           ),
                         ),
                       ),
