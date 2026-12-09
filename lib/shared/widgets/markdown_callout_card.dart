@@ -6,6 +6,7 @@ import '../../icons/lucide_adapter.dart';
 import '../../l10n/app_localizations.dart';
 import '../markdown/markdown_alert.dart';
 import '../markdown/markdown_alert_style.dart';
+import 'markdown_block_renderer.dart';
 
 /// Shared card for GitHub alerts and `:::note`-style directives.
 ///
@@ -45,7 +46,7 @@ class MarkdownCalloutCard extends StatelessWidget {
     final baseStyle = config.style ?? Theme.of(context).textTheme.bodyMedium ?? const TextStyle();
     final bodyWidget = body.trim().isEmpty
         ? null
-        : config.getRich(TextSpan(children: MarkdownComponent.generate(context, body, config, true)));
+        : buildMarkdownBlockColumn(context, body, config, includeGlobal: true);
 
     return Directionality(
       textDirection: config.textDirection,

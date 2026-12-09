@@ -153,7 +153,7 @@ void main() {
         sp,
         'See <a href="https://example.com">example</a> now',
       );
-      expect(find.text('example'), findsOneWidget);
+      expect(find.textContaining('example', findRichText: true), findsOneWidget);
     });
   });
 }

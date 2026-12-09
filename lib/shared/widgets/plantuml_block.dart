@@ -268,6 +268,12 @@ class _PlantUMLBlockState extends State<PlantUMLBlock> {
   }
 
   Widget _buildCodeView(BuildContext context, _PlantUMLTabPalette palette) {
+    final codeStyle = TextStyle(
+      color: palette.textPrimary,
+      fontFamily: 'monospace',
+      fontSize: 13,
+      height: 1.5,
+    );
     return Padding(
       key: const ValueKey('plantuml-code-body'),
       padding: const EdgeInsets.all(12),
@@ -289,10 +295,9 @@ class _PlantUMLBlockState extends State<PlantUMLBlock> {
             controller: _codeScrollController,
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: SelectableText(
-                widget.code,
-                style: TextStyle(color: palette.textPrimary, fontFamily: 'monospace', fontSize: 13, height: 1.5),
-              ),
+              child: SelectionContainer.maybeOf(context) != null
+                  ? Text(widget.code, style: codeStyle)
+                  : SelectableText(widget.code, style: codeStyle),
             ),
           ),
         ),

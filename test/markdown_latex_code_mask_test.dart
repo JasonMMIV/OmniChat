@@ -128,12 +128,12 @@ void main() {
       await _pumpMd(tester, sp, r'run `a $b$ c` and $x^2$');
 
       // Inline code content is restored exactly (mask -> unmask at render).
-      expect(find.text(r'a $b$ c'), findsOneWidget);
+      expect(find.textContaining(r'a $b$ c', findRichText: true), findsOneWidget);
       // The converted prose math must not leak raw \(...\) text.
-      expect(find.textContaining(r'\(x^2\)'), findsNothing);
+      expect(find.textContaining(r'\(x^2\)', findRichText: true), findsNothing);
       // No mask placeholder may leak into the UI.
       expect(
-        find.textContaining(MarkdownWithCodeHighlight.codeDollarMask),
+        find.textContaining(MarkdownWithCodeHighlight.codeDollarMask, findRichText: true),
         findsNothing,
       );
     });
@@ -143,7 +143,7 @@ void main() {
       await _pumpMd(tester, sp, '```\n\$x\$ = 5\n```');
 
       expect(find.textContaining(r'$x$ = 5', findRichText: true), findsOneWidget);
-      expect(find.textContaining(r'\(x\)'), findsNothing);
+      expect(find.textContaining(r'\(x\)', findRichText: true), findsNothing);
     });
 
     testWidgets(r'inline code renders $ literally when math is disabled',
@@ -152,9 +152,9 @@ void main() {
       await sp.setEnableMathRendering(false);
       await _pumpMd(tester, sp, r'keep `$PATH$` literally');
 
-      expect(find.text(r'$PATH$'), findsOneWidget);
+      expect(find.textContaining(r'$PATH$', findRichText: true), findsOneWidget);
       expect(
-        find.textContaining(MarkdownWithCodeHighlight.codeDollarMask),
+        find.textContaining(MarkdownWithCodeHighlight.codeDollarMask, findRichText: true),
         findsNothing,
       );
     });

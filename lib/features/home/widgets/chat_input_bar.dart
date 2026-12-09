@@ -328,6 +328,21 @@ class _ChatInputBarState extends State<ChatInputBar>
   );
   // Suppress context menu briefly after app resume to avoid flickering
   bool _suppressContextMenu = false;
+  bool _isPasting = false;
+  bool _lastHasText = false;
+  bool _lastShowExpandButton = false;
+  SendNowBlockReason _lastSendNowBlockReason = SendNowBlockReason.none;
+  late final ContentInsertionConfiguration _contentInsertionConfiguration =
+      ContentInsertionConfiguration(
+        onContentInserted: _handleInsertedContent,
+        allowedMimeTypes: const [
+          'image/png',
+          'image/jpeg',
+          'image/jpg',
+          'image/gif',
+          'image/webp',
+        ],
+      );
 
   // Composer `/` (Skills) and `@` (Subagents) autocomplete state
   final OverlayPortalController _autocompleteOverlayController =
@@ -349,8 +364,54 @@ class _ChatInputBarState extends State<ChatInputBar>
   FocusNode get _effectiveFocusNode =>
       widget.focusNode ?? (_ownedFocusNode ??= FocusNode());
 
+  bool get _isComposingActive {
+    final composing = _controller.value.composing;
+    return composing.isValid && !composing.isCollapsed;
+  }
+
+  SendNowBlockReason _computeSendNowBlockReason() {
+    return sendNowBlockReason(
+      loading: widget.loading,
+      text: _controller.text,
+      imageCount: _images.length,
+      documentCount: _docs.length,
+      teamActive: widget.sendNowTeamBlocked,
+    );
+  }
+
+  void _syncTextUiFlags({bool forceSetState = false}) {
+    final hasText = _controller.text.trim().isNotEmpty;
+    final showExpand = _showExpandButton;
+    final reason = _computeSendNowBlockReason();
+    final changed =
+        forceSetState ||
+        hasText != _lastHasText ||
+        showExpand != _lastShowExpandButton ||
+        reason != _lastSendNowBlockReason;
+    _lastHasText = hasText;
+    _lastShowExpandButton = showExpand;
+    _lastSendNowBlockReason = reason;
+    if (changed && mounted) {
+      setState(() {});
+    }
+  }
+
+  void _applyComposerEdit(TextEditingValue nextValue) {
+    final focusContext = _effectiveFocusNode.context;
+    final editable = focusContext
+        ?.findAncestorStateOfType<EditableTextState>();
+    if (editable != null && editable.mounted) {
+      editable.userUpdateTextEditingValue(
+        nextValue,
+        SelectionChangedCause.keyboard,
+      );
+      return;
+    }
+    _controller.value = nextValue;
+  }
+
   // Instance method for onChanged to avoid recreating the callback on every build
-  void _onTextChanged(String _) => setState(() {});
+  void _onTextChanged(String _) => _syncTextUiFlags();
 
   /// Receives images inserted by the soft keyboard (e.g. Gboard).
   void _handleInsertedContent(KeyboardInsertedContent content) {
@@ -430,6 +491,9 @@ class _ChatInputBarState extends State<ChatInputBar>
     _attachFocusNode(_effectiveFocusNode);
     widget.mediaController?._bind(this);
     _searchEnabled = widget.searchEnabled;
+    _lastHasText = _controller.text.trim().isNotEmpty;
+    _lastShowExpandButton = _showExpandButton;
+    _lastSendNowBlockReason = _computeSendNowBlockReason();
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -450,6 +514,12 @@ class _ChatInputBarState extends State<ChatInputBar>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
+    // Resetting focus on desktop interrupts Windows/macOS IMM32/TSF IME sessions.
+    final isMobilePlatform =
+        defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
+    if (!isMobilePlatform) return;
+
     // When app resumes from background, suppress context menu briefly to avoid flickering
     if (state == AppLifecycleState.resumed) {
       _suppressContextMenu = true;
@@ -587,6 +657,9 @@ class _ChatInputBarState extends State<ChatInputBar>
     _controller.clear();
     _images.clear();
     _docs.clear();
+    _lastHasText = false;
+    _lastShowExpandButton = false;
+    _lastSendNowBlockReason = _computeSendNowBlockReason();
     _dismissAutocomplete();
   }
 
@@ -604,6 +677,8 @@ class _ChatInputBarState extends State<ChatInputBar>
     };
   }
 
+  // Chains onto node.onKeyEvent; assumes LIFO detach order when a FocusNode is
+  // shared across widgets (restored only when our handler is still installed).
   void _attachFocusNode(FocusNode node) {
     node.addListener(_onComposerFocusChanged);
     _wrappedFocusNode = node;
@@ -683,6 +758,10 @@ class _ChatInputBarState extends State<ChatInputBar>
       _hideAutocomplete();
       return;
     }
+    if (_isComposingActive) {
+      _hideAutocomplete();
+      return;
+    }
 
     final caret = selection.extentOffset;
     if (isSlashSkillPromptStart(text, caret)) {
@@ -746,12 +825,16 @@ class _ChatInputBarState extends State<ChatInputBar>
   }
 
   KeyEventResult _handleFocusKeyEvent(FocusNode node, KeyEvent event) {
+    // Never intercept hardware keys while an IME composition (e.g. Microsoft
+    // Bopomofo / Pinyin) is active; let the platform IME handle every event.
+    if (_isComposingActive) {
+      return _previousFocusOnKeyEvent?.call(node, event) ??
+          KeyEventResult.ignored;
+    }
+
     final trigger = _autocompleteTrigger;
     if (trigger != null) {
-      final composing = _controller.value.composing;
-      final composingActive = composing.isValid && !composing.isCollapsed;
-      if (!composingActive &&
-          (event is KeyDownEvent || event is KeyRepeatEvent)) {
+      if (event is KeyDownEvent || event is KeyRepeatEvent) {
         final key = event.logicalKey;
         if (key == LogicalKeyboardKey.escape && event is KeyDownEvent) {
           _dismissedAutocompleteKey = trigger.dismissalKey;
@@ -792,6 +875,83 @@ class _ChatInputBarState extends State<ChatInputBar>
         }
       }
     }
+
+    final ctx = node.context;
+    final isTabletOrDesktop =
+        ctx != null && MediaQuery.sizeOf(ctx).width >= AppBreakpoints.tablet;
+    final key = event.logicalKey;
+    final isEnter =
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter;
+
+    // Enter handling on tablet/desktop: Enter=send, Shift+Enter=newline,
+    // Ctrl/Cmd+Enter=Send now. Never swallow KeyUpEvent.
+    if (isEnter && isTabletOrDesktop) {
+      if (event is KeyUpEvent) return KeyEventResult.ignored;
+      final hw = HardwareKeyboard.instance;
+      if (hw.isAltPressed) return KeyEventResult.ignored;
+      final shift = hw.isShiftPressed;
+      final controlOrMeta = hw.isControlPressed || hw.isMetaPressed;
+      if (event is KeyRepeatEvent) {
+        if (shift && !controlOrMeta) {
+          _insertNewlineAtCursor();
+        }
+        return KeyEventResult.handled;
+      }
+      if (event is KeyDownEvent) {
+        if (shift && !controlOrMeta) {
+          _insertNewlineAtCursor();
+        } else if (controlOrMeta) {
+          _handleSendNow();
+        } else {
+          _handleSend();
+        }
+        return KeyEventResult.handled;
+      }
+    }
+
+    // Arrow repeat fix only needed on iOS tablets
+    final isIosTablet =
+        defaultTargetPlatform == TargetPlatform.iOS && isTabletOrDesktop;
+    final isArrow =
+        key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.arrowRight;
+    if (isIosTablet && isArrow) {
+      final hw = HardwareKeyboard.instance;
+      final shift = hw.isShiftPressed;
+      final byWord =
+          hw.isAltPressed || hw.isMetaPressed || hw.isControlPressed;
+
+      void moveOnce() {
+        if (key == LogicalKeyboardKey.arrowLeft) {
+          _moveCaret(-1, extend: shift, byWord: byWord);
+        } else if (key == LogicalKeyboardKey.arrowRight) {
+          _moveCaret(1, extend: shift, byWord: byWord);
+        }
+      }
+
+      if (event is KeyDownEvent) {
+        moveOnce();
+        if (!_repeatTimers.containsKey(key)) {
+          Timer? periodic;
+          final starter = Timer(_repeatInitialDelay, () {
+            periodic = Timer.periodic(_repeatPeriod, (_) => moveOnce());
+            _repeatTimers[key] = periodic!;
+          });
+          _repeatTimers[key] = starter;
+        }
+        return KeyEventResult.handled;
+      } else if (event is KeyRepeatEvent) {
+        return KeyEventResult.handled;
+      } else if (event is KeyUpEvent) {
+        final t = _repeatTimers.remove(key);
+        try {
+          t?.cancel();
+        } catch (_) {}
+        return KeyEventResult.handled;
+      }
+    }
+
     return _previousFocusOnKeyEvent?.call(node, event) ??
         KeyEventResult.ignored;
   }
@@ -943,22 +1103,26 @@ class _ChatInputBarState extends State<ChatInputBar>
     final value = _controller.value;
     final selection = value.selection;
     final text = value.text;
+    final len = text.length;
+    final TextEditingValue nextValue;
     if (!selection.isValid) {
-      _controller.text = text + '\n';
-      _controller.selection = TextSelection.collapsed(
-        offset: _controller.text.length,
+      nextValue = value.copyWith(
+        text: '$text\n',
+        selection: TextSelection.collapsed(offset: len + 1),
+        composing: TextRange.empty,
       );
     } else {
-      final start = selection.start;
-      final end = selection.end;
+      final start = math.min(selection.start, selection.end).clamp(0, len);
+      final end = math.max(selection.start, selection.end).clamp(0, len);
       final newText = text.replaceRange(start, end, '\n');
-      _controller.value = value.copyWith(
+      nextValue = value.copyWith(
         text: newText,
         selection: TextSelection.collapsed(offset: start + 1),
         composing: TextRange.empty,
       );
     }
-    setState(() {});
+    _applyComposerEdit(nextValue);
+    _syncTextUiFlags(forceSetState: true);
     _ensureCaretVisible();
   }
 
@@ -1104,113 +1268,17 @@ class _ChatInputBarState extends State<ChatInputBar>
     );
   }
 
-  KeyEventResult _handleKeyEvent(FocusNode node, RawKeyEvent event) {
-    // Enhance hardware keyboard behavior
-    final w = MediaQuery.sizeOf(node.context!).width;
-    final isTabletOrDesktop = w >= AppBreakpoints.tablet;
-    final isIosTablet = Platform.isIOS && isTabletOrDesktop;
-
-    final isDown = event is RawKeyDownEvent;
-    final key = event.logicalKey;
-    final isEnter =
-        key == LogicalKeyboardKey.enter ||
-        key == LogicalKeyboardKey.numpadEnter;
-    final isArrow =
-        key == LogicalKeyboardKey.arrowLeft ||
-        key == LogicalKeyboardKey.arrowRight;
-    final isPasteV = key == LogicalKeyboardKey.keyV;
-
-    // Enter handling on tablet/desktop: Enter=send, Shift+Enter=newline
-    if (isEnter && isTabletOrDesktop) {
-      if (!isDown) return KeyEventResult.handled; // ignore key up
-      // Respect IME composition (e.g., Chinese Pinyin). If composing, let IME handle Enter.
-      final composing = _controller.value.composing;
-      final composingActive = composing.isValid && !composing.isCollapsed;
-      if (composingActive) return KeyEventResult.ignored;
-      final keys = RawKeyboard.instance.keysPressed;
-      final shift =
-          keys.contains(LogicalKeyboardKey.shiftLeft) ||
-          keys.contains(LogicalKeyboardKey.shiftRight);
-      final control =
-          keys.contains(LogicalKeyboardKey.controlLeft) ||
-          keys.contains(LogicalKeyboardKey.controlRight);
-      final meta =
-          keys.contains(LogicalKeyboardKey.metaLeft) ||
-          keys.contains(LogicalKeyboardKey.metaRight);
-      if (shift) {
-        _insertNewlineAtCursor();
-      } else if (control || meta) {
-        // Ctrl/Cmd+Enter = Send now (gate failures fall back to the queue).
-        _handleSendNow();
-      } else {
-        _handleSend();
-      }
-      return KeyEventResult.handled;
-    }
-
-    // Paste handling for images on iOS/macOS (tablet/desktop)
-    if (isDown && isPasteV) {
-      final keys = RawKeyboard.instance.keysPressed;
-      final meta =
-          keys.contains(LogicalKeyboardKey.metaLeft) ||
-          keys.contains(LogicalKeyboardKey.metaRight);
-      final ctrl =
-          keys.contains(LogicalKeyboardKey.controlLeft) ||
-          keys.contains(LogicalKeyboardKey.controlRight);
-      if (meta || ctrl) {
-        _handlePasteFromClipboard();
-        return KeyEventResult.handled;
-      }
-    }
-
-    // Arrow repeat fix only needed on iOS tablets
-    if (!isIosTablet || !isArrow) return KeyEventResult.ignored;
-
-    final keys = RawKeyboard.instance.keysPressed;
-    final shift =
-        keys.contains(LogicalKeyboardKey.shiftLeft) ||
-        keys.contains(LogicalKeyboardKey.shiftRight);
-    final alt =
-        keys.contains(LogicalKeyboardKey.altLeft) ||
-        keys.contains(LogicalKeyboardKey.altRight) ||
-        keys.contains(LogicalKeyboardKey.metaLeft) ||
-        keys.contains(LogicalKeyboardKey.metaRight) ||
-        keys.contains(LogicalKeyboardKey.controlLeft) ||
-        keys.contains(LogicalKeyboardKey.controlRight);
-
-    void moveOnce() {
-      if (key == LogicalKeyboardKey.arrowLeft) {
-        _moveCaret(-1, extend: shift, byWord: alt);
-      } else if (key == LogicalKeyboardKey.arrowRight) {
-        _moveCaret(1, extend: shift, byWord: alt);
-      }
-    }
-
-    if (isDown) {
-      // Initial move
-      moveOnce();
-      // Start repeat timer if not already
-      if (!_repeatTimers.containsKey(key)) {
-        Timer? periodic;
-        final starter = Timer(_repeatInitialDelay, () {
-          periodic = Timer.periodic(_repeatPeriod, (_) => moveOnce());
-          _repeatTimers[key] = periodic!;
-        });
-        // Store starter temporarily; replace when periodic begins
-        _repeatTimers[key] = starter;
-      }
-      return KeyEventResult.handled;
-    } else {
-      // Key up -> cancel repeat
-      final t = _repeatTimers.remove(key);
-      try {
-        t?.cancel();
-      } catch (_) {}
-      return KeyEventResult.handled;
+  Future<void> _handlePasteFromClipboard() async {
+    if (_isPasting || _isComposingActive) return;
+    _isPasting = true;
+    try {
+      await _performClipboardPaste();
+    } finally {
+      _isPasting = false;
     }
   }
 
-  Future<void> _handlePasteFromClipboard() async {
+  Future<void> _performClipboardPaste() async {
     // 1) Prefer reading via super_clipboard for better Windows support
     try {
       final clipboard = SystemClipboard.instance;
@@ -1405,25 +1473,29 @@ class _ChatInputBarState extends State<ChatInputBar>
   }
 
   void _insertPastedText(String text) {
-    if (!mounted) return;
+    if (!mounted || _isComposingActive) return;
     final value = _controller.value;
     final selection = value.selection;
+    final len = value.text.length;
+    final TextEditingValue nextValue;
     if (!selection.isValid) {
-      _controller.text = value.text + text;
-      _controller.selection = TextSelection.collapsed(
-        offset: _controller.text.length,
+      nextValue = value.copyWith(
+        text: value.text + text,
+        selection: TextSelection.collapsed(offset: len + text.length),
+        composing: TextRange.empty,
       );
     } else {
-      final start = selection.start;
-      final end = selection.end;
+      final start = math.min(selection.start, selection.end).clamp(0, len);
+      final end = math.max(selection.start, selection.end).clamp(0, len);
       final newText = value.text.replaceRange(start, end, text);
-      _controller.value = value.copyWith(
+      nextValue = value.copyWith(
         text: newText,
         selection: TextSelection.collapsed(offset: start + text.length),
         composing: TextRange.empty,
       );
     }
-    setState(() {});
+    _applyComposerEdit(nextValue);
+    _syncTextUiFlags(forceSetState: true);
   }
 
   Future<File> _reservePastedTextFile(Directory dir) async {
@@ -2712,6 +2784,9 @@ class _ChatInputBarState extends State<ChatInputBar>
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final hasText = _controller.text.trim().isNotEmpty;
+    _lastHasText = hasText;
+    _lastShowExpandButton = _showExpandButton;
+    _lastSendNowBlockReason = _computeSendNowBlockReason();
     final hasImages = _images.isNotEmpty;
     final hasDocs = _docs.isNotEmpty;
     final size = MediaQuery.sizeOf(context);
@@ -2969,146 +3044,67 @@ class _ChatInputBarState extends State<ChatInputBar>
                                 ),
                                 child: ConstrainedBox(
                                   constraints: textFieldConstraints,
-                                  child: Focus(
-                                    onKey: (node, event) =>
-                                        _handleKeyEvent(node, event),
-                                    child: Builder(
-                                      builder: (ctx) {
-                                        // Desktop: show a right-click context menu with paste/cut/copy/select all
-                                        // Future<void> _showDesktopContextMenu(Offset globalPos) async {
-                                        //   bool isDesktop = false;
-                                        //   try { isDesktop = Platform.isMacOS || Platform.isWindows || Platform.isLinux; } catch (_) {}
-                                        //   if (!isDesktop) return;
-                                        //   // Ensure input has focus so operations apply correctly
-                                        //   try { widget.focusNode?.requestFocus(); } catch (_) {}
-                                        //
-                                        //   final sel = _controller.selection;
-                                        //   final hasSelection = sel.isValid && !sel.isCollapsed;
-                                        //   final hasText = _controller.text.isNotEmpty;
-                                        //
-                                        //   final l10n = MaterialLocalizations.of(ctx);
-                                        //   await showDesktopContextMenuAt(
-                                        //     ctx,
-                                        //     globalPosition: globalPos,
-                                        //     items: [
-                                        //       DesktopContextMenuItem(
-                                        //         icon: Lucide.Clipboard,
-                                        //         label: l10n.pasteButtonLabel,
-                                        //         onTap: () async {
-                                        //           await _handlePasteFromClipboard();
-                                        //         },
-                                        //       ),
-                                        //       DesktopContextMenuItem(
-                                        //         icon: Lucide.Cut,
-                                        //         label: l10n.cutButtonLabel,
-                                        //         onTap: () async {
-                                        //           final s = _controller.selection;
-                                        //           if (s.isValid && !s.isCollapsed) {
-                                        //             final text = _controller.text.substring(s.start, s.end);
-                                        //             try { await Clipboard.setData(ClipboardData(text: text)); } catch (_) {}
-                                        //             final newText = _controller.text.replaceRange(s.start, s.end, '');
-                                        //             _controller.value = TextEditingValue(
-                                        //               text: newText,
-                                        //               selection: TextSelection.collapsed(offset: s.start),
-                                        //             );
-                                        //             setState(() {});
-                                        //           }
-                                        //         },
-                                        //       ),
-                                        //       DesktopContextMenuItem(
-                                        //         icon: Lucide.Copy,
-                                        //         label: l10n.copyButtonLabel,
-                                        //         onTap: () async {
-                                        //           final s2 = _controller.selection;
-                                        //           if (s2.isValid && !s2.isCollapsed) {
-                                        //             final text = _controller.text.substring(s2.start, s2.end);
-                                        //             try { await Clipboard.setData(ClipboardData(text: text)); } catch (_) {}
-                                        //           }
-                                        //         },
-                                        //       ),
-                                        //       // DesktopContextMenuItem(
-                                        //       //   // icon: Lucide.TextSelect,
-                                        //       //   label: l10n.selectAllButtonLabel,
-                                        //       //   onTap: () {
-                                        //       //     if (hasText) {
-                                        //       //       _controller.selection = TextSelection(baseOffset: 0, extentOffset: _controller.text.length);
-                                        //       //       setState(() {});
-                                        //       //     }
-                                        //       //   },
-                                        //       // ),
-                                        //     ],
-                                        //   );
-                                        // }
-
-                                        return GestureDetector(
-                                          behavior:
-                                              HitTestBehavior.deferToChild,
-                                          // onSecondaryTapDown: (details) {
-                                          //   // _showDesktopContextMenu(details.globalPosition);
-                                          // },
-                                          child: TextField(
-                                            controller: _controller,
-                                            focusNode: _effectiveFocusNode,
-                                            onChanged: _onTextChanged,
-                                            contentInsertionConfiguration:
-                                                ContentInsertionConfiguration(
-                                                  onContentInserted:
-                                                      _handleInsertedContent,
-                                                  allowedMimeTypes: const [
-                                                    'image/png',
-                                                    'image/jpeg',
-                                                    'image/jpg',
-                                                    'image/gif',
-                                                    'image/webp',
-                                                  ],
-                                                ),
-                                            minLines: 1,
-                                            maxLines: _isExpanded ? 25 : 5,
-                                            // On iOS, show "Send" on the return key and submit on tap.
-                                            // Still keep multiline so pasted text preserves line breaks.
-                                            keyboardType:
-                                                TextInputType.multiline,
-                                            textInputAction: Platform.isIOS
-                                                ? TextInputAction.send
-                                                : TextInputAction.newline,
-                                            onSubmitted: Platform.isIOS
-                                                ? (_) => _handleSend()
-                                                : null,
-                                            // Custom context menu: use instance method to avoid flickering
-                                            // caused by recreating the callback on every build.
-                                            // See: https://github.com/flutter/flutter/issues/150551
-                                            contextMenuBuilder:
-                                                _buildContextMenu,
-                                            autofocus: false,
-                                            decoration: InputDecoration(
-                                              hintText: _hint(context),
-                                              hintStyle: TextStyle(
-                                                color: theme
-                                                    .colorScheme
-                                                    .onSurface
-                                                    .withOpacity(0.45),
-                                              ),
-                                              border: InputBorder.none,
-                                              contentPadding:
-                                                  const EdgeInsets.symmetric(
-                                                    vertical: 2,
-                                                  ),
-                                            ),
-                                            style: TextStyle(
-                                              color:
-                                                  theme.colorScheme.onSurface,
-                                              fontSize:
-                                                  (Platform.isWindows ||
-                                                      Platform.isLinux ||
-                                                      Platform.isMacOS)
-                                                  ? 14
-                                                  : 15,
-                                            ),
-                                            cursorColor:
-                                                theme.colorScheme.primary,
+                                  // EditableText wraps PasteTextIntent in Action.overridable, so this
+                                  // ancestor Actions overrides TextField keyboard/shortcut paste.
+                                  child: Actions(
+                                    actions: <Type, Action<Intent>>{
+                                      PasteTextIntent:
+                                          CallbackAction<PasteTextIntent>(
+                                            onInvoke: (PasteTextIntent intent) {
+                                              if (_isComposingActive) {
+                                                return null;
+                                              }
+                                              unawaited(
+                                                _handlePasteFromClipboard(),
+                                              );
+                                              return null;
+                                            },
                                           ),
-                                        );
-                                      },
+                                    },
+                                    child: TextField(
+                                      controller: _controller,
+                                      focusNode: _effectiveFocusNode,
+                                      onChanged: _onTextChanged,
+                                      contentInsertionConfiguration:
+                                          _contentInsertionConfiguration,
+                                      minLines: 1,
+                                      maxLines: _isExpanded ? 25 : 5,
+                                      // On iOS, show "Send" on the return key and submit on tap.
+                                      // Still keep multiline so pasted text preserves line breaks.
+                                      keyboardType: TextInputType.multiline,
+                                      textInputAction: Platform.isIOS
+                                          ? TextInputAction.send
+                                          : TextInputAction.newline,
+                                      onSubmitted: Platform.isIOS
+                                          ? (_) => _handleSend()
+                                          : null,
+                                      // Custom context menu: use instance method to avoid flickering
+                                      // caused by recreating the callback on every build.
+                                      // See: https://github.com/flutter/flutter/issues/150551
+                                      contextMenuBuilder: _buildContextMenu,
+                                      autofocus: false,
+                                      decoration: InputDecoration(
+                                        hintText: _hint(context),
+                                        hintStyle: TextStyle(
+                                          color: theme.colorScheme.onSurface
+                                              .withOpacity(0.45),
+                                        ),
+                                        border: InputBorder.none,
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                              vertical: 2,
+                                            ),
+                                      ),
+                                      style: TextStyle(
+                                        color: theme.colorScheme.onSurface,
+                                        fontSize:
+                                            (Platform.isWindows ||
+                                                Platform.isLinux ||
+                                                Platform.isMacOS)
+                                            ? 14
+                                            : 15,
+                                      ),
+                                      cursorColor: theme.colorScheme.primary,
                                     ),
                                   ),
                                 ),

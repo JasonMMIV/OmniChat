@@ -187,17 +187,18 @@ void main() {
       final sp = await _loadedProvider();
       await _pumpMd(tester, sp, '| a | b |\n|---|---|\n| 1 | 2 |');
       expect(find.byType(Table), findsOneWidget);
-      // Scope to cell contents: the toolbar labels ('Table'/'Export Markdown')
-      // also contain 'a'.
-      final cells = find.descendant(of: find.byType(Table), matching: find.byType(EditableText));
-      expect(cells, findsNWidgets(4));
-      expect(
-        find.descendant(
-          of: find.byType(Table),
-          matching: find.textContaining('a', findRichText: true),
-        ),
-        findsOneWidget,
-      );
+      // Scope to Table descendants: the toolbar labels ('Table'/'Export Markdown')
+      // may also contain 'a', and cells render as selectable RichText inside
+      // the outer SelectionArea rather than nested EditableText widgets.
+      for (final cellText in const ['a', 'b', '1', '2']) {
+        expect(
+          find.descendant(
+            of: find.byType(Table),
+            matching: find.textContaining(cellText, findRichText: true),
+          ),
+          findsOneWidget,
+        );
+      }
     });
   });
 }

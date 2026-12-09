@@ -511,6 +511,7 @@ class _QueueDockItemRowState extends State<_QueueDockItemRow> {
     final composingActive = composing.isValid && !composing.isCollapsed;
 
     if (event.logicalKey == LogicalKeyboardKey.escape) {
+      if (event is KeyUpEvent) return KeyEventResult.ignored;
       if (event is KeyDownEvent) {
         // Esc cancels the IME composition first when one is active.
         if (composingActive) return KeyEventResult.ignored;
@@ -523,10 +524,11 @@ class _QueueDockItemRowState extends State<_QueueDockItemRow> {
         event.logicalKey == LogicalKeyboardKey.enter ||
         event.logicalKey == LogicalKeyboardKey.numpadEnter;
     if (!isEnter) return KeyEventResult.ignored;
-    if (event is! KeyDownEvent) return KeyEventResult.handled;
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
 
     // Let the IME own Enter while composing (Chinese/Japanese input).
     if (composingActive) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent) return KeyEventResult.handled;
     if (HardwareKeyboard.instance.isShiftPressed) {
       _insertNewlineAtCursor();
     } else {

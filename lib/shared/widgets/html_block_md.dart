@@ -7,13 +7,14 @@ import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
 import '../markdown/markdown_surface_scope.dart';
+import 'markdown_block_renderer.dart';
 
 /// Renders a safe subset of common block-level HTML.
 ///
 /// Supported: `<p>`, `<ul>`, `<ol>`, `<li>`, `<blockquote>`, `<pre>` and
 /// `<hr>`. Attributes are ignored, nested lists are flattened, and active
 /// content inside paragraphs/lists is handled by the inline HTML droppers.
-class HtmlBlockMd extends BlockMd {
+class HtmlBlockMd extends BlockMd with DirectBlockSpanMixin {
   @override
   RegExp get exp => RegExp(r'^(?:' + expString + r')$', dotAll: true, multiLine: true, caseSensitive: false);
 
@@ -69,14 +70,23 @@ class HtmlBlockMd extends BlockMd {
     if (RegExp(r'^<hr\b', caseSensitive: false).hasMatch(raw)) {
       return const Divider(height: 18);
     }
-    return config.getRich(TextSpan(text: text, style: config.style));
+    return config.getRich(
+      TextSpan(text: text, style: config.style),
+      ambientScaling: config.blocksRenderDirectly,
+    );
   }
 
   Widget _paragraph(BuildContext context, String source, GptMarkdownConfig config) {
     final surface = MarkdownSurfaceScope.of(context);
     final style = (config.style ?? const TextStyle()).copyWith(color: surface.onSurface);
-    final inner = TextSpan(children: MarkdownComponent.generate(context, source, config.copyWith(style: style), false));
-    return Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: config.getRich(inner));
+    final inner = TextSpan(
+      style: style,
+      children: MarkdownComponent.generate(context, source, config.copyWith(style: style), false),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: config.getRich(inner, ambientScaling: config.blocksRenderDirectly),
+    );
   }
 
   Widget _blockquote(BuildContext context, String source, GptMarkdownConfig config) {
@@ -84,7 +94,6 @@ class HtmlBlockMd extends BlockMd {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surface = MarkdownSurfaceScope.of(context);
     final style = (config.style ?? const TextStyle()).copyWith(color: surface.onSurface);
-    final inner = TextSpan(children: MarkdownComponent.generate(context, source, config.copyWith(style: style), true));
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
@@ -95,7 +104,7 @@ class HtmlBlockMd extends BlockMd {
           left: BorderSide(color: cs.primary.withValues(alpha: isDark ? 0.90 : 0.80), width: 3),
         ),
       ),
-      child: config.getRich(inner),
+      child: buildMarkdownBlockColumn(context, source, config.copyWith(style: style), includeGlobal: true),
     );
   }
 
@@ -110,7 +119,12 @@ class HtmlBlockMd extends BlockMd {
     }
     final surface = MarkdownSurfaceScope.of(context);
     final style = (config.style ?? const TextStyle()).copyWith(color: surface.onSurface);
-    if (list == null) return config.getRich(TextSpan(text: raw, style: style));
+    if (list == null) {
+      return config.getRich(
+        TextSpan(text: raw, style: style),
+        ambientScaling: config.blocksRenderDirectly,
+      );
+    }
 
     final items = list.children.where((child) => child.localName == 'li').toList();
     final start = int.tryParse(list.attributes['start'] ?? '') ?? 1;
@@ -128,15 +142,11 @@ class HtmlBlockMd extends BlockMd {
                 children: [
                   SizedBox(width: 26, child: Text(ordered ? '${start + i}.' : '•', style: style)),
                   Expanded(
-                    child: config.getRich(
-                      TextSpan(
-                        children: MarkdownComponent.generate(
-                          context,
-                          items[i].innerHtml,
-                          config.copyWith(style: style),
-                          true,
-                        ),
-                      ),
+                    child: buildMarkdownBlockColumn(
+                      context,
+                      items[i].innerHtml,
+                      config.copyWith(style: style),
+                      includeGlobal: true,
                     ),
                   ),
                 ],
@@ -150,9 +160,7 @@ class HtmlBlockMd extends BlockMd {
   Widget _container(BuildContext context, String source, GptMarkdownConfig config) {
     final surface = MarkdownSurfaceScope.of(context);
     final style = (config.style ?? const TextStyle()).copyWith(color: surface.onSurface);
-    return config.getRich(
-      TextSpan(children: MarkdownComponent.generate(context, source, config.copyWith(style: style), true)),
-    );
+    return buildMarkdownBlockColumn(context, source, config.copyWith(style: style), includeGlobal: true);
   }
 
   Widget _table(BuildContext context, String raw, GptMarkdownConfig config) {
@@ -165,35 +173,52 @@ class HtmlBlockMd extends BlockMd {
     }
     final surface = MarkdownSurfaceScope.of(context);
     final style = (config.style ?? const TextStyle()).copyWith(color: surface.onSurface);
-    if (table == null) return config.getRich(TextSpan(text: raw, style: style));
+    if (table == null) {
+      return config.getRich(
+        TextSpan(text: raw, style: style),
+        ambientScaling: config.blocksRenderDirectly,
+      );
+    }
 
     final rows = table.querySelectorAll('tr');
-    if (rows.isEmpty) return config.getRich(TextSpan(text: raw, style: style));
+    if (rows.isEmpty) {
+      return config.getRich(
+        TextSpan(text: raw, style: style),
+        ambientScaling: config.blocksRenderDirectly,
+      );
+    }
     final cellsByRow = [
       for (final row in rows)
         row.children.where((child) => child.localName == 'td' || child.localName == 'th').toList(),
     ];
     final columns = cellsByRow.fold<int>(0, (max, cells) => math.max(max, cells.length));
-    if (columns == 0) return config.getRich(TextSpan(text: raw, style: style));
+    if (columns == 0) {
+      return config.getRich(
+        TextSpan(text: raw, style: style),
+        ambientScaling: config.blocksRenderDirectly,
+      );
+    }
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      child: Table(
-        defaultColumnWidth: const IntrinsicColumnWidth(),
-        defaultVerticalAlignment: TableCellVerticalAlignment.top,
-        border: TableBorder.all(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.25)),
-        children: [
-          for (final cells in cellsByRow)
-            TableRow(
-              children: [
-                for (var index = 0; index < columns; index++)
-                  if (index < cells.length)
-                    _tableCell(context, cells[index], config, style)
-                  else
-                    const Padding(padding: EdgeInsets.all(6), child: SizedBox.shrink()),
-              ],
-            ),
-        ],
+      child: TableSelectionScope(
+        child: Table(
+          defaultColumnWidth: const IntrinsicColumnWidth(),
+          defaultVerticalAlignment: TableCellVerticalAlignment.top,
+          border: TableBorder.all(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.25)),
+          children: [
+            for (final cells in cellsByRow)
+              TableRow(
+                children: [
+                  for (var index = 0; index < columns; index++)
+                    if (index < cells.length)
+                      _tableCell(context, cells[index], config, style)
+                    else
+                      const Padding(padding: EdgeInsets.all(6), child: SizedBox.shrink()),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -207,8 +232,10 @@ class HtmlBlockMd extends BlockMd {
         constraints: const BoxConstraints(maxWidth: 320),
         child: config.getRich(
           TextSpan(
+            style: cellStyle,
             children: MarkdownComponent.generate(context, cell.innerHtml, config.copyWith(style: cellStyle), false),
           ),
+          ambientScaling: config.blocksRenderDirectly,
         ),
       ),
     );
@@ -233,7 +260,10 @@ class HtmlBlockMd extends BlockMd {
       ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: config.getRich(TextSpan(text: code, style: style)),
+        child: config.getRich(
+          TextSpan(text: code, style: style),
+          ambientScaling: config.blocksRenderDirectly,
+        ),
       ),
     );
   }

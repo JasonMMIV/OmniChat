@@ -174,9 +174,9 @@ void main() {
 
     final allText = richTexts.map((rich) => rich.text.toPlainText()).join('\n');
     expect(allText, contains('anchor'));
-    expect(find.text('formatted anchor'), findsOneWidget);
+    expect(find.textContaining('formatted anchor', findRichText: true), findsOneWidget);
     expect(allText, isNot(contains('<a ')));
-    expect(find.text('bad anchor'), findsOneWidget);
+    expect(find.textContaining('bad anchor', findRichText: true), findsOneWidget);
     expect(allText, contains('Line one'));
     expect(allText, contains('Line two'));
     expect(allText, isNot(contains('<br')));

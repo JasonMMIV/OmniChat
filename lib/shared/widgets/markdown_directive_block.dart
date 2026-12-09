@@ -3,6 +3,7 @@ import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:gpt_markdown/custom_widgets/markdown_config.dart' show GptMarkdownConfig;
 
 import '../markdown/markdown_directive.dart';
+import 'markdown_block_renderer.dart';
 import 'markdown_callout_card.dart';
 
 /// Legacy block renderer for `:::note`-style directive cards.
@@ -25,13 +26,17 @@ class DirectiveBlockMd extends BlockMd {
 
   @override
   InlineSpan span(BuildContext context, String text, GptMarkdownConfig config) {
+    final built = build(context, text, config);
+    if (config.blocksRenderDirectly) {
+      return DirectBlockWidgetSpan(bare: built);
+    }
     // Mirror the alert path (bare WidgetSpan) instead of BlockMd's
     // Row/Flexible wrapper, so alert and directive cards share the same
     // width and margins.
     return WidgetSpan(
       alignment: PlaceholderAlignment.baseline,
       baseline: TextBaseline.alphabetic,
-      child: build(context, text, config),
+      child: built,
     );
   }
 
@@ -39,7 +44,10 @@ class DirectiveBlockMd extends BlockMd {
   Widget build(BuildContext context, String text, GptMarkdownConfig config) {
     final directive = parseMarkdownDirective(text);
     if (directive == null) {
-      return config.getRich(TextSpan(text: text, style: config.style));
+      return config.getRich(
+        TextSpan(text: text, style: config.style),
+        ambientScaling: config.blocksRenderDirectly,
+      );
     }
 
     // Unknown directives keep their children but do not get a card or a
@@ -48,7 +56,7 @@ class DirectiveBlockMd extends BlockMd {
       if (directive.body.isEmpty) return const SizedBox.shrink();
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
-        child: config.getRich(TextSpan(children: MarkdownComponent.generate(context, directive.body, config, true))),
+        child: buildMarkdownBlockColumn(context, directive.body, config, includeGlobal: true),
       );
     }
 

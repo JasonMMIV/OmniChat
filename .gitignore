@@ -79,6 +79,8 @@ internationalization.md
 # Local tool state
 /.commandcode/
 /.freebuff/
+/.cloud-attachments/
+/.tmp_ref/
 
 # Internal implementation plan — not for public repo
 /Implementation Plan Voice Services Reorganization & Live API Settings v3.md

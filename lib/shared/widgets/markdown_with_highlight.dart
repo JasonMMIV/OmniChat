@@ -24,6 +24,7 @@ import '../../features/chat/pages/html_preview_page.dart';
 import 'code_block_download_button.dart';
 import 'hover_reveal.dart';
 import 'inline_html_md.dart';
+import 'markdown_block_renderer.dart';
 import 'markdown_callout_card.dart';
 import 'markdown_directive_block.dart';
 import 'safe_svg_image.dart';
@@ -78,16 +79,96 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
   /// messages pass [MarkdownRenderPolicy.standard].
   final MarkdownRenderPolicy renderPolicy;
 
-  // Tunable: list scaling compensation exponent.
-  // When chat scale s != 1.0, lists often feel slightly off compared to body.
-  // We apply s^(1-k) instead of s to the list rows to gently normalize.
-  // Increase k if lists still look larger at small scales; decrease if too small at large scales.
-  static const double kMarkdownListScaleCompensation = 0.84;
+  // Caches the legacy gpt_markdown 1.3.0 regex pipeline lists so parent
+  // rebuilds keep stable component list identities; drop during 2.0 migration.
+  static final Map<({MarkdownRenderPolicy policy, bool enableMath, bool enableDollarLatex, bool isStreaming}),
+      List<MarkdownComponent>> _componentsCache = {};
+  static final Map<MarkdownRenderPolicy, List<MarkdownComponent>> _inlineComponentsCache = {};
+
+  static List<MarkdownComponent> _componentsFor({
+    required MarkdownRenderPolicy policy,
+    required bool enableMath,
+    required bool enableDollarLatex,
+    required bool isStreaming,
+  }) {
+    final key = (policy: policy, enableMath: enableMath, enableDollarLatex: enableDollarLatex, isStreaming: isStreaming);
+    final cached = _componentsCache[key];
+    if (cached != null) return cached;
+
+    final components = List<MarkdownComponent>.from(MarkdownComponent.globalComponents);
+    for (var i = 0; i < components.length; i++) {
+      final c = components[i];
+      if (c is HrLine) {
+        components[i] = SoftHrLine();
+      } else if (c is BlockQuote) {
+        components[i] = ModernBlockQuote(allowAlerts: policy.alerts);
+      } else if (c is CheckBoxMd) {
+        components[i] = ModernCheckBoxMd();
+      } else if (c is RadioButtonMd) {
+        components[i] = ModernRadioMd();
+      } else if (c is TableMd) {
+        components[i] = EscapeAwareTableMd();
+      } else if (c is CodeBlockMd) {
+        components[i] = _DirectCodeBlockMd();
+      } else if (c is LatexMathMultiLine) {
+        components[i] = _DirectLatexMathMultiLine();
+      } else if (c is HTag) {
+        components[i] = _DirectHTag();
+      } else if (c is UnOrderedList) {
+        components[i] = _DirectUnOrderedList();
+      } else if (c is OrderedList) {
+        components[i] = _DirectOrderedList();
+      } else if (c is IndentMd) {
+        components[i] = _DirectIndentMd();
+      }
+    }
+
+    components.insert(0, BackslashEscapeMd());
+    if (enableMath) {
+      components.insert(0, LatexBlockScrollableMd());
+      if (enableDollarLatex) {
+        components.insert(0, InlineLatexParenScrollableMd());
+        components.insert(0, InlineLatexDollarScrollableMd());
+      } else {
+        components.insert(0, InlineLatexParenScrollableMd());
+      }
+    }
+    components.insert(0, AtxHeadingMd());
+    if (policy.directives) components.insert(0, DirectiveBlockMd());
+    if (policy.blockHtml) components.insert(0, HtmlBlockMd());
+    components.insert(0, FencedCodeBlockMd(isStreaming: isStreaming, enableMath: enableMath));
+    if (policy.blockHtml) components.insert(0, DetailsHtmlMd());
+
+    return _componentsCache[key] = List<MarkdownComponent>.unmodifiable(components);
+  }
+
+  static List<MarkdownComponent> _inlineComponentsFor(MarkdownRenderPolicy policy) {
+    final cached = _inlineComponentsCache[policy];
+    if (cached != null) return cached;
+
+    final inlineComponents = List<MarkdownComponent>.from(MarkdownComponent.inlineComponents);
+    final linkIdxInline = inlineComponents.indexWhere((c) => c is ATagMd);
+    if (linkIdxInline != -1) {
+      inlineComponents[linkIdxInline] = LineSafeLinkMd();
+    }
+    final highlightedIdx = inlineComponents.indexWhere((c) => c is HighlightedText);
+    final htmlInsertAt = highlightedIdx == -1 ? inlineComponents.length : highlightedIdx + 1;
+    final richInline = <MarkdownComponent>[
+      if (policy.inlineHtml) HtmlAnchorMd(),
+      if (policy.inlineSvg) InlineSvgMd(),
+      if (policy.inlineHtml) InlineHtmlMd(),
+      DangerousHtmlMd(),
+    ];
+    inlineComponents.insertAll(htmlInsertAt, richInline);
+
+    return _inlineComponentsCache[policy] = List<MarkdownComponent>.unmodifiable(inlineComponents);
+  }
 
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
-    final cs = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final policy = renderPolicy;
     // Only override the inherited text style when a scope actually exists;
     // export/AI-Team call sites keep their ambient DefaultTextStyle color.
@@ -102,7 +183,7 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
       maskHtmlTags: policy.blockHtml,
     );
     // Base text style (can be overridden by caller)
-    final baseTextStyle = (baseStyle ?? Theme.of(context).textTheme.bodyMedium)?.copyWith(
+    final baseTextStyle = (baseStyle ?? theme.textTheme.bodyMedium)?.copyWith(
       fontSize: baseStyle?.fontSize ?? 15.5,
       height: baseStyle?.height ?? 1.55,
       letterSpacing: baseStyle?.letterSpacing ?? (_isZh(context) ? 0.0 : 0.05),
@@ -112,74 +193,13 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
           (mdSurface == null || mdSurface.bodyTextShadows.isEmpty ? null : mdSurface.bodyTextShadows),
     );
 
-    // Replace default components and add our own where needed
-    final components = List<MarkdownComponent>.from(MarkdownComponent.globalComponents);
-    final hrIdx = components.indexWhere((c) => c is HrLine);
-    if (hrIdx != -1) components[hrIdx] = SoftHrLine();
-    final bqIdx = components.indexWhere((c) => c is BlockQuote);
-    if (bqIdx != -1) components[bqIdx] = ModernBlockQuote(allowAlerts: policy.alerts);
-    final cbIdx = components.indexWhere((c) => c is CheckBoxMd);
-    if (cbIdx != -1) components[cbIdx] = ModernCheckBoxMd();
-    final rbIdx = components.indexWhere((c) => c is RadioButtonMd);
-    if (rbIdx != -1) components[rbIdx] = ModernRadioMd();
-    // Escape/math-aware table cell splitting so `|` inside $...$ / \(...\) / \|
-    // spans is not treated as a column separator (kelivo v1.1.16 port).
-    final tableIdx = components.indexWhere((c) => c is TableMd);
-    if (tableIdx != -1) components[tableIdx] = EscapeAwareTableMd();
-    // Prepend custom renderers in priority order (fence first)
-    // Temporarily disable custom bold label line transformer to avoid
-    // interfering with block parsing for complex documents.
-    // components.insert(0, LabelValueLineMd());
-    // Ensure backslash-escaped punctuation renders literally (e.g., \*, \`, \[)
-    // Must run before emphasis/links/code parsing to neutralize markers.
-    components.insert(0, BackslashEscapeMd());
-    // Conditionally add LaTeX/math renderers
-    if (settings.enableMathRendering) {
-      // Block-level LaTeX (e.g., $$...$$ or \[...\])
-      components.insert(0, LatexBlockScrollableMd());
-      // Inline LaTeX: $...$ and \(...\)
-      if (settings.enableDollarLatex) {
-        components.insert(0, InlineLatexParenScrollableMd());
-        components.insert(0, InlineLatexDollarScrollableMd());
-      } else {
-        // Only \(...\) inline
-        components.insert(0, InlineLatexParenScrollableMd());
-      }
-    }
-    components.insert(0, AtxHeadingMd());
-    // :::note / :::warning cards (legacy fallback). Kept below the fenced
-    // code renderer so `:::` lines inside code fences stay literal code.
-    if (policy.directives) components.insert(0, DirectiveBlockMd());
-    // Basic block HTML (p/ul/ol/blockquote/pre/hr). Fenced code and details are
-    // registered above this so their contents keep priority.
-    if (policy.blockHtml) components.insert(0, HtmlBlockMd());
-    // Ensure fenced code blocks take precedence over headings and other blocks
-    // so lines like "# comment" inside code fences are not parsed as headings.
-    components.insert(0, FencedCodeBlockMd(isStreaming: isStreaming, enableMath: settings.enableMathRendering));
-    // HTML <details>/<summary> collapsible blocks (kelivo v1.1.13 port).
-    // Registered ahead of fences; fenced-code content is protected by the
-    // <details>/<summary> tag-start mask applied in preprocessFences.
-    if (policy.blockHtml) components.insert(0, DetailsHtmlMd());
-    // Inline components: keep defaults but make link parsing line-scoped
-    final inlineComponents = List<MarkdownComponent>.from(MarkdownComponent.inlineComponents);
-    final linkIdxInline = inlineComponents.indexWhere((c) => c is ATagMd);
-    if (linkIdxInline != -1) {
-      inlineComponents[linkIdxInline] = LineSafeLinkMd();
-    }
-    // Inline HTML is registered after HighlightedText so tags inside inline
-    // code spans stay literal. HtmlAnchorMd and the active-content dropper
-    // share that position so `<a>`/`<script>` inside code is not claimed here.
-    final highlightedIdx = inlineComponents.indexWhere((c) => c is HighlightedText);
-    final htmlInsertAt = highlightedIdx == -1 ? inlineComponents.length : highlightedIdx + 1;
-    // Keep anchors before the inline-tag renderer so `<a><b>x</b></a>` is
-    // consumed as one link instead of leaving literal <a> markers behind.
-    final richInline = <MarkdownComponent>[
-      if (policy.inlineHtml) HtmlAnchorMd(),
-      if (policy.inlineSvg) InlineSvgMd(),
-      if (policy.inlineHtml) InlineHtmlMd(),
-      DangerousHtmlMd(),
-    ];
-    inlineComponents.insertAll(htmlInsertAt, richInline);
+    final components = _componentsFor(
+      policy: policy,
+      enableMath: settings.enableMathRendering,
+      enableDollarLatex: settings.enableDollarLatex,
+      isStreaming: isStreaming,
+    );
+    final inlineComponents = _inlineComponentsFor(policy);
     // codeBuilder handles rendering. A custom BlockMd for fences can
     // interfere with block segmentation in some cases.
     // Resolve user preferred code font family (default to monospace)
@@ -215,167 +235,184 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
     }
 
     final appFontFamily = resolveAppFont();
+    final textDirection = Directionality.maybeOf(context) ?? TextDirection.ltr;
+    final hasSelectionRegistrar = SelectionContainer.maybeOf(context) != null;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final locale = Localizations.maybeLocaleOf(context);
 
-    // Force rebuild of the markdown when key theme colors change to avoid stale styles
-    final markdownWidget = GptMarkdown(
-      key: ValueKey(
-        '${Theme.of(context).brightness.index}-${cs.surface.value}-${cs.onSurface.value}-${cs.primary.value}-${cs.outlineVariant.value}',
-      ),
-      normalized,
-      style: baseTextStyle,
-      followLinkColor: true,
-      // Disable built-in $...$ LaTeX so our custom scrollable handlers take over
-      useDollarSignsForLatex: false,
-      onLinkTap: (url, title) => _handleLinkTap(context, url),
-      components: components,
-      inlineComponents: inlineComponents,
-      imageBuilder: (ctx, url, width, height) {
-        final imgs = (imageUrls ?? const <String>[]).isNotEmpty ? imageUrls! : <String>[url];
-        final idx = imgs.indexOf(url);
-        final initial = idx >= 0 ? idx : 0;
-        if (isSvgSource(url)) {
-          // SVG has its own size-capped loader; the raster image viewer cannot
-          // decode it, so do not wrap it in the image-viewer gesture.
-          return ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: SafeSvgImage(source: url, width: width, height: height),
-          );
-        }
-        final provider = _imageProviderFor(url);
-        return GestureDetector(
-          onTap: () {
-            Navigator.of(ctx).push(
-              PageRouteBuilder(
-                pageBuilder: (_, __, ___) => ImageViewerPage(images: imgs ?? <String>[url], initialIndex: initial),
-                transitionDuration: const Duration(milliseconds: 360),
-                reverseTransitionDuration: const Duration(milliseconds: 280),
-                transitionsBuilder: (context, anim, sec, child) {
-                  final curved = CurvedAnimation(
-                    parent: anim,
-                    curve: Curves.easeOutCubic,
-                    reverseCurve: Curves.easeInCubic,
-                  );
-                  return FadeTransition(
-                    opacity: curved,
-                    child: SlideTransition(
-                      position: Tween<Offset>(begin: const Offset(0, 0.02), end: Offset.zero).animate(curved),
-                      child: child,
-                    ),
+    final signature = _MarkdownRenderSignature(
+      normalized: normalized,
+      baseTextStyle: baseTextStyle,
+      textDirection: textDirection,
+      codeFontFamily: codeFontFamily,
+      appFontFamily: appFontFamily,
+      policy: policy,
+      enableMath: settings.enableMathRendering,
+      enableDollarLatex: settings.enableDollarLatex,
+      isStreaming: isStreaming,
+      brightness: theme.brightness,
+      surface: cs.surface,
+      onSurface: cs.onSurface,
+      primary: cs.primary,
+      outlineVariant: cs.outlineVariant,
+      platform: theme.platform,
+      mobileCodeBlockWrap: settings.mobileCodeBlockWrap,
+      mdSurface: mdSurface,
+      hasSelectionRegistrar: hasSelectionRegistrar,
+      textScaler: textScaler,
+      locale: locale,
+    );
+
+    GptMarkdownConfig buildConfig({
+      required void Function(String url, String title) onLinkTap,
+      required void Function(String id) onCitationTap,
+      required List<String>? Function() getImageUrls,
+    }) =>
+        GptMarkdownConfig(
+          style: baseTextStyle,
+          textDirection: textDirection,
+          followLinkColor: true,
+          blocksRenderDirectly: true,
+          styleSheet: GptMarkdownStyleSheet(
+            link: LinkStyle(
+              color: cs.primary,
+              hoverColor: cs.primary,
+              decoration: TextDecoration.none,
+            ),
+          ),
+          onLinkTap: onLinkTap,
+          components: components,
+          inlineComponents: inlineComponents,
+          imageBuilder: (ctx, url, width, height) {
+            if (isSvgSource(url)) {
+              // SVG has its own size-capped loader; the raster image viewer cannot
+              // decode it, so do not wrap it in the image-viewer gesture.
+              return ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SafeSvgImage(source: url, width: width, height: height),
+              );
+            }
+            final provider = _imageProviderFor(url);
+            return GestureDetector(
+              onTap: () {
+                final currentUrls = getImageUrls();
+                final imgs = (currentUrls ?? const <String>[]).isNotEmpty ? currentUrls! : <String>[url];
+                final idx = imgs.indexOf(url);
+                final initial = idx >= 0 ? idx : 0;
+                Navigator.of(ctx).push(
+                  PageRouteBuilder(
+                    pageBuilder: (_, __, ___) => ImageViewerPage(images: imgs, initialIndex: initial),
+                    transitionDuration: const Duration(milliseconds: 360),
+                    reverseTransitionDuration: const Duration(milliseconds: 280),
+                    transitionsBuilder: (context, anim, sec, child) {
+                      final curved = CurvedAnimation(
+                        parent: anim,
+                        curve: Curves.easeOutCubic,
+                        reverseCurve: Curves.easeInCubic,
+                      );
+                      return FadeTransition(
+                        opacity: curved,
+                        child: SlideTransition(
+                          position: Tween<Offset>(begin: const Offset(0, 0.02), end: Offset.zero).animate(curved),
+                          child: child,
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: () {
+                      if (provider == null) {
+                        // Missing or unsupported source: show a broken image indicator
+                        return const Icon(Icons.broken_image);
+                      }
+                      return Image(
+                        image: provider,
+                        width: constraints.maxWidth,
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, error, stack) => const Icon(Icons.broken_image),
+                      );
+                    }(),
                   );
                 },
               ),
             );
           },
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: () {
-                  if (provider == null) {
-                    // Missing or unsupported source: show a broken image indicator
-                    return const Icon(Icons.broken_image);
-                  }
-                  return Image(
-                    image: provider,
-                    width: constraints.maxWidth,
-                    fit: BoxFit.contain,
-                    errorBuilder: (context, error, stack) => const Icon(Icons.broken_image),
-                  );
-                }(),
-              );
-            },
-          ),
-        );
-      },
-      linkBuilder: (ctx, span, url, style) {
-        final label = span.toPlainText().trim();
-        // Special handling: [citation](index:id)
-        if (label.toLowerCase() == 'citation') {
-          final parts = url.split(':');
-          if (parts.length == 2) {
-            final indexText = parts[0].trim();
-            final id = parts[1].trim();
-            final cs = Theme.of(ctx).colorScheme;
-            return GestureDetector(
-              onTap: () {
-                if (onCitationTap != null && id.isNotEmpty) {
-                  onCitationTap!(id);
-                } else {
-                  // Fallback: do nothing
-                }
-              },
-              child: Container(
-                width: 16,
-                height: 16,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: cs.primary.withOpacity(0.20), borderRadius: BorderRadius.circular(8)),
-                child: Text(indexText, style: const TextStyle(fontSize: 10, height: 1.0)),
-              ),
-            );
-          }
-        }
-        // Default link appearance
-        final cs = Theme.of(ctx).colorScheme;
-        return Text(
-          span.toPlainText(),
-          style: style.copyWith(color: cs.primary, decoration: TextDecoration.none),
-          textAlign: TextAlign.start,
-        );
-      },
+          inlineLinkBuilder: (details) {
+            final label = details.label.trim();
+            // Special handling: [citation](index:id)
+            if (label.toLowerCase() == 'citation') {
+              final parts = details.url.split(':');
+              if (parts.length == 2) {
+                final indexText = parts[0].trim();
+                final id = parts[1].trim();
+                final csLink = Theme.of(details.context).colorScheme;
+                final badge = SelectionContainer.disabled(
+                  child: GestureDetector(
+                    onTap: () {
+                      if (id.isNotEmpty) {
+                        onCitationTap(id);
+                      }
+                    },
+                    child: Container(
+                      width: 16,
+                      height: 16,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: csLink.primary.withOpacity(0.20),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(indexText, style: const TextStyle(fontSize: 10, height: 1.0)),
+                    ),
+                  ),
+                );
+                return scaledWidgetSpan(
+                  config: details.config,
+                  alignment: PlaceholderAlignment.middle,
+                  baseline: null,
+                  child: badge,
+                );
+              }
+            }
+            return details.defaultSpan();
+          },
       orderedListBuilder: (ctx, no, child, cfg) {
         final style = (cfg.style ?? const TextStyle()).copyWith(fontWeight: FontWeight.w400);
-        // Apply a soft compensation so when chat scale != 100%,
-        // list items don't visually feel larger/smaller than body text.
-        final double kListComp = MarkdownWithCodeHighlight.kMarkdownListScaleCompensation;
-        final double s = MediaQuery.of(ctx).textScaleFactor;
-        final double comp = math.pow(s == 0 ? 1.0 : s, -kListComp).toDouble();
-        final double newScale = (s * comp).clamp(0.5, 3.0);
-        return MediaQuery(
-          data: MediaQuery.of(ctx).copyWith(textScaleFactor: newScale),
-          child: Directionality(
-            textDirection: cfg.textDirection,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              textBaseline: TextBaseline.alphabetic,
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              children: [
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 6, end: 6),
-                  child: Text("$no.", style: style),
-                ),
-                // Keep child as-is so it inherits context MediaQuery scaling once
-                Flexible(child: child),
-              ],
-            ),
+        return Directionality(
+          textDirection: cfg.textDirection,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            textBaseline: TextBaseline.alphabetic,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 6, end: 6),
+                child: Text("$no.", style: style),
+              ),
+              Flexible(child: child),
+            ],
           ),
         );
       },
-      // Note: property name is unOrderedListBuilder (camel-cased with capital O)
-      // Signature in gpt_markdown 1.1.4: (BuildContext ctx, Widget child, GptMarkdownConfig cfg) -> Widget
-      // We compose the bullet + content here to control scaling/spacing.
       unOrderedListBuilder: (ctx, child, cfg) {
         final style = (cfg.style ?? const TextStyle()).copyWith(fontWeight: FontWeight.w400);
-        final double kListComp = MarkdownWithCodeHighlight.kMarkdownListScaleCompensation;
-        final double s = MediaQuery.of(ctx).textScaleFactor;
-        final double comp = math.pow(s == 0 ? 1.0 : s, -kListComp).toDouble();
-        final double newScale = (s * comp).clamp(0.5, 3.0);
-        return MediaQuery(
-          data: MediaQuery.of(ctx).copyWith(textScaleFactor: newScale),
-          child: Directionality(
-            textDirection: cfg.textDirection,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              textBaseline: TextBaseline.alphabetic,
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              children: [
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(start: 6, end: 6),
-                  child: Text('•', style: style),
-                ),
-                // Keep child untouched to follow context scaling exactly once
-                Flexible(child: child),
-              ],
-            ),
+        return Directionality(
+          textDirection: cfg.textDirection,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            textBaseline: TextBaseline.alphabetic,
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 6, end: 6),
+                child: Text('•', style: style),
+              ),
+              Flexible(child: child),
+            ],
           ),
         );
       },
@@ -403,40 +440,35 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
         }
 
         // Desktop platform detection (for selection + layout)
-        final bool isDesktop = Platform.isMacOS || Platform.isWindows || Platform.isLinux;
+        final platformTable = Theme.of(ctx).platform;
+        final bool isDesktop =
+            platformTable == TargetPlatform.macOS ||
+            platformTable == TargetPlatform.windows ||
+            platformTable == TargetPlatform.linux;
 
         // Common cell builder
         Widget cell(String text, TextAlign align, {bool header = false, bool lastCol = false, bool lastRow = false}) {
-          // Render inline markdown (bold, code, links) inside table cells
-          final innerCfg = cfg.copyWith(style: header ? headerStyle : cellStyle);
-          final children = MarkdownComponent.generate(ctx, text, innerCfg, true);
+          final cellTextStyle = header ? headerStyle : cellStyle;
+          final innerCfg = cfg.copyWith(
+            style: cellTextStyle,
+            textAlign: align,
+            scope: MarkdownScope.tableCell,
+          );
+          final content = buildMarkdownBlockColumn(
+            ctx,
+            text,
+            innerCfg,
+            includeGlobal: true,
+          );
           return Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             child: Align(
-              alignment: () {
-                switch (align) {
-                  case TextAlign.center:
-                    return Alignment.center;
-                  case TextAlign.right:
-                    return Alignment.centerRight;
-                  default:
-                    return Alignment.centerLeft;
-                }
-              }(),
-              child: isDesktop
-                  ? SelectableText.rich(
-                      TextSpan(style: header ? headerStyle : cellStyle, children: children),
-                      textAlign: align,
-                      maxLines: null,
-                    )
-                  : RichText(
-                      text: TextSpan(style: header ? headerStyle : cellStyle, children: children),
-                      textAlign: align,
-                      softWrap: true,
-                      maxLines: null,
-                      overflow: TextOverflow.visible,
-                      textWidthBasis: TextWidthBasis.parent,
-                    ),
+              alignment: switch (align) {
+                TextAlign.center => Alignment.topCenter,
+                TextAlign.right => Alignment.topRight,
+                _ => Alignment.topLeft,
+              },
+              child: content,
             ),
           );
         }
@@ -450,7 +482,7 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
               horizontalInside: BorderSide(color: borderColor, width: 0.5),
               verticalInside: BorderSide(color: borderColor, width: 0.5),
             ),
-            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            defaultVerticalAlignment: TableCellVerticalAlignment.top,
             children: [
               if (rows.isNotEmpty)
                 TableRow(
@@ -477,15 +509,13 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
           return _wrapTableWithToolbar(
             ctx,
             rows,
-            SelectionContainer.disabled(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                primary: false,
-                child: DefaultTextStyle.merge(
-                  // Ensure any nested spans fallback to current onSurface instead of stale defaults
-                  style: TextStyle(color: cs.onSurface),
-                  child: table,
-                ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              primary: false,
+              child: DefaultTextStyle.merge(
+                // Ensure any nested spans fallback to current onSurface instead of stale defaults
+                style: TextStyle(color: cs.onSurface),
+                child: TableSelectionScope(child: table),
               ),
             ),
           );
@@ -511,7 +541,7 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
                   verticalInside: BorderSide(color: borderColor, width: 0.5),
                 ),
                 columnWidths: columnWidths,
-                defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                defaultVerticalAlignment: TableCellVerticalAlignment.top,
                 children: [
                   if (rows.isNotEmpty)
                     TableRow(
@@ -537,32 +567,29 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
 
               return DefaultTextStyle.merge(
                 style: TextStyle(color: cs.onSurface),
-                child: table,
+                child: TableSelectionScope(child: table),
               );
             },
           ),
         );
       },
-      // Inline `code` styling via highlightBuilder in gpt_markdown
-      highlightBuilder: (ctx, inline, style) {
-        // Restore $ masked by preprocessFences so code content renders literally.
-        String softened = _softBreakInline(unmaskCodeDollars(inline));
+      // Inline `code` styling via InlineCodeBuilder (real TextSpan, selectable & wraps)
+      inlineCodeBuilder: (ctx, inline, style, codeStyle) {
+        final softened = _softBreakInline(unmaskCodeDollars(inline));
         final bool isDarkCtx = Theme.of(ctx).brightness == Brightness.dark;
         final csCtx = Theme.of(ctx).colorScheme;
         final bg = isDarkCtx ? Colors.white12 : const Color(0xFFF1F3F5);
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: csCtx.outlineVariant.withOpacity(0.22)),
-          ),
-          child: Text(
-            softened,
-            style: TextStyle(fontFamily: codeFontFamily, fontSize: 13, height: 1.4).copyWith(color: csCtx.onSurface),
-            softWrap: true,
-            overflow: TextOverflow.visible,
-          ),
+        final resolvedCodeStyle = codeStyle.copyWith(
+          backgroundColor: bg,
+          borderColor: csCtx.outlineVariant.withValues(alpha: 0.22),
+          borderWidth: 1.0,
+          borderRadius: const Radius.circular(6),
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+        );
+        return CodeTextSpan(
+          text: softened,
+          codeStyle: resolvedCodeStyle,
+          style: TextStyle(fontFamily: codeFontFamily, fontSize: 13, height: 1.4, color: csCtx.onSurface),
         );
       },
       // Fenced code block styling via codeBuilder (with collapse/expand)
@@ -595,6 +622,18 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
         }
         return _CollapsibleCodeBlock(language: lang, code: codeText, deferHighlight: isStreaming);
       },
+    );
+
+    final markdownWidget = _MarkdownBlocksView(
+      key: ValueKey(
+        '${theme.brightness.index}-${cs.surface.value}-${cs.onSurface.value}-${cs.primary.value}-${cs.outlineVariant.value}',
+      ),
+      source: normalized,
+      signature: signature,
+      configBuilder: buildConfig,
+      onLinkTap: (ctx, url, _) => _handleLinkTap(ctx, url),
+      onCitationTap: onCitationTap,
+      imageUrls: imageUrls,
     );
 
     if (appFontFamily.isEmpty) return markdownWidget;
@@ -1507,8 +1546,9 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
                         final bool wrap = isDesktop || settings.mobileCodeBlockWrap;
                         final codeText = _trimTrailingNewlines(widget.code);
                         final textStyle = TextStyle(fontFamily: codeFontFamily, fontSize: 13, height: 1.5);
+                        final inSelectionArea = SelectionContainer.maybeOf(context) != null;
                         final Widget content = widget.deferHighlight
-                            ? SelectableText(codeText, style: textStyle)
+                            ? (inSelectionArea ? Text(codeText, style: textStyle) : SelectableText(codeText, style: textStyle))
                             : SelectableHighlightView(
                                 codeText,
                                 language: MarkdownWithCodeHighlight._normalizeLanguage(widget.language) ?? 'plaintext',
@@ -2691,7 +2731,7 @@ class _MermaidErrorView extends StatelessWidget {
 }
 
 // Full-width horizontal rule with softer color
-class SoftHrLine extends BlockMd {
+class SoftHrLine extends BlockMd with DirectBlockSpanMixin {
   @override
   String get expString => (r"^\s*(?:-{3,}|⸻)\s*$");
 
@@ -3079,7 +3119,7 @@ String _rowsToCsv(List<CustomTableRow> rows) {
 
 /// Table block that splits cells with math/escape awareness so `|` inside
 /// `$...$`, `\(...\)` or `\|` spans is not treated as a column separator.
-class EscapeAwareTableMd extends TableMd {
+class EscapeAwareTableMd extends TableMd with DirectBlockSpanMixin {
   @override
   Widget build(BuildContext context, String text, GptMarkdownConfig config) {
     final value = text
@@ -3214,7 +3254,7 @@ int _findClosingParenMathInTableCell(String input, int start) {
   return -1;
 }
 
-class FencedCodeBlockMd extends BlockMd {
+class FencedCodeBlockMd extends BlockMd with DirectBlockSpanMixin {
   FencedCodeBlockMd({this.isStreaming = false, required this.enableMath});
 
   // When true, the owning message is actively streaming. Mermaid/PlantUML
@@ -3261,7 +3301,7 @@ class FencedCodeBlockMd extends BlockMd {
 }
 
 /// Scrollable LaTeX block to prevent overflow when equations are very wide
-class LatexBlockScrollableMd extends BlockMd {
+class LatexBlockScrollableMd extends BlockMd with DirectBlockSpanMixin {
   @override
   // Match either $$...$$ or \[...\] as standalone block
   String get expString => (r"^(?:\s*\$\$([\s\S]*?)\$\$\s*|\s*\\\[([\s\S]*?)\\\]\s*)$");
@@ -3301,16 +3341,14 @@ class InlineLatexScrollableMd extends InlineMd {
         return base.copyWith(fontSize: baseSize * 1.2);
       }(),
     );
-    // Wrap in horizontal scroll to prevent line overflow; no extra background
-    final w = LayoutBuilder(
-      builder: (context, constraints) {
-        return SelectionContainer.disabled(
-          child: SingleChildScrollView(scrollDirection: Axis.horizontal, primary: false, child: math),
-        );
-      },
+    // Wrap in horizontal scroll to prevent line overflow; no extra background.
+    // Avoid LayoutBuilder here because mobile tables use IntrinsicColumnWidth,
+    // which queries intrinsic dimensions that LayoutBuilder refuses to report.
+    final w = SelectionContainer.disabled(
+      child: SingleChildScrollView(scrollDirection: Axis.horizontal, primary: false, child: math),
     );
 
-    return WidgetSpan(alignment: PlaceholderAlignment.baseline, baseline: TextBaseline.alphabetic, child: w);
+    return WidgetSpan(alignment: PlaceholderAlignment.middle, child: w);
   }
 }
 
@@ -3352,18 +3390,14 @@ class InlineLatexDollarScrollableMd extends InlineMd {
         return base.copyWith(fontSize: baseSize * 1.2);
       }(),
     );
-    final w = LayoutBuilder(
-      builder: (context, constraints) {
-        return SelectionContainer.disabled(
-          child: SingleChildScrollView(scrollDirection: Axis.horizontal, primary: false, child: math),
-        );
-      },
+    final w = SelectionContainer.disabled(
+      child: SingleChildScrollView(scrollDirection: Axis.horizontal, primary: false, child: math),
     );
     return TextSpan(
       style: config.style,
       children: [
         if (prefix.isNotEmpty) TextSpan(text: prefix, style: config.style),
-        WidgetSpan(alignment: PlaceholderAlignment.baseline, baseline: TextBaseline.alphabetic, child: w),
+        WidgetSpan(alignment: PlaceholderAlignment.middle, child: w),
       ],
     );
   }
@@ -3393,14 +3427,10 @@ class InlineLatexParenScrollableMd extends InlineMd {
         return base.copyWith(fontSize: baseSize * 1.2);
       }(),
     );
-    final w = LayoutBuilder(
-      builder: (context, constraints) {
-        return SelectionContainer.disabled(
-          child: SingleChildScrollView(scrollDirection: Axis.horizontal, primary: false, child: math),
-        );
-      },
+    final w = SelectionContainer.disabled(
+      child: SingleChildScrollView(scrollDirection: Axis.horizontal, primary: false, child: math),
     );
-    return WidgetSpan(alignment: PlaceholderAlignment.baseline, baseline: TextBaseline.alphabetic, child: w);
+    return WidgetSpan(alignment: PlaceholderAlignment.middle, child: w);
   }
 }
 
@@ -3408,7 +3438,7 @@ class InlineLatexParenScrollableMd extends InlineMd {
 /// Block renderer for HTML `<details>/<summary>` collapsible sections, with
 /// nested details support (depth 6) and `open` attribute handling (kelivo
 /// v1.1.13 port).
-class DetailsHtmlMd extends BlockMd {
+class DetailsHtmlMd extends BlockMd with DirectBlockSpanMixin {
   @override
   RegExp get exp => RegExp(r'^\ *?(?:' + expString + r")$", dotAll: true, multiLine: true, caseSensitive: false);
 
@@ -3424,7 +3454,10 @@ class DetailsHtmlMd extends BlockMd {
     ).firstMatch(text.trim());
 
     if (match == null) {
-      return config.getRich(TextSpan(text: text, style: config.style));
+      return config.getRich(
+        TextSpan(text: text, style: config.style),
+        ambientScaling: config.blocksRenderDirectly,
+      );
     }
 
     final attrs = match.namedGroup('attrs') ?? '';
@@ -3542,11 +3575,11 @@ class _DetailsHtmlBlockState extends State<_DetailsHtmlBlock> {
                     ),
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                      child: widget.config.getRich(
-                        TextSpan(
-                          style: bodyStyle,
-                          children: MarkdownComponent.generate(context, widget.body, bodyConfig, true),
-                        ),
+                      child: buildMarkdownBlockColumn(
+                        context,
+                        widget.body,
+                        bodyConfig,
+                        includeGlobal: true,
                       ),
                     ),
                   )
@@ -3577,27 +3610,27 @@ class HtmlAnchorMd extends InlineMd {
     final linkText = _stripTags(match.group(4) ?? '');
     final cs = Theme.of(context).colorScheme;
     final safe = isSafeHtmlLink(url);
+    final anchorStyle = (config.style ?? const TextStyle()).copyWith(
+      color: safe ? cs.primary : cs.onSurface,
+      decoration: TextDecoration.none,
+    );
 
-    return WidgetSpan(
-      baseline: TextBaseline.alphabetic,
-      alignment: PlaceholderAlignment.baseline,
-      child: GestureDetector(
-        onTap: safe ? () => config.onLinkTap?.call(url, linkText) : null,
-        child: Text(
-          linkText,
-          style: (config.style ?? const TextStyle()).copyWith(
-            color: safe ? cs.primary : cs.onSurface,
-            decoration: TextDecoration.none,
-          ),
-        ),
-      ),
+    if (!safe) {
+      return TextSpan(text: linkText, style: anchorStyle);
+    }
+
+    return TappableTextSpan(
+      text: linkText,
+      style: anchorStyle,
+      mouseCursor: SystemMouseCursors.click,
+      onTap: () => config.onLinkTap?.call(url, linkText),
     );
   }
 
   static String _stripTags(String input) => input.replaceAll(RegExp(r"<[^>]+>"), '').trim();
 }
 
-class AtxHeadingMd extends BlockMd {
+class AtxHeadingMd extends BlockMd with DirectBlockSpanMixin {
   @override
   // Restrict heading content to a single line to avoid swallowing
   // subsequent blocks (e.g., fenced code) when the engine builds
@@ -3634,7 +3667,7 @@ class AtxHeadingMd extends BlockMd {
       child: DefaultTextStyle.merge(
         // Use selection-aware renderer from config so headings can be selected/copied
         style: style,
-        child: config.getRich(inner),
+        child: config.getRich(inner, ambientScaling: config.blocksRenderDirectly),
       ),
     );
   }
@@ -3704,7 +3737,7 @@ class AtxHeadingMd extends BlockMd {
 }
 
 // Setext-style headings (underlines with === or ---)
-class SetextHeadingMd extends BlockMd {
+class SetextHeadingMd extends BlockMd with DirectBlockSpanMixin {
   @override
   String get expString => (r"^(.+?)\n(=+|-+)\s*$");
 
@@ -3728,7 +3761,7 @@ class SetextHeadingMd extends BlockMd {
       child: DefaultTextStyle.merge(
         // Use selection-aware renderer from config so headings can be selected/copied
         style: style,
-        child: config.getRich(inner),
+        child: config.getRich(inner, ambientScaling: config.blocksRenderDirectly),
       ),
     );
   }
@@ -3822,34 +3855,42 @@ class ModernBlockQuote extends InlineMd {
     final bg = cs.primaryContainer.withOpacity(isDark ? 0.18 : 0.12);
     final accent = cs.primary.withOpacity(isDark ? 0.90 : 0.80);
 
-    final inner = TextSpan(children: MarkdownComponent.generate(context, data, config, true));
+    final body = buildMarkdownBlockColumn(context, data, config, includeGlobal: true);
     final child = Directionality(
       textDirection: config.textDirection,
       child: Container(
+        width: config.blocksRenderDirectly ? double.infinity : null,
         margin: const EdgeInsets.symmetric(vertical: 6),
         decoration: BoxDecoration(
           color: bg,
           borderRadius: BorderRadius.circular(12),
           border: Border(left: BorderSide(color: accent, width: 3)),
         ),
-        child: Padding(padding: const EdgeInsets.fromLTRB(10, 8, 10, 8), child: config.getRich(inner)),
+        child: Padding(padding: const EdgeInsets.fromLTRB(10, 8, 10, 8), child: body),
       ),
     );
 
+    if (config.blocksRenderDirectly) {
+      return DirectBlockWidgetSpan(bare: child);
+    }
     return WidgetSpan(alignment: PlaceholderAlignment.baseline, baseline: TextBaseline.alphabetic, child: child);
   }
 
   InlineSpan _alertSpan(BuildContext context, MarkdownAlert alert, GptMarkdownConfig config) {
+    final card = MarkdownCalloutCard(kind: alert.kind, title: alert.customTitle, body: alert.body, config: config);
+    if (config.blocksRenderDirectly) {
+      return DirectBlockWidgetSpan(bare: card);
+    }
     return WidgetSpan(
       alignment: PlaceholderAlignment.baseline,
       baseline: TextBaseline.alphabetic,
-      child: MarkdownCalloutCard(kind: alert.kind, title: alert.customTitle, body: alert.body, config: config),
+      child: card,
     );
   }
 }
 
 // Modern task checkbox: square with subtle border, primary check on done
-class ModernCheckBoxMd extends BlockMd {
+class ModernCheckBoxMd extends BlockMd with DirectBlockSpanMixin {
   @override
   String get expString => (r"\[((?:\x|\ ))\]\ (\S[^\n]*?)$");
 
@@ -3865,7 +3906,12 @@ class ModernCheckBoxMd extends BlockMd {
       color: (config.style?.color ?? cs.onSurface).withOpacity(checked ? 0.75 : 1.0),
     );
 
-    final child = MdWidget(context, content, false, config: config.copyWith(style: contentStyle));
+    final child = buildMarkdownBlockColumn(
+      context,
+      content,
+      config.copyWith(style: contentStyle),
+      includeGlobal: false,
+    );
 
     return Directionality(
       textDirection: config.textDirection,
@@ -3895,7 +3941,7 @@ class ModernCheckBoxMd extends BlockMd {
 }
 
 // Modern radio (optional): circle with primary dot when selected
-class ModernRadioMd extends BlockMd {
+class ModernRadioMd extends BlockMd with DirectBlockSpanMixin {
   @override
   String get expString => (r"\(((?:\x|\ ))\)\ (\S[^\n]*)$");
 
@@ -3910,7 +3956,12 @@ class ModernRadioMd extends BlockMd {
       color: (config.style?.color ?? cs.onSurface).withOpacity(selected ? 0.95 : 1.0),
     );
 
-    final child = MdWidget(context, content, false, config: config.copyWith(style: contentStyle));
+    final child = buildMarkdownBlockColumn(
+      context,
+      content,
+      config.copyWith(style: contentStyle),
+      includeGlobal: false,
+    );
 
     return Directionality(
       textDirection: config.textDirection,
@@ -4032,13 +4083,14 @@ class SelectableHighlightView extends StatelessWidget {
       }
     }
     final codeTextSpans = _convertNodes(nodes);
-
-    return SelectableText.rich(
-      TextSpan(
-        style: textStyle,
-        children: !validated || codeTextSpans.isEmpty ? [TextSpan(text: source)] : codeTextSpans,
-      ),
+    final span = TextSpan(
+      style: textStyle,
+      children: !validated || codeTextSpans.isEmpty ? [TextSpan(text: source)] : codeTextSpans,
     );
+    if (SelectionContainer.maybeOf(context) != null) {
+      return Text.rich(span);
+    }
+    return SelectableText.rich(span);
   }
 
   static String _plainTextOfNodes(List<Node> nodes) {
@@ -4054,5 +4106,216 @@ class SelectableHighlightView extends StatelessWidget {
 
     walk(nodes);
     return buf.toString();
+  }
+}
+
+class _DirectCodeBlockMd extends CodeBlockMd with DirectBlockSpanMixin {}
+
+class _DirectLatexMathMultiLine extends LatexMathMultiLine with DirectBlockSpanMixin {}
+
+class _DirectHTag extends HTag with DirectBlockSpanMixin {}
+
+class _DirectUnOrderedList extends UnOrderedList with DirectBlockSpanMixin {
+  @override
+  Widget build(BuildContext context, String text, GptMarkdownConfig config) {
+    final match = exp.firstMatch(text);
+    final itemText = (match?[1] ?? '').trim();
+    final child = buildMarkdownBlockColumn(context, itemText, config, includeGlobal: true);
+    return unorderedListItem(context, config, child);
+  }
+}
+
+class _DirectOrderedList extends OrderedList with DirectBlockSpanMixin {
+  @override
+  Widget build(BuildContext context, String text, GptMarkdownConfig config) {
+    final match = exp.firstMatch(text);
+    final no = (match?[1] ?? '').trim();
+    final itemText = (match?[2] ?? '').trim();
+    final child = buildMarkdownBlockColumn(context, itemText, config, includeGlobal: true);
+    return orderedListItem(context, config, no, child);
+  }
+}
+
+class _DirectIndentMd extends IndentMd with DirectBlockSpanMixin {
+  @override
+  Widget build(BuildContext context, String text, GptMarkdownConfig config) {
+    final match = exp.firstMatch(text);
+    final conf = config.copyWith();
+    return Directionality(
+      textDirection: config.textDirection,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: conf.getRich(
+              TextSpan(children: MarkdownComponent.generate(context, match?[2]?.trim() ?? '', conf, false)),
+              ambientScaling: conf.blocksRenderDirectly,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+@immutable
+class _MarkdownRenderSignature {
+  const _MarkdownRenderSignature({
+    required this.normalized,
+    required this.baseTextStyle,
+    required this.textDirection,
+    required this.codeFontFamily,
+    required this.appFontFamily,
+    required this.policy,
+    required this.enableMath,
+    required this.enableDollarLatex,
+    required this.isStreaming,
+    required this.brightness,
+    required this.surface,
+    required this.onSurface,
+    required this.primary,
+    required this.outlineVariant,
+    required this.platform,
+    required this.mobileCodeBlockWrap,
+    required this.mdSurface,
+    required this.hasSelectionRegistrar,
+    required this.textScaler,
+    required this.locale,
+  });
+
+  final String normalized;
+  final TextStyle? baseTextStyle;
+  final TextDirection textDirection;
+  final String codeFontFamily;
+  final String appFontFamily;
+  final MarkdownRenderPolicy policy;
+  final bool enableMath;
+  final bool enableDollarLatex;
+  final bool isStreaming;
+  final Brightness brightness;
+  final Color surface;
+  final Color onSurface;
+  final Color primary;
+  final Color outlineVariant;
+  final TargetPlatform platform;
+  final bool mobileCodeBlockWrap;
+  final MarkdownSurface? mdSurface;
+  final bool hasSelectionRegistrar;
+  final TextScaler textScaler;
+  final Locale? locale;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is _MarkdownRenderSignature &&
+        other.normalized == normalized &&
+        other.baseTextStyle == baseTextStyle &&
+        other.textDirection == textDirection &&
+        other.codeFontFamily == codeFontFamily &&
+        other.appFontFamily == appFontFamily &&
+        other.policy == policy &&
+        other.enableMath == enableMath &&
+        other.enableDollarLatex == enableDollarLatex &&
+        other.isStreaming == isStreaming &&
+        other.brightness == brightness &&
+        other.surface == surface &&
+        other.onSurface == onSurface &&
+        other.primary == primary &&
+        other.outlineVariant == outlineVariant &&
+        other.platform == platform &&
+        other.mobileCodeBlockWrap == mobileCodeBlockWrap &&
+        other.mdSurface == mdSurface &&
+        other.hasSelectionRegistrar == hasSelectionRegistrar &&
+        other.textScaler == textScaler &&
+        other.locale == locale;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+        normalized,
+        baseTextStyle,
+        textDirection,
+        codeFontFamily,
+        appFontFamily,
+        policy,
+        enableMath,
+        enableDollarLatex,
+        isStreaming,
+        brightness,
+        surface,
+        onSurface,
+        primary,
+        outlineVariant,
+        platform,
+        mobileCodeBlockWrap,
+        mdSurface,
+        hasSelectionRegistrar,
+        textScaler,
+        locale,
+      );
+}
+
+class _MarkdownBlocksView extends StatefulWidget {
+  const _MarkdownBlocksView({
+    super.key,
+    required this.source,
+    required this.signature,
+    required this.configBuilder,
+    required this.onLinkTap,
+    this.onCitationTap,
+    this.imageUrls,
+  });
+
+  final String source;
+  final _MarkdownRenderSignature signature;
+  final GptMarkdownConfig Function({
+    required void Function(String url, String title) onLinkTap,
+    required void Function(String id) onCitationTap,
+    required List<String>? Function() getImageUrls,
+  }) configBuilder;
+  final void Function(BuildContext ctx, String url, String title) onLinkTap;
+  final void Function(String id)? onCitationTap;
+  final List<String>? imageUrls;
+
+  @override
+  State<_MarkdownBlocksView> createState() => _MarkdownBlocksViewState();
+}
+
+class _MarkdownBlocksViewState extends State<_MarkdownBlocksView> {
+  Widget? _cachedChild;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _cachedChild = null;
+  }
+
+  @override
+  void didUpdateWidget(covariant _MarkdownBlocksView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.signature != widget.signature) {
+      _cachedChild = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _cachedChild ??= Directionality(
+      textDirection: widget.signature.textDirection,
+      child: buildMarkdownBlockColumn(
+        context,
+        widget.source,
+        widget.configBuilder(
+          onLinkTap: (url, title) {
+            if (mounted) {
+              widget.onLinkTap(this.context, url, title);
+            }
+          },
+          onCitationTap: (id) => widget.onCitationTap?.call(id),
+          getImageUrls: () => widget.imageUrls,
+        ),
+        includeGlobal: true,
+      ),
+    );
   }
 }

@@ -219,6 +219,14 @@ class _ContextCheckpointCardState extends State<ContextCheckpointCard> {
     final l10n = AppLocalizations.of(context)!;
     final cp = widget.checkpoint;
     final cs = Theme.of(context).colorScheme;
+    final markdown = GptMarkdown(
+      cp.summary,
+      style: TextStyle(
+        fontSize: 13.5,
+        height: 1.55,
+        color: cs.onSurface.withValues(alpha: 0.82),
+      ),
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
       child: Column(
@@ -226,14 +234,9 @@ class _ContextCheckpointCardState extends State<ContextCheckpointCard> {
         children: [
           Divider(height: 1, color: cs.outlineVariant.withValues(alpha: 0.3)),
           const SizedBox(height: 10),
-          GptMarkdown(
-            cp.summary,
-            style: TextStyle(
-              fontSize: 13.5,
-              height: 1.55,
-              color: cs.onSurface.withValues(alpha: 0.82),
-            ),
-          ),
+          SelectionContainer.maybeOf(context) != null
+              ? markdown
+              : SelectionArea(child: markdown),
           if (cp.isEdited && widget.onRestoreOriginal != null) ...[
             const SizedBox(height: 8),
             GestureDetector(
