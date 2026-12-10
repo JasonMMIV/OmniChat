@@ -72,6 +72,27 @@ void main() {
       expect(toolIndices, [0, 1, 2]);
     });
 
+    test('tools before the first thinking segment are preserved', () {
+      final model = _build(
+        thoughts: const [
+          ProcessThought(text: 'A', loading: false, toolStartIndex: 1),
+        ],
+        tools: [_tool(0), _tool(1)],
+      );
+
+      // Tool 0 ran before the first thought; it must not be dropped.
+      expect(model.entries.map((e) => e.runtimeType).toList(), [
+        ToolEntry,
+        ThoughtEntry,
+        ToolEntry,
+      ]);
+      final toolIndices = model.entries
+          .whereType<ToolEntry>()
+          .map((e) => e.tool.index)
+          .toList();
+      expect(toolIndices, [0, 1]);
+    });
+
     test('no segments (fallback path) puts every tool into one range', () {
       final model = _build(tools: [_tool(0), _tool(1)]);
 

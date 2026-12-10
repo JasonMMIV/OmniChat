@@ -46,6 +46,7 @@ import '../../../utils/avatar_cache.dart';
 import '../../../utils/citation_markers.dart';
 import 'chat_message_widget.dart' show ToolUIPart;
 import 'answer_review_card.dart';
+import 'process_group_logic.dart';
 
 // Regular expression to extract thinking content from message
 final RegExp thinkingRegex = RegExp(
@@ -163,6 +164,421 @@ _Parsed _parseContent(String raw) {
   return _Parsed(buffer.toString().trim(), images, docs);
 }
 
+/// Shared state and rows for the two process-export switches.
+///
+/// Five surfaces render the same pair of switches — desktop single and batch
+/// dialogs, mobile single and batch sheets, and the multi-conversation panel.
+/// Keeping the fields and the "content requires cards" coupling in one place
+/// stops a future option from drifting between surfaces (the Markdown/TXT bug
+/// was exactly that kind of copy-paste divergence).
+mixin _ThinkingExportSwitches<T extends StatefulWidget> on State<T> {
+  bool _showThinkingAndToolCards = false;
+  bool _expandThinkingContent = false;
+
+  List<Widget> _thinkingExportSwitchRows(
+    BuildContext context,
+    AppLocalizations l10n,
+  ) {
+    return [
+      _buildExportSwitchRow(
+        context,
+        title: l10n.messageExportSheetShowThinkingAndToolCards,
+        value: _showThinkingAndToolCards,
+        onChanged: (v) {
+          setState(() {
+            _showThinkingAndToolCards = v;
+            if (!v) _expandThinkingContent = false;
+          });
+        },
+      ),
+      _buildExportSwitchRow(
+        context,
+        title: l10n.messageExportSheetShowThinkingContent,
+        value: _expandThinkingContent,
+        onChanged: _showThinkingAndToolCards
+            ? (v) => setState(() => _expandThinkingContent = v)
+            : null,
+      ),
+    ];
+  }
+
+  Widget _buildExportSwitchRow(
+    BuildContext context, {
+    required String title,
+    required bool value,
+    required ValueChanged<bool>? onChanged,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    final isEnabled = onChanged != null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: 14,
+                color: isEnabled ? cs.onSurface : cs.onSurface.withOpacity(0.4),
+              ),
+            ),
+          ),
+          IosSwitch(
+            value: value,
+            onChanged: onChanged,
+            activeColor: cs.primary,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One assistant message's process data, projected out of the flat
+/// [ChatMessage] model for the Markdown / TXT exporters.
+class _ExportProcessData {
+  const _ExportProcessData({
+    required this.body,
+    required this.reasoning,
+    required this.tools,
+    required this.review,
+  });
+
+  final String body;
+  final List<({String text, int toolStartIndex})> reasoning;
+  final List<({String name, String? content})> tools;
+  final AnswerReviewRecord? review;
+}
+
+List<({String text, int toolStartIndex})> _deserializeExportReasoningSegments(
+  String json,
+) {
+  try {
+    final decoded = jsonDecode(json);
+    final List<dynamic> items;
+    if (decoded is List) {
+      items = decoded;
+    } else if (decoded is Map && decoded['segments'] is List) {
+      items = decoded['segments'] as List;
+    } else {
+      return const [];
+    }
+    return [
+      for (final item in items)
+        if (item is Map)
+          (
+            text: (item['text'] ?? '').toString(),
+            toolStartIndex: (item['toolStartIndex'] as num?)?.toInt() ?? 0,
+          ),
+    ];
+  } catch (_) {
+    return const [];
+  }
+}
+
+@visibleForTesting
+List<({String text, int toolStartIndex})>
+deserializeExportReasoningSegmentsForTesting(String json) =>
+    _deserializeExportReasoningSegments(json);
+
+/// Splits legacy inline `think` / `<thought>` blocks out of the message body.
+/// The body is always cleaned for assistant messages, even when the caller
+/// does not export the thinking content, so raw tags can never leak into a
+/// Markdown / TXT export.
+({String body, List<({String text, int toolStartIndex})> reasoning})
+_splitInlineThinking(String content) {
+  final matches = thinkingRegex.allMatches(content);
+  if (matches.isEmpty) {
+    return (body: content, reasoning: const []);
+  }
+  return (
+    body: content.replaceAll(thinkingRegex, '').trim(),
+    reasoning: [
+      for (final match in matches)
+        if ((match.group(1) ?? '').trim().isNotEmpty)
+          (text: (match.group(1) ?? '').trim(), toolStartIndex: 0),
+    ],
+  );
+}
+
+@visibleForTesting
+({String body, List<({String text, int toolStartIndex})> reasoning})
+splitInlineThinkingForTesting(String content) => _splitInlineThinking(content);
+
+_ExportProcessData _collectExportProcessData(
+  ChatService service,
+  ChatMessage message, {
+  required bool includeProcess,
+}) {
+  if (message.role != 'assistant') {
+    return _ExportProcessData(
+      body: message.content,
+      reasoning: const [],
+      tools: const [],
+      review: null,
+    );
+  }
+
+  final inline = _splitInlineThinking(message.content);
+  if (!includeProcess) {
+    return _ExportProcessData(
+      body: inline.body,
+      reasoning: const [],
+      tools: const [],
+      review: null,
+    );
+  }
+
+  AnswerReviewRecord? review;
+  var tools = const <({String name, String? content})>[];
+  try {
+    review = service.getAnswerReview(message.id);
+  } catch (_) {}
+  try {
+    tools = [
+      for (final event in service.getToolEvents(message.id))
+        if ((event['name'] ?? '').toString().trim().isNotEmpty)
+          (
+            name: event['name'].toString(),
+            content: (event['content']?.toString().isNotEmpty == true)
+                ? event['content'].toString()
+                : null,
+          ),
+    ];
+  } catch (_) {}
+
+  var reasoning = const <({String text, int toolStartIndex})>[];
+  final rawSegments = message.reasoningSegmentsJson;
+  if (rawSegments != null && rawSegments.isNotEmpty) {
+    reasoning = _deserializeExportReasoningSegments(rawSegments);
+  }
+  if (reasoning.isEmpty) {
+    final reasoningText = message.reasoningText;
+    if (reasoningText != null && reasoningText.trim().isNotEmpty) {
+      reasoning = [(text: reasoningText, toolStartIndex: 0)];
+    }
+  }
+  if (reasoning.isEmpty && inline.reasoning.isNotEmpty) {
+    reasoning = inline.reasoning;
+  }
+
+  return _ExportProcessData(
+    body: inline.body,
+    reasoning: reasoning,
+    tools: tools,
+    review: review,
+  );
+}
+
+String _sanitizeExportBlockText(String input) {
+  var s = input.replaceAll('\r\n', '\n').replaceAll('\r', '');
+  s = s
+      .replaceAll(RegExp(r'^[\u200B\u200C\u200D\uFEFF]+'), '')
+      .replaceAll(RegExp(r'[\u200B\u200C\u200D\uFEFF]+$'), '');
+  s = s.replaceFirst(RegExp(r'^\s*\n+'), '');
+  s = s.replaceFirst(RegExp(r'\n+\s*$'), '');
+  return s.trim();
+}
+
+/// Picks a fence longer than the longest backtick run in [text] so a tool
+/// result containing ``` cannot close the fence early.
+String _markdownFenceFor(String text) {
+  var length = 3;
+  for (final match in RegExp(r'`+').allMatches(text)) {
+    final run = match.group(0)!.length;
+    if (run >= length) length = run + 1;
+  }
+  return '`' * length;
+}
+
+void _writeExportBlock(
+  StringBuffer buf, {
+  required String label,
+  required String body,
+  required bool markdown,
+  required bool boldLabel,
+}) {
+  buf.writeln(markdown && boldLabel ? '**$label**' : '[$label]');
+  buf.writeln();
+  if (body.isEmpty) return;
+  if (markdown) {
+    final fence = _markdownFenceFor(body);
+    buf.writeln('${fence}text');
+    buf.writeln(body);
+    buf.writeln(fence);
+  } else {
+    buf.writeln(body);
+  }
+  buf.writeln();
+}
+
+/// Builds the thinking / tool blocks for one assistant message.
+///
+/// Reuses [buildProcessGroup] so the export follows the exact same
+/// `toolStartIndex` interleaving and `builtin_search` / legacy
+/// `workspace_snapshot` filtering as the chat UI.
+String composeExportProcessBlocks({
+  required List<({String text, int toolStartIndex})> reasoning,
+  required List<({String name, String? content})> tools,
+  required bool includeThinking,
+  required bool includeTools,
+  required bool markdown,
+  required String thinkingLabel,
+  required String Function(String rawName) toolLabel,
+}) {
+  final group = buildProcessGroup(
+    thoughts: [
+      for (final segment in reasoning)
+        ProcessThought(
+          text: segment.text,
+          loading: false,
+          toolStartIndex: segment.toolStartIndex,
+        ),
+    ],
+    tools: [
+      for (var i = 0; i < tools.length; i++)
+        ProcessTool(index: i, toolName: tools[i].name),
+    ],
+    isStreaming: false,
+    hasAnswerText: true,
+    showThinkingCards: includeThinking,
+    showToolCards: includeTools,
+  );
+
+  final buf = StringBuffer();
+  for (final entry in group.entries) {
+    switch (entry) {
+      case ThoughtEntry(:final text):
+        final body = _sanitizeExportBlockText(text);
+        if (body.isNotEmpty) {
+          _writeExportBlock(
+            buf,
+            label: thinkingLabel,
+            body: body,
+            markdown: markdown,
+            boldLabel: true,
+          );
+        }
+      case ToolEntry(:final tool):
+        final event = tools[tool.index];
+        _writeExportBlock(
+          buf,
+          label: toolLabel(event.name),
+          body: _sanitizeExportBlockText(event.content ?? ''),
+          markdown: markdown,
+          boldLabel: false,
+        );
+    }
+  }
+  return buf.toString();
+}
+
+void _writeExportProcessBlocks(
+  StringBuffer buf,
+  BuildContext context,
+  _ExportProcessData data, {
+  required bool includeThinking,
+  required bool includeTools,
+  required bool markdown,
+}) {
+  final l10n = AppLocalizations.of(context)!;
+  buf.write(
+    composeExportProcessBlocks(
+      reasoning: data.reasoning,
+      tools: data.tools,
+      includeThinking: includeThinking,
+      includeTools: includeTools,
+      markdown: markdown,
+      thinkingLabel: l10n.messageExportThinkingContentLabel,
+      toolLabel: (rawName) => toolDisplayName(l10n, rawName),
+    ),
+  );
+}
+
+/// Writes one message's process blocks, body, images / documents, answer
+/// review and citation references. Headers and separators stay in the callers
+/// so the single-message and batch layouts remain unchanged.
+Future<void> _writeMessageTextBlock(
+  StringBuffer buf,
+  BuildContext context,
+  ChatMessage message, {
+  required bool markdown,
+  required bool showThinkingAndToolCards,
+  required bool expandThinkingContent,
+}) async {
+  final service = context.read<ChatService>();
+  final l10n = AppLocalizations.of(context)!;
+  final data = _collectExportProcessData(
+    service,
+    message,
+    includeProcess: showThinkingAndToolCards,
+  );
+
+  if (showThinkingAndToolCards && message.role == 'assistant') {
+    _writeExportProcessBlocks(
+      buf,
+      context,
+      data,
+      includeThinking: expandThinkingContent,
+      includeTools: true,
+      markdown: markdown,
+    );
+  }
+
+  final resolved = await _resolveExportContent(
+    l10n,
+    service,
+    message.copyWith(content: data.body),
+    markdown: markdown,
+  );
+  final parsed = _parseContent(resolved.text);
+  if (parsed.text.isNotEmpty) {
+    buf.writeln(parsed.text);
+    buf.writeln();
+  }
+
+  if (markdown) {
+    for (final path in parsed.images) {
+      final fixed = SandboxPathResolver.fix(path);
+      try {
+        final file = File(fixed);
+        if (await file.exists()) {
+          final bytes = await file.readAsBytes();
+          final b64 = base64Encode(bytes);
+          final mime = _guessImageMime(fixed);
+          buf.writeln('![](data:$mime;base64,$b64)');
+        } else {
+          buf.writeln('![image]($fixed)');
+        }
+      } catch (_) {
+        buf.writeln('![image]($fixed)');
+      }
+      buf.writeln();
+    }
+  }
+
+  for (final doc in parsed.docs) {
+    buf.writeln(
+      markdown
+          ? '- ${doc.fileName}  `(${doc.mime})`'
+          : '- ${doc.fileName} (${doc.mime})',
+    );
+  }
+
+  final review = _answerReviewMarkdown(
+    l10n,
+    service,
+    message,
+    preloadedRecord: data.review,
+  );
+  if (review.isNotEmpty) buf.writeln(review);
+
+  if (resolved.references.isNotEmpty) {
+    buf.writeln(resolved.references);
+    buf.writeln();
+  }
+}
+
 /// Materializes the message's `[citation](index:id)` markers for a plain-text
 /// export.
 ///
@@ -188,17 +604,11 @@ Future<({String text, String references})> _resolveExportContent(
   try {
     citations = await service.getSearchCitations(message.id);
   } catch (_) {}
-  final resolved = resolveCitationMarkers(
-    raw,
-    citations,
-    markdown: markdown,
-  );
+  final resolved = resolveCitationMarkers(raw, citations, markdown: markdown);
   if (resolved.sources.isEmpty) {
     return (text: resolved.text, references: '');
   }
-  final header = l10n.chatMessageWidgetCitationsTitle(
-    resolved.sources.length,
-  );
+  final header = l10n.chatMessageWidgetCitationsTitle(resolved.sources.length);
   return (
     text: resolved.text,
     references: formatCitationReferences(
@@ -782,10 +1192,9 @@ class _ExportDialog extends StatefulWidget {
   State<_ExportDialog> createState() => _ExportDialogState();
 }
 
-class _ExportDialogState extends State<_ExportDialog> {
+class _ExportDialogState extends State<_ExportDialog>
+    with _ThinkingExportSwitches<_ExportDialog> {
   bool _exporting = false;
-  bool _showThinkingAndToolCards = false;
-  bool _expandThinkingContent = false;
 
   String _formatTime(BuildContext context, DateTime time) {
     final l10n = AppLocalizations.of(context)!;
@@ -808,49 +1217,19 @@ class _ExportDialogState extends State<_ExportDialog> {
           : l10n.messageExportSheetDefaultTitle;
       final time = _formatTime(pctx, msg.timestamp);
 
-      final resolved = await _resolveExportContent(
-        l10n,
-        service,
-        msg,
-        markdown: true,
-      );
-      final parsed = _parseContent(resolved.text);
-
       final buf = StringBuffer();
       buf.writeln('# $title');
       buf.writeln('');
       buf.writeln('> $time · ${_getRoleName(pctx, msg)}');
       buf.writeln('');
-      if (parsed.text.isNotEmpty) {
-        buf.writeln(parsed.text);
-        buf.writeln('');
-      }
-      for (final p in parsed.images) {
-        final fixed = SandboxPathResolver.fix(p);
-        try {
-          final f = File(fixed);
-          if (await f.exists()) {
-            final bytes = await f.readAsBytes();
-            final b64 = base64Encode(bytes);
-            final mime = _guessImageMime(fixed);
-            buf.writeln('![](data:$mime;base64,$b64)');
-          } else {
-            buf.writeln('![image]($fixed)');
-          }
-        } catch (_) {
-          buf.writeln('![image]($fixed)');
-        }
-        buf.writeln('');
-      }
-      for (final d in parsed.docs) {
-        buf.writeln('- ${d.fileName}  `(${d.mime})`');
-      }
-      final review = _answerReviewMarkdown(pctx, service, msg);
-      if (review.isNotEmpty) buf.writeln(review);
-      if (resolved.references.isNotEmpty) {
-        buf.writeln(resolved.references);
-        buf.writeln('');
-      }
+      await _writeMessageTextBlock(
+        buf,
+        pctx,
+        msg,
+        markdown: true,
+        showThinkingAndToolCards: _showThinkingAndToolCards,
+        expandThinkingContent: _expandThinkingContent,
+      );
 
       final filename =
           'chat-export-${DateTime.now().millisecondsSinceEpoch}.md';
@@ -897,32 +1276,19 @@ class _ExportDialogState extends State<_ExportDialog> {
           : l10n.messageExportSheetDefaultTitle;
       final time = _formatTime(pctx, msg.timestamp);
 
-      final resolved = await _resolveExportContent(
-        l10n,
-        service,
-        msg,
-        markdown: false,
-      );
-      final parsed = _parseContent(resolved.text);
-
       final buf = StringBuffer();
       buf.writeln(title);
       buf.writeln('');
       buf.writeln('$time · ${_getRoleName(pctx, msg)}');
       buf.writeln('');
-      if (parsed.text.isNotEmpty) {
-        buf.writeln(parsed.text);
-        buf.writeln('');
-      }
-      for (final d in parsed.docs) {
-        buf.writeln('- ${d.fileName} (${d.mime})');
-      }
-      final review = _answerReviewMarkdown(pctx, service, msg);
-      if (review.isNotEmpty) buf.writeln(review);
-      if (resolved.references.isNotEmpty) {
-        buf.writeln(resolved.references);
-        buf.writeln('');
-      }
+      await _writeMessageTextBlock(
+        buf,
+        pctx,
+        msg,
+        markdown: false,
+        showThinkingAndToolCards: _showThinkingAndToolCards,
+        expandThinkingContent: _expandThinkingContent,
+      );
 
       final filename =
           'chat-export-${DateTime.now().millisecondsSinceEpoch}.txt';
@@ -1076,29 +1442,7 @@ class _ExportDialogState extends State<_ExportDialog> {
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: Column(
                             children: [
-                              _buildSwitchRow(
-                                context,
-                                title: l10n
-                                    .messageExportSheetShowThinkingAndToolCards,
-                                value: _showThinkingAndToolCards,
-                                onChanged: (v) {
-                                  setState(() {
-                                    _showThinkingAndToolCards = v;
-                                    if (!v) _expandThinkingContent = false;
-                                  });
-                                },
-                              ),
-                              _buildSwitchRow(
-                                context,
-                                title:
-                                    l10n.messageExportSheetShowThinkingContent,
-                                value: _expandThinkingContent,
-                                onChanged: _showThinkingAndToolCards
-                                    ? (v) => setState(
-                                        () => _expandThinkingContent = v,
-                                      )
-                                    : null,
-                              ),
+                              ..._thinkingExportSwitchRows(context, l10n),
                             ],
                           ),
                         ),
@@ -1110,37 +1454,6 @@ class _ExportDialogState extends State<_ExportDialog> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildSwitchRow(
-    BuildContext context, {
-    required String title,
-    required bool value,
-    required ValueChanged<bool>? onChanged,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    final isEnabled = onChanged != null;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 14,
-                color: isEnabled ? cs.onSurface : cs.onSurface.withOpacity(0.4),
-              ),
-            ),
-          ),
-          IosSwitch(
-            value: value,
-            onChanged: onChanged,
-            activeColor: cs.primary,
-          ),
-        ],
       ),
     );
   }
@@ -1161,10 +1474,9 @@ class _BatchExportDialog extends StatefulWidget {
   State<_BatchExportDialog> createState() => _BatchExportDialogState();
 }
 
-class _BatchExportDialogState extends State<_BatchExportDialog> {
+class _BatchExportDialogState extends State<_BatchExportDialog>
+    with _ThinkingExportSwitches<_BatchExportDialog> {
   bool _exporting = false;
-  bool _showThinkingAndToolCards = false;
-  bool _expandThinkingContent = false;
 
   String _formatTime(BuildContext context, DateTime time) {
     final l10n = AppLocalizations.of(context)!;
@@ -1178,7 +1490,6 @@ class _BatchExportDialogState extends State<_BatchExportDialog> {
     if (mounted) await Navigator.of(context).maybePop();
     try {
       final pctx = widget.parentContext;
-      final service = pctx.read<ChatService>();
       final conv = widget.conversation;
       final l10n = AppLocalizations.of(pctx)!;
       final title = (conv.title.trim().isNotEmpty)
@@ -1191,43 +1502,14 @@ class _BatchExportDialogState extends State<_BatchExportDialog> {
         final time = _formatTime(pctx, msg.timestamp);
         buf.writeln('> $time · ${_getRoleName(pctx, msg)}');
         buf.writeln('');
-        final resolved = await _resolveExportContent(
-          l10n,
-          service,
+        await _writeMessageTextBlock(
+          buf,
+          pctx,
           msg,
           markdown: true,
+          showThinkingAndToolCards: _showThinkingAndToolCards,
+          expandThinkingContent: _expandThinkingContent,
         );
-        final parsed = _parseContent(resolved.text);
-        if (parsed.text.isNotEmpty) {
-          buf.writeln(parsed.text);
-          buf.writeln('');
-        }
-        for (final p in parsed.images) {
-          final fixed = SandboxPathResolver.fix(p);
-          try {
-            final f = File(fixed);
-            if (await f.exists()) {
-              final bytes = await f.readAsBytes();
-              final b64 = base64Encode(bytes);
-              final mime = _guessImageMime(fixed);
-              buf.writeln('![](data:$mime;base64,$b64)');
-            } else {
-              buf.writeln('![image]($fixed)');
-            }
-          } catch (_) {
-            buf.writeln('![image]($fixed)');
-          }
-          buf.writeln('');
-        }
-        for (final d in parsed.docs) {
-          buf.writeln('- ${d.fileName}  `(${d.mime})`');
-        }
-        final review = _answerReviewMarkdown(pctx, service, msg);
-        if (review.isNotEmpty) buf.writeln(review);
-        if (resolved.references.isNotEmpty) {
-          buf.writeln(resolved.references);
-          buf.writeln('');
-        }
         buf.writeln('\n---\n');
       }
 
@@ -1275,7 +1557,6 @@ class _BatchExportDialogState extends State<_BatchExportDialog> {
     if (mounted) await Navigator.of(context).maybePop();
     try {
       final pctx = widget.parentContext;
-      final service = pctx.read<ChatService>();
       final conv = widget.conversation;
       final l10n = AppLocalizations.of(pctx)!;
       final title = (conv.title.trim().isNotEmpty)
@@ -1288,24 +1569,14 @@ class _BatchExportDialogState extends State<_BatchExportDialog> {
         final time = _formatTime(pctx, msg.timestamp);
         buf.writeln('$time · ${_getRoleName(pctx, msg)}');
         buf.writeln('');
-        final resolved = await _resolveExportContent(
-          l10n,
-          service,
+        await _writeMessageTextBlock(
+          buf,
+          pctx,
           msg,
           markdown: false,
+          showThinkingAndToolCards: _showThinkingAndToolCards,
+          expandThinkingContent: _expandThinkingContent,
         );
-        final parsed = _parseContent(resolved.text);
-        if (parsed.text.isNotEmpty) {
-          buf.writeln(parsed.text);
-          buf.writeln('');
-        }
-        for (final d in parsed.docs) {
-          buf.writeln('- ${d.fileName} (${d.mime})');
-        }
-        if (resolved.references.isNotEmpty) {
-          buf.writeln(resolved.references);
-          buf.writeln('');
-        }
         buf.writeln('\n---\n');
       }
 
@@ -1471,29 +1742,7 @@ class _BatchExportDialogState extends State<_BatchExportDialog> {
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: Column(
                             children: [
-                              _buildSwitchRow(
-                                context,
-                                title: l10n
-                                    .messageExportSheetShowThinkingAndToolCards,
-                                value: _showThinkingAndToolCards,
-                                onChanged: (v) {
-                                  setState(() {
-                                    _showThinkingAndToolCards = v;
-                                    if (!v) _expandThinkingContent = false;
-                                  });
-                                },
-                              ),
-                              _buildSwitchRow(
-                                context,
-                                title:
-                                    l10n.messageExportSheetShowThinkingContent,
-                                value: _expandThinkingContent,
-                                onChanged: _showThinkingAndToolCards
-                                    ? (v) => setState(
-                                        () => _expandThinkingContent = v,
-                                      )
-                                    : null,
-                              ),
+                              ..._thinkingExportSwitchRows(context, l10n),
                             ],
                           ),
                         ),
@@ -1505,37 +1754,6 @@ class _BatchExportDialogState extends State<_BatchExportDialog> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildSwitchRow(
-    BuildContext context, {
-    required String title,
-    required bool value,
-    required ValueChanged<bool>? onChanged,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    final isEnabled = onChanged != null;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 14,
-                color: isEnabled ? cs.onSurface : cs.onSurface.withOpacity(0.4),
-              ),
-            ),
-          ),
-          IosSwitch(
-            value: value,
-            onChanged: onChanged,
-            activeColor: cs.primary,
-          ),
-        ],
       ),
     );
   }
@@ -1564,11 +1782,10 @@ class _BatchExportSheet extends StatefulWidget {
   State<_BatchExportSheet> createState() => _BatchExportSheetState();
 }
 
-class _BatchExportSheetState extends State<_BatchExportSheet> {
+class _BatchExportSheetState extends State<_BatchExportSheet>
+    with _ThinkingExportSwitches<_BatchExportSheet> {
   final DraggableScrollableController _ctrl = DraggableScrollableController();
   bool _exporting = false;
-  bool _showThinkingAndToolCards = false;
-  bool _expandThinkingContent = false;
 
   @override
   void dispose() {
@@ -1599,7 +1816,6 @@ class _BatchExportSheetState extends State<_BatchExportSheet> {
         );
       }
       final ctx = context;
-      final service = ctx.read<ChatService>();
       final conv = widget.conversation;
       final l10n = AppLocalizations.of(ctx)!;
       final title = (conv.title.trim().isNotEmpty)
@@ -1612,43 +1828,14 @@ class _BatchExportSheetState extends State<_BatchExportSheet> {
         final time = _formatTime(ctx, msg.timestamp);
         buf.writeln('> $time · ${_getRoleName(ctx, msg)}');
         buf.writeln('');
-        final resolved = await _resolveExportContent(
-          l10n,
-          service,
+        await _writeMessageTextBlock(
+          buf,
+          ctx,
           msg,
           markdown: true,
+          showThinkingAndToolCards: _showThinkingAndToolCards,
+          expandThinkingContent: _expandThinkingContent,
         );
-        final parsed = _parseContent(resolved.text);
-        if (parsed.text.isNotEmpty) {
-          buf.writeln(parsed.text);
-          buf.writeln('');
-        }
-        for (final p in parsed.images) {
-          final fixed = SandboxPathResolver.fix(p);
-          try {
-            final f = File(fixed);
-            if (await f.exists()) {
-              final bytes = await f.readAsBytes();
-              final b64 = base64Encode(bytes);
-              final mime = _guessImageMime(fixed);
-              buf.writeln('![](data:$mime;base64,$b64)');
-            } else {
-              buf.writeln('![image]($fixed)');
-            }
-          } catch (_) {
-            buf.writeln('![image]($fixed)');
-          }
-          buf.writeln('');
-        }
-        for (final d in parsed.docs) {
-          buf.writeln('- ${d.fileName}  `(${d.mime})`');
-        }
-        final review = _answerReviewMarkdown(ctx, service, msg);
-        if (review.isNotEmpty) buf.writeln(review);
-        if (resolved.references.isNotEmpty) {
-          buf.writeln(resolved.references);
-          buf.writeln('');
-        }
         buf.writeln('\n---\n');
       }
 
@@ -1739,7 +1926,6 @@ class _BatchExportSheetState extends State<_BatchExportSheet> {
         );
       }
       final ctx = context;
-      final service = ctx.read<ChatService>();
       final conv = widget.conversation;
       final l10n = AppLocalizations.of(ctx)!;
       final title = (conv.title.trim().isNotEmpty)
@@ -1752,24 +1938,14 @@ class _BatchExportSheetState extends State<_BatchExportSheet> {
         final time = _formatTime(ctx, msg.timestamp);
         buf.writeln('$time · ${_getRoleName(ctx, msg)}');
         buf.writeln('');
-        final resolved = await _resolveExportContent(
-          l10n,
-          service,
+        await _writeMessageTextBlock(
+          buf,
+          ctx,
           msg,
           markdown: false,
+          showThinkingAndToolCards: _showThinkingAndToolCards,
+          expandThinkingContent: _expandThinkingContent,
         );
-        final parsed = _parseContent(resolved.text);
-        if (parsed.text.isNotEmpty) {
-          buf.writeln(parsed.text);
-          buf.writeln('');
-        }
-        for (final d in parsed.docs) {
-          buf.writeln('- ${d.fileName} (${d.mime})');
-        }
-        if (resolved.references.isNotEmpty) {
-          buf.writeln(resolved.references);
-          buf.writeln('');
-        }
         buf.writeln('\n---\n');
       }
 
@@ -1980,34 +2156,7 @@ class _BatchExportSheetState extends State<_BatchExportSheet> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: Column(
-                      children: [
-                        _buildSwitchRow(
-                          context,
-                          title:
-                              l10n.messageExportSheetShowThinkingAndToolCards,
-                          value: _showThinkingAndToolCards,
-                          onChanged: (v) {
-                            setState(() {
-                              _showThinkingAndToolCards = v;
-                              if (!v) {
-                                _expandThinkingContent = false;
-                              }
-                            });
-                          },
-                        ),
-                        _buildSwitchRow(
-                          context,
-                          title: l10n.messageExportSheetShowThinkingContent,
-                          value: _expandThinkingContent,
-                          onChanged: _showThinkingAndToolCards
-                              ? (v) {
-                                  setState(() {
-                                    _expandThinkingContent = v;
-                                  });
-                                }
-                              : null,
-                        ),
-                      ],
+                      children: _thinkingExportSwitchRows(context, l10n),
                     ),
                   ),
                 ],
@@ -2018,44 +2167,12 @@ class _BatchExportSheetState extends State<_BatchExportSheet> {
       ),
     );
   }
-
-  Widget _buildSwitchRow(
-    BuildContext context, {
-    required String title,
-    required bool value,
-    required ValueChanged<bool>? onChanged,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    final isEnabled = onChanged != null;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 14,
-                color: isEnabled ? cs.onSurface : cs.onSurface.withOpacity(0.4),
-              ),
-            ),
-          ),
-          IosSwitch(
-            value: value,
-            onChanged: onChanged,
-            activeColor: cs.primary,
-          ),
-        ],
-      ),
-    );
-  }
 }
 
-class _ExportSheetState extends State<_ExportSheet> {
+class _ExportSheetState extends State<_ExportSheet>
+    with _ThinkingExportSwitches<_ExportSheet> {
   final DraggableScrollableController _ctrl = DraggableScrollableController();
   bool _exporting = false;
-  bool _showThinkingAndToolCards = false;
-  bool _expandThinkingContent = false;
 
   @override
   void dispose() {
@@ -2083,51 +2200,19 @@ class _ExportSheetState extends State<_ExportSheet> {
           : l10n.messageExportSheetDefaultTitle;
       final time = _formatTime(ctx, msg.timestamp);
 
-      final resolved = await _resolveExportContent(
-        l10n,
-        service,
-        msg,
-        markdown: true,
-      );
-      final parsed = _parseContent(resolved.text);
-
       final buf = StringBuffer();
       buf.writeln('# $title');
       buf.writeln('');
       buf.writeln('> $time · ${_getRoleName(ctx, msg)}');
       buf.writeln('');
-      if (parsed.text.isNotEmpty) {
-        buf.writeln(parsed.text);
-        buf.writeln('');
-      }
-      // Inline images as data URLs where possible
-      for (final p in parsed.images) {
-        final fixed = SandboxPathResolver.fix(p);
-        try {
-          final f = File(fixed);
-          if (await f.exists()) {
-            final bytes = await f.readAsBytes();
-            final b64 = base64Encode(bytes);
-            final mime = _guessImageMime(fixed);
-            buf.writeln('![](data:$mime;base64,$b64)');
-          } else {
-            buf.writeln('![image]($fixed)');
-          }
-        } catch (_) {
-          buf.writeln('![image]($fixed)');
-        }
-        buf.writeln('');
-      }
-      // List file attachments as links (path only)
-      for (final d in parsed.docs) {
-        buf.writeln('- ${d.fileName}  `(${d.mime})`');
-      }
-      final review = _answerReviewMarkdown(ctx, service, msg);
-      if (review.isNotEmpty) buf.writeln(review);
-      if (resolved.references.isNotEmpty) {
-        buf.writeln(resolved.references);
-        buf.writeln('');
-      }
+      await _writeMessageTextBlock(
+        buf,
+        ctx,
+        msg,
+        markdown: true,
+        showThinkingAndToolCards: _showThinkingAndToolCards,
+        expandThinkingContent: _expandThinkingContent,
+      );
 
       final filename =
           'chat-export-${DateTime.now().millisecondsSinceEpoch}.md';
@@ -2201,32 +2286,19 @@ class _ExportSheetState extends State<_ExportSheet> {
           : l10n.messageExportSheetDefaultTitle;
       final time = _formatTime(ctx, msg.timestamp);
 
-      final resolved = await _resolveExportContent(
-        l10n,
-        service,
-        msg,
-        markdown: false,
-      );
-      final parsed = _parseContent(resolved.text);
-
       final buf = StringBuffer();
       buf.writeln(title);
       buf.writeln('');
       buf.writeln('$time · ${_getRoleName(ctx, msg)}');
       buf.writeln('');
-      if (parsed.text.isNotEmpty) {
-        buf.writeln(parsed.text);
-        buf.writeln('');
-      }
-      for (final d in parsed.docs) {
-        buf.writeln('- ${d.fileName} (${d.mime})');
-      }
-      final review = _answerReviewMarkdown(ctx, service, msg);
-      if (review.isNotEmpty) buf.writeln(review);
-      if (resolved.references.isNotEmpty) {
-        buf.writeln(resolved.references);
-        buf.writeln('');
-      }
+      await _writeMessageTextBlock(
+        buf,
+        ctx,
+        msg,
+        markdown: false,
+        showThinkingAndToolCards: _showThinkingAndToolCards,
+        expandThinkingContent: _expandThinkingContent,
+      );
 
       final filename =
           'chat-export-${DateTime.now().millisecondsSinceEpoch}.txt';
@@ -2423,34 +2495,7 @@ class _ExportSheetState extends State<_ExportSheet> {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: Column(
-                      children: [
-                        _buildSwitchRow(
-                          context,
-                          title:
-                              l10n.messageExportSheetShowThinkingAndToolCards,
-                          value: _showThinkingAndToolCards,
-                          onChanged: (v) {
-                            setState(() {
-                              _showThinkingAndToolCards = v;
-                              if (!v) {
-                                _expandThinkingContent = false;
-                              }
-                            });
-                          },
-                        ),
-                        _buildSwitchRow(
-                          context,
-                          title: l10n.messageExportSheetShowThinkingContent,
-                          value: _expandThinkingContent,
-                          onChanged: _showThinkingAndToolCards
-                              ? (v) {
-                                  setState(() {
-                                    _expandThinkingContent = v;
-                                  });
-                                }
-                              : null,
-                        ),
-                      ],
+                      children: _thinkingExportSwitchRows(context, l10n),
                     ),
                   ),
                 ],
@@ -2458,37 +2503,6 @@ class _ExportSheetState extends State<_ExportSheet> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildSwitchRow(
-    BuildContext context, {
-    required String title,
-    required bool value,
-    required ValueChanged<bool>? onChanged,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    final isEnabled = onChanged != null;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 14,
-                color: isEnabled ? cs.onSurface : cs.onSurface.withOpacity(0.4),
-              ),
-            ),
-          ),
-          IosSwitch(
-            value: value,
-            onChanged: onChanged,
-            activeColor: cs.primary,
-          ),
-        ],
       ),
     );
   }
@@ -3682,31 +3696,12 @@ class _ExportThinkingCard extends StatelessWidget {
   final bool expanded;
   final bool isDesktop;
 
-  String _sanitizeThinkingText(String s) {
-    // 统一换行
-    s = s.replaceAll('\r\n', '\n');
-    s = s.replaceAll('\r', '');
-
-    // 去掉首尾零宽字符（模型有时会插入）
-    s = s
-        .replaceAll(RegExp(r'^[\u200B\u200C\u200D\uFEFF]+'), '')
-        .replaceAll(RegExp(r'[\u200B\u200C\u200D\uFEFF]+$'), '');
-
-    // 去掉**开头**的纯空白行
-    s = s.replaceFirst(RegExp(r'^\s*\n+'), '');
-
-    // 去掉**结尾**的纯空白行
-    s = s.replaceFirst(RegExp(r'\n+\s*$'), '');
-
-    return s.trim();
-  }
-
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final bg = cs.primaryContainer.withOpacity(isDark ? 0.25 : 0.30);
     final l10n = AppLocalizations.of(context)!;
-    final cleanedText = _sanitizeThinkingText(thinkingText);
+    final cleanedText = _sanitizeExportBlockText(thinkingText);
 
     // Desktop uses smaller sizes
     final double iconSize = isDesktop ? 14.0 : 18.0;
@@ -3874,10 +3869,9 @@ class _MultiConversationExportPanel extends StatefulWidget {
 }
 
 class _MultiConversationExportPanelState
-    extends State<_MultiConversationExportPanel> {
+    extends State<_MultiConversationExportPanel>
+    with _ThinkingExportSwitches<_MultiConversationExportPanel> {
   bool _exporting = false;
-  bool _showThinkingAndToolCards = false;
-  bool _expandThinkingContent = false;
 
   Future<void> _start(_MultiConversationExportFormat format) async {
     if (_exporting) return;
@@ -3987,27 +3981,7 @@ class _MultiConversationExportPanelState
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Column(
-                    children: [
-                      _buildSwitchRow(
-                        context,
-                        title: l10n.messageExportSheetShowThinkingAndToolCards,
-                        value: _showThinkingAndToolCards,
-                        onChanged: (v) {
-                          setState(() {
-                            _showThinkingAndToolCards = v;
-                            if (!v) _expandThinkingContent = false;
-                          });
-                        },
-                      ),
-                      _buildSwitchRow(
-                        context,
-                        title: l10n.messageExportSheetShowThinkingContent,
-                        value: _expandThinkingContent,
-                        onChanged: _showThinkingAndToolCards
-                            ? (v) => setState(() => _expandThinkingContent = v)
-                            : null,
-                      ),
-                    ],
+                    children: _thinkingExportSwitchRows(context, l10n),
                   ),
                 ),
               ],
@@ -4037,37 +4011,6 @@ class _MultiConversationExportPanelState
       ),
     );
   }
-
-  Widget _buildSwitchRow(
-    BuildContext context, {
-    required String title,
-    required bool value,
-    required ValueChanged<bool>? onChanged,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    final isEnabled = onChanged != null;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: TextStyle(
-                fontSize: 14,
-                color: isEnabled ? cs.onSurface : cs.onSurface.withOpacity(0.4),
-              ),
-            ),
-          ),
-          IosSwitch(
-            value: value,
-            onChanged: onChanged,
-            activeColor: cs.primary,
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 Future<void> _runMultiConversationExport(
@@ -4086,13 +4029,21 @@ Future<void> _runMultiConversationExport(
     );
     return;
   }
-  await _exportBundlesAsText(context, bundles, format: format);
+  await _exportBundlesAsText(
+    context,
+    bundles,
+    format: format,
+    showThinkingAndToolCards: showThinkingAndToolCards,
+    expandThinkingContent: expandThinkingContent,
+  );
 }
 
 Future<void> _exportBundlesAsText(
   BuildContext context,
   List<ChatExportBundle> bundles, {
   required _MultiConversationExportFormat format,
+  required bool showThinkingAndToolCards,
+  required bool expandThinkingContent,
 }) async {
   final l10n = AppLocalizations.of(context)!;
   final isDesktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
@@ -4124,14 +4075,33 @@ Future<void> _exportBundlesAsText(
     type: NotificationType.info,
   );
 
+  // The sidebar preloads tool events before opening the picker; keep a
+  // best-effort preload here too so direct callers fail open instead of
+  // losing every tool block.
+  try {
+    await context.read<ChatService>().ensureToolEventsLoaded(
+      bundles.expand((bundle) => bundle.messages).map((message) => message.id),
+    );
+  } catch (_) {}
+
   // Build everything before touching the filesystem so a bad message cannot
   // leave a half-written batch behind.
   final payloads = <_ConversationExportPayload>[];
   try {
     for (final bundle in bundles) {
       final content = format == _MultiConversationExportFormat.markdown
-          ? await _buildConversationMarkdown(context, bundle)
-          : await _buildConversationTxt(context, bundle);
+          ? await _buildConversationMarkdown(
+              context,
+              bundle,
+              showThinkingAndToolCards: showThinkingAndToolCards,
+              expandThinkingContent: expandThinkingContent,
+            )
+          : await _buildConversationTxt(
+              context,
+              bundle,
+              showThinkingAndToolCards: showThinkingAndToolCards,
+              expandThinkingContent: expandThinkingContent,
+            );
       payloads.add(
         _ConversationExportPayload(
           title: _conversationExportTitle(context, bundle.conversation),
@@ -4337,19 +4307,21 @@ String _conversationExportTitle(
 /// Markdown block for one message's persisted answer-review card. Includes
 /// the issues and the revision diff (the draft body is not exported).
 String _answerReviewMarkdown(
-  BuildContext context,
+  AppLocalizations l10n,
   ChatService service,
-  ChatMessage message,
-) {
+  ChatMessage message, {
+  AnswerReviewRecord? preloadedRecord,
+}) {
   if (message.role != 'assistant') return '';
-  final AnswerReviewRecord? record;
-  try {
-    record = service.getAnswerReview(message.id);
-  } catch (_) {
-    return '';
+  var record = preloadedRecord;
+  if (record == null) {
+    try {
+      record = service.getAnswerReview(message.id);
+    } catch (_) {
+      return '';
+    }
   }
   if (record == null) return '';
-  final l10n = AppLocalizations.of(context)!;
   final report = record.report;
   final status = answerReviewStatusLabel(l10n, report.phase);
   final buf = StringBuffer();
@@ -4386,12 +4358,29 @@ String _answerReviewMarkdown(
   return buf.toString();
 }
 
+/// Test seam for the answer-review block: the text exporter must include it
+/// even when the thinking/tool switches are off, which relies on
+/// [_answerReviewMarkdown] fetching the record when no preload is passed.
+@visibleForTesting
+String answerReviewMarkdownForTesting(
+  AppLocalizations l10n,
+  ChatService service,
+  ChatMessage message, {
+  AnswerReviewRecord? preloadedRecord,
+}) => _answerReviewMarkdown(
+  l10n,
+  service,
+  message,
+  preloadedRecord: preloadedRecord,
+);
+
 Future<String> _buildConversationMarkdown(
   BuildContext context,
-  ChatExportBundle bundle,
-) async {
+  ChatExportBundle bundle, {
+  required bool showThinkingAndToolCards,
+  required bool expandThinkingContent,
+}) async {
   final l10n = AppLocalizations.of(context)!;
-  final service = context.read<ChatService>();
   final title = _conversationExportTitle(context, bundle.conversation);
   final buf = StringBuffer();
   buf.writeln('# $title');
@@ -4401,43 +4390,14 @@ Future<String> _buildConversationMarkdown(
         .format(msg.timestamp);
     buf.writeln('> $time · ${_getRoleName(context, msg)}');
     buf.writeln('');
-    final resolved = await _resolveExportContent(
-      l10n,
-      service,
+    await _writeMessageTextBlock(
+      buf,
+      context,
       msg,
       markdown: true,
+      showThinkingAndToolCards: showThinkingAndToolCards,
+      expandThinkingContent: expandThinkingContent,
     );
-    final parsed = _parseContent(resolved.text);
-    if (parsed.text.isNotEmpty) {
-      buf.writeln(parsed.text);
-      buf.writeln('');
-    }
-    for (final path in parsed.images) {
-      final fixed = SandboxPathResolver.fix(path);
-      try {
-        final file = File(fixed);
-        if (await file.exists()) {
-          final bytes = await file.readAsBytes();
-          final b64 = base64Encode(bytes);
-          final mime = _guessImageMime(fixed);
-          buf.writeln('![](data:$mime;base64,$b64)');
-        } else {
-          buf.writeln('![image]($fixed)');
-        }
-      } catch (_) {
-        buf.writeln('![image]($fixed)');
-      }
-      buf.writeln('');
-    }
-    for (final doc in parsed.docs) {
-      buf.writeln('- ${doc.fileName}  `${doc.mime}`');
-    }
-    final review = _answerReviewMarkdown(context, service, msg);
-    if (review.isNotEmpty) buf.writeln(review);
-    if (resolved.references.isNotEmpty) {
-      buf.writeln(resolved.references);
-      buf.writeln('');
-    }
     buf.writeln('\n---\n');
   }
   return buf.toString();
@@ -4445,10 +4405,11 @@ Future<String> _buildConversationMarkdown(
 
 Future<String> _buildConversationTxt(
   BuildContext context,
-  ChatExportBundle bundle,
-) async {
+  ChatExportBundle bundle, {
+  required bool showThinkingAndToolCards,
+  required bool expandThinkingContent,
+}) async {
   final l10n = AppLocalizations.of(context)!;
-  final service = context.read<ChatService>();
   final title = _conversationExportTitle(context, bundle.conversation);
   final buf = StringBuffer();
   buf.writeln(title);
@@ -4458,26 +4419,14 @@ Future<String> _buildConversationTxt(
         .format(msg.timestamp);
     buf.writeln('$time · ${_getRoleName(context, msg)}');
     buf.writeln('');
-    final resolved = await _resolveExportContent(
-      l10n,
-      service,
+    await _writeMessageTextBlock(
+      buf,
+      context,
       msg,
       markdown: false,
+      showThinkingAndToolCards: showThinkingAndToolCards,
+      expandThinkingContent: expandThinkingContent,
     );
-    final parsed = _parseContent(resolved.text);
-    if (parsed.text.isNotEmpty) {
-      buf.writeln(parsed.text);
-      buf.writeln('');
-    }
-    for (final doc in parsed.docs) {
-      buf.writeln('- ${doc.fileName} (${doc.mime})');
-    }
-    final review = _answerReviewMarkdown(context, service, msg);
-    if (review.isNotEmpty) buf.writeln(review);
-    if (resolved.references.isNotEmpty) {
-      buf.writeln(resolved.references);
-      buf.writeln('');
-    }
     buf.writeln('\n---\n');
   }
   return buf.toString();

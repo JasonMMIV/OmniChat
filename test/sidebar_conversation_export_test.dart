@@ -5,6 +5,7 @@ import 'package:OmniChat/core/models/chat_message.dart';
 import 'package:OmniChat/core/models/conversation.dart';
 import 'package:OmniChat/features/chat/widgets/message_export_sheet.dart';
 import 'package:OmniChat/l10n/app_localizations.dart';
+import 'package:OmniChat/shared/widgets/ios_switch.dart';
 
 Conversation _conversation(String id, String title) {
   return Conversation(id: id, title: title);
@@ -71,6 +72,8 @@ void main() {
     expect(find.text('Markdown'), findsOneWidget);
     expect(find.text('Text'), findsOneWidget);
     expect(find.text('Image'), findsOneWidget);
+    expect(find.text('Show tools'), findsOneWidget);
+    expect(find.text('Show thinking'), findsOneWidget);
     // Batch exports save one file per conversation, so segmented images are
     // intentionally not offered here.
     expect(find.text('Segmented image'), findsNothing);
@@ -89,5 +92,34 @@ void main() {
 
     expect(find.text('Batch Markdown'), findsOneWidget);
     expect(find.text('Segmented image'), findsOneWidget);
+  });
+
+  testWidgets('thinking content switch is gated by the tool-cards switch', (
+    tester,
+  ) async {
+    await _openExportSheet(tester, [
+      ChatExportBundle(
+        conversation: _conversation('c1', 'First chat'),
+        messages: [_message('m1', 'c1', 'user', 'hi')],
+      ),
+      ChatExportBundle(
+        conversation: _conversation('c2', 'Second chat'),
+        messages: [_message('m2', 'c2', 'assistant', 'hello')],
+      ),
+    ]);
+
+    var switches = tester.widgetList<IosSwitch>(find.byType(IosSwitch));
+    expect(switches, hasLength(2));
+    expect(switches.first.onChanged, isNotNull);
+    expect(switches.last.onChanged, isNull);
+
+    // Drive the switch through its callback: IosSwitch's gesture handler
+    // reads SettingsProvider, which this lightweight harness does not mount.
+    switches.first.onChanged!(true);
+    await tester.pumpAndSettle();
+
+    switches = tester.widgetList<IosSwitch>(find.byType(IosSwitch));
+    expect(switches.first.value, isTrue);
+    expect(switches.last.onChanged, isNotNull);
   });
 }

@@ -174,6 +174,14 @@ ProcessGroupModel buildProcessGroup({
       addTool(tool);
     }
   } else {
+    // Tools that ran before the first thinking segment still belong to the
+    // message; emit them before the first ThoughtEntry. The old loop only
+    // walked each segment's `[toolStartIndex, next.toolStartIndex)` range, so
+    // tools in `[0, thoughts.first.toolStartIndex)` were silently dropped.
+    final firstStart = thoughts.first.toolStartIndex.clamp(0, tools.length);
+    for (int k = 0; k < firstStart; k++) {
+      addTool(tools[k]);
+    }
     for (int i = 0; i < thoughts.length; i++) {
       final thought = thoughts[i];
       if (showThinkingCards && thought.text.trim().isNotEmpty) {

@@ -5309,6 +5309,12 @@ abstract class AppLocalizations {
   /// **'Show thinking'**
   String get messageExportSheetShowThinkingContent;
 
+  /// No description provided for @messageExportThinkingContentLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Thinking content'**
+  String get messageExportThinkingContentLabel;
+
   /// No description provided for @messageExportSheetBatchMarkdownSubtitle.
   ///
   /// In en, this message translates to:

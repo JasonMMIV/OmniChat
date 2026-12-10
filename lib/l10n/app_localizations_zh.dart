@@ -2752,6 +2752,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get messageExportSheetShowThinkingContent => '显示思考内容';
 
   @override
+  String get messageExportThinkingContentLabel => '思考内容';
+
+  @override
   String get messageExportSheetBatchMarkdownSubtitle => '将选中的消息导出为 Markdown 文件';
 
   @override
@@ -10372,6 +10375,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get messageExportSheetShowThinkingContent => '显示思考内容';
 
   @override
+  String get messageExportThinkingContentLabel => '思考内容';
+
+  @override
   String get messageExportSheetBatchMarkdownSubtitle => '将选中的消息导出为 Markdown 文件';
 
   @override
@@ -17890,6 +17896,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get messageExportSheetShowThinkingContent => '顯示思考內容';
+
+  @override
+  String get messageExportThinkingContentLabel => '思考內容';
 
   @override
   String get messageExportSheetBatchMarkdownSubtitle => '將選中的訊息匯出為 Markdown 檔案';

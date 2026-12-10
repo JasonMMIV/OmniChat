@@ -2802,6 +2802,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get messageExportSheetShowThinkingContent => 'Show thinking';
 
   @override
+  String get messageExportThinkingContentLabel => 'Thinking content';
+
+  @override
   String get messageExportSheetBatchMarkdownSubtitle => 'Batch Markdown';
 
   @override

@@ -1263,6 +1263,7 @@
   "messageExportSheetSingleExportImageSubtitle": "Export Image",
   "messageExportSheetShowThinkingAndToolCards": "Show tools",
   "messageExportSheetShowThinkingContent": "Show thinking",
+  "messageExportThinkingContentLabel": "Thinking content",
   "messageExportSheetBatchMarkdownSubtitle": "Batch Markdown",
   "messageExportSheetBatchTxtSubtitle": "Batch TXT",
   "messageExportSheetBatchExportImageSubtitle": "Batch Image",

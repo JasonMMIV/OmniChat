@@ -881,6 +881,7 @@
   },
   "messageExportSheetShowThinkingAndToolCards": "显示思考卡片和工具卡片",
   "messageExportSheetShowThinkingContent": "显示思考内容",
+  "messageExportThinkingContentLabel": "思考内容",
   "messageExportSheetDateTimeWithSecondsPattern": "yyyy年M月d日 HH:mm:ss",
   "exportDisclaimerAiGenerated": "内容由 AI 生成，请仔细甄别",
   "sideDrawerNewProject": "新增项目",
