@@ -610,4 +610,57 @@ void main() {
       expect(json['untrusted'], isTrue);
     });
   });
+
+  group('v1.31 tool arguments fail loud', () {
+    test('a marked call is not executed and the model receives a tool_error',
+        () async {
+      var handlerCalls = 0;
+      var round = 0;
+      List<Map<String, dynamic>>? secondRound;
+      final runner = SubagentRunner(
+        sendRound: (request) async {
+          round++;
+          if (round == 1) {
+            return Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
+              ChatStreamChunk(
+                content: '',
+                isDone: false,
+                totalTokens: 0,
+                toolCalls: <ToolCallInfo>[
+                  ToolCallInfo(
+                    id: 'bad',
+                    name: 'chrome_devtools__evaluate_script',
+                    arguments: const <String, dynamic>{},
+                    argumentsError: 'not valid JSON (12 chars)',
+                  ),
+                ],
+              ),
+            ]);
+          }
+          secondRound = request.messages;
+          return Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
+            _text('RECOVERED'),
+            _done(),
+          ]);
+        },
+        onToolCall: (_) async {
+          handlerCalls++;
+          return 'BODY';
+        },
+      );
+
+      final outcome = await runner.run(
+        const SubagentSpec(task: 'verify', maxSteps: 3),
+      );
+
+      expect(handlerCalls, 0);
+      expect(outcome.summary, 'RECOVERED');
+      final toolMessage = secondRound!.lastWhere((m) => m['role'] == 'tool');
+      // The kernel may append a step-budget reminder to the tool message, so
+      // assert on the serialized content instead of parsing the whole string.
+      final toolContent = toolMessage['content'].toString();
+      expect(toolContent, contains('invalid_tool_arguments'));
+      expect(toolContent, contains('chrome_devtools__evaluate_script'));
+    });
+  });
 }

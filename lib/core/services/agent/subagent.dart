@@ -37,6 +37,7 @@ import 'dart:math' as math;
 
 import '../api/chat_stream_chunk.dart';
 import '../api/stream_cancellation.dart';
+import '../api/tool_arguments_codec.dart';
 import '../logging/flutter_logger.dart';
 import 'agent_loop.dart';
 import 'compaction/context_trim.dart';
@@ -1335,6 +1336,12 @@ class SubagentRunner {
       );
     }
 
+    // v1.31: a transport that could not decode a tool call's raw arguments
+    // marks the call instead of executing it with `{}`. The event loop stashes
+    // the decode error by provider call id; this closure consults it before
+    // the child handler runs.
+    final toolArgumentErrors = <String, String>{};
+
     Future<String> guardedToolCall(AgentToolCall call) async {
       if (aborted || cancelled()) {
         return jsonEncode(<String, dynamic>{
@@ -1343,6 +1350,33 @@ class SubagentRunner {
           'message': 'The helper was stopped; the tool was not executed. Do not retry.',
           'tool': call.name,
         });
+      }
+      final argumentError = toolArgumentErrors.remove(call.toolCallId);
+      if (argumentError != null) {
+        // The model attempted a call but it was rejected before execution.
+        // Record it so the parent card's trace and toolCallCount reflect the
+        // attempt (the kernel still emits the tool_result error).
+        toolCallCount++;
+        try {
+          onToolStart?.call(call.name);
+        } catch (_) {
+          // UI progress is best-effort.
+        }
+        final step = SubagentTraceStep(
+          tool: call.name,
+          durationMs: 0,
+          resultChars: 0,
+        );
+        trace.add(step);
+        try {
+          onToolEnd?.call(step);
+        } catch (_) {
+          // UI progress is best-effort.
+        }
+        return toolArgumentsErrorResult(
+          toolName: call.name,
+          detail: argumentError,
+        );
       }
       inFlightTools++;
       if (inFlightTools == 1) idle = Completer<void>();
@@ -1473,11 +1507,17 @@ class SubagentRunner {
       )) {
         switch (event) {
           case AgentStreamEvent(:final chunk):
+            for (final call in chunk.toolCalls ?? const <ToolCallInfo>[]) {
+              if (!call.execute) continue;
+              final error = call.argumentsError;
+              if (error != null) toolArgumentErrors[call.id] = error;
+            }
             if (chunk.errorKind != null) {
               // L1 retry: the round is re-issued, so the partial preamble is
               // discarded exactly like the driver does for the main run.
               buffer.clear();
               roundMaxTokens = 0;
+              toolArgumentErrors.clear();
               continue;
             }
             if (chunk.content.isNotEmpty) buffer.write(chunk.content);

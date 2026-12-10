@@ -13,6 +13,7 @@ import '../../providers/model_provider.dart';
 import '../../models/token_usage.dart';
 import '../../../utils/sandbox_path_resolver.dart';
 import '../../../utils/app_directories.dart';
+import '../logging/flutter_logger.dart';
 import '../network/dio_http_client.dart';
 import 'google_service_account_auth.dart';
 import '../../services/api_key_manager.dart';
@@ -35,6 +36,7 @@ import 'stream_interruption.dart';
 import 'stream_retry_policy.dart';
 import 'transient_stream_error.dart';
 import 'chat_stream_chunk.dart';
+import 'tool_arguments_codec.dart';
 import 'native_input_parts.dart';
 import 'claude_max_tokens.dart';
 import 'context_overflow.dart';
@@ -633,11 +635,10 @@ class ChatApiService {
     final id = (tc['id'] ?? '').toString();
     final fn = tc['function'];
     if (id.isEmpty || fn is! Map) return null;
-    Map<String, dynamic> input = const <String, dynamic>{};
-    try {
-      input = (jsonDecode((fn['arguments'] ?? '{}').toString()) as Map)
-          .cast<String, dynamic>();
-    } catch (_) {}
+    final input = _decodeToolArguments(
+      fn['arguments'],
+      (fn['name'] ?? '').toString(),
+    ).arguments;
     return {
       'type': 'tool_use',
       'id': id,
@@ -655,11 +656,10 @@ class ChatApiService {
     if (id.isEmpty || fn is! Map) return null;
     final name = (fn['name'] ?? '').toString();
     if (name.isEmpty) return null;
-    Map<String, dynamic> args = const <String, dynamic>{};
-    try {
-      args = (jsonDecode((fn['arguments'] ?? '{}').toString()) as Map)
-          .cast<String, dynamic>();
-    } catch (_) {}
+    final args = _decodeToolArguments(
+      fn['arguments'],
+      (fn['name'] ?? '').toString(),
+    ).arguments;
     return {
       'functionCall': {
         'name': name,
@@ -860,6 +860,33 @@ class ChatApiService {
           status.copyWith(modelId: modelId, at: now),
       ],
     );
+  }
+
+  /// Decode one model tool-call `arguments` value with the shared codec.
+  ///
+  /// v1.31: the old `jsonDecode(...) catch { args = {} }` pattern silently
+  /// turned an unparseable payload into an empty call, which surfaced as a
+  /// misleading MCP schema error. The codec repairs raw control characters
+  /// inside string values (the multi-line-script failure mode) and otherwise
+  /// reports an error so the driver can fail loud. Logs the tool name and the
+  /// payload length only — never the payload (it may carry secrets).
+  static ToolArgumentsParseResult _decodeToolArguments(
+    Object? raw,
+    String toolName,
+  ) {
+    final parsed = parseToolCallArguments(raw);
+    if (parsed.error != null) {
+      FlutterLogger.log(
+        'tool_arguments_invalid tool=$toolName chars=${parsed.rawLength}',
+        tag: 'tool-args',
+      );
+    } else if (parsed.repaired) {
+      FlutterLogger.log(
+        'tool_arguments_repaired tool=$toolName chars=${parsed.rawLength}',
+        tag: 'tool-args',
+      );
+    }
+    return parsed;
   }
 
   static String _mimeFromPath(String path) {
@@ -3529,18 +3556,16 @@ class ChatApiService {
                                 : null)
                             ?.toString() ??
                         '',
-                    arguments: () {
-                      final argumentsStr = (tc['function'] is Map)
-                          ? ((tc['function'] as Map)['arguments'] ?? '{}')
-                                .toString()
-                          : '{}';
-                      try {
-                        return (jsonDecode(argumentsStr) as Map)
-                            .cast<String, dynamic>();
-                      } catch (_) {
-                        return <String, dynamic>{};
-                      }
-                    }(),
+                    arguments: _decodeToolArguments(
+                      (tc['function'] is Map)
+                          ? (tc['function'] as Map)['arguments']
+                          : null,
+                      ((tc['function'] is Map)
+                              ? (tc['function'] as Map)['name']
+                              : null)
+                          ?.toString() ??
+                          '',
+                    ).arguments,
                   ),
             ];
             input.addAll(
@@ -4256,14 +4281,15 @@ class ChatApiService {
                   (t['function'] as Map?)?.cast<String, dynamic>() ??
                   const <String, dynamic>{};
               final name = (f['name'] ?? '').toString();
-              Map<String, dynamic> args;
-              try {
-                args = (jsonDecode((f['arguments'] ?? '{}').toString()) as Map)
-                    .cast<String, dynamic>();
-              } catch (_) {
-                args = <String, dynamic>{};
-              }
-              callInfos.add(ToolCallInfo(id: id, name: name, arguments: args));
+              final parsed = _decodeToolArguments(f['arguments'], name);
+              callInfos.add(
+                ToolCallInfo(
+                  id: id,
+                  name: name,
+                  arguments: parsed.arguments,
+                  argumentsError: parsed.error,
+                ),
+              );
             }
             if (callInfos.isNotEmpty) {
               yield ChatStreamChunk(
@@ -4397,14 +4423,15 @@ class ChatApiService {
             toolAcc.forEach((idx, m) {
               final id = (m['id'] ?? 'call_$idx');
               final name = (m['name'] ?? '');
-              Map<String, dynamic> args;
-              try {
-                args = (jsonDecode(m['args'] ?? '{}') as Map)
-                    .cast<String, dynamic>();
-              } catch (_) {
-                args = <String, dynamic>{};
-              }
-              callInfos.add(ToolCallInfo(id: id, name: name, arguments: args));
+              final parsed = _decodeToolArguments(m['args'], name);
+              callInfos.add(
+                ToolCallInfo(
+                  id: id,
+                  name: name,
+                  arguments: parsed.arguments,
+                  argumentsError: parsed.error,
+                ),
+              );
             });
 
             if (callInfos.isNotEmpty) {
@@ -4652,37 +4679,30 @@ class ChatApiService {
                     final m = respToolCallsByIndex[idx]!;
                     final callId = (m['call_id'] ?? '').toString();
                     final name = (m['name'] ?? '').toString();
-                    Map<String, dynamic> args;
-                    try {
-                      args = (jsonDecode(m['args'] ?? '{}') as Map)
-                          .cast<String, dynamic>();
-                    } catch (_) {
-                      args = <String, dynamic>{};
-                    }
+                    final parsed = _decodeToolArguments(m['args'], name);
                     callInfos.add(
                       ToolCallInfo(
                         id: callId.isNotEmpty ? callId : 'call_$idx',
                         name: name,
-                        arguments: args,
+                        arguments: parsed.arguments,
+                        argumentsError: parsed.error,
                       ),
                     );
                   }
                 } else {
                   int idx = 0;
                   toolAccResp.forEach((key, m) {
-                    Map<String, dynamic> args;
-                    try {
-                      args = (jsonDecode(m['args'] ?? '{}') as Map)
-                          .cast<String, dynamic>();
-                    } catch (_) {
-                      args = <String, dynamic>{};
-                    }
+                    final parsed = _decodeToolArguments(
+                      m['args'],
+                      (m['name'] ?? ''),
+                    );
                     final id2 = key.isNotEmpty ? key : 'call_$idx';
                     callInfos.add(
                       ToolCallInfo(
                         id: id2,
                         name: (m['name'] ?? ''),
-                        arguments: args,
+                        arguments: parsed.arguments,
+                        argumentsError: parsed.error,
                       ),
                     );
                     idx += 1;
@@ -5036,14 +5056,15 @@ class ChatApiService {
             toolAcc.forEach((idx, m) {
               final id = (m['id'] ?? 'call_$idx');
               final name = (m['name'] ?? '');
-              Map<String, dynamic> args;
-              try {
-                args = (jsonDecode(m['args'] ?? '{}') as Map)
-                    .cast<String, dynamic>();
-              } catch (_) {
-                args = <String, dynamic>{};
-              }
-              callInfos.add(ToolCallInfo(id: id, name: name, arguments: args));
+              final parsed = _decodeToolArguments(m['args'], name);
+              callInfos.add(
+                ToolCallInfo(
+                  id: id,
+                  name: name,
+                  arguments: parsed.arguments,
+                  argumentsError: parsed.error,
+                ),
+              );
             });
             if (callInfos.isNotEmpty) {
               final approxTotal =
@@ -5092,14 +5113,15 @@ class ChatApiService {
             toolAcc.forEach((idx, m) {
               final id = (m['id'] ?? 'call_$idx');
               final name = (m['name'] ?? '');
-              Map<String, dynamic> args;
-              try {
-                args = (jsonDecode(m['args'] ?? '{}') as Map)
-                    .cast<String, dynamic>();
-              } catch (_) {
-                args = <String, dynamic>{};
-              }
-              callInfos.add(ToolCallInfo(id: id, name: name, arguments: args));
+              final parsed = _decodeToolArguments(m['args'], name);
+              callInfos.add(
+                ToolCallInfo(
+                  id: id,
+                  name: name,
+                  arguments: parsed.arguments,
+                  argumentsError: parsed.error,
+                ),
+              );
             });
             if (callInfos.isNotEmpty) {
               final approxTotal =
@@ -6140,14 +6162,10 @@ class ChatApiService {
               }
               if (id.isNotEmpty && _anthToolUse.containsKey(id)) {
                 final name = (_anthToolUse[id]!['name'] ?? '').toString();
-                Map<String, dynamic> args;
-                try {
-                  args = (jsonDecode(
-                    (_anthToolUse[id]!['args'] ?? '{}') as String,
-                  ) as Map).cast<String, dynamic>();
-                } catch (_) {
-                  args = <String, dynamic>{};
-                }
+                final args = _decodeToolArguments(
+                  _anthToolUse[id]!['args'],
+                  name,
+                ).arguments;
                 // Update last assistant tool_use block input
                 for (int k = assistantBlocks.length - 1; k >= 0; k--) {
                   final b = assistantBlocks[k];
@@ -6166,13 +6184,10 @@ class ChatApiService {
               } else {
                 if (idx != null && _srvIndexToId.containsKey(idx)) {
                   final sid = _srvIndexToId[idx]!;
-                  Map<String, dynamic> args;
-                  try {
-                    args = (jsonDecode((_srvArgsStr[sid] ?? '{}')) as Map)
-                        .cast<String, dynamic>();
-                  } catch (_) {
-                    args = <String, dynamic>{};
-                  }
+                  final args = _decodeToolArguments(
+                    _srvArgsStr[sid],
+                    _srvIndexToName[idx] ?? 'web_search',
+                  ).arguments;
                   _srvArgs[sid] = args;
                   final blockIndex = _srvIndexToBlock[idx];
                   if (blockIndex != null &&
@@ -6290,14 +6305,15 @@ class ChatApiService {
       final exposed = <ToolCallInfo>[];
       for (final entry in _anthToolUse.entries) {
         final name = (entry.value['name'] ?? '').toString();
-        Map<String, dynamic> args;
-        try {
-          args = (jsonDecode((entry.value['args'] ?? '{}') as String) as Map)
-              .cast<String, dynamic>();
-        } catch (_) {
-          args = <String, dynamic>{};
-        }
-        exposed.add(ToolCallInfo(id: entry.key, name: name, arguments: args));
+        final parsed = _decodeToolArguments(entry.value['args'], name);
+        exposed.add(
+          ToolCallInfo(
+            id: entry.key,
+            name: name,
+            arguments: parsed.arguments,
+            argumentsError: parsed.error,
+          ),
+        );
       }
       if (exposed.isNotEmpty) {
         // P0-3: carry this round's thinking blocks (with signatures) so the
@@ -6745,9 +6761,8 @@ class ChatApiService {
         if (fc is Map && fc['functionCall'] is Map) {
           final call = (fc['functionCall'] as Map).cast<String, dynamic>();
           final name = (call['name'] ?? '').toString();
-          final args =
-              (call['args'] as Map?)?.cast<String, dynamic>() ??
-              const <String, dynamic>{};
+          final parsedArgs = _decodeToolArguments(call['args'], name);
+          final args = parsedArgs.arguments;
           // Prefer the API-provided functionCall id: the follow-up replays
           // the response `parts` verbatim, so the vendor id keeps it
           // byte-identical.
@@ -6770,7 +6785,14 @@ class ChatApiService {
             isDone: false,
             totalTokens: totalUsage?.totalTokens ?? 0,
             usage: totalUsage,
-            toolCalls: [ToolCallInfo(id: callId, name: name, arguments: args)],
+            toolCalls: [
+              ToolCallInfo(
+                id: callId,
+                name: name,
+                arguments: args,
+                argumentsError: parsedArgs.error,
+              ),
+            ],
             assistantExtras: sigKey == null
                 ? null
                 : <String, dynamic>{
@@ -7444,16 +7466,8 @@ class ChatApiService {
                   final fc = p['functionCall'];
                   if (fc is Map) {
                     final name = (fc['name'] ?? '').toString();
-                    Map<String, dynamic> args = const <String, dynamic>{};
-                    final rawArgs = fc['args'];
-                    if (rawArgs is Map) {
-                      args = rawArgs.cast<String, dynamic>();
-                    } else if (rawArgs is String && rawArgs.isNotEmpty) {
-                      try {
-                        args = (jsonDecode(rawArgs) as Map)
-                            .cast<String, dynamic>();
-                      } catch (_) {}
-                    }
+                    final parsedArgs = _decodeToolArguments(fc['args'], name);
+                    final args = parsedArgs.arguments;
                     // Prefer the API-provided functionCall id so multi-round
                     // tool loops stay stable; fall back to a synthetic id.
                     final vendorCallId = (fc['id'] ?? '').toString().trim();
@@ -7487,7 +7501,12 @@ class ChatApiService {
                       totalTokens: totalTokens,
                       usage: usage,
                       toolCalls: [
-                        ToolCallInfo(id: id, name: name, arguments: args),
+                        ToolCallInfo(
+                          id: id,
+                          name: name,
+                          arguments: args,
+                          argumentsError: parsedArgs.error,
+                        ),
                       ],
                       // P0-3: carry the per-call thought signature (Gemini 3)
                       // so the kernel can echo it on the follow-up

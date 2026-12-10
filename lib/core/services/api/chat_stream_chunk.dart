@@ -198,11 +198,22 @@ class ToolCallInfo {
   /// `toolResults` chunk carries the server result).
   final bool execute;
 
+  /// Non-null when the transport could not decode the model's raw
+  /// `arguments` JSON even after the control-character repair.
+  ///
+  /// The call is still surfaced (UI card + replay keep the provider's id),
+  /// but the driver must NOT execute it: `AgentOrchestrator` and
+  /// `SubagentRunner` return a `invalid_tool_arguments` tool_error instead,
+  /// so a malformed payload fails loud and self-corrects rather than running
+  /// with `{}` and producing a misleading MCP schema error.
+  final String? argumentsError;
+
   ToolCallInfo({
     required this.id,
     required this.name,
     required this.arguments,
     this.execute = true,
+    this.argumentsError,
   });
 }
 

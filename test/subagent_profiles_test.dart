@@ -534,4 +534,40 @@ void main() {
       }
     });
   });
+
+  group('v1.31 browser_use prompt delivery', () {
+    test('an untouched stored V1 prompt is upgraded to the contract', () {
+      final builtin = SubagentProfiles.builtIn('browser_use');
+      final legacy = builtin.copyWith(
+        instructions: SubagentProfiles.browserUseInstructionsV1,
+      );
+      final merged = SubagentProfiles.mergeWithBuiltIns(
+        <SubagentProfile>[legacy],
+      );
+      final upgraded = merged.firstWhere((p) => p.id == 'browser_use');
+      expect(upgraded.instructions, builtin.instructions);
+      expect(upgraded.instructions, contains('evaluate_script CONTRACT'));
+    });
+
+    test('a user-edited browser_use prompt is preserved verbatim', () {
+      final builtin = SubagentProfiles.builtIn('browser_use');
+      final edited = builtin.copyWith(
+        instructions: 'MY CUSTOM BROWSER PROMPT',
+      );
+      final merged = SubagentProfiles.mergeWithBuiltIns(
+        <SubagentProfile>[edited],
+      );
+      expect(
+        merged.firstWhere((p) => p.id == 'browser_use').instructions,
+        'MY CUSTOM BROWSER PROMPT',
+      );
+    });
+
+    test('the contract pins function and forbids sourcePath', () {
+      final text = SubagentProfiles.builtIn('browser_use').instructions;
+      expect(text, contains('`function` is the ONLY inline source'));
+      expect(text, contains('NEVER use `sourcePath`'));
+      expect(text, contains('Multi-line scripts are valid'));
+    });
+  });
 }

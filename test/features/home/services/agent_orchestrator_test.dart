@@ -9,6 +9,8 @@
 //   - an early stop (maxSteps / budget / hook veto) synthesizes the terminal
 //     `isDone` chunk so the UI finalizes the message bubble.
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:OmniChat/core/providers/settings_provider.dart';
 import 'package:OmniChat/core/services/agent/agent_loop.dart';
@@ -288,5 +290,61 @@ void main() {
       sendRound: (msgs) async => const Stream<ChatStreamChunk>.empty(),
     );
     expect(stream, emitsError(isA<AssertionError>()));
+  });
+
+  test('a tool call with undecodable arguments is not executed and returns a '
+      'structured tool_error', () async {
+    var handlerCalls = 0;
+    final chunks = await AgentOrchestrator()
+        .run(
+          config: _config(),
+          modelId: 'm',
+          requestId: 't-bad-args',
+          streamOutput: true,
+          messages: const [
+            {'role': 'user', 'content': 'run'},
+          ],
+          onToolCall: (name, args, {String? toolCallId}) async {
+            handlerCalls++;
+            return 'BODY';
+          },
+          sendRound: (msgs) async {
+            final hasToolCalls = msgs.any(
+              (m) => m['role'] == 'assistant' && m['tool_calls'] != null,
+            );
+            return Stream<ChatStreamChunk>.fromIterable(
+              hasToolCalls
+                  ? <ChatStreamChunk>[_text('recovered'), _done()]
+                  : <ChatStreamChunk>[
+                      ChatStreamChunk(
+                        content: '',
+                        isDone: false,
+                        totalTokens: 0,
+                        toolCalls: <ToolCallInfo>[
+                          ToolCallInfo(
+                            id: 'bad',
+                            name: 'chrome_devtools__evaluate_script',
+                            arguments: const <String, dynamic>{},
+                            argumentsError: 'not valid JSON (12 chars)',
+                          ),
+                        ],
+                      ),
+                    ],
+            );
+          },
+        )
+        .toList();
+
+    expect(handlerCalls, 0);
+    final result = chunks
+        .firstWhere((c) => (c.toolResults ?? const []).isNotEmpty)
+        .toolResults!
+        .single;
+    final json = jsonDecode(result.content) as Map<String, dynamic>;
+    expect(json['error'], 'invalid_tool_arguments');
+    expect(json['tool'], 'chrome_devtools__evaluate_script');
+    expect(json['message'].toString(), contains('NOT executed'));
+    expect(chunks.map((c) => c.content), contains('recovered'));
+    expect(chunks.last.isDone, isTrue);
   });
 }

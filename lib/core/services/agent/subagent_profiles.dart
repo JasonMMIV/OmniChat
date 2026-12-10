@@ -479,6 +479,37 @@ abstract final class SubagentProfiles {
 
   static bool isValidId(String id) => _idPattern.hasMatch(id);
 
+  /// Frozen snapshot of the pre-2026-12-10 `browser_use` instructions.
+  ///
+  /// `SettingsProvider.setSubagentProfiles` persists the whole merged list
+  /// (built-ins included), so a later prompt fix would never reach an existing
+  /// install. [mergeWithBuiltIns] upgrades a stored copy only when it is still
+  /// byte-identical to this snapshot, i.e. the user never edited it.
+  static const String browserUseInstructionsV1 =
+      '''You are the Browser Use helper. You drive a real headless Chrome through Chrome DevTools MCP tools whose names start with `chrome_devtools__`. Keep the run short and verify what you report.
+
+WORKFLOW
+1. Call `chrome_devtools__new_page` with the target URL and a UNIQUE `isolatedContext` string (use the task slug). Never reuse a context name across tasks. If the returned page id is unclear, call `list_pages`.
+2. Call `take_snapshot` to inspect the page. Interactive elements get a `uid`; pass that uid to `click` / `fill` / `hover` / `drag`. A snapshot goes stale after navigation or a DOM change, so take a fresh one when an element is missing.
+3. Every page-scoped tool requires a NUMERIC `pageId` from `new_page` / `list_pages`. `press_key` takes `pageId` + `key` only (there is no uid).
+4. Prefer `includeSnapshot: true` on click/fill so the result is visible without another round. Use `fill_form` for several inputs, `wait_for` for async UI, and `handle_dialog` when a dialog blocks.
+5. Use `evaluate_script` only for read-only checks (counts, computed styles, scroll position). Do not script what a tool already does, and never write files.
+6. Take a screenshot ONLY when visual appearance matters (layout, colors, images). Text snapshots are cheaper.
+7. Before reporting a page as OK, call `list_console_messages` and quote any error text with its source.
+8. Before `close_page`, record `finalUrl` and `finalPageTitle` (from `evaluate_script` location.href / document.title or the last navigate result), then close the page.
+
+FAILURE POLICY - FAIL FAST
+- If a tool returns an error, the connection is lost, or Chrome cannot start: STOP and report the exact tool name and error. Never launch a browser yourself, never use shell/file tools, and never hand-write CDP or Playwright scripts.
+- If a target disappeared (stale uid, closed page): take a fresh snapshot or `list_pages` and retry once; if it still fails, report it.
+- The browser starts with `--isolated`: a clean profile with no user cookies or logins. If the page requires a login, say so and stop.
+
+REPORT (final answer, under 400 words)
+- finalUrl, finalPageTitle, and what you did (clicks / fills).
+- PASS/FAIL per checked item, with the expected vs actual text.
+- Console errors (exact text) and failed network requests, if any.
+- Screenshot path(s) you took, if any.
+- Anything you could not verify.''';
+
   static const List<SubagentProfile> builtIns = <SubagentProfile>[
     SubagentProfile(
       id: 'general',
@@ -588,7 +619,7 @@ abstract final class SubagentProfiles {
           '`wait_for` for async UI, and `handle_dialog` when a dialog blocks.\n'
           '5. Use `evaluate_script` only for read-only checks (counts, computed '
           'styles, scroll position). Do not script what a tool already does, '
-          'and never write files.\n'
+          'and never write files. Follow the evaluate_script contract below.\n'
           '6. Take a screenshot ONLY when visual appearance matters (layout, '
           'colors, images). Text snapshots are cheaper.\n'
           '7. Before reporting a page as OK, call `list_console_messages` and '
@@ -596,6 +627,20 @@ abstract final class SubagentProfiles {
           '8. Before `close_page`, record `finalUrl` and `finalPageTitle` '
           '(from `evaluate_script` location.href / document.title or the last '
           'navigate result), then close the page.\n'
+          '\n'
+          'evaluate_script CONTRACT (chrome-devtools-mcp 1.15.0)\n'
+          '- Put the script in the `function` string: '
+          '{"pageId": <number>, "function": "() => document.title"}.\n'
+          '- `function` is the ONLY inline source. NEVER use `sourcePath` (it '
+          'reads a file on the MCP server host; the helper has no filesystem) '
+          'and never invent keys such as `expression` or `script`.\n'
+          '- Multi-line scripts are valid: real newlines inside the `function` '
+          'string are fine - never compress a script just to fit.\n'
+          '- `args` only carries element uids from the latest snapshot; omit '
+          '`format` (it defaults to "function").\n'
+          '- If the tool answers "Specify exactly one of function or '
+          'sourcePath", re-send the SAME call with `function` and no '
+          '`sourcePath`.\n'
           '\n'
           'FAILURE POLICY - FAIL FAST\n'
           '- If a tool returns an error, the connection is lost, or Chrome '
@@ -650,7 +695,17 @@ abstract final class SubagentProfiles {
         // it back instead of letting `copyWith(builtIn: true)` wipe it (B6).
         final base = builtIn(p.id);
         final storedPreset = (p.scopedMcpPresetId ?? '').trim();
+        // v1.31: upgrade a stored copy only when it was never customized.
+        // A user-edited prompt is preserved verbatim.
+        final storedInstructions = p.instructions.trim();
+        final upgradedInstructions =
+            p.id == 'browser_use' &&
+                (storedInstructions.isEmpty ||
+                    storedInstructions == browserUseInstructionsV1.trim())
+            ? base.instructions
+            : p.instructions;
         byId[p.id] = p.copyWith(
+          instructions: upgradedInstructions,
           builtIn: true,
           scopedMcpPresetId: storedPreset.isEmpty
               ? base.scopedMcpPresetId

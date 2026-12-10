@@ -46,6 +46,7 @@ import '../../providers/settings_provider.dart';
 import 'agent_loop.dart';
 import 'answer_review.dart';
 import '../api/chat_api_service.dart';
+import '../api/tool_arguments_codec.dart';
 import '../api/tool_result_images.dart';
 import '../logging/flutter_logger.dart';
 
@@ -265,6 +266,11 @@ class AgentOrchestrator {
     // per-chunk additive quirk.
     var roundMaxUsageTotal = 0;
     var usageAcrossRounds = 0;
+    // v1.31: a transport that could not decode a tool call's raw arguments
+    // marks the call instead of executing it with `{}`. The kernel still
+    // surfaces the call (card + replay); the driver answers with a structured
+    // tool_error and never runs the tool. Keyed by the provider call id.
+    final toolArgumentErrors = <String, String>{};
 
     await for (final event in runAgentLoop(
       messages: messages,
@@ -272,14 +278,35 @@ class AgentOrchestrator {
       // id-aware contract: the kernel's AgentToolCall carries the provider
       // call id; handlers key per-call side effects off it (approval event
       // ids).
-      onToolCall: (call) =>
-          toolHandler(call.name, call.arguments, toolCallId: call.toolCallId),
+      onToolCall: (call) async {
+        final argumentError = toolArgumentErrors.remove(call.toolCallId);
+        if (argumentError != null) {
+          return toolArgumentsErrorResult(
+            toolName: call.name,
+            detail: argumentError,
+          );
+        }
+        return toolHandler(
+          call.name,
+          call.arguments,
+          toolCallId: call.toolCallId,
+        );
+      },
       options: options,
       hooks: hooks,
     )) {
       switch (event) {
         case AgentStreamEvent(:final chunk):
+          for (final call in chunk.toolCalls ?? const <ToolCallInfo>[]) {
+            // Server tools never reach onToolCall; recording them would leak.
+            if (!call.execute) continue;
+            final error = call.argumentsError;
+            if (error != null) toolArgumentErrors[call.id] = error;
+          }
           if (chunk.errorKind != null) {
+            // A retried round regenerates every call; stale errors must not
+            // match a fresh call id.
+            toolArgumentErrors.clear();
             // L1 retry in the main run: the attempt is re-issued and the
             // whole answer regenerates, so the draft restarts blank (§5.3).
             draft.clear();
@@ -639,6 +666,8 @@ class AgentOrchestrator {
           String? revisionFailureReason;
           var revisionUsage = const TokenUsage();
           var revisionRoundUsage = _CollectedRound();
+          // v1.31: same argument-decode guard as the main run.
+          final revisionArgumentErrors = <String, String>{};
 
           try {
             final revisionEvents = _withDeadline(
@@ -648,11 +677,22 @@ class AgentOrchestrator {
                   msgs,
                   hasTrailingUserImages: hasTrailingUserImages,
                 ),
-                onToolCall: (call) => toolHandler(
-                  call.name,
-                  call.arguments,
-                  toolCallId: call.toolCallId,
-                ),
+                onToolCall: (call) async {
+                  final argumentError = revisionArgumentErrors.remove(
+                    call.toolCallId,
+                  );
+                  if (argumentError != null) {
+                    return toolArgumentsErrorResult(
+                      toolName: call.name,
+                      detail: argumentError,
+                    );
+                  }
+                  return toolHandler(
+                    call.name,
+                    call.arguments,
+                    toolCallId: call.toolCallId,
+                  );
+                },
                 // The revision is a normal agent loop: it inherits the same
                 // step ceiling and token budget as the main run, without any
                 // review-specific cap. emitCalls stays on so tool cards and
@@ -669,12 +709,20 @@ class AgentOrchestrator {
             await for (final event in revisionEvents) {
               switch (event) {
                 case AgentStreamEvent(:final chunk):
+                  for (final call in chunk.toolCalls ?? const <ToolCallInfo>[]) {
+                    if (!call.execute) continue;
+                    final error = call.argumentsError;
+                    if (error != null) {
+                      revisionArgumentErrors[call.id] = error;
+                    }
+                  }
                   if (chunk.errorKind != null) {
                     // L1 retry inside a revision round: drop the partial
                     // buffer and let the reissued attempt collect from zero.
                     revisionText.clear();
                     revisionRoundUsage = _CollectedRound();
                     revisionSawTerminal = false;
+                    revisionArgumentErrors.clear();
                     continue;
                   }
                   if (chunk.content.isNotEmpty) {
