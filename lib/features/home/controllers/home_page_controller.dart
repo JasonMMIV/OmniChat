@@ -62,6 +62,7 @@ import '../services/message_generation_service.dart';
 import '../services/ocr_service.dart';
 import '../services/translation_service.dart';
 import '../services/file_upload_service.dart';
+import '../utils/home_back_navigation.dart';
 import '../widgets/chat_input_bar.dart';
 import '../../model/widgets/model_select_sheet.dart';
 
@@ -171,6 +172,13 @@ class HomePageController extends ChangeNotifier {
 
   // Desktop drag-and-drop
   bool _isDragHovering = false;
+
+  // Android back navigation: the conversation created by the latest "new
+  // chat" action and how many messages it started with (project preset
+  // messages included). Back from any other conversation returns to a fresh
+  // new chat (same project); back on that page leaves the app.
+  String? _newChatConversationId;
+  int _newChatBaseMessageCount = 0;
 
   // App lifecycle (currently unused but kept for future notification logic)
   // ignore: unused_field
@@ -779,6 +787,26 @@ class HomePageController extends ChangeNotifier {
   Map<String, GlobalKey> get messageKeys => _messageKeys;
   bool get selecting => _selecting;
   Set<String> get selectedItems => _selectedItems;
+
+  /// True while the home page shows the fresh new-chat page — the level the
+  /// Android back gesture returns to before it may leave the app.
+  ///
+  /// The message count comes from the chat store, not the cached page list:
+  /// voice chat and AI Team append turns without going through the composer,
+  /// so the page list can lag behind. Preset messages are part of the base
+  /// count, so a preset-seeded project still starts on the new-chat page.
+  ///
+  /// Deliberately the raw stored count, not the visible message list: a
+  /// conversation whose context was cleared still has history and stays a
+  /// conversation page even though the page renders the empty state.
+  bool get isNewChatSurface => isHomeNewChatSurface(
+    currentConversationId: currentConversation?.id,
+    newChatConversationId: _newChatConversationId,
+    currentMessageCount: currentConversation == null
+        ? 0
+        : _chatService.getMessages(currentConversation!.id).length,
+    baseMessageCount: _newChatBaseMessageCount,
+  );
 
   bool get isDragHovering => _isDragHovering;
 
@@ -1491,6 +1519,11 @@ class HomePageController extends ChangeNotifier {
     cancelEditingMessage();
     _translations.clear();
     await _viewModel.createNewConversation();
+    final conversationId = currentConversation?.id;
+    _newChatConversationId = conversationId;
+    _newChatBaseMessageCount = conversationId == null
+        ? 0
+        : _chatService.getMessages(conversationId).length;
     notifyListeners();
     _scrollToBottomSoon(animate: false);
   }

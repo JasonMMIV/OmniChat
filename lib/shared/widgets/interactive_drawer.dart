@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 /// Drawer placement side.
 enum DrawerSide { left, right }
@@ -353,52 +352,43 @@ class _InteractiveDrawerState extends State<InteractiveDrawer>
             _drawerWidth = widget.drawerWidth ?? math.max(300.0, constraints.maxWidth * 0.80);
           }
 
-          return PopScope(
-            canPop: !_controllerProxy.isOpen,
-            onPopInvokedWithResult: (didPop, result) {
-              if (!didPop) {
-                if (_controllerProxy.isOpen) {
-                  _controllerProxy.close();
+          // Back handling lives one level up in `HomeBackScope`: this widget
+          // must never decide to leave the app on its own, or it would race
+          // the page-level two-level back policy.
+          return AnimatedBuilder(
+            animation: _anim,
+            builder: (context, _) {
+              if (widget.tabletMode) {
+                // Stack: main content with dynamic padding + sliding drawer on top alignment.
+                final sidePadding = _drawerWidth * _anim.value;
+                EdgeInsets mainPadding;
+                if (_isLeft) {
+                  mainPadding = EdgeInsets.only(left: sidePadding);
                 } else {
-                  SystemNavigator.pop();
-                }
-              }
-            },
-            child: AnimatedBuilder(
-              animation: _anim,
-              builder: (context, _) {
-                if (widget.tabletMode) {
-                  // Stack: main content with dynamic padding + sliding drawer on top alignment.
-                  final sidePadding = _drawerWidth * _anim.value;
-                  EdgeInsets mainPadding;
-                  if (_isLeft) {
-                    mainPadding = EdgeInsets.only(left: sidePadding);
-                  } else {
-                    mainPadding = EdgeInsets.only(right: sidePadding);
-                  }
-                  return Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // Main content shifts via padding to make space as drawer reveals.
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 16), // near-frame for smoothness
-                        curve: Curves.linear,
-                        padding: mainPadding,
-                        child: _buildDraggableChild(),
-                      ),
-                      _buildDraggableDrawer(),
-                    ],
-                  );
+                  mainPadding = EdgeInsets.only(right: sidePadding);
                 }
                 return Stack(
                   fit: StackFit.expand,
                   children: [
-                    _buildDraggableChild(),
+                    // Main content shifts via padding to make space as drawer reveals.
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 16), // near-frame for smoothness
+                      curve: Curves.linear,
+                      padding: mainPadding,
+                      child: _buildDraggableChild(),
+                    ),
                     _buildDraggableDrawer(),
                   ],
                 );
-              },
-            ),
+              }
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  _buildDraggableChild(),
+                  _buildDraggableDrawer(),
+                ],
+              );
+            },
           );
         },
       ),

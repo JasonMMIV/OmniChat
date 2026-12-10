@@ -77,6 +77,7 @@ import '../widgets/instruction_prompt_sheet.dart';
 import '../widgets/scroll_nav_buttons.dart';
 import '../widgets/selection_toolbar.dart';
 import '../widgets/message_list_view.dart';
+import '../widgets/home_back_scope.dart';
 
 import '../widgets/chat_input_section.dart';
 import '../widgets/chat_storage_recovery_overlay.dart';
@@ -133,6 +134,10 @@ class _HomePageState extends State<HomePage>
   String? _pendingSubagentProfileId;
   String? _lastAutocompleteConversationId;
   int _autocompleteSkillsRefreshSeq = 0;
+
+  /// Serializes Android back-to-new-chat requests so a double back press
+  /// cannot create two drafts.
+  bool _backToNewChatInFlight = false;
 
   // ============================================================================
   // Page Controller (manages all business logic and state)
@@ -530,6 +535,36 @@ class _HomePageState extends State<HomePage>
     unawaited(_openConversationFromBackground(id));
   }
 
+  /// Android back from a conversation: open a fresh new chat in the project the
+  /// user was just viewing, so the next system back leaves the app instead of
+  /// dropping the user out of a conversation unexpectedly.
+  ///
+  /// The sidebar already syncs the active project when a conversation is
+  /// tapped; a notification/deep-link switch may not, so mirror it here before
+  /// the draft is created (new chats inherit the active project). Conversations
+  /// without a project id keep the currently active one.
+  ///
+  /// An in-flight generation is deliberately not stopped: it keeps streaming in
+  /// the background, exactly like switching conversations.
+  Future<void> _openNewChatFromBack() async {
+    if (_backToNewChatInFlight) return;
+    _backToNewChatInFlight = true;
+    try {
+      final assistantId = _controller.currentConversation?.assistantId;
+      if (assistantId != null && assistantId.isNotEmpty) {
+        final assistants = context.read<AssistantProvider>();
+        if (assistants.currentAssistantId != assistantId &&
+            assistants.getById(assistantId) != null) {
+          await assistants.setCurrentAssistant(assistantId);
+        }
+      }
+      if (!mounted) return;
+      await _controller.createNewConversationAnimated();
+    } finally {
+      _backToNewChatInFlight = false;
+    }
+  }
+
   /// Applies pending Android shares to the composer draft. Runs only after
   /// `initChat()` finished (so attachments land in a live input bar) and is
   /// serialized so overlapping shares cannot interleave.
@@ -705,7 +740,7 @@ class _HomePageState extends State<HomePage>
     // The overlay is the only widget allowed to observe startup progress;
     // `ChatService` also notifies on every message, so watching it at the
     // page root would rebuild the whole chat surface.
-    return Stack(
+    Widget home = Stack(
       fit: StackFit.expand,
       children: [
         content,
@@ -718,6 +753,21 @@ class _HomePageState extends State<HomePage>
         ),
       ],
     );
+
+    // Android: two-level back. A conversation returns to a fresh new chat in
+    // the same project; only the new-chat page lets the system back leave the
+    // app. Other platforms keep their existing route behavior.
+    if (PlatformUtils.isAndroid) {
+      home = HomeBackScope(
+        drawerController: _drawerController,
+        isSelecting: () => _controller.selecting,
+        isNewChatSurface: () => _controller.isNewChatSurface,
+        onCancelSelection: _controller.cancelSelection,
+        onOpenNewChat: () => unawaited(_openNewChatFromBack()),
+        child: home,
+      );
+    }
+    return home;
   }
 
   Widget _buildMobileLayout(
