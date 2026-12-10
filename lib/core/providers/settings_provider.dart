@@ -286,6 +286,13 @@ class SettingsProvider extends ChangeNotifier {
   /// failure falls back to the built-ins only.
   static const String _subagentProfilesKey = 'subagent_profiles_v1';
 
+  /// One-time cleanup for the old `browser_use` step ceiling. The built-in
+  /// profile used to pin `maxSteps: 16`; it now inherits the global 50 default
+  /// with no profile ceiling. The flag keeps a deliberately re-set 16 from
+  /// being cleared on every launch.
+  static const String _subagentBrowserStepsV2Key =
+      'subagent_browser_steps_v2';
+
   /// PR 4 (docs/子代理並行實作計畫.md): how many subagents may run at once.
   /// `1` (the default) is the historical fully-serial behaviour; `2..3` is an
   /// opt-in that only ever applies to pure-read helpers. Synced with backups
@@ -1084,6 +1091,32 @@ class SettingsProvider extends ChangeNotifier {
       }
     } catch (_) {
       _subagentProfiles = SubagentProfiles.builtIns;
+    }
+    // v1.32: the built-in `browser_use` no longer pins maxSteps=16; it follows
+    // the global 50 default and has no profile ceiling. Clear the legacy value
+    // once for existing installs, then persist so a later deliberate 16 (or
+    // any other caller-selected value) is respected.
+    if (!(prefs.getBool(_subagentBrowserStepsV2Key) ?? false)) {
+      final migratedProfiles = <SubagentProfile>[];
+      var profilesChanged = false;
+      for (final profile in _subagentProfiles) {
+        if (profile.id == 'browser_use' && profile.maxSteps == 16) {
+          migratedProfiles.add(profile.copyWith(clearMaxSteps: true));
+          profilesChanged = true;
+        } else {
+          migratedProfiles.add(profile);
+        }
+      }
+      if (profilesChanged) {
+        _subagentProfiles = migratedProfiles;
+        await prefs.setString(
+          _subagentProfilesKey,
+          jsonEncode(<Map<String, dynamic>>[
+            for (final p in _subagentProfiles) p.toJson(),
+          ]),
+        );
+      }
+      await prefs.setBool(_subagentBrowserStepsV2Key, true);
     }
     _subagentMaxConcurrency =
         (prefs.getInt(_subagentMaxConcurrencyKey) ?? 1).clamp(1, 3);

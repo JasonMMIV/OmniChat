@@ -663,7 +663,8 @@ REPORT (final answer, under 400 words)
       // `chrome_devtools__*` family (allowed by scopedToolPrefixes). Users may
       // still add read-only file tools in the editor if they want context.
       allowedTools: <String>{},
-      maxSteps: 16,
+      // No profile maxSteps: browser_use inherits the global 50 default and
+      // has no ceiling, so the caller may request more rounds when needed.
       builtIn: true,
       scopedMcpPresetId: 'chrome_devtools',
       scopedToolPrefixes: <String>{'chrome_devtools__'},

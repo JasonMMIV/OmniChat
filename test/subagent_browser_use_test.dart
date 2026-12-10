@@ -105,7 +105,22 @@ void main() {
       expect(resolved.profile!.permits('file_write'), isFalse);
       expect(resolved.profile!.permits('web_fetch'), isFalse);
       expect(resolved.contextMode, SubagentContextMode.none);
-      expect(resolved.maxSteps, 16);
+      // browser_use has no profile ceiling: it follows the global default.
+      expect(resolved.maxSteps, SubagentSpec.defaultMaxSteps);
+      expect(resolved.maxSteps, 50);
+    });
+
+    test('caller may request more than the 50-round default (no ceiling)', () {
+      final resolved = _resolve(
+        args: <String, dynamic>{
+          'task': 'Walk a long checkout flow.',
+          'agent': 'browser_use',
+          'max_steps': 80,
+        },
+        profile: SubagentProfiles.builtIn('browser_use'),
+      );
+
+      expect(resolved.maxSteps, 80);
     });
 
     test('caller allowed_tools cannot escalate a scoped profile', () {

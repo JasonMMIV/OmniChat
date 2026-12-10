@@ -84,6 +84,59 @@ void main() {
       expect(custom.modelId, 'gpt-4o');
     });
 
+    test('legacy browser_use maxSteps=16 is cleared once on load', () async {
+      SharedPreferences.setMockInitialValues({
+        'subagent_profiles_v1': jsonEncode([
+          {
+            'id': 'browser_use',
+            'name': 'Browser Use',
+            'description': 'legacy',
+            'instructions': 'legacy prompt',
+            'maxSteps': 16,
+          },
+        ]),
+      });
+
+      final settings = SettingsProvider();
+      await pumpEventQueue(times: 20);
+
+      final browser = settings.subagentProfiles.firstWhere(
+        (p) => p.id == 'browser_use',
+      );
+      expect(browser.maxSteps, isNull);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('subagent_browser_steps_v2'), isTrue);
+      final stored =
+          jsonDecode(prefs.getString('subagent_profiles_v1')!) as List;
+      final storedBrowser = stored.firstWhere(
+        (entry) => (entry as Map)['id'] == 'browser_use',
+      ) as Map;
+      expect(storedBrowser.containsKey('maxSteps'), isFalse);
+    });
+
+    test('a deliberate browser_use maxSteps=16 survives the cleanup', () async {
+      SharedPreferences.setMockInitialValues({
+        'subagent_browser_steps_v2': true,
+        'subagent_profiles_v1': jsonEncode([
+          {
+            'id': 'browser_use',
+            'name': 'Browser Use',
+            'description': 'edited',
+            'maxSteps': 16,
+          },
+        ]),
+      });
+
+      final settings = SettingsProvider();
+      await pumpEventQueue(times: 20);
+
+      final browser = settings.subagentProfiles.firstWhere(
+        (p) => p.id == 'browser_use',
+      );
+      expect(browser.maxSteps, 16);
+    });
+
     test('a malformed payload falls back to the built-ins', () async {
       SharedPreferences.setMockInitialValues({
         'subagent_profiles_v1': '{not json',

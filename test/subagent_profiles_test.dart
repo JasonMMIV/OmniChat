@@ -427,7 +427,9 @@ void main() {
       expect(browser.desktopOnly, isTrue);
       expect(browser.allowedTools, isEmpty);
       expect(browser.instructions.length, lessThanOrEqualTo(8000));
-      expect(browser.maxSteps, 16);
+      // No profile ceiling: the global 50 default applies unless the caller
+      // explicitly requests a different number.
+      expect(browser.maxSteps, isNull);
     });
 
     test('permits() allows scoped tools while blocking parent tools', () {
