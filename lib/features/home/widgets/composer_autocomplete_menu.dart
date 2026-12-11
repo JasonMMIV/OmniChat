@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/models/skill.dart';
 import '../../../core/services/agent/subagent_profiles.dart';
+import '../../../core/services/chat/conversation_mentions.dart';
 import '../../../icons/lucide_adapter.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/subagent_profile_icon.dart';
@@ -23,24 +24,28 @@ class ComposerAutocompleteMenu extends StatefulWidget {
     required this.query,
     required this.skills,
     required this.subagents,
+    required this.conversations,
     required this.selectedIndex,
     required this.isMobileLayout,
     required this.maxHeight,
     required this.onHoverIndex,
     required this.onSelectSkill,
     required this.onSelectSubagent,
+    required this.onSelectConversation,
   });
 
   final ComposerAutocompleteKind kind;
   final String query;
   final List<SkillDefinition> skills;
   final List<SubagentProfile> subagents;
+  final List<ConversationMentionInfo> conversations;
   final int selectedIndex;
   final bool isMobileLayout;
   final double maxHeight;
   final ValueChanged<int> onHoverIndex;
   final ValueChanged<SkillDefinition> onSelectSkill;
   final ValueChanged<SubagentProfile> onSelectSubagent;
+  final ValueChanged<ConversationMentionInfo> onSelectConversation;
 
   @override
   State<ComposerAutocompleteMenu> createState() =>
@@ -51,9 +56,11 @@ class _ComposerAutocompleteMenuState extends State<ComposerAutocompleteMenu> {
   final ScrollController _scrollController = ScrollController();
   final Map<int, GlobalKey> _itemKeys = <int, GlobalKey>{};
 
-  int get _itemCount => widget.kind == ComposerAutocompleteKind.skill
-      ? widget.skills.length
-      : widget.subagents.length;
+  int get _itemCount => switch (widget.kind) {
+    ComposerAutocompleteKind.skill => widget.skills.length,
+    ComposerAutocompleteKind.subagent => widget.subagents.length,
+    ComposerAutocompleteKind.conversation => widget.conversations.length,
+  };
 
   GlobalKey _keyForIndex(int index) =>
       _itemKeys.putIfAbsent(index, GlobalKey.new);
@@ -111,39 +118,62 @@ class _ComposerAutocompleteMenuState extends State<ComposerAutocompleteMenu> {
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
               child: count == 0
                   ? _EmptyState(
-                      text: widget.kind == ComposerAutocompleteKind.skill
-                          ? l10n.composerAutocompleteNoSkills
-                          : l10n.composerAutocompleteNoSubagents,
+                      text: switch (widget.kind) {
+                        ComposerAutocompleteKind.skill =>
+                          l10n.composerAutocompleteNoSkills,
+                        ComposerAutocompleteKind.subagent =>
+                          l10n.composerAutocompleteNoSubagents,
+                        ComposerAutocompleteKind.conversation =>
+                          l10n.composerAutocompleteNoConversations,
+                      },
                     )
                   : Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (widget.kind == ComposerAutocompleteKind.subagent &&
+                            widget.query.isEmpty)
+                          _HintRow(
+                            text: l10n.composerAutocompleteConversationHint,
+                          ),
                         for (var i = 0; i < count; i++)
                           Padding(
                             key: _keyForIndex(i),
                             padding: const EdgeInsets.only(bottom: 1),
-                            child: widget.kind == ComposerAutocompleteKind.skill
-                                ? _SkillItemRow(
-                                    skill: widget.skills[i],
-                                    query: widget.query,
-                                    selected: i == widget.selectedIndex,
-                                    isMobileLayout: widget.isMobileLayout,
-                                    onHover: () => widget.onHoverIndex(i),
-                                    onTap: () => widget.onSelectSkill(
-                                      widget.skills[i],
-                                    ),
-                                  )
-                                : _SubagentItemRow(
-                                    profile: widget.subagents[i],
-                                    query: widget.query,
-                                    selected: i == widget.selectedIndex,
-                                    isMobileLayout: widget.isMobileLayout,
-                                    onHover: () => widget.onHoverIndex(i),
-                                    onTap: () => widget.onSelectSubagent(
-                                      widget.subagents[i],
-                                    ),
+                            child: switch (widget.kind) {
+                              ComposerAutocompleteKind.skill => _SkillItemRow(
+                                skill: widget.skills[i],
+                                query: widget.query,
+                                selected: i == widget.selectedIndex,
+                                isMobileLayout: widget.isMobileLayout,
+                                onHover: () => widget.onHoverIndex(i),
+                                onTap: () => widget.onSelectSkill(
+                                  widget.skills[i],
+                                ),
+                              ),
+                              ComposerAutocompleteKind.subagent =>
+                                _SubagentItemRow(
+                                  profile: widget.subagents[i],
+                                  query: widget.query,
+                                  selected: i == widget.selectedIndex,
+                                  isMobileLayout: widget.isMobileLayout,
+                                  onHover: () => widget.onHoverIndex(i),
+                                  onTap: () => widget.onSelectSubagent(
+                                    widget.subagents[i],
                                   ),
+                                ),
+                              ComposerAutocompleteKind.conversation =>
+                                _ConversationItemRow(
+                                  conversation: widget.conversations[i],
+                                  query: widget.query,
+                                  selected: i == widget.selectedIndex,
+                                  isMobileLayout: widget.isMobileLayout,
+                                  onHover: () => widget.onHoverIndex(i),
+                                  onTap: () => widget.onSelectConversation(
+                                    widget.conversations[i],
+                                  ),
+                                ),
+                            },
                           ),
                       ],
                     ),
@@ -505,6 +535,151 @@ class _SubagentItemRow extends StatelessWidget {
                 );
               },
             ),
+    );
+  }
+}
+
+class _ConversationItemRow extends StatelessWidget {
+  const _ConversationItemRow({
+    required this.conversation,
+    required this.query,
+    required this.selected,
+    required this.isMobileLayout,
+    required this.onHover,
+    required this.onTap,
+  });
+
+  final ConversationMentionInfo conversation;
+  final String query;
+  final bool selected;
+  final bool isMobileLayout;
+  final VoidCallback onHover;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final title = conversation.label;
+    final subtitle = <String>[
+      if (conversation.assistantName.isNotEmpty) conversation.assistantName,
+      if (conversation.updatedAt != null)
+        _conversationMenuDate(conversation.updatedAt!),
+    ].join(' · ');
+
+    return _InteractiveRowShell(
+      rowKey: ValueKey('composer-autocomplete-conversation-${conversation.id}'),
+      selected: selected,
+      isMobileLayout: isMobileLayout,
+      onHover: onHover,
+      onTap: onTap,
+      child: isMobileLayout
+          ? Row(
+              children: [
+                Icon(Lucide.MessageSquare, size: 18, color: cs.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _HighlightedText(
+                        text: title,
+                        query: query,
+                        baseStyle: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: cs.onSurface,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                      if (subtitle.isNotEmpty)
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: cs.onSurface.withValues(alpha: 0.7),
+                            decoration: TextDecoration.none,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            )
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                final maxTitleWidth =
+                    (constraints.maxWidth * 0.6).clamp(80.0, 360.0);
+                return Row(
+                  children: [
+                    Icon(
+                      Lucide.MessageSquare,
+                      size: 16,
+                      color: cs.primary.withValues(alpha: 0.8),
+                    ),
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: maxTitleWidth),
+                      child: _HighlightedText(
+                        text: title,
+                        query: query,
+                        baseStyle: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w400,
+                          color: cs.onSurface,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _HighlightedText(
+                        text: subtitle,
+                        query: query,
+                        textAlign: TextAlign.right,
+                        baseStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w400,
+                          color: cs.onSurface.withValues(alpha: 0.7),
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+    );
+  }
+}
+
+String _conversationMenuDate(DateTime date) {
+  final month = date.month.toString().padLeft(2, '0');
+  final day = date.day.toString().padLeft(2, '0');
+  return '${date.year}-$month-$day';
+}
+
+class _HintRow extends StatelessWidget {
+  const _HintRow({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      key: const ValueKey('composer-autocomplete-hint'),
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 11,
+          color: cs.onSurface.withValues(alpha: 0.55),
+          decoration: TextDecoration.none,
+        ),
+      ),
     );
   }
 }

@@ -67,6 +67,19 @@ void main() {
       );
     });
 
+    test('conversation references cannot steer', () {
+      // A steered turn is appended after assembly, so the token could never be
+      // resolved; the queue rebakes the whole input instead.
+      expect(
+        canSteerChatInput(loading: true, text: '看看 @conv:Design talk'),
+        isFalse,
+      );
+      expect(
+        canSteerChatInput(loading: true, text: '@conv:Design talk 請總結'),
+        isFalse,
+      );
+    });
+
     test('blank text cannot steer', () {
       expect(canSteerChatInput(loading: true, text: '  '), isFalse);
     });
@@ -125,6 +138,17 @@ void main() {
       expect(
         sendNowBlockReason(loading: true, text: '@explore find it'),
         SendNowBlockReason.delegation,
+      );
+    });
+
+    test('a conversation reference reports the reference hint', () {
+      expect(
+        sendNowBlockReason(loading: true, text: '看看 @conv:Design talk'),
+        SendNowBlockReason.conversationReference,
+      );
+      expect(
+        sendNowBlockReason(loading: true, text: '@conv:Design talk 請總結'),
+        SendNowBlockReason.conversationReference,
       );
     });
   });

@@ -9,6 +9,7 @@ import '../../../core/models/chat_message.dart';
 import '../../../core/models/context_checkpoint.dart';
 import '../../../core/models/conversation.dart';
 import '../../../core/services/chat/compression/context_projection.dart';
+import '../../../core/services/chat/conversation_mentions.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/model_provider.dart';
 import '../../../core/providers/skills_provider.dart';
@@ -302,6 +303,27 @@ class MessageGenerationService {
         }
       } catch (_) {}
     }
+    // Composer `@conv:<title>` references (`## Referenced conversations`).
+    // Resolved from the active user messages before tool definitions are
+    // built, because `read_conversation` is fenced to exactly these ids.
+    var conversationMentionRefs = const <ConversationMentionInfo>[];
+    if (conversation != null) {
+      try {
+        conversationMentionRefs = resolveConversationMentionRefs(
+          messages: messages,
+          conversations: chatService.getAllConversations(),
+          versionSelections: versionSelections,
+          assistantId: conversation.assistantId ?? assistantId,
+          currentConversationId: conversation.id,
+        );
+      } catch (e) {
+        FlutterLogger.log(
+          'conversation mention resolution failed: $e',
+          tag: 'conversation-mentions',
+        );
+        conversationMentionRefs = const <ConversationMentionInfo>[];
+      }
+    }
     final todoNextAction = hasWriteTodos ? todoNextActionOf(todoState) : null;
     final todoSummary = hasWriteTodos
         ? buildTodoCompactionSummary(todoState)
@@ -483,6 +505,23 @@ class MessageGenerationService {
     }
     await messageBuilderService.inlineLocalImages(apiMessages);
 
+    // The reference index names the conversations; the token itself is data
+    // the model must not read as a command, so strip it from the user turn
+    // (same contract as Anybuff ADR-41).
+    if (conversationMentionRefs.isNotEmpty) {
+      try {
+        stripConversationMentionsFromApiMessages(
+          apiMessages,
+          conversationMentionRefs,
+        );
+      } catch (e) {
+        FlutterLogger.log(
+          'conversation mention strip failed: $e',
+          tag: 'conversation-mentions',
+        );
+      }
+    }
+
     final toolDefs = generationController.buildToolDefinitions(
       settings,
       assistant,
@@ -491,6 +530,9 @@ class MessageGenerationService {
       hasBuiltInSearch,
       workspaceEnabled: workspaceResolution?.enabled ?? false,
       workspacePath: workspacePath,
+      referencedConversationIds: <String>[
+        for (final ref in conversationMentionRefs) ref.id,
+      ],
     );
 
     // The workspace prompt is rendered from the real toolDefs: disabled tools
@@ -600,6 +642,37 @@ class MessageGenerationService {
         FlutterLogger.log(
           'recent chats injection failed: $e',
           tag: 'recent-chats',
+        );
+      }
+    }
+
+    // Explicit conversation references sit after the recent-chats snapshot:
+    // a per-message reference is the strongest signal the user can give.
+    if (conversationMentionRefs.isNotEmpty) {
+      try {
+        messageBuilderService.appendToSystemMessage(
+          apiMessages,
+          buildConversationReferencesBlock(
+            conversationMentionRefs,
+            // Gemini native built-ins strip every function declaration AFTER
+            // assembly, so the tool only really exists when none is active.
+            supportsTools:
+                !hasBuiltInSearch &&
+                toolDefs.any((def) {
+                  try {
+                    return ((def['function'] as Map)['name'] ?? '')
+                            .toString() ==
+                        'read_conversation';
+                  } catch (_) {
+                    return false;
+                  }
+                }),
+          ),
+        );
+      } catch (e) {
+        FlutterLogger.log(
+          'conversation reference block failed: $e',
+          tag: 'conversation-mentions',
         );
       }
     }

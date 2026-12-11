@@ -188,6 +188,7 @@ String summarizeToolCall(String toolName, Map<String, dynamic> args) {
           ? 'searched past conversations: $query'
           : 'listed recent conversations';
     case 'recent_chats_read':
+    case 'read_conversation':
       final conversationId = (args['conversation_id'] ?? '').toString().trim();
       return conversationId.isNotEmpty
           ? 'read past conversation: $conversationId'

@@ -42,6 +42,8 @@ const Set<String> subagentContextExcludedToolNames = <String>{
   // inherits neither the snapshot nor the tools that can read other chats.
   'recent_chats_search',
   'recent_chats_read',
+  // Explicit `@conv:` references are the parent's own material.
+  'read_conversation',
 };
 
 const Set<String> _readInspectionTools = <String>{

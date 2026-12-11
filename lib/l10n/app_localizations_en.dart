@@ -7595,6 +7595,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Subagent mentions can only be queued';
 
   @override
+  String get composerSendNowConversationHint =>
+      'Conversation references can only be queued';
+
+  @override
   String get composerSendNowTeamHint => 'Unavailable during AI Team';
 
   @override
@@ -7940,4 +7944,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get composerAutocompleteNoSubagents => 'No matching subagents';
+
+  @override
+  String get composerAutocompleteNoConversations => 'No matching conversations';
+
+  @override
+  String get composerAutocompleteConversationHint =>
+      'Type @conv: to reference another conversation';
+
+  @override
+  String get toolNameReadConversation => 'Read conversation';
 }

@@ -28,6 +28,8 @@ import '../../../core/models/chat_input_data.dart';
 import '../../../core/models/skill.dart';
 import '../../../core/services/agent/subagent.dart';
 import '../../../core/services/agent/subagent_profiles.dart';
+import '../../../core/services/chat/chat_service.dart';
+import '../../../core/services/chat/conversation_mentions.dart';
 import '../../../core/services/chat/turn_queue/send_gate.dart';
 import '../../../utils/clipboard_images.dart';
 import '../../../core/providers/settings_provider.dart';
@@ -356,6 +358,11 @@ class _ChatInputBarState extends State<ChatInputBar>
   FocusOnKeyEventCallback? _previousFocusOnKeyEvent;
   SettingsProvider? _settingsProvider;
   ComposerAutocompleteTrigger? _autocompleteTrigger;
+  /// Conversation snapshot for the open `@conv:` menu. Recomputed once per
+  /// composer sync so the keyboard count and the rendered rows can never
+  /// disagree (and two providers are not read per rebuild).
+  List<ConversationMentionInfo> _autocompleteConversations =
+      const <ConversationMentionInfo>[];
   int _autocompleteIndex = 0;
   String? _dismissedAutocompleteKey;
   bool _slashRefreshRequested = false;
@@ -738,7 +745,42 @@ class _ChatInputBarState extends State<ChatInputBar>
         settings.subagentProfiles,
         trigger.query,
       ).length,
+      ComposerAutocompleteKind.conversation =>
+        filterAutocompleteConversations(
+          _autocompleteConversations,
+          trigger.query,
+        ).length,
     };
+  }
+
+  /// Conversations eligible for `@conv:` — same assistant scope as the
+  /// reference tools, newest first. Read lazily (only while the trigger is
+  /// active), so the composer never rebuilds on every chat notification.
+  List<ConversationMentionInfo> _buildConversationMentionPool() {
+    try {
+      final chatService = context.read<ChatService>();
+      final assistants = context.read<AssistantProvider>();
+      final names = <String, String>{
+        for (final a in assistants.assistants) a.id: a.name,
+      };
+      final currentId = chatService.currentConversationId;
+      final currentConversation = currentId == null
+          ? null
+          : chatService.getConversation(currentId);
+      // Scope exactly like the send-time fence: the conversation's own
+      // assistant wins over the provider's current selection.
+      return conversationMentionInfos(
+        chatService.getAllConversations(),
+        assistantId:
+            currentConversation?.assistantId ??
+            assistants.currentAssistantId ??
+            '',
+        excludeConversationId: currentId,
+        assistantNames: names,
+      );
+    } catch (_) {
+      return const <ConversationMentionInfo>[];
+    }
   }
 
   void _syncAutocomplete() {
@@ -777,11 +819,21 @@ class _ChatInputBarState extends State<ChatInputBar>
     final subagentsEnabled = settings.isWorkspaceToolEnabled(
       spawnSubagentToolName,
     );
+    // Building the conversation pool walks every conversation; do it only
+    // when the composer actually holds a reference token.
+    final conversationMentions =
+        caret > 0 &&
+            caret <= text.length &&
+            text.substring(0, caret).toLowerCase().contains('@conv:')
+        ? _buildConversationMentionPool()
+        : const <ConversationMentionInfo>[];
+    _autocompleteConversations = conversationMentions;
     final trigger = detectComposerAutocomplete(
       text,
       caret,
       subagentsEnabled: subagentsEnabled,
       hasSkills: widget.autocompleteSkills.isNotEmpty,
+      conversationMentions: conversationMentions,
     );
 
     if (trigger == null) {
@@ -960,24 +1012,34 @@ class _ChatInputBarState extends State<ChatInputBar>
     final trigger = _autocompleteTrigger;
     if (trigger == null) return;
     final settings = context.read<SettingsProvider>();
-    if (trigger.kind == ComposerAutocompleteKind.skill) {
-      final list = filterAutocompleteSkills(
-        widget.autocompleteSkills,
-        trigger.query,
-      );
-      if (list.isEmpty) return;
-      _selectAutocompleteSkill(
-        list[_autocompleteIndex.clamp(0, list.length - 1)],
-      );
-    } else {
-      final list = filterAutocompleteSubagents(
-        settings.subagentProfiles,
-        trigger.query,
-      );
-      if (list.isEmpty) return;
-      _selectAutocompleteSubagent(
-        list[_autocompleteIndex.clamp(0, list.length - 1)],
-      );
+    switch (trigger.kind) {
+      case ComposerAutocompleteKind.skill:
+        final list = filterAutocompleteSkills(
+          widget.autocompleteSkills,
+          trigger.query,
+        );
+        if (list.isEmpty) return;
+        _selectAutocompleteSkill(
+          list[_autocompleteIndex.clamp(0, list.length - 1)],
+        );
+      case ComposerAutocompleteKind.subagent:
+        final list = filterAutocompleteSubagents(
+          settings.subagentProfiles,
+          trigger.query,
+        );
+        if (list.isEmpty) return;
+        _selectAutocompleteSubagent(
+          list[_autocompleteIndex.clamp(0, list.length - 1)],
+        );
+      case ComposerAutocompleteKind.conversation:
+        final list = filterAutocompleteConversations(
+          _autocompleteConversations,
+          trigger.query,
+        );
+        if (list.isEmpty) return;
+        _selectAutocompleteConversation(
+          list[_autocompleteIndex.clamp(0, list.length - 1)],
+        );
     }
   }
 
@@ -991,6 +1053,12 @@ class _ChatInputBarState extends State<ChatInputBar>
       _applyAutocompleteInsertion(
         ComposerAutocompleteKind.subagent,
         '@${profile.id} ',
+      );
+
+  void _selectAutocompleteConversation(ConversationMentionInfo conversation) =>
+      _applyAutocompleteInsertion(
+        ComposerAutocompleteKind.conversation,
+        '${conversationMentionToken(conversation.title)} ',
       );
 
   void _applyAutocompleteInsertion(
@@ -1029,8 +1097,11 @@ class _ChatInputBarState extends State<ChatInputBar>
     }
     // Replace an existing leading mention instead of stacking two of them
     // (Continue → pick another profile must yield one unambiguous task).
-    final leadingMention = RegExp(r'^\s*@[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}\s*')
-        .firstMatch(text);
+    // A `@conv:<title>` reference is not a profile mention: the id must end at
+    // whitespace, never at the reference's colon.
+    final leadingMention = RegExp(
+      r'^\s*@[a-zA-Z0-9][a-zA-Z0-9_-]{0,39}(?=\s|$)\s*',
+    ).firstMatch(text);
     if (leadingMention != null) {
       final rest = text.substring(leadingMention.end);
       final next = '$mention ${rest.trimLeft()}';
@@ -1088,6 +1159,8 @@ class _ChatInputBarState extends State<ChatInputBar>
       SendNowBlockReason.attachments => l10n.composerSendNowAttachmentsHint,
       SendNowBlockReason.command => l10n.composerSendNowCommandHint,
       SendNowBlockReason.delegation => l10n.composerSendNowDelegationHint,
+      SendNowBlockReason.conversationReference =>
+        l10n.composerSendNowConversationHint,
       SendNowBlockReason.team => l10n.composerSendNowTeamHint,
       _ => l10n.composerSendNowTooltip,
     };
@@ -2718,6 +2791,12 @@ class _ChatInputBarState extends State<ChatInputBar>
     final subagents = trigger.kind == ComposerAutocompleteKind.subagent
         ? filterAutocompleteSubagents(settings.subagentProfiles, trigger.query)
         : const <SubagentProfile>[];
+    final conversations = trigger.kind == ComposerAutocompleteKind.conversation
+        ? filterAutocompleteConversations(
+            _autocompleteConversations,
+            trigger.query,
+          )
+        : const <ConversationMentionInfo>[];
 
     final media = MediaQuery.of(context);
     final screen = media.size;
@@ -2741,9 +2820,11 @@ class _ChatInputBarState extends State<ChatInputBar>
         ? math.min(240.0, math.max(96.0, availableAbove))
         : math.min(260.0, math.max(120.0, availableAbove));
 
-    final itemsCount = trigger.kind == ComposerAutocompleteKind.skill
-        ? skills.length
-        : subagents.length;
+    final itemsCount = switch (trigger.kind) {
+      ComposerAutocompleteKind.skill => skills.length,
+      ComposerAutocompleteKind.subagent => subagents.length,
+      ComposerAutocompleteKind.conversation => conversations.length,
+    };
     final clampedIndex = itemsCount == 0
         ? 0
         : _autocompleteIndex.clamp(0, itemsCount - 1);
@@ -2762,6 +2843,7 @@ class _ChatInputBarState extends State<ChatInputBar>
             query: trigger.query,
             skills: skills,
             subagents: subagents,
+            conversations: conversations,
             selectedIndex: clampedIndex,
             isMobileLayout: isMobileLayout,
             maxHeight: maxHeight,
@@ -2772,6 +2854,7 @@ class _ChatInputBarState extends State<ChatInputBar>
             },
             onSelectSkill: _selectAutocompleteSkill,
             onSelectSubagent: _selectAutocompleteSubagent,
+            onSelectConversation: _selectAutocompleteConversation,
           ),
         ),
       ),

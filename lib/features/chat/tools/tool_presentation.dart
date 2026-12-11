@@ -82,6 +82,7 @@ IconData toolIcon(String rawName) {
     case 'recent_chats_search':
       return Lucide.Search;
     case 'recent_chats_read':
+    case 'read_conversation':
       return Lucide.MessageSquare;
     case 'search_web':
       return Lucide.Earth;
@@ -164,6 +165,8 @@ String toolDisplayName(AppLocalizations l10n, String rawName) {
       return l10n.toolNameRecentChatsSearch;
     case 'recent_chats_read':
       return l10n.toolNameRecentChatsRead;
+    case 'read_conversation':
+      return l10n.toolNameReadConversation;
     case 'search_web':
       return l10n.toolNameSearchWeb;
     case 'web_fetch':

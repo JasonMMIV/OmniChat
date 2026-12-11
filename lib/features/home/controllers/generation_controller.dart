@@ -125,6 +125,7 @@ class GenerationController {
     bool hasBuiltInSearch, {
     required bool workspaceEnabled,
     String? workspacePath,
+    List<String> referencedConversationIds = const <String>[],
   }) {
     return toolHandlerService.buildToolDefinitions(
       settings,
@@ -135,6 +136,7 @@ class GenerationController {
       workspaceEnabled: workspaceEnabled,
       isToolModel: isToolModel,
       workspacePath: workspacePath,
+      referencedConversationIds: referencedConversationIds,
     );
   }
 

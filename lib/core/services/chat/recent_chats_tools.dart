@@ -10,6 +10,11 @@ class RecentChatsTools {
   static const String search = 'recent_chats_search';
   static const String read = 'recent_chats_read';
 
+  /// Fenced read tool for composer `@conv:<title>` references. It is NOT part
+  /// of [names]: it is advertised only when the active conversation really
+  /// references a conversation, and its schema is fenced to those ids.
+  static const String readConversation = 'read_conversation';
+
   static const Set<String> names = <String>{search, read};
 
   static bool isRecentChatsTool(String name) => names.contains(name);
@@ -20,6 +25,48 @@ class RecentChatsTools {
     required bool enabledForAssistant,
     required bool supportsTools,
   }) => enabledForAssistant && supportsTools;
+
+  /// `read_conversation` definition, fenced to [allowedIds].
+  ///
+  /// An empty allowlist yields no definition at all, so the model can never
+  /// see — let alone call — a conversation the user did not reference.
+  static List<Map<String, dynamic>> conversationReferenceDefinitions(
+    List<String> allowedIds,
+  ) {
+    final ids = <String>[
+      for (final id in allowedIds)
+        if (id.trim().isNotEmpty) id.trim(),
+    ];
+    if (ids.isEmpty) return const <Map<String, dynamic>>[];
+    return <Map<String, dynamic>>[
+      <String, dynamic>{
+        'type': 'function',
+        'function': <String, dynamic>{
+          'name': readConversation,
+          'description': RecentChatsPrompts.readConversationToolDescription,
+          'parameters': <String, dynamic>{
+            'type': 'object',
+            'properties': <String, dynamic>{
+              'conversation_id': <String, dynamic>{
+                'type': 'string',
+                'enum': ids,
+                'description':
+                    'Id of a conversation the user referenced with '
+                    '`@conv:<title>`. Only these ids are allowed.',
+              },
+              'max_chars': <String, dynamic>{
+                'type': 'integer',
+                'description':
+                    'Maximum transcript characters to return (500-12000, '
+                    'default 4000).',
+              },
+            },
+            'required': <String>['conversation_id'],
+          },
+        },
+      },
+    ];
+  }
 
   static List<Map<String, dynamic>> definitions() => <Map<String, dynamic>>[
     <String, dynamic>{

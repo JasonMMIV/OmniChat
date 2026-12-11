@@ -73,6 +73,9 @@ const Set<String> subagentExcludedToolNames = <String>{
   // because the parent had the reference feature enabled.
   'recent_chats_search',
   'recent_chats_read',
+  // Explicit `@conv:` references belong to the parent message, not to a
+  // helper's task.
+  'read_conversation',
 };
 
 /// Child tool list: the parent's list minus [subagentExcludedToolNames], then

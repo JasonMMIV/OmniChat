@@ -2481,6 +2481,7 @@
   "toolNameSkill": "加载技能",
   "toolNameRecentChatsSearch": "搜索历史对话",
   "toolNameRecentChatsRead": "读取历史对话",
+  "toolNameReadConversation": "读取对话",
   "toolNameBuiltinSearch": "模型内置搜索",
   "toolNameIllustrate": "生成图片",
   "toolGroupRead": "读取与查看",
@@ -2549,6 +2550,7 @@
   "composerSendNowAttachmentsHint": "含附件，只能排入队列",
   "composerSendNowCommandHint": "斜线指令只能排入队列",
   "composerSendNowDelegationHint": "子代理 @提及 只能排入队列",
+  "composerSendNowConversationHint": "对话引用只能排入队列",
   "composerSendNowTeamHint": "AI Team 进行中无法插入",
   "queueDockTitle": "{n} 则排队中",
   "queueDockPausedHint": "已暂停——停止后不自动续送，按「继续」或另行送出解除",
@@ -2651,5 +2653,7 @@
   "subagentProfileContextConversationHint": "共享近期对话脉络与工具结果的预算快照（会消耗更多 token）。",
   "subagentProfileContextFullHint": "原样继承父对话提示词、工具与记忆以共享同模型 Prompt Cache（跨模型时自动降级为对话脉络与工具结果）。",
   "composerAutocompleteNoSkills": "没有匹配的技能",
-  "composerAutocompleteNoSubagents": "没有匹配的子代理"
+  "composerAutocompleteNoSubagents": "没有匹配的子代理",
+  "composerAutocompleteNoConversations": "没有匹配的对话",
+  "composerAutocompleteConversationHint": "输入 @conv: 可引用其他对话"
 }

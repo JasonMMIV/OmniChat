@@ -375,6 +375,9 @@ class ToolHandlerService {
     required bool workspaceEnabled,
     required bool Function(String providerKey, String modelId) isToolModel,
     String? workspacePath,
+    // Composer `@conv:<title>` references in the active conversation. Empty
+    // means the fenced `read_conversation` tool is not advertised at all.
+    List<String> referencedConversationIds = const <String>[],
   }) {
     final List<Map<String, dynamic>> toolDefs = <Map<String, dynamic>>[];
     final supportsTools = isToolModel(providerKey, modelId);
@@ -429,6 +432,18 @@ class ToolHandlerService {
       supportsTools: supportsTools,
     )) {
       toolDefs.addAll(RecentChatsTools.definitions());
+    }
+
+    // Fenced conversation reference tool (Anybuff ADR-41 port). Unlike the
+    // recent-chats tools it does not need the assistant opt-in: the user
+    // referenced a conversation explicitly in this message. Still fail-closed
+    // on tool support and on a non-empty allowlist.
+    if (supportsTools) {
+      toolDefs.addAll(
+        RecentChatsTools.conversationReferenceDefinitions(
+          referencedConversationIds,
+        ),
+      );
     }
 
     // P1-3 + tool toggles: the planning (write_todos) and decision
@@ -1509,6 +1524,19 @@ class ToolHandlerService {
         final memoryResult = await handleMemoryToolCall(name, args, assistant);
         if (memoryResult != null) {
           return memoryResult;
+        }
+
+        // Fenced `read_conversation` for explicit composer references.
+        if (name == RecentChatsTools.readConversation) {
+          final referenceResult =
+              await RecentChatsToolHandler.handleConversationReference(
+                name,
+                args,
+                chatService: chatService,
+                assistantId: assistant?.id ?? '',
+                currentConversationId: conversationId,
+              );
+          if (referenceResult != null) return referenceResult;
         }
 
         // Cross-conversation reference tools (read-only, same-assistant

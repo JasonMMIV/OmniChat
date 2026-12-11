@@ -7,8 +7,9 @@ library;
 
 import '../../../core/models/skill.dart';
 import '../../../core/services/agent/subagent_profiles.dart';
+import '../../../core/services/chat/conversation_mentions.dart';
 
-enum ComposerAutocompleteKind { skill, subagent }
+enum ComposerAutocompleteKind { skill, subagent, conversation }
 
 /// Active autocomplete trigger parsed from the text before the caret.
 class ComposerAutocompleteTrigger {
@@ -51,6 +52,14 @@ class ComposerAutocompleteTrigger {
 }
 
 final RegExp _leadingSubagentPattern = RegExp(r'^(\s*)@([a-zA-Z0-9_-]*)$');
+
+/// Anywhere in the text: `@conv:<query>`. The lookbehind keeps a token out of
+/// word interiors (emails, code identifiers) while still accepting CJK
+/// punctuation, which prose often runs straight into (`請參考，@conv:`).
+final RegExp _conversationMentionPattern = RegExp(
+  r'(?<![\w@])@conv:([^\n]*)$',
+  caseSensitive: false,
+);
 final RegExp _slashSkillPrefixPattern = RegExp(
   r'(?:^|\s)(/skill[ \t]+([a-zA-Z0-9-]*))$',
   caseSensitive: false,
@@ -91,6 +100,8 @@ ComposerAutocompleteTrigger? detectComposerAutocomplete(
   int caretOffset, {
   required bool subagentsEnabled,
   required bool hasSkills,
+  List<ConversationMentionInfo> conversationMentions =
+      const <ConversationMentionInfo>[],
 }) {
   if (text.isEmpty || caretOffset <= 0 || caretOffset > text.length) {
     return null;
@@ -101,6 +112,26 @@ ComposerAutocompleteTrigger? detectComposerAutocomplete(
   }
 
   final before = text.substring(0, caretOffset);
+
+  // `@conv:` wins over the leading `@profile` form: the colon makes the two
+  // unambiguous, and a finished reference must not re-open the menu.
+  final conversationMatches = _conversationMentionPattern
+      .allMatches(before)
+      .toList(growable: false);
+  if (conversationMatches.isNotEmpty) {
+    final match = conversationMatches.last;
+    final query = match.group(1) ?? '';
+    if (!isCompleteConversationMention(query, conversationMentions)) {
+      final start = match.start;
+      return ComposerAutocompleteTrigger(
+        kind: ComposerAutocompleteKind.conversation,
+        start: start,
+        end: caretOffset,
+        query: query.trim().toLowerCase(),
+        rawToken: before.substring(start),
+      );
+    }
+  }
 
   if (subagentsEnabled) {
     final atMatch = _leadingSubagentPattern.firstMatch(before);
@@ -219,6 +250,13 @@ List<SubagentProfile> filterAutocompleteSubagents(
   }
   return out;
 }
+
+/// Filters and ranks conversations by title / assistant name / id, newest
+/// first (the caller's pool order is preserved).
+List<ConversationMentionInfo> filterAutocompleteConversations(
+  List<ConversationMentionInfo> conversations,
+  String query,
+) => filterConversationMentions(conversations, query);
 
 /// Replaces [trigger] inside [text] with [insertion], avoiding duplicate
 /// trailing spaces when a space already follows [trigger.end].

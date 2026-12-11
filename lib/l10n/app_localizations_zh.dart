@@ -7407,6 +7407,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get composerSendNowDelegationHint => '子代理 @提及 只能排入队列';
 
   @override
+  String get composerSendNowConversationHint => '对话引用只能排入队列';
+
+  @override
   String get composerSendNowTeamHint => 'AI Team 进行中无法插入';
 
   @override
@@ -7732,6 +7735,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get composerAutocompleteNoSubagents => '没有匹配的子代理';
+
+  @override
+  String get composerAutocompleteNoConversations => '没有匹配的对话';
+
+  @override
+  String get composerAutocompleteConversationHint => '输入 @conv: 可引用其他对话';
+
+  @override
+  String get toolNameReadConversation => '读取对话';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -14925,6 +14937,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get composerSendNowDelegationHint => '子代理 @提及 只能排入队列';
 
   @override
+  String get composerSendNowConversationHint => '对话引用只能排入队列';
+
+  @override
   String get composerSendNowTeamHint => 'AI Team 进行中无法插入';
 
   @override
@@ -15250,6 +15265,15 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get composerAutocompleteNoSubagents => '没有匹配的子代理';
+
+  @override
+  String get composerAutocompleteNoConversations => '没有匹配的对话';
+
+  @override
+  String get composerAutocompleteConversationHint => '输入 @conv: 可引用其他对话';
+
+  @override
+  String get toolNameReadConversation => '读取对话';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -22542,6 +22566,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get composerSendNowDelegationHint => '子代理 @提及 只能排入佇列';
 
   @override
+  String get composerSendNowConversationHint => '對話引用只能排入佇列';
+
+  @override
   String get composerSendNowTeamHint => 'AI Team 進行中無法插入';
 
   @override
@@ -22867,4 +22894,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get composerAutocompleteNoSubagents => '找不到符合的子代理';
+
+  @override
+  String get composerAutocompleteNoConversations => '找不到符合的對話';
+
+  @override
+  String get composerAutocompleteConversationHint => '輸入 @conv: 可引用其他對話';
+
+  @override
+  String get toolNameReadConversation => '讀取對話';
 }

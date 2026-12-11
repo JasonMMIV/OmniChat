@@ -14055,6 +14055,12 @@ abstract class AppLocalizations {
   /// **'Subagent mentions can only be queued'**
   String get composerSendNowDelegationHint;
 
+  /// No description provided for @composerSendNowConversationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation references can only be queued'**
+  String get composerSendNowConversationHint;
+
   /// No description provided for @composerSendNowTeamHint.
   ///
   /// In en, this message translates to:
@@ -14648,6 +14654,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No matching subagents'**
   String get composerAutocompleteNoSubagents;
+
+  /// No description provided for @composerAutocompleteNoConversations.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching conversations'**
+  String get composerAutocompleteNoConversations;
+
+  /// No description provided for @composerAutocompleteConversationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Type @conv: to reference another conversation'**
+  String get composerAutocompleteConversationHint;
+
+  /// No description provided for @toolNameReadConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Read conversation'**
+  String get toolNameReadConversation;
 }
 
 class _AppLocalizationsDelegate

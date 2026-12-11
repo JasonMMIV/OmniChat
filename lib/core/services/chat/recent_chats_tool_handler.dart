@@ -5,6 +5,7 @@ import '../logging/flutter_logger.dart';
 import '../../models/conversation.dart';
 import 'chat_service.dart';
 import 'compression/context_projection.dart';
+import 'conversation_mentions.dart';
 import 'recent_chats_prompts.dart';
 import 'recent_chats_reference.dart';
 import 'recent_chats_snapshot.dart' show clipRecentChatsDigest;
@@ -65,6 +66,83 @@ class RecentChatsToolHandler {
         name,
       );
     }
+  }
+
+  /// Ids the user referenced in [conversationId] with `@conv:<title>`.
+  ///
+  /// This is the fence for `read_conversation`: it is recomputed from the
+  /// stored user messages at call time, so a model cannot invent an id. Fail
+  /// closed — an unreadable conversation yields an empty set.
+  static Set<String> referencedConversationIds(
+    ChatService chatService, {
+    required String? conversationId,
+    required String assistantId,
+  }) {
+    if (conversationId == null || conversationId.isEmpty) {
+      return const <String>{};
+    }
+    final conversation = chatService.getConversation(conversationId);
+    if (conversation == null) return const <String>{};
+    List<ChatMessage> raw;
+    try {
+      raw = chatService.getMessages(conversationId);
+    } catch (_) {
+      return const <String>{};
+    }
+    final refs = resolveConversationMentionRefs(
+      messages: raw,
+      conversations: chatService.getAllConversations(),
+      versionSelections: conversation.versionSelections,
+      assistantId: conversation.assistantId ?? assistantId,
+      currentConversationId: conversationId,
+    );
+    return <String>{for (final ref in refs) ref.id};
+  }
+
+  /// Fenced `read_conversation` execution. Returns null when [name] is a
+  /// different tool.
+  static Future<String?> handleConversationReference(
+    String name,
+    Map<String, dynamic> args, {
+    required ChatService chatService,
+    required String assistantId,
+    String? currentConversationId,
+  }) async {
+    if (name != RecentChatsTools.readConversation) return null;
+    final conversationId = RecentChatsToolArgs.conversationId(
+      args['conversation_id'],
+    );
+    if (conversationId.isEmpty) {
+      return _error(
+        'invalid_arguments',
+        'conversation_id is required.',
+        RecentChatsTools.readConversation,
+      );
+    }
+    final allowed = referencedConversationIds(
+      chatService,
+      conversationId: currentConversationId,
+      assistantId: assistantId,
+    );
+    if (!allowed.contains(conversationId)) {
+      return _error(
+        'not_referenced',
+        'The user did not reference that conversation in this chat. Only '
+            'conversations referenced with `@conv:<title>` can be read.',
+        RecentChatsTools.readConversation,
+      );
+    }
+    // The fence above already applied the same-assistant scope, which resolves
+    // a null owner to the current assistant. Reuse the target's own owner so
+    // `_read` cannot reject an id the fence just allowed (for example when the
+    // assistant record is gone but the conversation still is).
+    final target = chatService.getConversation(conversationId);
+    return _read(
+      chatService,
+      args,
+      assistantId: target?.assistantId ?? assistantId,
+      currentConversationId: currentConversationId,
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -203,7 +281,9 @@ class RecentChatsToolHandler {
     }
 
     final conversation = chatService.getConversation(conversationId);
-    if (conversation == null || conversation.assistantId != assistantId) {
+    // A null owner is the app-wide / default assistant (visible everywhere).
+    if (conversation == null ||
+        (conversation.assistantId ?? assistantId) != assistantId) {
       return _error(
         'not_found',
         'No past conversation with this id exists for this assistant.',

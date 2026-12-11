@@ -27,4 +27,9 @@ void main() {
     expect(parseSubagentMention('@-bad task'), isNull);
     expect(parseSubagentMention('@'), isNull);
   });
+
+  test('a conversation reference is never a profile mention', () {
+    expect(parseSubagentMention('@conv:Deploy script'), isNull);
+    expect(parseSubagentMention('@conv:Deploy script please compare'), isNull);
+  });
 }
