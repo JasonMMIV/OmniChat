@@ -247,6 +247,8 @@ class _QueueDockItemRowState extends State<_QueueDockItemRow> {
       SendNowBlockReason.attachments => l10n.composerSendNowAttachmentsHint,
       SendNowBlockReason.command => l10n.composerSendNowCommandHint,
       SendNowBlockReason.delegation => l10n.composerSendNowDelegationHint,
+      SendNowBlockReason.conversationReference =>
+        l10n.composerSendNowConversationHint,
       SendNowBlockReason.team => l10n.composerSendNowTeamHint,
       SendNowBlockReason.inactive => l10n.queueDockSendNowIdle,
       SendNowBlockReason.none => l10n.queueDockSendNow,
