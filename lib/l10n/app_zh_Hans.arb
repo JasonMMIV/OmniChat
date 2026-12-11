@@ -2655,5 +2655,6 @@
   "composerAutocompleteNoSkills": "没有匹配的技能",
   "composerAutocompleteNoSubagents": "没有匹配的子代理",
   "composerAutocompleteNoConversations": "没有匹配的对话",
-  "composerAutocompleteConversationHint": "输入 @conv: 可引用其他对话"
+  "composerAutocompleteConversations": "对话",
+  "composerAutocompleteConversationsHint": "引用先前的对话"
 }

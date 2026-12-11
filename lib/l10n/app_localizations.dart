@@ -14661,11 +14661,17 @@ abstract class AppLocalizations {
   /// **'No matching conversations'**
   String get composerAutocompleteNoConversations;
 
-  /// No description provided for @composerAutocompleteConversationHint.
+  /// No description provided for @composerAutocompleteConversations.
   ///
   /// In en, this message translates to:
-  /// **'Type @conv: to reference another conversation'**
-  String get composerAutocompleteConversationHint;
+  /// **'Conversations'**
+  String get composerAutocompleteConversations;
+
+  /// No description provided for @composerAutocompleteConversationsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Reference an earlier conversation'**
+  String get composerAutocompleteConversationsHint;
 
   /// No description provided for @toolNameReadConversation.
   ///

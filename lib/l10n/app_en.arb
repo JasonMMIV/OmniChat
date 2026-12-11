@@ -3384,6 +3384,7 @@
   "composerAutocompleteNoSkills": "No matching skills",
   "composerAutocompleteNoSubagents": "No matching subagents",
   "composerAutocompleteNoConversations": "No matching conversations",
-  "composerAutocompleteConversationHint": "Type @conv: to reference another conversation",
+  "composerAutocompleteConversations": "Conversations",
+  "composerAutocompleteConversationsHint": "Reference an earlier conversation",
   "toolNameReadConversation": "Read conversation"
 }

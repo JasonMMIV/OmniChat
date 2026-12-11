@@ -741,10 +741,12 @@ class _ChatInputBarState extends State<ChatInputBar>
         widget.autocompleteSkills,
         trigger.query,
       ).length,
-      ComposerAutocompleteKind.subagent => filterAutocompleteSubagents(
-        settings.subagentProfiles,
-        trigger.query,
-      ).length,
+      ComposerAutocompleteKind.subagent =>
+        filterAutocompleteSubagents(
+          settings.subagentProfiles,
+          trigger.query,
+        ).length +
+        (_showConversationsEntry(trigger) ? 1 : 0),
       ComposerAutocompleteKind.conversation =>
         filterAutocompleteConversations(
           _autocompleteConversations,
@@ -752,6 +754,16 @@ class _ChatInputBarState extends State<ChatInputBar>
         ).length,
     };
   }
+
+  /// Whether the `@` menu renders its Conversations entry above the profiles.
+  ///
+  /// Mirrors Anybuff's pivot row: it stays visible while the typed query is
+  /// still a prefix of `conversations`, so typing `@` (or `@conv`) offers the
+  /// conversation list without requiring the full `@conv:` token.
+  bool _showConversationsEntry(ComposerAutocompleteTrigger trigger) =>
+      trigger.kind == ComposerAutocompleteKind.subagent &&
+      _autocompleteConversations.isNotEmpty &&
+      'conversations'.startsWith(trigger.query);
 
   /// Conversations eligible for `@conv:` — same assistant scope as the
   /// reference tools, newest first. Read lazily (only while the trigger is
@@ -820,7 +832,8 @@ class _ChatInputBarState extends State<ChatInputBar>
       spawnSubagentToolName,
     );
     // Building the conversation pool walks every conversation; do it only
-    // when the caret sits on a line that still holds a reference token. A
+    // when the caret sits on a line that still holds a reference token, or on
+    // the leading `@` token whose menu offers the Conversations entry. A
     // token on an earlier line cannot be the one being typed.
     final caretLineStart = caret > 0
         ? text.lastIndexOf('\n', caret - 1) + 1
@@ -828,7 +841,10 @@ class _ChatInputBarState extends State<ChatInputBar>
     final caretLine = caret <= text.length
         ? text.substring(caretLineStart, caret).toLowerCase()
         : '';
-    final conversationMentions = caretLine.contains('@conv:')
+    final needsConversationPool =
+        caretLine.contains('@conv:') ||
+        (subagentsEnabled && isAtSubagentPromptStart(text, caret));
+    final conversationMentions = needsConversationPool
         ? _buildConversationMentionPool()
         : const <ConversationMentionInfo>[];
     _autocompleteConversations = conversationMentions;
@@ -1027,13 +1043,19 @@ class _ChatInputBarState extends State<ChatInputBar>
           list[_autocompleteIndex.clamp(0, list.length - 1)],
         );
       case ComposerAutocompleteKind.subagent:
+        final showEntry = _showConversationsEntry(trigger);
+        if (showEntry && _autocompleteIndex == 0) {
+          _openAutocompleteConversationMenu();
+          return;
+        }
         final list = filterAutocompleteSubagents(
           settings.subagentProfiles,
           trigger.query,
         );
         if (list.isEmpty) return;
+        final rowIndex = _autocompleteIndex - (showEntry ? 1 : 0);
         _selectAutocompleteSubagent(
-          list[_autocompleteIndex.clamp(0, list.length - 1)],
+          list[rowIndex.clamp(0, list.length - 1)],
         );
       case ComposerAutocompleteKind.conversation:
         final list = filterAutocompleteConversations(
@@ -1058,6 +1080,33 @@ class _ChatInputBarState extends State<ChatInputBar>
         ComposerAutocompleteKind.subagent,
         '@${profile.id} ',
       );
+
+  /// Turns the active `@<query>` token into `@conv:` and re-syncs so the menu
+  /// switches from the profile list to the conversation list. Mirrors
+  /// Anybuff's "Conversations…" entry, a pivot into the reference menu rather
+  /// than an insertion.
+  void _openAutocompleteConversationMenu() {
+    final trigger = _autocompleteTrigger;
+    if (trigger == null || trigger.kind != ComposerAutocompleteKind.subagent) {
+      return;
+    }
+    final applied = applyAutocompleteSelection(
+      text: _controller.text,
+      trigger: trigger,
+      insertion: '@conv:',
+    );
+    _dismissedAutocompleteKey = null;
+    _autocompleteTrigger = null;
+    _autocompleteIndex = 0;
+    _controller.value = TextEditingValue(
+      text: applied.text,
+      selection: TextSelection.collapsed(offset: applied.cursor),
+      composing: TextRange.empty,
+    );
+    _effectiveFocusNode.requestFocus();
+    _syncAutocomplete();
+    _ensureCaretVisible();
+  }
 
   void _selectAutocompleteConversation(ConversationMentionInfo conversation) =>
       _applyAutocompleteInsertion(
@@ -2801,6 +2850,7 @@ class _ChatInputBarState extends State<ChatInputBar>
             trigger.query,
           )
         : const <ConversationMentionInfo>[];
+    final showConversationsEntry = _showConversationsEntry(trigger);
 
     final media = MediaQuery.of(context);
     final screen = media.size;
@@ -2826,7 +2876,8 @@ class _ChatInputBarState extends State<ChatInputBar>
 
     final itemsCount = switch (trigger.kind) {
       ComposerAutocompleteKind.skill => skills.length,
-      ComposerAutocompleteKind.subagent => subagents.length,
+      ComposerAutocompleteKind.subagent =>
+        subagents.length + (showConversationsEntry ? 1 : 0),
       ComposerAutocompleteKind.conversation => conversations.length,
     };
     final clampedIndex = itemsCount == 0
@@ -2859,6 +2910,8 @@ class _ChatInputBarState extends State<ChatInputBar>
             onSelectSkill: _selectAutocompleteSkill,
             onSelectSubagent: _selectAutocompleteSubagent,
             onSelectConversation: _selectAutocompleteConversation,
+            showConversationsEntry: showConversationsEntry,
+            onSelectConversationsEntry: _openAutocompleteConversationMenu,
           ),
         ),
       ),

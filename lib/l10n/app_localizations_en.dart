@@ -7949,8 +7949,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get composerAutocompleteNoConversations => 'No matching conversations';
 
   @override
-  String get composerAutocompleteConversationHint =>
-      'Type @conv: to reference another conversation';
+  String get composerAutocompleteConversations => 'Conversations';
+
+  @override
+  String get composerAutocompleteConversationsHint =>
+      'Reference an earlier conversation';
 
   @override
   String get toolNameReadConversation => 'Read conversation';

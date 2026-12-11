@@ -11,7 +11,7 @@ import '../../../shared/widgets/subagent_profile_icon.dart';
 import '../utils/composer_autocomplete.dart';
 
 /// Floating autocomplete panel rendered directly above `ChatInputBar` when `/`
-/// (Skills) or `@` (Subagents) is typed.
+/// (Skills) or `@` (Subagents, with a Conversations entry) is typed.
 ///
 /// Visual style is adopted directly from `skills_popover.dart` (desktop glass
 /// panel & single-line rows) and `skills_sheet.dart` (mobile 2-line row
@@ -32,6 +32,8 @@ class ComposerAutocompleteMenu extends StatefulWidget {
     required this.onSelectSkill,
     required this.onSelectSubagent,
     required this.onSelectConversation,
+    required this.showConversationsEntry,
+    required this.onSelectConversationsEntry,
   });
 
   final ComposerAutocompleteKind kind;
@@ -47,6 +49,10 @@ class ComposerAutocompleteMenu extends StatefulWidget {
   final ValueChanged<SubagentProfile> onSelectSubagent;
   final ValueChanged<ConversationMentionInfo> onSelectConversation;
 
+  /// Whether the `@` menu renders the Conversations entry above its profiles.
+  final bool showConversationsEntry;
+  final VoidCallback onSelectConversationsEntry;
+
   @override
   State<ComposerAutocompleteMenu> createState() =>
       _ComposerAutocompleteMenuState();
@@ -56,11 +62,20 @@ class _ComposerAutocompleteMenuState extends State<ComposerAutocompleteMenu> {
   final ScrollController _scrollController = ScrollController();
   final Map<int, GlobalKey> _itemKeys = <int, GlobalKey>{};
 
-  int get _itemCount => switch (widget.kind) {
+  int get _resultCount => switch (widget.kind) {
     ComposerAutocompleteKind.skill => widget.skills.length,
     ComposerAutocompleteKind.subagent => widget.subagents.length,
     ComposerAutocompleteKind.conversation => widget.conversations.length,
   };
+
+  int get _entryCount {
+    final showsEntry =
+        widget.kind == ComposerAutocompleteKind.subagent &&
+        widget.showConversationsEntry;
+    return showsEntry ? 1 : 0;
+  }
+
+  int get _itemCount => _entryCount + _resultCount;
 
   GlobalKey _keyForIndex(int index) =>
       _itemKeys.putIfAbsent(index, GlobalKey.new);
@@ -131,49 +146,56 @@ class _ComposerAutocompleteMenuState extends State<ComposerAutocompleteMenu> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (widget.kind == ComposerAutocompleteKind.subagent &&
-                            widget.query.isEmpty)
-                          _HintRow(
-                            text: l10n.composerAutocompleteConversationHint,
-                          ),
                         for (var i = 0; i < count; i++)
                           Padding(
                             key: _keyForIndex(i),
                             padding: const EdgeInsets.only(bottom: 1),
-                            child: switch (widget.kind) {
-                              ComposerAutocompleteKind.skill => _SkillItemRow(
-                                skill: widget.skills[i],
-                                query: widget.query,
-                                selected: i == widget.selectedIndex,
-                                isMobileLayout: widget.isMobileLayout,
-                                onHover: () => widget.onHoverIndex(i),
-                                onTap: () => widget.onSelectSkill(
-                                  widget.skills[i],
-                                ),
-                              ),
-                              ComposerAutocompleteKind.subagent =>
-                                _SubagentItemRow(
-                                  profile: widget.subagents[i],
-                                  query: widget.query,
-                                  selected: i == widget.selectedIndex,
-                                  isMobileLayout: widget.isMobileLayout,
-                                  onHover: () => widget.onHoverIndex(i),
-                                  onTap: () => widget.onSelectSubagent(
-                                    widget.subagents[i],
-                                  ),
-                                ),
-                              ComposerAutocompleteKind.conversation =>
-                                _ConversationItemRow(
-                                  conversation: widget.conversations[i],
-                                  query: widget.query,
-                                  selected: i == widget.selectedIndex,
-                                  isMobileLayout: widget.isMobileLayout,
-                                  onHover: () => widget.onHoverIndex(i),
-                                  onTap: () => widget.onSelectConversation(
-                                    widget.conversations[i],
-                                  ),
-                                ),
-                            },
+                            child: i < _entryCount
+                                ? _ConversationsEntryRow(
+                                    query: widget.query,
+                                    selected: i == widget.selectedIndex,
+                                    isMobileLayout: widget.isMobileLayout,
+                                    onHover: () => widget.onHoverIndex(i),
+                                    onTap: widget.onSelectConversationsEntry,
+                                  )
+                                : switch (widget.kind) {
+                                    ComposerAutocompleteKind.skill =>
+                                      _SkillItemRow(
+                                        skill: widget.skills[i - _entryCount],
+                                        query: widget.query,
+                                        selected: i == widget.selectedIndex,
+                                        isMobileLayout: widget.isMobileLayout,
+                                        onHover: () => widget.onHoverIndex(i),
+                                        onTap: () => widget.onSelectSkill(
+                                          widget.skills[i - _entryCount],
+                                        ),
+                                      ),
+                                    ComposerAutocompleteKind.subagent =>
+                                      _SubagentItemRow(
+                                        profile:
+                                            widget.subagents[i - _entryCount],
+                                        query: widget.query,
+                                        selected: i == widget.selectedIndex,
+                                        isMobileLayout: widget.isMobileLayout,
+                                        onHover: () => widget.onHoverIndex(i),
+                                        onTap: () => widget.onSelectSubagent(
+                                          widget.subagents[i - _entryCount],
+                                        ),
+                                      ),
+                                    ComposerAutocompleteKind.conversation =>
+                                      _ConversationItemRow(
+                                        conversation:
+                                            widget.conversations[i - _entryCount],
+                                        query: widget.query,
+                                        selected: i == widget.selectedIndex,
+                                        isMobileLayout: widget.isMobileLayout,
+                                        onHover: () => widget.onHoverIndex(i),
+                                        onTap: () =>
+                                            widget.onSelectConversation(
+                                          widget.conversations[i - _entryCount],
+                                        ),
+                                      ),
+                                  },
                           ),
                       ],
                     ),
@@ -655,33 +677,134 @@ class _ConversationItemRow extends StatelessWidget {
   }
 }
 
+/// Anybuff-style pivot row: opens the conversation reference menu instead of
+/// inserting text into the composer.
+class _ConversationsEntryRow extends StatelessWidget {
+  const _ConversationsEntryRow({
+    required this.query,
+    required this.selected,
+    required this.isMobileLayout,
+    required this.onHover,
+    required this.onTap,
+  });
+
+  final String query;
+  final bool selected;
+  final bool isMobileLayout;
+  final VoidCallback onHover;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final cs = Theme.of(context).colorScheme;
+    final title = l10n.composerAutocompleteConversations;
+    final subtitle = l10n.composerAutocompleteConversationsHint;
+
+    return _InteractiveRowShell(
+      rowKey: const ValueKey('composer-autocomplete-conversations-entry'),
+      selected: selected,
+      isMobileLayout: isMobileLayout,
+      onHover: onHover,
+      onTap: onTap,
+      child: isMobileLayout
+          ? Row(
+              children: [
+                Icon(Lucide.MessageSquare, size: 18, color: cs.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _HighlightedText(
+                        text: title,
+                        query: query,
+                        baseStyle: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                          color: cs.onSurface,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: cs.onSurface.withValues(alpha: 0.7),
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  Lucide.ChevronRight,
+                  size: 16,
+                  color: cs.onSurface.withValues(alpha: 0.4),
+                ),
+              ],
+            )
+          : LayoutBuilder(
+              builder: (context, constraints) {
+                final maxTitleWidth =
+                    (constraints.maxWidth * 0.4).clamp(80.0, 240.0);
+                return Row(
+                  children: [
+                    Icon(
+                      Lucide.MessageSquare,
+                      size: 16,
+                      color: cs.primary.withValues(alpha: 0.8),
+                    ),
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: maxTitleWidth),
+                      child: _HighlightedText(
+                        text: title,
+                        query: query,
+                        baseStyle: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w400,
+                          color: cs.onSurface,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _HighlightedText(
+                        text: subtitle,
+                        query: query,
+                        textAlign: TextAlign.right,
+                        baseStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w400,
+                          color: cs.onSurface.withValues(alpha: 0.7),
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Icon(
+                      Lucide.ChevronRight,
+                      size: 14,
+                      color: cs.onSurface.withValues(alpha: 0.4),
+                    ),
+                  ],
+                );
+              },
+            ),
+    );
+  }
+}
+
 String _conversationMenuDate(DateTime date) {
   final month = date.month.toString().padLeft(2, '0');
   final day = date.day.toString().padLeft(2, '0');
   return '${date.year}-$month-$day';
-}
-
-class _HintRow extends StatelessWidget {
-  const _HintRow({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      key: const ValueKey('composer-autocomplete-hint'),
-      padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 11,
-          color: cs.onSurface.withValues(alpha: 0.55),
-          decoration: TextDecoration.none,
-        ),
-      ),
-    );
-  }
 }
 
 class _InteractiveRowShell extends StatelessWidget {

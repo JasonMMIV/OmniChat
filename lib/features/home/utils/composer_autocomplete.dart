@@ -83,6 +83,21 @@ bool isSlashSkillPromptStart(String text, int caretOffset) {
       _slashBarePattern.hasMatch(before);
 }
 
+/// Returns true when [caretOffset] sits on a leading `@...` mention token
+/// (optional leading whitespace only before the `@`), so the caller can
+/// preload the conversation pool that backs the `@` menu's Conversations
+/// entry. Mirrors the boundary rules of [detectComposerAutocomplete].
+bool isAtSubagentPromptStart(String text, int caretOffset) {
+  if (text.isEmpty || caretOffset <= 0 || caretOffset > text.length) {
+    return false;
+  }
+  if (caretOffset < text.length &&
+      !_whitespaceChar.hasMatch(text[caretOffset])) {
+    return false;
+  }
+  return _leadingSubagentPattern.hasMatch(text.substring(0, caretOffset));
+}
+
 /// Detects an active `/` (Skill) or `@` (Subagent) autocomplete trigger at
 /// [caretOffset].
 ///

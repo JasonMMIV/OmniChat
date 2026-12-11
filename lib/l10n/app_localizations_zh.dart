@@ -7740,7 +7740,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get composerAutocompleteNoConversations => '没有匹配的对话';
 
   @override
-  String get composerAutocompleteConversationHint => '输入 @conv: 可引用其他对话';
+  String get composerAutocompleteConversations => '对话';
+
+  @override
+  String get composerAutocompleteConversationsHint => '引用先前的对话';
 
   @override
   String get toolNameReadConversation => '读取对话';
@@ -15270,7 +15273,10 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get composerAutocompleteNoConversations => '没有匹配的对话';
 
   @override
-  String get composerAutocompleteConversationHint => '输入 @conv: 可引用其他对话';
+  String get composerAutocompleteConversations => '对话';
+
+  @override
+  String get composerAutocompleteConversationsHint => '引用先前的对话';
 
   @override
   String get toolNameReadConversation => '读取对话';
@@ -22899,7 +22905,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get composerAutocompleteNoConversations => '找不到符合的對話';
 
   @override
-  String get composerAutocompleteConversationHint => '輸入 @conv: 可引用其他對話';
+  String get composerAutocompleteConversations => '對話';
+
+  @override
+  String get composerAutocompleteConversationsHint => '引用先前的對話';
 
   @override
   String get toolNameReadConversation => '讀取對話';

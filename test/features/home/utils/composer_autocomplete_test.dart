@@ -202,6 +202,14 @@ void main() {
       );
     });
 
+    test('isAtSubagentPromptStart recognises the leading @ token', () {
+      expect(isAtSubagentPromptStart('@', 1), isTrue);
+      expect(isAtSubagentPromptStart('  @Rev', 6), isTrue);
+      expect(isAtSubagentPromptStart('hi @explore', 11), isFalse);
+      expect(isAtSubagentPromptStart('test@example.com', 16), isFalse);
+      expect(isAtSubagentPromptStart('@explore ', 9), isFalse);
+    });
+
     test('does not trigger when caret sits before non-whitespace char', () {
       expect(
         detectComposerAutocomplete(
