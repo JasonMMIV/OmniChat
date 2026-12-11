@@ -820,11 +820,15 @@ class _ChatInputBarState extends State<ChatInputBar>
       spawnSubagentToolName,
     );
     // Building the conversation pool walks every conversation; do it only
-    // when the composer actually holds a reference token.
-    final conversationMentions =
-        caret > 0 &&
-            caret <= text.length &&
-            text.substring(0, caret).toLowerCase().contains('@conv:')
+    // when the caret sits on a line that still holds a reference token. A
+    // token on an earlier line cannot be the one being typed.
+    final caretLineStart = caret > 0
+        ? text.lastIndexOf('\n', caret - 1) + 1
+        : 0;
+    final caretLine = caret <= text.length
+        ? text.substring(caretLineStart, caret).toLowerCase()
+        : '';
+    final conversationMentions = caretLine.contains('@conv:')
         ? _buildConversationMentionPool()
         : const <ConversationMentionInfo>[];
     _autocompleteConversations = conversationMentions;

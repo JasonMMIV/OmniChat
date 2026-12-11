@@ -16,6 +16,11 @@ import '../../models/chat_message.dart';
 import '../../models/conversation.dart';
 import 'compression/context_projection.dart';
 
+/// Upper bound on the reference allowlist, matching Anybuff's
+/// `MAX_CONVERSATION_REFS`. Tokens are sticky, so a long chat could otherwise
+/// grow the system block and the tool `enum` without limit.
+const int maxConversationMentionRefs = 20;
+
 /// One conversation offered by the `@conv:` menu and referenced by a message.
 class ConversationMentionInfo {
   const ConversationMentionInfo({
@@ -84,8 +89,52 @@ List<ConversationMentionInfo> conversationMentionInfos(
   return out;
 }
 
+/// One resolved token occurrence: the conversation id plus the exact label the
+/// user's text carried (which differs from the current title after a rename).
+class ConversationMentionHit {
+  const ConversationMentionHit({
+    required this.conversationId,
+    required this.label,
+  });
+
+  final String conversationId;
+  final String label;
+}
+
+/// A reference frozen at send time. The id survives a later rename, and the
+/// label lets the old token still be stripped from the prompt.
+class FrozenConversationMention {
+  const FrozenConversationMention({required this.id, required this.label});
+
+  final String id;
+  final String label;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{'id': id, 'label': label};
+}
+
+/// What the assembly needs from the reference tokens of one conversation.
+class ConversationMentionResolution {
+  const ConversationMentionResolution({
+    this.refs = const <ConversationMentionInfo>[],
+    this.stripInfos = const <ConversationMentionInfo>[],
+  });
+
+  /// Conversations listed in the reference block and the tool `enum` (capped).
+  final List<ConversationMentionInfo> refs;
+
+  /// Labels that must be removed from the user turn. Synthetic entries carry
+  /// an empty id; they exist only so a frozen label keeps matching after the
+  /// conversation was renamed.
+  final List<ConversationMentionInfo> stripInfos;
+}
+
 /// Normalized (lowercased) title → conversations, so a title token resolves to
 /// an id.
+///
+/// NOTE: a duplicated title is deliberately ambiguous — the token grants every
+/// conversation that shares it (same rule as Anybuff). That is not a scope
+/// widening: all of them belong to the same assistant, which
+/// `recent_chats_search` can already read.
 Map<String, List<ConversationMentionInfo>> _labelIndex(
   List<ConversationMentionInfo> known,
 ) {
@@ -102,6 +151,9 @@ Map<String, List<ConversationMentionInfo>> _labelIndex(
 Map<String, String> _idIndex(List<ConversationMentionInfo> known) {
   final index = <String, String>{};
   for (final conversation in known) {
+    // Synthetic strip-only entries have no id; an empty alternative would
+    // make the token pattern match the empty string.
+    if (conversation.id.isEmpty) continue;
     index[conversation.id.toLowerCase()] = conversation.id;
   }
   return index;
@@ -129,40 +181,75 @@ RegExp _conversationTokenPattern(List<ConversationMentionInfo> known) {
   );
 }
 
-/// Referenced conversation ids, in text order, without duplicates.
+/// Referenced tokens in text order, without duplicate ids.
 ///
 /// A title token resolves to every conversation that shares that normalized
-/// title; a legacy id token is kept verbatim.
-List<String> extractConversationMentionIds(
+/// title; a legacy id token is kept verbatim. [label] is the exact text the
+/// user's message carried.
+List<ConversationMentionHit> extractConversationMentionHits(
   String text,
   List<ConversationMentionInfo> known,
 ) {
-  if (text.isEmpty) return const <String>[];
+  if (text.isEmpty) return const <ConversationMentionHit>[];
   final labels = _labelIndex(known);
   final ids = _idIndex(known);
-  final out = <String>[];
+  final out = <ConversationMentionHit>[];
+  final seen = <String>{};
   for (final match in _conversationTokenPattern(known).allMatches(text)) {
-    final label = match[0]!
-        .substring('@conv:'.length)
-        .toLowerCase();
-    final bucket = labels[label];
+    final label = match[0]!.substring('@conv:'.length);
+    final key = label.toLowerCase();
+    final bucket = labels[key];
     if (bucket != null) {
       for (final conversation in bucket) {
-        if (!out.contains(conversation.id)) out.add(conversation.id);
+        if (seen.add(conversation.id)) {
+          out.add(
+            ConversationMentionHit(
+              conversationId: conversation.id,
+              label: label,
+            ),
+          );
+        }
       }
       continue;
     }
-    final legacyId = ids[label];
+    final legacyId = ids[key];
     if (legacyId != null) {
-      if (!out.contains(legacyId)) out.add(legacyId);
+      if (seen.add(legacyId)) {
+        out.add(
+          ConversationMentionHit(conversationId: legacyId, label: label),
+        );
+      }
       continue;
     }
     // No known list: accept any id-shaped token (older drafts / transcripts).
-    if (known.isEmpty && RegExp(r'^[a-z0-9_-]+$').hasMatch(label)) {
-      if (!out.contains(label)) out.add(label);
+    if (known.isEmpty && RegExp(r'^[a-z0-9_-]+$').hasMatch(key)) {
+      if (seen.add(key)) {
+        out.add(ConversationMentionHit(conversationId: key, label: label));
+      }
     }
   }
   return out;
+}
+
+/// Referenced conversation ids, in text order, without duplicates.
+List<String> extractConversationMentionIds(
+  String text,
+  List<ConversationMentionInfo> known,
+) => <String>[
+  for (final hit in extractConversationMentionHits(text, known))
+    hit.conversationId,
+];
+
+/// Keeps the most recent references when the allowlist is over the cap.
+///
+/// [refs] arrives in message order, so the tail is the newest; this mirrors
+/// Anybuff's "this turn's refs win" rule and keeps the block bounded.
+List<ConversationMentionInfo> capConversationMentionRefs(
+  List<ConversationMentionInfo> refs, {
+  int max = maxConversationMentionRefs,
+}) {
+  if (refs.length <= max) return List<ConversationMentionInfo>.of(refs);
+  return refs.sublist(refs.length - max);
 }
 
 /// Join two chunks around a removed token. Only the whitespace that touches
@@ -200,6 +287,18 @@ String _stripWithPattern(String text, RegExp pattern) {
   );
 }
 
+String _stripMentions(String text, RegExp tokenPattern) {
+  final withoutTokens = _stripWithPattern(text, tokenPattern);
+  final withoutBareMarkers = _stripWithPattern(
+    withoutTokens,
+    _bareConversationMarker,
+  );
+  // No token at all: return the text byte-identical. Trimming here would
+  // rewrite the edges of every message that never used a reference.
+  if (withoutBareMarkers == text) return text;
+  return withoutBareMarkers.trim();
+}
+
 /// Remove every `@conv:` token so the model never reads a token as a command.
 ///
 /// Only known titles / ids are matched literally (an unknown
@@ -210,11 +309,7 @@ String stripConversationMentionTokens(
   List<ConversationMentionInfo> known,
 ) {
   if (text.isEmpty) return '';
-  final withoutTokens = _stripWithPattern(
-    text,
-    _conversationTokenPattern(known),
-  );
-  return _stripWithPattern(withoutTokens, _bareConversationMarker).trim();
+  return _stripMentions(text, _conversationTokenPattern(known));
 }
 
 /// Strips reference tokens from `user` API messages in place (never the
@@ -225,12 +320,15 @@ int stripConversationMentionsFromApiMessages(
   List<ConversationMentionInfo> known,
 ) {
   if (known.isEmpty) return 0;
+  // One pattern for every message: rebuilding the label/id index per message
+  // made the pass O(messages × conversations).
+  final pattern = _conversationTokenPattern(known);
   var changed = 0;
   for (final message in apiMessages) {
     if ((message['role'] ?? '').toString() != 'user') continue;
     final content = message['content'];
     if (content is! String || content.isEmpty) continue;
-    final next = stripConversationMentionTokens(content, known);
+    final next = _stripMentions(content, pattern);
     if (next == content) continue;
     message['content'] = next;
     changed += 1;
@@ -267,7 +365,7 @@ bool isCompleteConversationMention(
   });
 }
 
-/// Filter + rank the menu list: title / assistant / id substring.
+/// Filter the menu list: title / assistant / id substring.
 List<ConversationMentionInfo> filterConversationMentions(
   List<ConversationMentionInfo> conversations,
   String query,
@@ -284,17 +382,22 @@ List<ConversationMentionInfo> filterConversationMentions(
       .toList();
 }
 
-/// Resolves the `@conv:` tokens of the active history into mention infos.
+/// Resolves the `@conv:` tokens of the active history.
 ///
 /// Only the current versions of user messages vote, so a token in a discarded
-/// version never becomes a reference.
-List<ConversationMentionInfo> resolveConversationMentionRefs({
+/// version never becomes a reference. [frozenByMessageId] holds the ids
+/// captured at send time: those win over re-parsing the title, which is the
+/// only way a reference survives a rename. Messages without a frozen entry
+/// (legacy rows) fall back to live title resolution.
+ConversationMentionResolution resolveConversationMentionRefs({
   required Iterable<ChatMessage> messages,
   required Iterable<Conversation> conversations,
   required Map<String, int> versionSelections,
   required String? assistantId,
   String? currentConversationId,
   Map<String, String> assistantNames = const <String, String>{},
+  Map<String, List<FrozenConversationMention>> frozenByMessageId =
+      const <String, List<FrozenConversationMention>>{},
 }) {
   final known = conversationMentionInfos(
     conversations,
@@ -302,23 +405,51 @@ List<ConversationMentionInfo> resolveConversationMentionRefs({
     excludeConversationId: currentConversationId,
     assistantNames: assistantNames,
   );
-  if (known.isEmpty) return const <ConversationMentionInfo>[];
+  final byId = <String, ConversationMentionInfo>{
+    for (final info in known) info.id: info,
+  };
   final collapsed = collapseMessageVersions(
     messages.toList(growable: false),
     versionSelections,
   );
-  final text = <String>[
-    for (final message in collapsed)
-      if (message.role == 'user' && !message.isStreaming) message.content,
-  ].join('\n');
-  if (text.isEmpty) return const <ConversationMentionInfo>[];
-  final byId = <String, ConversationMentionInfo>{
-    for (final info in known) info.id: info,
-  };
-  return <ConversationMentionInfo>[
-    for (final id in extractConversationMentionIds(text, known))
-      if (byId[id] != null) byId[id]!,
-  ];
+  final refs = <ConversationMentionInfo>[];
+  final stripInfos = <ConversationMentionInfo>[];
+
+  void addRef(ConversationMentionInfo info) {
+    if (refs.any((existing) => existing.id == info.id)) return;
+    refs.add(info);
+  }
+
+  void addStripLabel(String rawLabel) {
+    final label = conversationMentionLabel(rawLabel);
+    if (label.isEmpty) return;
+    if (stripInfos.any((info) => info.title == label)) return;
+    stripInfos.add(ConversationMentionInfo(id: '', title: label));
+  }
+
+  for (final message in collapsed) {
+    if (message.role != 'user' || message.isStreaming) continue;
+    final frozen = frozenByMessageId[message.id];
+    if (frozen != null && frozen.isNotEmpty) {
+      for (final entry in frozen) {
+        // Strip the label the message actually carries, even after a rename.
+        addStripLabel(entry.label);
+        final current = byId[entry.id];
+        if (current != null) addRef(current);
+      }
+      continue;
+    }
+    if (known.isEmpty) continue;
+    for (final hit in extractConversationMentionHits(message.content, known)) {
+      addStripLabel(hit.label);
+      final current = byId[hit.conversationId];
+      if (current != null) addRef(current);
+    }
+  }
+  return ConversationMentionResolution(
+    refs: capConversationMentionRefs(refs),
+    stripInfos: stripInfos,
+  );
 }
 
 String _quote(String title) => title.replaceAll('"', "'");

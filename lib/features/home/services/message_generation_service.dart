@@ -9,6 +9,7 @@ import '../../../core/models/chat_message.dart';
 import '../../../core/models/context_checkpoint.dart';
 import '../../../core/models/conversation.dart';
 import '../../../core/services/chat/compression/context_projection.dart';
+import '../../../core/services/chat/conversation_mention_store.dart';
 import '../../../core/services/chat/conversation_mentions.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/model_provider.dart';
@@ -307,21 +308,34 @@ class MessageGenerationService {
     // Resolved from the active user messages before tool definitions are
     // built, because `read_conversation` is fenced to exactly these ids.
     var conversationMentionRefs = const <ConversationMentionInfo>[];
+    var conversationMentionStripInfos = const <ConversationMentionInfo>[];
     if (conversation != null) {
       try {
-        conversationMentionRefs = resolveConversationMentionRefs(
+        // Ids frozen at send time win over re-reading the title: a rename
+        // afterwards must not drop the reference (or leave the token in the
+        // prompt). Messages without a record fall back to live resolution.
+        final frozenMentions = await ConversationMentionStore.instance
+            .loadMany(<String>[
+              for (final message in messages)
+                if (message.role == 'user') message.id,
+            ]);
+        final resolution = resolveConversationMentionRefs(
           messages: messages,
           conversations: chatService.getAllConversations(),
           versionSelections: versionSelections,
           assistantId: conversation.assistantId ?? assistantId,
           currentConversationId: conversation.id,
+          frozenByMessageId: frozenMentions,
         );
+        conversationMentionRefs = resolution.refs;
+        conversationMentionStripInfos = resolution.stripInfos;
       } catch (e) {
         FlutterLogger.log(
           'conversation mention resolution failed: $e',
           tag: 'conversation-mentions',
         );
         conversationMentionRefs = const <ConversationMentionInfo>[];
+        conversationMentionStripInfos = const <ConversationMentionInfo>[];
       }
     }
     final todoNextAction = hasWriteTodos ? todoNextActionOf(todoState) : null;
@@ -508,11 +522,13 @@ class MessageGenerationService {
     // The reference index names the conversations; the token itself is data
     // the model must not read as a command, so strip it from the user turn
     // (same contract as Anybuff ADR-41).
-    if (conversationMentionRefs.isNotEmpty) {
+    // Gated on the strip plan, not the refs: a renamed conversation can leave
+    // zero refs while the old label still has to be removed from the turn.
+    if (conversationMentionStripInfos.isNotEmpty) {
       try {
         stripConversationMentionsFromApiMessages(
           apiMessages,
-          conversationMentionRefs,
+          conversationMentionStripInfos,
         );
       } catch (e) {
         FlutterLogger.log(
@@ -793,11 +809,52 @@ class MessageGenerationService {
       visual: false,
     );
 
-    return chatService.addMessage(
+    final message = await chatService.addMessage(
       conversationId: conversationId,
       role: 'user',
       content: processedUserText + imageMarkers + docMarkers,
     );
+    await _freezeConversationMentions(
+      message: message,
+      text: processedUserText,
+      assistant: assistant,
+    );
+    return message;
+  }
+
+  /// Captures the ids behind the `@conv:` tokens of a new user message.
+  ///
+  /// Assembly later prefers these ids over re-parsing the title, so a rename
+  /// keeps the reference alive and the stored label keeps stripping the old
+  /// token. Fail-open: a missed freeze only restores the old title behaviour.
+  Future<void> _freezeConversationMentions({
+    required ChatMessage message,
+    required String text,
+    required Assistant? assistant,
+  }) async {
+    if (!text.contains('@conv:')) return;
+    try {
+      final conversation = chatService.getConversation(message.conversationId);
+      if (conversation == null) return;
+      final known = conversationMentionInfos(
+        chatService.getAllConversations(),
+        assistantId: conversation.assistantId ?? assistant?.id ?? '',
+        excludeConversationId: conversation.id,
+      );
+      if (known.isEmpty) return;
+      final hits = extractConversationMentionHits(text, known);
+      if (hits.isEmpty) return;
+      await ConversationMentionStore.instance.save(message.id, <
+          FrozenConversationMention>[
+        for (final hit in hits)
+          FrozenConversationMention(id: hit.conversationId, label: hit.label),
+      ]);
+    } catch (e) {
+      FlutterLogger.log(
+        'conversation mention freeze failed: $e',
+        tag: 'conversation-mentions',
+      );
+    }
   }
 
   /// Create assistant message placeholder.

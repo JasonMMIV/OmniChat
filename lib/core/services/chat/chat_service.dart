@@ -45,6 +45,7 @@ import 'storage/settings_snapshot.dart';
 import 'storage/sqlite_chat_storage.dart';
 import 'compression/context_projection.dart';
 import 'recent_chats_snapshot.dart';
+import 'conversation_mention_store.dart';
 import 'recent_chats_snapshot_store.dart';
 import 'todo_models.dart';
 import 'todo_v1_migration.dart';
@@ -752,6 +753,10 @@ class ChatService extends ChangeNotifier {
     unawaited(TodoV1Migration.dropConversation(id));
     await _clearAgentRunCheckpoint(id);
     await _clearRecentChatsSidecar(id);
+    // Frozen `@conv:` ids are keyed by message id; they must not outlive the
+    // conversation (or a later conversation that reuses an id could inherit
+    // a reference the user never made here).
+    await _clearConversationMentionRefs(conversation.messageIds);
     if (cleanup) await _cleanupOrphanUploads();
     if (_currentConversationId == id) _currentConversationId = null;
     return true;
@@ -1048,6 +1053,7 @@ class ChatService extends ChangeNotifier {
     if (!_initialized) return;
     final deleted = await _storage!.deleteMessage(messageId);
     if (!deleted) return;
+    await _clearConversationMentionRefs(<String>[messageId]);
     await _cleanupOrphanUploads();
     notifyListeners();
   }
@@ -2061,6 +2067,10 @@ class ChatService extends ChangeNotifier {
       // keeping the sidecars would attach this device's old titles/digests to
       // another installation's history (evaluation C′ §5.1).
       await _clearAllRecentChatsSidecars();
+      // Frozen `@conv:` ids are message-id keyed and not part of the backup;
+      // a restored message that happens to reuse an id must not inherit a
+      // reference to this installation's conversation.
+      await _clearAllConversationMentionRefs();
       // The publisher knows which family it actually preserved. Scanning for
       // `.previous` would be wrong when an older `.previous` already existed
       // and the target was kept as `.replaced-<publishId>` instead.
@@ -2477,6 +2487,14 @@ class ChatService extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _clearConversationMentionRefs(
+    Iterable<String> messageIds,
+  ) async {
+    try {
+      await ConversationMentionStore.instance.deleteForMessages(messageIds);
+    } catch (_) {}
+  }
+
   Future<void> _clearRecentChatsSidecar(String conversationId) async {
     try {
       await RecentChatsSnapshotStore.instance.deleteConversation(
@@ -2500,6 +2518,12 @@ class ChatService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<void> _clearAllConversationMentionRefs() async {
+    try {
+      await ConversationMentionStore.instance.clearAll();
+    } catch (_) {}
+  }
+
   Future<void> _afterClearRows({required bool deleteUploads}) async {
     SubagentSessionStore.shared.clear();
     _draftConversations.clear();
@@ -2510,6 +2534,7 @@ class ChatService extends ChangeNotifier {
     // after a reset/restore a same-id conversation must not inherit the old
     // installation's titles or digests.
     await _clearAllRecentChatsSidecars();
+    await _clearAllConversationMentionRefs();
     // Approved outside-workspace image paths must not survive a reset or a
     // backup restore into a different history.
     ToolImageAccessLedger.clear();

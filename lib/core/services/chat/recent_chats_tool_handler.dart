@@ -5,6 +5,7 @@ import '../logging/flutter_logger.dart';
 import '../../models/conversation.dart';
 import 'chat_service.dart';
 import 'compression/context_projection.dart';
+import 'conversation_mention_store.dart';
 import 'conversation_mentions.dart';
 import 'recent_chats_prompts.dart';
 import 'recent_chats_reference.dart';
@@ -73,11 +74,11 @@ class RecentChatsToolHandler {
   /// This is the fence for `read_conversation`: it is recomputed from the
   /// stored user messages at call time, so a model cannot invent an id. Fail
   /// closed — an unreadable conversation yields an empty set.
-  static Set<String> referencedConversationIds(
+  static Future<Set<String>> referencedConversationIds(
     ChatService chatService, {
     required String? conversationId,
     required String assistantId,
-  }) {
+  }) async {
     if (conversationId == null || conversationId.isEmpty) {
       return const <String>{};
     }
@@ -89,14 +90,28 @@ class RecentChatsToolHandler {
     } catch (_) {
       return const <String>{};
     }
-    final refs = resolveConversationMentionRefs(
+    // The fence must accept exactly what assembly advertised, so it reads the
+    // same frozen ids (they survive a rename; legacy rows re-resolve).
+    Map<String, List<FrozenConversationMention>> frozen;
+    try {
+      frozen = await ConversationMentionStore.instance.loadMany(<String>[
+        for (final message in raw)
+          if (message.role == 'user') message.id,
+      ]);
+    } catch (_) {
+      // A sidecar failure must not open the fence or crash the handler; an
+      // empty map falls back to title resolution below.
+      frozen = const <String, List<FrozenConversationMention>>{};
+    }
+    final resolution = resolveConversationMentionRefs(
       messages: raw,
       conversations: chatService.getAllConversations(),
       versionSelections: conversation.versionSelections,
       assistantId: conversation.assistantId ?? assistantId,
       currentConversationId: conversationId,
+      frozenByMessageId: frozen,
     );
-    return <String>{for (final ref in refs) ref.id};
+    return <String>{for (final ref in resolution.refs) ref.id};
   }
 
   /// Fenced `read_conversation` execution. Returns null when [name] is a
@@ -119,7 +134,7 @@ class RecentChatsToolHandler {
         RecentChatsTools.readConversation,
       );
     }
-    final allowed = referencedConversationIds(
+    final allowed = await referencedConversationIds(
       chatService,
       conversationId: currentConversationId,
       assistantId: assistantId,
@@ -142,6 +157,7 @@ class RecentChatsToolHandler {
       args,
       assistantId: target?.assistantId ?? assistantId,
       currentConversationId: currentConversationId,
+      toolName: RecentChatsTools.readConversation,
     );
   }
 
@@ -258,6 +274,7 @@ class RecentChatsToolHandler {
     Map<String, dynamic> args, {
     required String assistantId,
     required String? currentConversationId,
+    String toolName = RecentChatsTools.read,
   }) async {
     final conversationId = RecentChatsToolArgs.conversationId(
       args['conversation_id'],
@@ -267,7 +284,7 @@ class RecentChatsToolHandler {
       return _error(
         'invalid_arguments',
         'conversation_id is required.',
-        RecentChatsTools.read,
+        toolName,
       );
     }
     if (conversationId == currentConversationId) {
@@ -276,7 +293,7 @@ class RecentChatsToolHandler {
       return _error(
         'current_conversation',
         'The current conversation cannot be read through this tool.',
-        RecentChatsTools.read,
+        toolName,
       );
     }
 
@@ -287,7 +304,7 @@ class RecentChatsToolHandler {
       return _error(
         'not_found',
         'No past conversation with this id exists for this assistant.',
-        RecentChatsTools.read,
+        toolName,
       );
     }
 
@@ -302,7 +319,7 @@ class RecentChatsToolHandler {
       return _error(
         'read_failed',
         'Could not read that conversation. Try again.',
-        RecentChatsTools.read,
+        toolName,
       );
     }
     final collapsed = collapseMessageVersions(

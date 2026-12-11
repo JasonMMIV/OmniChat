@@ -5,8 +5,10 @@
 // fenced `read_conversation` handler.
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 
 import 'package:OmniChat/core/models/chat_message.dart';
 import 'package:OmniChat/core/models/context_checkpoint.dart';
@@ -55,10 +57,15 @@ const List<ConversationMentionInfo> _known = <ConversationMentionInfo>[
 ];
 
 class _FakeChatService extends ChatService {
-  _FakeChatService({required this.conversations, required this.messages});
+  _FakeChatService({
+    required this.conversations,
+    required this.messages,
+    this.throwOnReference = false,
+  });
 
   final List<Conversation> conversations;
   final Map<String, List<ChatMessage>> messages;
+  final bool throwOnReference;
 
   @override
   List<Conversation> getAllConversations() => conversations;
@@ -78,7 +85,10 @@ class _FakeChatService extends ChatService {
   @override
   Future<List<ChatMessage>> getMessagesForReference(
     String conversationId,
-  ) async => messages[conversationId] ?? const <ChatMessage>[];
+  ) async {
+    if (throwOnReference) throw StateError('storage unavailable');
+    return messages[conversationId] ?? const <ChatMessage>[];
+  }
 
   @override
   List<ContextCheckpoint> getContextCheckpoints(String conversationId) =>
@@ -96,6 +106,22 @@ Map<String, dynamic> _payload(String raw) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  // The fenced handler reads the frozen-reference sidecar, so Hive needs a
+  // real path here (production initializes it at startup).
+  late Directory tempDir;
+  setUpAll(() {
+    tempDir = Directory.systemTemp.createTempSync('omnichat_conv_mentions_handler_');
+    Hive.init(tempDir.path);
+  });
+  tearDownAll(() async {
+    await Hive.close();
+    try {
+      tempDir.deleteSync(recursive: true);
+    } catch (_) {}
+  });
+
   group('token', () {
     test('collapses a title into one line', () {
       expect(conversationMentionLabel('  Fix   the\nlogin  '), 'Fix the login');
@@ -218,6 +244,11 @@ void main() {
         stripConversationMentionTokens('no tokens here', _known),
         'no tokens here',
       );
+    });
+
+    test('a message without a token keeps its edge whitespace', () {
+      const padded = '  indented later\n    still indented  ';
+      expect(stripConversationMentionTokens(padded, _known), padded);
     });
 
     test('a bare marker left by an escaped menu never reaches the model', () {
@@ -362,7 +393,7 @@ void main() {
 
   group('resolution', () {
     test('only the active versions of user messages vote', () {
-      final refs = resolveConversationMentionRefs(
+      final resolution = resolveConversationMentionRefs(
         messages: <ChatMessage>[
           _message('cur', 'look at @conv:Deploy script'),
           _message('cur', 'and @conv:修正 login 流程', role: 'assistant'),
@@ -376,7 +407,89 @@ void main() {
         assistantId: 'a1',
         currentConversationId: 'cur',
       );
-      expect(refs.map((r) => r.id), <String>['def456']);
+      expect(resolution.refs.map((r) => r.id), <String>['def456']);
+      // The assistant turn's token never votes, so only the user label is
+      // in the strip plan.
+      expect(
+        resolution.stripInfos.map((i) => i.title),
+        <String>['Deploy script'],
+      );
+    });
+
+    test('a frozen id survives a rename and the old label still strips', () {
+      const oldTitle = 'Design talk';
+      final stale = _message('cur', 'compare @conv:$oldTitle please');
+      final resolution = resolveConversationMentionRefs(
+        messages: <ChatMessage>[stale],
+        conversations: <Conversation>[
+          _conversation('cur', assistantId: 'a1', title: 'Current'),
+          // Renamed after the message was sent.
+          _conversation('ref', assistantId: 'a1', title: 'Queue design'),
+        ],
+        versionSelections: const <String, int>{},
+        assistantId: 'a1',
+        currentConversationId: 'cur',
+        frozenByMessageId: <String, List<FrozenConversationMention>>{
+          stale.id: const <FrozenConversationMention>[
+            FrozenConversationMention(id: 'ref', label: oldTitle),
+          ],
+        },
+      );
+      // The reference is kept (current title), and the text label is stripped.
+      expect(resolution.refs.map((r) => r.id), <String>['ref']);
+      expect(resolution.refs.single.title, 'Queue design');
+      expect(
+        stripConversationMentionTokens(
+          'compare @conv:$oldTitle please',
+          resolution.stripInfos,
+        ),
+        'compare please',
+      );
+    });
+
+    test('a frozen ref keeps stripping even when the id is gone', () {
+      final message = _message('cur', 'see @conv:Deleted chat');
+      final resolution = resolveConversationMentionRefs(
+        messages: <ChatMessage>[message],
+        conversations: <Conversation>[
+          _conversation('cur', assistantId: 'a1', title: 'Current'),
+        ],
+        versionSelections: const <String, int>{},
+        assistantId: 'a1',
+        currentConversationId: 'cur',
+        frozenByMessageId: <String, List<FrozenConversationMention>>{
+          message.id: const <FrozenConversationMention>[
+            FrozenConversationMention(id: 'gone', label: 'Deleted chat'),
+          ],
+        },
+      );
+      expect(resolution.refs, isEmpty);
+      expect(
+        stripConversationMentionTokens(message.content, resolution.stripInfos),
+        'see',
+      );
+    });
+
+    test('caps the allowlist at the newest 20 references', () {
+      final conversations = <Conversation>[
+        _conversation('cur', assistantId: 'a1', title: 'Current'),
+        for (var i = 0; i < 25; i++)
+          _conversation('c$i', assistantId: 'a1', title: 'Chat $i', minute: i),
+      ];
+      final messages = <ChatMessage>[
+        for (var i = 0; i < 25; i++) _message('cur', 'see @conv:Chat $i'),
+      ];
+      final resolution = resolveConversationMentionRefs(
+        messages: messages,
+        conversations: conversations,
+        versionSelections: const <String, int>{},
+        assistantId: 'a1',
+        currentConversationId: 'cur',
+      );
+      expect(resolution.refs, hasLength(maxConversationMentionRefs));
+      // The oldest references are dropped, the newest message keeps its ref.
+      expect(resolution.refs.last.id, 'c24');
+      expect(resolution.refs.map((r) => r.id), isNot(contains('c0')));
     });
   });
 
@@ -485,6 +598,29 @@ void main() {
       expect((payload['messages'] as List).single, containsPair('role', 'user'));
     });
 
+    test('a read failure reports the invoked tool name', () async {
+      final service = _FakeChatService(
+        conversations: <Conversation>[
+          _conversation('cur', assistantId: 'a1', title: 'Current'),
+          _conversation('ref', assistantId: 'a1', title: 'Design talk'),
+        ],
+        messages: <String, List<ChatMessage>>{
+          'cur': <ChatMessage>[_message('cur', 'compare @conv:Design talk')],
+        },
+        throwOnReference: true,
+      );
+      final raw = await RecentChatsToolHandler.handleConversationReference(
+        RecentChatsTools.readConversation,
+        <String, dynamic>{'conversation_id': 'ref'},
+        chatService: service,
+        assistantId: 'a1',
+        currentConversationId: 'cur',
+      );
+      final payload = _payload(raw!);
+      expect(payload['error'], 'read_failed');
+      expect(payload['tool'], RecentChatsTools.readConversation);
+    });
+
     test('handler fails closed when nothing is referenced', () async {
       final service = _FakeChatService(
         conversations: <Conversation>[
@@ -497,7 +633,7 @@ void main() {
         },
       );
       expect(
-        RecentChatsToolHandler.referencedConversationIds(
+        await RecentChatsToolHandler.referencedConversationIds(
           service,
           conversationId: 'cur',
           assistantId: 'a1',
