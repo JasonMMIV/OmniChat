@@ -11,7 +11,9 @@ import '../utils/home_back_navigation.dart';
 /// Back from an open conversation returns to a fresh new chat in the project
 /// the user was viewing; only the new-chat page lets the system back leave the
 /// app. The drawer and message-selection mode are dismissed first, like modal
-/// surfaces on top of the page.
+/// surfaces on top of the page. A drawer that is closer to closed counts as
+/// closed: an interrupted edge drag leaves it sliding back, and that must not
+/// consume the back gesture.
 ///
 /// The root route never pops: every gesture is resolved live and the exit case
 /// calls `SystemNavigator.pop()` itself. Resolving live instead of through
@@ -51,7 +53,7 @@ class HomeBackScope extends StatelessWidget {
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
         final action = resolveHomeBackAction(
-          drawerVisible: !drawerController.isClosed,
+          drawerVisible: drawerController.isMostlyOpen,
           selecting: isSelecting(),
           newChatSurface: isNewChatSurface(),
         );

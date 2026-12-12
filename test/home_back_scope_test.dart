@@ -154,6 +154,47 @@ void main() {
     expect(didRequestExit(), isFalse);
   });
 
+  testWidgets('a drawer below the midpoint does not take the back', (
+    tester,
+  ) async {
+    // An interrupted left-edge drag leaves the drawer sliding back from a small
+    // progress. That back must leave the app, not close the drawer.
+    final drawer = InteractiveDrawerController(initialValue: 0.2);
+    await tester.pumpWidget(
+      buildHome(
+        drawerController: drawer,
+        isSelecting: () => false,
+        isNewChatSurface: () => true,
+        onCancelSelection: () {},
+        onOpenNewChat: () {},
+      ),
+    );
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+
+    expect(didRequestExit(), isTrue);
+  });
+
+  testWidgets('a drawer past the midpoint takes the back', (tester) async {
+    final drawer = InteractiveDrawerController(initialValue: 0.6);
+    await tester.pumpWidget(
+      buildHome(
+        drawerController: drawer,
+        isSelecting: () => false,
+        isNewChatSurface: () => true,
+        onCancelSelection: () {},
+        onOpenNewChat: () {},
+      ),
+    );
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(drawer.isClosed, isTrue);
+    expect(didRequestExit(), isFalse);
+  });
+
   testWidgets('state is read live, without needing a page rebuild', (
     tester,
   ) async {

@@ -17,6 +17,13 @@ class InteractiveDrawerController extends ChangeNotifier {
   bool get isOpen => value >= 1.0 - 1e-6;
   bool get isClosed => value <= 1e-6;
 
+  /// Whether the drawer covers at least half of its travel.
+  ///
+  /// Matches the drag settle rule: past the midpoint the drawer opens, below
+  /// it it slides back closed. Back navigation uses this so a drawer that is
+  /// already returning to closed does not consume the back gesture.
+  bool get isMostlyOpen => value >= 0.5;
+
   void _attach(AnimationController c) {
     _controller = c;
     if (c.value != _valueOffline) c.value = _valueOffline;
@@ -157,9 +164,20 @@ class _InteractiveDrawerState extends State<InteractiveDrawer>
     with SingleTickerProviderStateMixin {
   static const double _kMinFlingVelocityPxPerSec = 365.0;
 
+  /// Width of the strip at each screen edge that the Android system back
+  /// gesture owns. A closed drawer must not start a drag there: both
+  /// recognizers see the first touch, and a drawer that starts to open (then
+  /// slides back) makes the back gesture look like it did nothing.
+  static const double _kSystemBackGestureInset = 24.0;
+
   late final AnimationController _anim;
   late InteractiveDrawerController _controllerProxy;
   double _drawerWidth = 0.0;
+  double _viewportWidth = 0.0;
+
+  /// Set when the current drag started inside the system back gesture strip, so
+  /// every update of that drag is ignored until it ends.
+  bool _ignoreDrag = false;
 
   bool get _isLeft => widget.side == DrawerSide.left;
 
@@ -198,10 +216,25 @@ class _InteractiveDrawerState extends State<InteractiveDrawer>
   // -------- Shared drag handlers (used by both child and drawer) --------
 
   void _onDragStart(DragStartDetails details) {
+    _ignoreDrag = _isInSystemBackGestureArea(details.globalPosition.dx);
+    if (_ignoreDrag) return;
     _anim.stop();
   }
 
+  /// True when a drag starts on the screen edge that the system back gesture
+  /// owns while the drawer is closed. The drawer still opens from the rest of
+  /// the page, and from anywhere once it is partly open.
+  bool _isInSystemBackGestureArea(double dx) {
+    if (widget.tabletMode) return false;
+    if (_anim.value > 1e-6) return false;
+    if (_viewportWidth <= 0) return false;
+    return _isLeft
+        ? dx <= _kSystemBackGestureInset
+        : dx >= _viewportWidth - _kSystemBackGestureInset;
+  }
+
   void _onDragUpdate(DragUpdateDetails details) {
+    if (_ignoreDrag) return;
     if (_drawerWidth <= 0) return;
     final double deltaPx = details.primaryDelta ?? 0.0;
     final double signedDelta =
@@ -210,6 +243,10 @@ class _InteractiveDrawerState extends State<InteractiveDrawer>
   }
 
   void _onDragEnd(DragEndDetails details) {
+    if (_ignoreDrag) {
+      _ignoreDrag = false;
+      return;
+    }
     if (_drawerWidth <= 0) return;
     final double vxPx = details.velocity.pixelsPerSecond.dx;
     final double signedVxPx = _isLeft ? vxPx : -vxPx; // positive => opening
@@ -346,6 +383,7 @@ class _InteractiveDrawerState extends State<InteractiveDrawer>
       color: cs.background,
       child: LayoutBuilder(
         builder: (context, constraints) {
+          _viewportWidth = constraints.maxWidth;
           if (widget.tabletMode) {
             _drawerWidth = widget.drawerWidth ?? 250.0; // tablet default 250
           } else {
