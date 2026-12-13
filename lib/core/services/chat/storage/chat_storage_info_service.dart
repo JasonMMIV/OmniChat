@@ -4,7 +4,6 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../../../../utils/app_directories.dart';
 import 'chat_database_files.dart';
-import 'database_installation_gate.dart';
 import 'legacy_retirement_service.dart';
 
 /// Read-only snapshot of the chat storage for the settings page (§9.8).
@@ -73,6 +72,10 @@ abstract final class ChatStorageInfoService {
     var parts = 0;
     var fileRecords = 0;
     var quarantine = 0;
+    // Written by the deferred read-only patrol (SqliteChatStorage). Surface it
+    // in the existing diagnostics card so a failed background check is not
+    // silent even though the launch path no longer blocks on it.
+    var integrityError = '';
     if (await files.database.exists() && probe.readable) {
       Database? handle;
       try {
@@ -90,6 +93,13 @@ abstract final class ChatStorageInfoService {
         parts = count('message_parts');
         fileRecords = count('message_file_records');
         quarantine = count('legacy_quarantine');
+        final meta = handle.select(
+          "SELECT value FROM migration_meta "
+          "WHERE key = 'last_integrity_error'",
+        );
+        if (meta.isNotEmpty) {
+          integrityError = (meta.first['value'] ?? '').toString().trim();
+        }
       } catch (_) {
         // The probe error already carries the actionable diagnostic.
       } finally {
@@ -98,6 +108,13 @@ abstract final class ChatStorageInfoService {
         } catch (_) {}
       }
     }
+
+    final errors = <String>[
+      if (probe.error != null && probe.error!.isNotEmpty) probe.error!,
+      if (retirement.error != null && retirement.error!.isNotEmpty)
+        retirement.error!,
+      if (integrityError.isNotEmpty) 'integrity: $integrityError',
+    ];
 
     return ChatStorageInfo(
       databaseBytes: await _size(files.database),
@@ -119,7 +136,7 @@ abstract final class ChatStorageInfoService {
       databaseId: probe.databaseId,
       source: probe.source,
       migrationState: probe.state,
-      error: probe.error ?? retirement.error,
+      error: errors.isEmpty ? null : errors.join(' · '),
     );
   }
 

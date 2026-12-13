@@ -28,11 +28,21 @@ class SandboxPathResolver {
       // Use the platform-specific app data directory
       final dir = await AppDirectories.getAppDataDirectory();
       _docsDir = dir.path;
-      try {
-        final sup = await getApplicationSupportDirectory();
-        _supportDir = sup.path;
-      } catch (_) {
-        _supportDir = null;
+      final isDesktop =
+          defaultTargetPlatform == TargetPlatform.windows ||
+          defaultTargetPlatform == TargetPlatform.macOS ||
+          defaultTargetPlatform == TargetPlatform.linux;
+      if (isDesktop) {
+        // AppDirectories already maps desktop to Application Support;
+        // asking path_provider again was a duplicate platform round-trip.
+        _supportDir = dir.path;
+      } else {
+        try {
+          final sup = await getApplicationSupportDirectory();
+          _supportDir = sup.path;
+        } catch (_) {
+          _supportDir = null;
+        }
       }
       if (debug) {
         debugPrint('[SandboxPathResolver.init] docsDir=$_docsDir supportDir=$_supportDir');

@@ -8,6 +8,7 @@ import 'package:OmniChat/core/models/conversation.dart';
 import 'package:OmniChat/core/models/workspace_config.dart';
 import 'package:OmniChat/core/services/agent/checkpoint/agent_run_checkpoint_store.dart';
 import 'package:OmniChat/core/services/chat/chat_service.dart';
+import 'package:OmniChat/core/services/chat/storage/chat_maintenance_lock.dart';
 import 'package:OmniChat/core/services/chat/storage/chat_storage.dart';
 import 'package:OmniChat/core/services/chat/storage/message_part_codec.dart';
 import 'package:OmniChat/core/services/chat/storage/sqlite_chat_storage.dart';
@@ -454,6 +455,71 @@ void main() {
       isFalse,
     );
     expect(await File('${directory.path}/chat_v2.sqlite').exists(), isTrue);
+  });
+
+  test('an unclean WAL shortens the deferred integrity-check delay', () async {
+    final normal = SqliteChatStorage(
+      directory: directory,
+      appVersion: 'test',
+      background: false,
+    );
+    expect(normal.integrityCheckDelay, const Duration(seconds: 60));
+
+    final unclean = SqliteChatStorage(
+      directory: directory,
+      appVersion: 'test',
+      background: false,
+      hadNonEmptyWalAtOpen: true,
+    );
+    expect(unclean.integrityCheckDelay, const Duration(seconds: 20));
+  });
+
+  test('the integrity patrol records its result and releases its handle', () async {
+    await storage.debugRunIntegrityCheckNow();
+
+    final meta = await storage.repository.readMigrationMeta();
+    expect(meta['last_integrity_check_at_utc'], isNotNull);
+    expect(meta['last_integrity_error'], '');
+
+    await storage.dispose();
+    // On Windows a surviving read-only handle would fail this delete with
+    // ERROR_SHARING_VIOLATION.
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
+    }
+  });
+
+  test('a suspend during the metadata read aborts the patrol before it scans', () async {
+    final scansBefore = storage.debugIntegrityScanCount;
+    final run = storage.debugRunIntegrityCheckNow();
+    // The patrol is parked on its metadata read; bump the generation before it
+    // can open a read-only handle on a database a reset/restore may be moving.
+    await storage.suspendIntegrityPatrol();
+    await run;
+
+    // The scan counter is the load-bearing assertion: the metadata assertion
+    // alone would pass even without the pre-scan re-check, because the
+    // post-scan generation check also suppresses the write.
+    expect(storage.debugIntegrityScanCount, scansBefore);
+    final meta = await storage.repository.readMigrationMeta();
+    expect(meta['last_integrity_check_at_utc'], isNull);
+  });
+
+  test('the patrol skips while the maintenance lock is held', () async {
+    final scansBefore = storage.debugIntegrityScanCount;
+    final lock = await ChatMaintenanceLock.acquire(
+      directory,
+      purpose: 'integrity-test',
+    );
+    try {
+      await storage.debugRunIntegrityCheckNow();
+    } finally {
+      await lock.release();
+    }
+
+    expect(storage.debugIntegrityScanCount, scansBefore);
+    final meta = await storage.repository.readMigrationMeta();
+    expect(meta['last_integrity_check_at_utc'], isNull);
   });
 
   test('facade clearAllData follows the reset marker flow (§8.10)', () async {

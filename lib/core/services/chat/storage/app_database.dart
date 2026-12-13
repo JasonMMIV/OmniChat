@@ -416,12 +416,22 @@ class AppDatabase extends _$AppDatabase {
     'context_checkpoints',
   };
 
-  /// Runs the startup verification: user_version, required tables, foreign
-  /// keys, and integrity. A database carrying the current user_version but
-  /// missing tables must never be admitted as healthy.
-  Future<void> verifyHealthy() async {
-    final versionRow = await customSelect('PRAGMA user_version').getSingle();
-    final version = versionRow.data.values.first as int?;
+  /// File size at or below which the launch path still runs the whole-file
+  /// integrity scan. `PRAGMA integrity_check` reads every page, so launching
+  /// with a multi-hundred-MB history used to read the whole database three
+  /// times (step 6 health check, admission, and the live connection). Small
+  /// histories keep the full guarantee; large ones get it from the deferred
+  /// read-only patrol in `SqliteChatStorage`.
+  static const int startupDeepCheckLimitBytes = 32 * 1024 * 1024;
+
+  /// Runs the startup verification: user_version, required tables, and — when
+  /// [deep] — the whole-file integrity/foreign-key scan.
+  ///
+  /// A database carrying the current user_version but missing tables must
+  /// never be admitted as healthy. Pass `deep: false` only on the launch path;
+  /// destructive, migration, import and recovery paths must keep the scan.
+  Future<void> verifyHealthy({bool deep = true}) async {
+    final version = await readUserVersion();
     if (version != currentChatSchemaVersion) {
       throw ChatSchemaAdmissionException(
         'Database schema is $version, expected $currentChatSchemaVersion.',
@@ -442,6 +452,19 @@ class AppDatabase extends _$AppDatabase {
         userVersion: version,
       );
     }
+    if (!deep) return;
+    await _verifyIntegrity(version);
+  }
+
+  /// Whole-file check: `PRAGMA integrity_check` + `PRAGMA foreign_key_check`.
+  ///
+  /// Expensive on large histories (reads every page). Kept for
+  /// recovery/import/upgrade paths and the deferred maintenance pass.
+  Future<void> verifyIntegrity() async {
+    await _verifyIntegrity(await readUserVersion());
+  }
+
+  Future<void> _verifyIntegrity(int version) async {
     final integrity =
         await customSelect('PRAGMA integrity_check').getSingle();
     final integrityResult = integrity.data.values.first?.toString();

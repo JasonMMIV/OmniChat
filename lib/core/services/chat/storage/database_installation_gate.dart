@@ -94,6 +94,15 @@ class DatabaseInstallationGate {
       await directory.create(recursive: true);
     }
 
+    // Measure the WAL before any probe opens the database: closing the first
+    // connection checkpoints/truncates it, so a later read would see zero.
+    var walBytesAtOpen = 0;
+    try {
+      if (await files.wal.exists()) {
+        walBytesAtOpen = await files.wal.length();
+      }
+    } catch (_) {}
+
     final publisher = DatabaseFamilyPublisher(files, appVersion: appVersion);
 
     // 1. Publish intent first: never open Hive or delete the target before it
@@ -172,7 +181,11 @@ class DatabaseInstallationGate {
           probe: probe,
         );
       }
-      final admissionError = await _verifyAndAdmit(probe, receipt);
+      final admissionError = await _verifyAndAdmit(
+        probe,
+        receipt,
+        walBytes: walBytesAtOpen,
+      );
       if (admissionError != null) {
         return ChatInstallationResult(
           state: ChatInstallationState.failClosed,
@@ -284,16 +297,10 @@ class DatabaseInstallationGate {
       return _ensureReadyLocked();
     }
 
-    // 6. Current schema: verify, reconcile the sidecar, and clean up recovery
-    // material after one clean admission.
-    final health = await _verifyHealth();
-    if (health != null) {
-      return ChatInstallationResult(
-        state: ChatInstallationState.failClosed,
-        message: health,
-        probe: probe,
-      );
-    }
+    // 6. Current schema: reconcile the sidecar and clean up recovery material
+    // after one clean admission. `_verifyAndAdmit()` performs the health check;
+    // calling `_verifyHealth()` here too made every launch scan the whole
+    // database twice on the UI isolate before the window could paint.
     if (probe.databaseId == null || probe.databaseId!.isEmpty) {
       return ChatInstallationResult(
         state: ChatInstallationState.failClosed,
@@ -315,7 +322,11 @@ class DatabaseInstallationGate {
         probe: probe,
       );
     }
-    final admissionError = await _verifyAndAdmit(probe, receipt);
+    final admissionError = await _verifyAndAdmit(
+      probe,
+      receipt,
+      walBytes: walBytesAtOpen,
+    );
     if (admissionError != null) {
       return ChatInstallationResult(
         state: ChatInstallationState.failClosed,
@@ -517,14 +528,26 @@ class DatabaseInstallationGate {
   /// and removes `.previous`/temp/replaced recovery material.
   Future<String?> _verifyAndAdmit(
     DatabaseProbe probe,
-    Map<String, dynamic>? receipt,
-  ) async {
+    Map<String, dynamic>? receipt, {
+    required int walBytes,
+  }) async {
     if (probe.databaseId == null || probe.databaseId!.isEmpty) {
       return 'The database has no installation metadata.';
     }
-    final db = AppDatabase.open(files.database, background: false);
+    // Admission runs on a background isolate: opening the file and
+    // checkpointing a post-crash WAL must not stall the UI thread before the
+    // first conversation can render.
+    final db = AppDatabase.open(files.database, background: true);
     try {
-      await db.verifyHealthy();
+      // Launch admission: structural checks only for large histories. The
+      // live connection used to repeat the same whole-file scan on every
+      // start; a 400 MB history spent seconds in these checks alone.
+      // `walBytes` was measured before the first probe; a small main file with
+      // a large post-crash WAL still makes a deep scan read every frame.
+      await db.verifyHealthy(
+        deep: probe.sizeBytes + walBytes <=
+            AppDatabase.startupDeepCheckLimitBytes,
+      );
       final meta = await ChatRepository(db).readMigrationMeta();
       if (meta['database_id'] != probe.databaseId) {
         return 'migration_meta identity changed during admission.';

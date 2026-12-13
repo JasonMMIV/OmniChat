@@ -246,6 +246,14 @@ class ChatService extends ChangeNotifier {
 
       final appDataDir = await AppDirectories.getAppDataDirectory();
       _appDataDirectory = appDataDir;
+      // A non-empty WAL means the previous process did not shut down cleanly.
+      // Measure it before the gate's first open: closing the last connection
+      // checkpoints and truncates the WAL, so a later check never sees it.
+      var hadNonEmptyWal = false;
+      try {
+        final wal = ChatDatabaseFiles(appDataDir).wal;
+        hadNonEmptyWal = await wal.exists() && await wal.length() > 0;
+      } catch (_) {}
       // Historically ChatService.init was the app's Hive initializer. SQLite
       // is authoritative now, but the path stays initialized for the
       // device-local `AgentRunCheckpointStore` (`agent_runs_v1`) and the
@@ -268,7 +276,10 @@ class ChatService extends ChangeNotifier {
 
       // The gate reports `checking` through `onMigrationProgress`; don't
       // publish a duplicate intermediate status before it runs.
-      final storage = await _selectSqliteStorage(appDataDir);
+      final storage = await _selectSqliteStorage(
+        appDataDir,
+        hadNonEmptyWal: hadNonEmptyWal,
+      );
       // Preserve migration counts/stage through `opening` so the blocking
       // panel does not disappear between validation and the first render.
       // A normal SQLite startup has no counts and uses the invisible barrier.
@@ -364,7 +375,10 @@ class ChatService extends ChangeNotifier {
     }
   }
 
-  Future<ChatStorage> _selectSqliteStorage(Directory directory) async {
+  Future<ChatStorage> _selectSqliteStorage(
+    Directory directory, {
+    bool hadNonEmptyWal = false,
+  }) async {
     final appVersion = await _appVersion();
     try {
       final result = await ChatStorageGate(
@@ -392,7 +406,11 @@ class ChatService extends ChangeNotifier {
         'SQLite chat storage ready (${result.stage.name}).',
         tag: 'chat-storage',
       );
-      return SqliteChatStorage(directory: directory, appVersion: appVersion);
+      return SqliteChatStorage(
+        directory: directory,
+        appVersion: appVersion,
+        hadNonEmptyWalAtOpen: hadNonEmptyWal,
+      );
     } on ChatStorageRestoreRequiredException {
       rethrow;
     } on ChatStorageUnavailableException {

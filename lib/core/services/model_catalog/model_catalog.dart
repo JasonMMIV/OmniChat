@@ -170,6 +170,11 @@ class ModelCatalog {
     return _build(decoded);
   }
 
+  /// Build a catalog from an already-decoded provider map without touching
+  /// [instance]. Used by the single-pass merged load (decode + merge + index
+  /// all happen inside one background isolate).
+  static ModelCatalog fromJson(Map<String, dynamic> json) => _build(json);
+
   static ModelCatalog _build(Map<String, dynamic> root) {
     final byProviderId = <String, _ProviderEntry>{};
     final byModelId = <String, List<CatalogModel>>{};
@@ -548,8 +553,22 @@ String ensureCatalogProviderAlias(
 /// Overlay models win by case-insensitive id; base-only models are retained.
 /// Provider-level fields from the overlay win when present.
 String mergeCatalogJson(String baseJson, String overlayJson) {
-  final base = jsonDecodeCatalog(baseJson);
-  final overlay = jsonDecodeCatalog(overlayJson);
+  return convert.jsonEncode(
+    mergeCatalogMaps(
+      jsonDecodeCatalog(baseJson),
+      jsonDecodeCatalog(overlayJson),
+    ),
+  );
+}
+
+/// Merge decoded [overlay] provider/model entries over [base].
+///
+/// Overlay models win by case-insensitive id; base-only models are retained.
+/// Provider-level fields from the overlay win when present.
+Map<String, dynamic> mergeCatalogMaps(
+  Map<String, dynamic> base,
+  Map<String, dynamic> overlay,
+) {
   final merged = <String, dynamic>{};
   for (final entry in base.entries) {
     merged[entry.key.trim().toLowerCase()] = entry.value;
@@ -591,7 +610,7 @@ String mergeCatalogJson(String baseJson, String overlayJson) {
       if (models.isNotEmpty) 'models': models,
     };
   }
-  return convert.jsonEncode(merged);
+  return merged;
 }
 
 Map<String, dynamic> jsonDecodeCatalog(String json) {

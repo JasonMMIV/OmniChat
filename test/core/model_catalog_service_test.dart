@@ -148,6 +148,36 @@ void main() {
     );
   });
 
+  test('a corrupt overlay cache keeps the base cache', () async {
+    final baseCache = File(
+      '${cacheDir.path}/${ModelCatalogService.cacheFileName}',
+    );
+    final overlayCache = File(
+      '${cacheDir.path}/${ModelCatalogService.openCodeCacheFileName}',
+    );
+    await baseCache.writeAsString(
+      '{"openai":{"models":{"cached-model":{"limit":{"context":111}}}}}',
+    );
+    await overlayCache.writeAsString('{not json');
+    final service = buildService();
+
+    await service.ensureLoaded();
+
+    expect(service.isLoaded, isTrue);
+    // The base cache survived and is still in use.
+    expect(ModelCatalog.instance!.hasModel('cached-model'), isTrue);
+    expect(baseCache.existsSync(), isTrue);
+    // The corrupt overlay was dropped and the bundled overlay took over.
+    expect(overlayCache.existsSync(), isFalse);
+    expect(
+      ModelCatalog.instance!.lookup(
+        providerId: 'opencode',
+        modelId: 'overlay-only',
+      ),
+      isNotNull,
+    );
+  });
+
   test('uses a valid cache file ahead of the snapshot', () async {
     await File(
       '${cacheDir.path}/${ModelCatalogService.cacheFileName}',

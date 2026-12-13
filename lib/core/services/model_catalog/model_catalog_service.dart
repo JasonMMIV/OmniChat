@@ -109,87 +109,103 @@ class ModelCatalogService {
       _loaded = true;
       return;
     }
-    _baseJson = await _loadSource(
-      fileName: cacheFileName,
-      snapshotLoader: _snapshotLoader,
-    );
-    if (_baseJson == null) return;
-    // Install the base before touching the overlay: a slow/missing overlay
-    // must never prevent the global catalog from becoming available.
-    if (!await _tryInstall(_baseJson!)) {
-      _baseJson = null;
-      return;
-    }
-    _loaded = true;
+    final cachedBase = _isWeb ? null : await _readCacheFile(cacheFileName);
+    final cachedOverlay = _isWeb
+        ? null
+        : await _readCacheFile(openCodeCacheFileName);
+    // Cached overlay when present, otherwise the bundled snapshot; read at
+    // most once for both base candidates.
+    final preferredOverlay =
+        cachedOverlay ?? await _readBundled(_openCodeSnapshotLoader);
 
-    _overlayJson = await _loadSource(
-      fileName: openCodeCacheFileName,
-      snapshotLoader: _openCodeSnapshotLoader,
-    );
-    if (_overlayJson == null) return;
-    if (!await _installOverlay(_overlayJson!)) {
-      _overlayJson = null;
+    if (cachedBase != null) {
+      if (await _installBaseWithOverlayFallback(
+        cachedBase,
+        preferredOverlay,
+        overlayFromCache: cachedOverlay != null,
+      )) {
+        _loaded = true;
+        return;
+      }
+      // The base itself cannot parse: drop it and use the snapshot (§6.5).
+      await _deleteCacheFile(cacheFileName);
+    }
+
+    final snapshotBase = await _readBundled(_snapshotLoader);
+    if (snapshotBase == null) return;
+    if (await _installBaseWithOverlayFallback(
+      snapshotBase,
+      preferredOverlay,
+      overlayFromCache: cachedOverlay != null,
+    )) {
+      _loaded = true;
     }
   }
 
-  Future<String?> _loadSource({
-    required String fileName,
-    required Future<String> Function() snapshotLoader,
+  /// Installs [baseJson] with [overlayJson], classifying which half failed so
+  /// a corrupt overlay never costs the base cache.
+  ///
+  /// Returns false only when the base itself cannot parse.
+  Future<bool> _installBaseWithOverlayFallback(
+    String baseJson,
+    String? overlayJson, {
+    required bool overlayFromCache,
   }) async {
-    if (!_isWeb) {
-      final cached = await _readCacheFile(fileName);
-      if (cached != null) {
-        if (await _canParseCatalog(cached)) return cached;
-        // Corrupt or schema-incompatible cache: drop it and use the bundled
-        // snapshot (plan batch 1 §6.5).
-        await _deleteCacheFile(fileName);
+    if (await _installMergedJson(baseJson, overlayJson)) {
+      _baseJson = baseJson;
+      _overlayJson = overlayJson;
+      return true;
+    }
+    // The overlay may be the corrupt half; install the base alone.
+    if (!await _installMergedJson(baseJson, null)) return false;
+    _baseJson = baseJson;
+    _overlayJson = null;
+    if (overlayFromCache) {
+      // Drop the bad overlay cache and fall back to the bundled overlay.
+      await _deleteCacheFile(openCodeCacheFileName);
+      final bundled = await _readBundled(_openCodeSnapshotLoader);
+      if (bundled != null && await _installMergedJson(baseJson, bundled)) {
+        _overlayJson = bundled;
       }
     }
+    return true;
+  }
+
+  Future<String?> _readBundled(Future<String> Function() loader) async {
     try {
-      return await snapshotLoader();
+      return await loader();
     } catch (_) {
       return null;
     }
   }
 
-  Future<bool> _canParseCatalog(String json) async {
+  /// Decodes, merges and builds the catalog in a single background isolate.
+  ///
+  /// The installing parse doubles as validation, so a corrupt cache is
+  /// classified by the caller from the return value. Doing the merge on the UI
+  /// isolate used to decode the 2.5 MB base and encode it again before another
+  /// isolate parsed the result.
+  Future<bool> _installMergedJson(String baseJson, String? overlayJson) async {
     try {
-      final catalog = await compute(_parseCatalog, json);
-      return catalog.providerCount > 0;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<bool> _installMerged() async {
-    try {
-      final merged = _mergedJson();
-      if (merged == null) return false;
-      return await _tryInstall(merged);
-    } catch (_) {
-      return false;
-    }
-  }
-
-  String? _mergedJson() {
-    // A base catalog is mandatory. Without it an overlay-only catalog would
-    // contain just `opencode`/`opencode-go` and silently degrade every other
-    // provider's capability lookup.
-    final base = _baseJson;
-    if (base == null) return null;
-    final overlay = _overlayJson;
-    return overlay == null ? base : mergeCatalogJson(base, overlay);
-  }
-
-  Future<bool> _tryInstall(String json) async {
-    try {
-      final catalog = await compute(_parseCatalog, json);
+      final catalog = await compute(
+        _parseMergedCatalog,
+        <String?>[baseJson, overlayJson],
+      );
       if (catalog.providerCount == 0) return false;
       ModelCatalog.instance = catalog;
       return true;
     } catch (_) {
       return false;
     }
+  }
+
+  Future<bool> _installMerged() async {
+    // A base catalog is mandatory. Without it an overlay-only catalog would
+    // contain just `opencode`/`opencode-go` and silently degrade every other
+    // provider's capability lookup.
+    final base = _baseJson;
+    if (base == null) return false;
+    return _installMergedJson(base, _overlayJson);
   }
 
   Future<bool> _installBase(String json) async {
@@ -312,8 +328,8 @@ class ModelCatalogService {
     String pruned;
     try {
       // Pruning decodes the multi-megabyte upstream payload and re-encodes
-      // the reduced map; keep it off the UI isolate just like the parse in
-      // `_tryInstall` (compute runs inline on web, which has no isolates).
+      // the reduced map; keep it off the UI isolate just like the install
+      // parse (compute runs inline on web, which has no isolates).
       pruned = await compute(pruneCatalogJson, response.body);
     } catch (_) {
       return null;
@@ -512,7 +528,23 @@ class ModelCatalogService {
   }
 }
 
-ModelCatalog _parseCatalog(String json) => ModelCatalog.fromJsonString(json);
+/// Single-pass cold load: decode base + optional overlay, merge, build.
+///
+/// A non-null overlay that is valid JSON but not a provider map is treated as
+/// corrupt (throws), so the caller drops that cache and falls back to the
+/// bundled overlay instead of silently keeping a useless file.
+ModelCatalog _parseMergedCatalog(List<String?> pair) {
+  final base = jsonDecodeCatalog(pair[0]!);
+  final rawOverlay = pair.length > 1 ? pair[1] : null;
+  if (rawOverlay == null) return ModelCatalog.fromJson(base);
+  final decodedOverlay = jsonDecode(rawOverlay);
+  if (decodedOverlay is! Map) {
+    throw const FormatException('catalog overlay is not a JSON object');
+  }
+  return ModelCatalog.fromJson(
+    mergeCatalogMaps(base, decodedOverlay.cast<String, dynamic>()),
+  );
+}
 
 String _pruneOpenCodeCatalog(String rawJson) =>
     _extractOpenCodeProviders(pruneCatalogJson(rawJson));

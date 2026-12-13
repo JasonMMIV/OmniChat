@@ -802,7 +802,6 @@ class SettingsProvider extends ChangeNotifier {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     _appLaunchCount = (prefs.getInt(_appLaunchCountKey) ?? 0) + 1;
-    await prefs.setInt(_appLaunchCountKey, _appLaunchCount);
     _providersOrder = prefs.getStringList(_providersOrderKey) ?? [];
     _chatInputButtonOrder =
         prefs.getStringList(_chatInputButtonOrderKey) ?? const [];
@@ -1043,12 +1042,21 @@ class SettingsProvider extends ChangeNotifier {
     _fileOutsideWorkspaceAllowAllV1 =
         prefs.getBool(_fileOutsideWorkspaceAllowAllV1Key) ?? false;
     _shellAllowAllV1 = prefs.getBool(_shellAllowAllV1Key) ?? false;
-    await prefs.remove(_legacyApprovalStrictModeV1Key);
-    await prefs.remove(_legacyApprovalAlwaysAllowedKey);
-    await prefs.remove(_legacyDeveloperModeV1Key);
-    await prefs.remove(_legacyShellAllowlistKey);
-    // P1-5 removed 2026-09-10: drop the legacy snapshot kill-switch key.
-    await prefs.remove(_legacyWorkspaceSnapshotsV1Key);
+    // shared_preferences rewrites the whole preferences file for every
+    // set/remove, even when the key is absent (Windows does it synchronously
+    // on the UI isolate). These five keys are long gone on existing installs,
+    // so guard them: an unguarded launch rewrote ~1.5 MB five times for
+    // nothing before the settings could finish loading.
+    for (final legacyKey in <String>[
+      _legacyApprovalStrictModeV1Key,
+      _legacyApprovalAlwaysAllowedKey,
+      _legacyDeveloperModeV1Key,
+      _legacyShellAllowlistKey,
+      // P1-5 removed 2026-09-10: drop the legacy snapshot kill-switch key.
+      _legacyWorkspaceSnapshotsV1Key,
+    ]) {
+      if (prefs.containsKey(legacyKey)) await prefs.remove(legacyKey);
+    }
     _autoCollapseThinking =
         prefs.getBool(_displayAutoCollapseThinkingKey) ?? true;
     _replayToolResults = prefs.getBool(_displayReplayToolResultsKey) ?? true;
@@ -1534,12 +1542,17 @@ class SettingsProvider extends ChangeNotifier {
         ? null
         : _sttServices[_sttServiceSelected].id;
     if (sttStr.isNotEmpty) {
+      // Only write when the persisted selection actually moved; every write
+      // serializes the whole preferences map.
+      final storedSelectedId = prefs.getString(_sttSelectedIdKey);
       if (_sttSelectedId == null) {
-        await prefs.remove(_sttSelectedIdKey);
-      } else {
+        if (storedSelectedId != null) await prefs.remove(_sttSelectedIdKey);
+      } else if (storedSelectedId != _sttSelectedId) {
         await prefs.setString(_sttSelectedIdKey, _sttSelectedId!);
       }
-      await prefs.setInt(_sttSelectedKey, _sttServiceSelected);
+      if (prefs.getInt(_sttSelectedKey) != _sttServiceSelected) {
+        await prefs.setInt(_sttSelectedKey, _sttServiceSelected);
+      }
     }
     _sttSystemLocaleId = prefs.getString(_sttSystemLocaleKey);
     // load voice call (Live API) settings
@@ -1592,6 +1605,12 @@ class SettingsProvider extends ChangeNotifier {
 
     _loaded = true;
     notifyListeners();
+    // Persist the launch counter after listeners have seen the loaded
+    // settings: on Windows each write re-encodes the whole preferences file
+    // synchronously, and doing it earlier delayed the first themed frame.
+    // `_load()` performs no other prefs writes past this point, so this stays
+    // ordered (unlike an unawaited write racing the legacy-key removals).
+    await prefs.setInt(_appLaunchCountKey, _appLaunchCount);
   }
 
   bool _loaded = false;

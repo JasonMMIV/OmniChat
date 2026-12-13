@@ -16,7 +16,6 @@ import 'features/home/pages/home_page.dart';
 import 'desktop/desktop_home_page.dart';
 
 import 'package:flutter/services.dart';
-import 'package:window_manager/window_manager.dart';
 
 import 'desktop/desktop_window_controller.dart';
 import 'desktop/desktop_tray_controller.dart';
@@ -92,8 +91,21 @@ Future<void> main() async {
         PaintingBinding.instance.imageCache.maximumSizeBytes =
             48 << 20; // ~48MB
       } catch (_) {}
-      // Desktop (Windows) window setup: hide native title bar for custom Flutter bar
-      await _initDesktopWindow();
+      // The launch steps below are independent: restoring the native window,
+      // caching platform directories and the MCP migrations. Kick them off
+      // together and await once so launch latency is the slowest step instead
+      // of their sum. The models.dev catalog is not awaited at all: the home
+      // controller subscribes to `ModelCatalog.addInstallListener`, so a late
+      // install refreshes the UI instead of blocking the first frame.
+      Future<void> swallow<T>(Future<T> future) async {
+        try {
+          await future;
+        } catch (_) {}
+      }
+
+      // Desktop window setup (hidden title bar + persisted bounds). The
+      // controller owns ensureInitialized() and the Windows title-bar style.
+      final windowInit = swallow(_initDesktopWindow());
       // Avoid preloading all system fonts at launch (huge memory on desktop)
       // Debug logging and global error handlers were enabled previously for diagnosis.
       // They are commented out now per request to reduce log noise.
@@ -102,34 +114,44 @@ Future<void> main() async {
       // logging.Logger.root.level = logging.Level.ALL;
       // logging.Logger.root.onRecord.listen((rec) { ... });
       // Cache current Documents directory to fix sandboxed absolute paths on iOS
-      await SandboxPathResolver.init();
+      final sandboxPaths = swallow(SandboxPathResolver.init());
       // P2-5: probe the Android PRoot sandbox before the first chat request so
       // `shell_exec` is advertised only when the rootfs is actually ready.
-      try {
-        await AndroidSandboxService.instance.refresh();
-      } catch (_) {}
+      // Non-Android returns an unsupported status without touching a channel.
+      final androidSandbox = swallow(
+        AndroidSandboxService.instance.refresh(),
+      );
       // Migrate the retired @kelivo/fetch MCP entry before SettingsProvider
       // loads, otherwise its async load reads the default `true` and the
-      // migrated `web_fetch_enabled_v1` value never reaches the UI.
-      try {
-        await McpProvider.applyLegacyFetchMigration();
-      } catch (_) {}
-      // Rename the built-in image server (`Image_Search` → `Illustrate`) and
-      // its tool (`image_search` → `illustrate`) before any provider lists
-      // tools (see McpProvider migration docs).
-      try {
-        await McpProvider.migrateBuiltinImageSearchToolName();
-      } catch (_) {}
+      // migrated `web_fetch_enabled_v1` value never reaches the UI. The
+      // built-in image server rename must run before any provider lists tools
+      // (see McpProvider migration docs).
+      final mcpMigrations = swallow(() async {
+        try {
+          await McpProvider.applyLegacyFetchMigration();
+        } catch (_) {}
+        try {
+          await McpProvider.migrateBuiltinImageSearchToolName();
+        } catch (_) {}
+      }());
       // models.dev catalog + OpenCode overlay (plan batch 1 §6.2): cache and
-      // bundled snapshots only, never a startup network call. A slow parse
-      // must not block launch — callers fall back to the regex/1M rules until
-      // the catalog lands.
-      try {
-        await ModelCatalogService.instance.ensureLoaded().timeout(
-          const Duration(seconds: 3),
-          onTimeout: () {},
-        );
-      } catch (_) {}
+      // bundled snapshots only, never a startup network call. Callers fall
+      // back to the regex/1M rules until the catalog lands.
+      unawaited(
+        swallow(
+          ModelCatalogService.instance.ensureLoaded().timeout(
+            const Duration(seconds: 3),
+            onTimeout: () {},
+          ),
+        ),
+      );
+
+      await Future.wait<void>([
+        windowInit,
+        sandboxPaths,
+        androidSandbox,
+        mcpMigrations,
+      ]);
       // Ported provider-OAuth adapters carry AGPL-3.0 obligations. Registering
       // the notice here makes it visible in the About → licenses page without
       // duplicating the repo-level THIRD_PARTY_NOTICES.md text.
@@ -170,12 +192,9 @@ Future<void> main() async {
 Future<void> _initDesktopWindow() async {
   if (kIsWeb) return;
   try {
-    if (defaultTargetPlatform == TargetPlatform.windows) {
-      await windowManager.ensureInitialized();
-      await windowManager.setTitleBarStyle(TitleBarStyle.hidden);
-    }
-    // Initialize and show desktop window with persisted size/position
-    await DesktopWindowController.instance.initializeAndShow(title: 'OmniChat');
+    // The controller owns `ensureInitialized`, the hidden Windows title bar and
+    // the persisted size/position (it used to repeat `ensureInitialized`).
+    await DesktopWindowController.instance.initializeAndShow();
   } catch (_) {
     // Ignore on unsupported platforms.
   }

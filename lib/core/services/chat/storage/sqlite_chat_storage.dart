@@ -1,6 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:sqlite3/sqlite3.dart';
+
+import '../../logging/flutter_logger.dart';
 import '../../../models/answer_review.dart';
 import '../../../models/chat_message.dart';
 import '../../../models/context_checkpoint.dart';
@@ -31,16 +37,50 @@ class SqliteChatStorage extends ChatStorage {
     required this.directory,
     required this.appVersion,
     this.background = true,
-  }) : files = ChatDatabaseFiles(directory);
+    bool hadNonEmptyWalAtOpen = false,
+  }) : _hadNonEmptyWalAtOpen = hadNonEmptyWalAtOpen,
+       files = ChatDatabaseFiles(directory);
 
   final Directory directory;
   final String appVersion;
   final bool background;
+
+  /// Measured by [ChatService] before the installation gate opened the file.
+  /// A non-empty WAL means the previous process did not shut down cleanly;
+  /// the deferred patrol uses it to run one early check. Cleared when the
+  /// storage reopens a freshly reset/restored database.
+  bool _hadNonEmptyWalAtOpen;
   final ChatDatabaseFiles files;
 
   late AppDatabase _db;
   late ChatRepository _repo;
   bool _initialized = false;
+
+  Timer? _integrityTimer;
+  Future<void>? _integrityInflight;
+  int _integrityGeneration = 0;
+  int _debugIntegrityScanCount = 0;
+
+  static const String _lastIntegrityCheckMetaKey =
+      'last_integrity_check_at_utc';
+  static const String _lastIntegrityErrorMetaKey = 'last_integrity_error';
+  static const Duration _integrityCheckInterval = Duration(days: 7);
+  static const Duration _integrityCheckDelay = Duration(seconds: 60);
+  static const Duration _uncleanShutdownCheckDelay = Duration(seconds: 20);
+
+  /// Delay before the deferred patrol runs; an unclean WAL shortens it.
+  Duration get integrityCheckDelay => _hadNonEmptyWalAtOpen
+      ? _uncleanShutdownCheckDelay
+      : _integrityCheckDelay;
+
+  /// Test seam: run the whole-file patrol immediately (bypasses the timer).
+  @visibleForTesting
+  Future<void> debugRunIntegrityCheckNow() =>
+      _runIntegrityCheck(_integrityGeneration);
+
+  /// Test seam: how many times a read-only scan was actually started.
+  @visibleForTesting
+  int get debugIntegrityScanCount => _debugIntegrityScanCount;
 
   final Map<String, Conversation> _conversations = <String, Conversation>{};
   final Map<String, List<ChatMessage>> _messages =
@@ -74,7 +114,10 @@ class SqliteChatStorage extends ChatStorage {
   Future<void> initialize() async {
     if (_initialized) return;
     _db = AppDatabase.open(files.database, background: background);
-    await _db.verifyHealthy();
+    // Structural admission only: the installation gate already verified this
+    // exact file moments ago. A deep scan here read every page a second time
+    // before the first conversation could render.
+    await _db.verifyHealthy(deep: false);
     _repo = ChatRepository(_db);
 
     // A process kill between the streaming placeholder and its finish write
@@ -84,13 +127,127 @@ class SqliteChatStorage extends ChatStorage {
 
     await _reloadAll();
     _initialized = true;
+    _scheduleIntegrityCheck();
   }
 
   @override
   Future<void> dispose() async {
+    // Windows refuses rename/delete while a read-only handle is open. Restore
+    // disposes the storage before swapping the database family, so this wait
+    // must not time out: a surviving handle would fail the swap.
+    await suspendIntegrityPatrol();
     if (!_initialized) return;
     _initialized = false;
     await _db.close();
+  }
+
+  /// Cancels the deferred patrol and waits for an in-flight read-only scan to
+  /// close its file handle.
+  ///
+  /// Reset/restore/VACUUM must await this before touching the database family:
+  /// on Windows an open handle (even read-only) makes rename/delete fail with
+  /// `ERROR_SHARING_VIOLATION`. Only the read-only scan is tracked; its
+  /// follow-up metadata write uses the live connection and may fail during
+  /// shutdown (logged, never persisted as corruption).
+  Future<void> suspendIntegrityPatrol() async {
+    _integrityGeneration++;
+    _integrityTimer?.cancel();
+    _integrityTimer = null;
+    final inflight = _integrityInflight;
+    if (inflight == null) return;
+    try {
+      await inflight;
+    } catch (_) {}
+  }
+
+  void _scheduleIntegrityCheck() {
+    _integrityTimer?.cancel();
+    _integrityTimer = null;
+    // In-process (`background: false`) storages are test/temporary instances;
+    // a long-lived timer would outlive them and hold a read handle.
+    if (!_initialized || !background) return;
+    final generation = ++_integrityGeneration;
+    _integrityTimer = Timer(integrityCheckDelay, () {
+      if (generation != _integrityGeneration) return;
+      unawaited(_runIntegrityCheck(generation));
+    });
+  }
+
+  Future<void> _runIntegrityCheck(int generation) async {
+    _integrityTimer = null;
+    if (!_initialized || generation != _integrityGeneration) return;
+    // Never compete with a migration/reset/restore/VACUUM.
+    if (ChatMaintenanceLock.isHeld) return;
+    try {
+      final meta = await _repo.readMigrationMeta();
+      final lastRaw = meta[_lastIntegrityCheckMetaKey];
+      final last = lastRaw == null ? null : DateTime.tryParse(lastRaw);
+      final isRecent = last != null &&
+          DateTime.now().toUtc().difference(last.toUtc()) <
+              _integrityCheckInterval;
+      // A non-empty WAL means the last shutdown was unclean. Force one check,
+      // rate-limited so a lingering WAL cannot scan on every launch.
+      final uncleanDue = _hadNonEmptyWalAtOpen &&
+          (last == null ||
+              DateTime.now().toUtc().difference(last.toUtc()) >
+                  const Duration(hours: 6));
+      if (isRecent && !uncleanDue) return;
+
+      // The metadata read is a suspension point. A maintenance operation may
+      // have started while we were waiting, and its suspendIntegrityPatrol()
+      // returned immediately because no scan was in flight yet. Re-check now:
+      // opening a read-only handle after that point defeats the Windows
+      // rename/delete protection (ERROR_SHARING_VIOLATION) and makes VACUUM
+      // fail with SQLITE_BUSY.
+      if (!_initialized || generation != _integrityGeneration) return;
+      if (ChatMaintenanceLock.isHeld) return;
+
+      final path = files.database.path;
+      // Keep this a plain increment: an assert closure here captures `this`,
+      // which makes the `Isolate.run` closure below share an unsendable
+      // context (FfiDatabase). The counter is tiny; leave it in release.
+      _debugIntegrityScanCount++;
+      final future = Isolate.run(() => _verifyDatabaseFileReadOnly(path));
+      _integrityInflight = future.then<void>(
+        (_) {},
+        onError: (Object _) {},
+      );
+      String? error;
+      try {
+        error = await future;
+      } finally {
+        _integrityInflight = null;
+      }
+      if (!_initialized || generation != _integrityGeneration) return;
+      if (ChatMaintenanceLock.isHeld) return;
+      final now = DateTime.now().toUtc().toIso8601String();
+      final metaValues = <String, String>{_lastIntegrityCheckMetaKey: now};
+      if (meta[_lastIntegrityErrorMetaKey] != (error ?? '')) {
+        metaValues[_lastIntegrityErrorMetaKey] = error ?? '';
+      }
+      await _repo.putMigrationMeta(metaValues);
+      if (error == null) {
+        FlutterLogger.log(
+          'Chat database integrity check passed.',
+          tag: 'chat-storage',
+        );
+      } else {
+        FlutterLogger.log(
+          'Chat database integrity check failed: $error',
+          tag: 'chat-storage',
+        );
+      }
+    } catch (e) {
+      // Opening/reading can fail transiently (busy file, antivirus lock,
+      // family swap during shutdown). Log only: persisting this class as
+      // `last_integrity_error` would show a corruption warning for a week.
+      // Only integrity/foreign-key findings are persisted above.
+      if (!_initialized || generation != _integrityGeneration) return;
+      FlutterLogger.log(
+        'Chat database integrity check could not run: $e',
+        tag: 'chat-storage',
+      );
+    }
   }
 
   /// Re-reads the startup cache after an explicit legacy re-import merged
@@ -1107,17 +1264,25 @@ class SqliteChatStorage extends ChatStorage {
 
   @override
   Future<void> optimize() async {
-    final lock = await ChatMaintenanceLock.acquire(
-      directory,
-      purpose: 'vacuum',
-    );
+    // VACUUM needs an exclusive lock; a concurrent read-only patrol would make
+    // it return SQLITE_BUSY (and its handle would block family swaps below).
+    await suspendIntegrityPatrol();
     try {
-      await _db.checkpointAndTruncate();
-      await _db.customStatement('VACUUM');
-      await _db.checkpointAndTruncate();
-      await _reloadAll();
+      final lock = await ChatMaintenanceLock.acquire(
+        directory,
+        purpose: 'vacuum',
+      );
+      try {
+        await _db.checkpointAndTruncate();
+        await _db.customStatement('VACUUM');
+        await _db.checkpointAndTruncate();
+        await _reloadAll();
+      } finally {
+        await lock.release();
+      }
     } finally {
-      await lock.release();
+      // Resume the patrol even when VACUUM failed or could not take the lock.
+      _scheduleIntegrityCheck();
     }
   }
 
@@ -1132,6 +1297,9 @@ class SqliteChatStorage extends ChatStorage {
 
   @override
   Future<void> clearAllData() async {
+    // Must run before `_db.close()`: the gate below deletes/renames the family
+    // and Windows will not do that while the patrol still holds a handle.
+    await suspendIntegrityPatrol();
     await _db.close();
     _initialized = false;
     final lock = await ChatMaintenanceLock.acquire(
@@ -1172,10 +1340,15 @@ class SqliteChatStorage extends ChatStorage {
 
   Future<void> _openAndLoad() async {
     _db = AppDatabase.open(files.database, background: background);
+    // Reset/restore paths; full verification is intentional here (rare).
     await _db.verifyHealthy();
     _repo = ChatRepository(_db);
     await _reloadAll();
     _initialized = true;
+    // This is a fresh/restored database; the launch-time WAL measurement no
+    // longer describes it.
+    _hadNonEmptyWalAtOpen = false;
+    _scheduleIntegrityCheck();
   }
 
   // ---------------------------------------------------------------------------
@@ -1443,5 +1616,35 @@ class SqliteChatStorage extends ChatStorage {
     }
     _contextCheckpoints.remove(id);
     _workspaceConfigs.remove(id);
+  }
+}
+
+/// Read-only whole-file check for the deferred patrol.
+///
+/// Runs in its own isolate so a multi-hundred-MB scan never blocks the live
+/// Drift connection, and always closes its handle (including on failure).
+///
+/// Returns null when healthy and an integrity/foreign-key finding otherwise.
+/// Throws when the file cannot be opened or read; the caller logs that class
+/// instead of persisting it as corruption.
+String? _verifyDatabaseFileReadOnly(String path) {
+  Database? db;
+  try {
+    db = sqlite3.open(path, mode: OpenMode.readOnly);
+    db.execute('PRAGMA busy_timeout = 5000');
+    final integrity = db.select('PRAGMA integrity_check');
+    final value = integrity.isEmpty
+        ? 'no result'
+        : integrity.first.values.first?.toString();
+    if (value != 'ok') return 'integrity_check: $value';
+    final foreignKeys = db.select('PRAGMA foreign_key_check');
+    if (foreignKeys.isNotEmpty) {
+      return 'foreign_key_check: ${foreignKeys.length} row(s)';
+    }
+    return null;
+  } finally {
+    try {
+      db?.close();
+    } catch (_) {}
   }
 }
