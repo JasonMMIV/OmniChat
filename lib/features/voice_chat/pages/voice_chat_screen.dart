@@ -11,7 +11,9 @@ import '../../../l10n/app_localizations.dart';
 import '../controllers/voice_chat_controller.dart';
 
 class VoiceChatScreen extends StatelessWidget {
-  const VoiceChatScreen({super.key});
+  final void Function(String conversationId)? onTurnFinished;
+
+  const VoiceChatScreen({super.key, this.onTurnFinished});
 
   @override
   Widget build(BuildContext context) {
@@ -24,6 +26,7 @@ class VoiceChatScreen extends StatelessWidget {
               assistantProvider: assistantProvider,
               ttsProvider: ttsProvider,
               userProvider: userProvider,
+              onTurnFinished: onTurnFinished,
             );
           },
     );
@@ -37,6 +40,7 @@ class VoiceChatScreenView extends StatefulWidget {
   final AssistantProvider assistantProvider;
   final TtsProvider ttsProvider;
   final UserProvider userProvider;
+  final void Function(String conversationId)? onTurnFinished;
 
   const VoiceChatScreenView({
     super.key,
@@ -45,6 +49,7 @@ class VoiceChatScreenView extends StatefulWidget {
     required this.assistantProvider,
     required this.ttsProvider,
     required this.userProvider,
+    this.onTurnFinished,
   });
 
   @override
@@ -65,6 +70,7 @@ class _VoiceChatScreenViewState extends State<VoiceChatScreenView> {
       ttsProvider: widget.ttsProvider,
       userProvider: widget.userProvider,
       context: context,
+      onTurnFinished: widget.onTurnFinished,
     )..addListener(_onControllerChanged);
     _controller.startUp();
   }

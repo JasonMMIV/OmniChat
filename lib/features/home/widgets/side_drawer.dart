@@ -26,6 +26,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:intl/intl.dart';
+import '../../../core/services/logging/flutter_logger.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/snackbar.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -820,10 +821,19 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
     final chatService = context.read<ChatService>();
     final convo = chatService.getConversation(conversationId);
     if (convo == null) return;
-    // Decide model
+    // Decide model (same fallback chain as the automatic title path:
+    // title model → conversation assistant's model → global default).
+    final assistant = convo.assistantId != null
+        ? context.read<AssistantProvider>().getById(convo.assistantId!)
+        : null;
     final provKey =
-        settings.titleModelProvider ?? settings.currentModelProvider;
-    final mdlId = settings.titleModelId ?? settings.currentModelId;
+        settings.titleModelProvider ??
+        assistant?.chatModelProvider ??
+        settings.currentModelProvider;
+    final mdlId =
+        settings.titleModelId ??
+        assistant?.chatModelId ??
+        settings.currentModelId;
     if (provKey == null || mdlId == null) return;
     final cfg = settings.getProviderConfig(provKey);
     // Content
@@ -842,9 +852,6 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
         .replaceAll('{locale}', locale)
         .replaceAll('{content}', content);
     try {
-      final assistant = convo.assistantId != null
-          ? context.read<AssistantProvider>().getById(convo.assistantId!)
-          : null;
       final title = (await ChatApiService.generateText(
         config: cfg,
         modelId: mdlId,
@@ -853,12 +860,14 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
         thinkingBudget: settings.titleGenerationThinkingBudgetFor(
           assistant?.thinkingBudget,
         ),
-      )).trim();
+      ).timeout(const Duration(seconds: 60))).trim();
 
       if (title.isNotEmpty) {
         await chatService.renameConversation(conversationId, title);
       }
-    } catch (_) {}
+    } catch (e) {
+      FlutterLogger.log('manual title regeneration failed: $e', tag: 'title');
+    }
   }
 
   // ============================================================================

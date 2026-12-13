@@ -698,8 +698,15 @@ class _HomePageState extends State<HomePage>
     }
     if (!mounted) return;
     // Navigate to the voice chat screen
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (context) => VoiceChatScreen()));
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => VoiceChatScreen(
+          onTurnFinished: (conversationId) {
+            unawaited(_controller.generateTitleFor(conversationId));
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _openWorkspace() async {

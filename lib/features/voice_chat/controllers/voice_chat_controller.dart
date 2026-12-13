@@ -44,6 +44,7 @@ class VoiceChatController extends ChangeNotifier {
     required UserProvider userProvider,
     required BuildContext context,
     ChatTurnService? turnService,
+    this.onTurnFinished,
   }) : _chatService = chatService,
        _settings = settings,
        _assistantProvider = assistantProvider,
@@ -65,6 +66,10 @@ class VoiceChatController extends ChangeNotifier {
   final BuildContext _context;
   late final ChatTurnService _turnService;
   late final SttLocaleResolver _sttLocaleResolver;
+
+  /// Invoked when a voice turn is fully persisted (success, error, or
+  /// cancel) so title generation can run outside the composer pipeline.
+  final void Function(String conversationId)? onTurnFinished;
 
   // Voice chat state
   VoiceChatState _currentState = VoiceChatState.listening;
@@ -532,6 +537,10 @@ class VoiceChatController extends ChangeNotifier {
       final modelId = currentAssistant?.chatModelId ?? settings.currentModelId;
 
       if (providerKey == null || modelId == null) {
+        // The user message is already persisted; give the title its chance
+        // even though the turn cannot start (same per-turn contract as the
+        // completed turn below).
+        onTurnFinished?.call(currentConversationId);
         _showErrorAndResume(
           localization?.voiceChatErrorNoModel ?? 'No model selected',
         );
@@ -600,6 +609,9 @@ class VoiceChatController extends ChangeNotifier {
       // 等待 stream 結束 / 被取消；期間 pause/cleanup 可呼叫 handle.cancel()
       await handle.done;
       _turnHandle = null;
+      // The turn is fully persisted (success, error, or cancel). Voice
+      // turns bypass ChatActions, so title generation is forwarded here.
+      onTurnFinished?.call(currentConversationId);
       final fullContent = handle.fullContent;
 
       // cleanup / pause 已觸發 → 不再進行 TTS/重啟聆聽（Task 2.1）

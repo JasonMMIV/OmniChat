@@ -1082,7 +1082,7 @@ class ChatActions {
       settings: settings,
       supportsReasoning: supportsReasoning,
       enableReasoning: enableReasoning,
-      generateTitleOnFinish: false,
+      generateTitleOnFinish: true,
     );
 
     await _executeGeneration(ctx);
@@ -1427,7 +1427,7 @@ class ChatActions {
       settings: settings,
       supportsReasoning: supportsReasoning,
       enableReasoning: enableReasoning,
-      generateTitleOnFinish: false,
+      generateTitleOnFinish: true,
     );
 
     await _executeGeneration(ctx);
@@ -1796,7 +1796,7 @@ class ChatActions {
       settings: settings,
       supportsReasoning: supportsReasoning,
       enableReasoning: enableReasoning,
-      generateTitleOnFinish: false,
+      generateTitleOnFinish: true,
     );
 
     if (aiTeam.enabled && aiTeam.hasProposers) {
@@ -1940,7 +1940,10 @@ class ChatActions {
   // ============================================================================
 
   /// Cancel the active streaming for the current conversation.
-  Future<void> cancelStreaming(Conversation? conversation) async {
+  Future<void> cancelStreaming(
+    Conversation? conversation, {
+    bool scheduleTitle = false,
+  }) async {
     final cid = conversation?.id;
     if (cid == null) return;
 
@@ -2088,6 +2091,13 @@ class ChatActions {
     if (hadActiveWork) {
       await _clearRunCheckpointBestEffort(cid);
       onRunCheckpointChanged?.call();
+    }
+    // A deliberately stopped turn still leaves user + assistant messages
+    // worth titling; the default-title gate decides whether it runs. Only
+    // when there was active work — an idle Stop tap must not fire a stray
+    // model call.
+    if (scheduleTitle && hadActiveWork) {
+      onMaybeGenerateTitle?.call(cid);
     }
     notifyTurnEnded(cid);
   }
@@ -2914,7 +2924,10 @@ class ChatActions {
         settings: ctx.settings,
         supportsReasoning: ctx.supportsReasoning,
         enableReasoning: ctx.enableReasoning,
-        generateTitleOnFinish: false, // R16
+        // R16 title suppression removed: _maybeGenerateTitleFor only fires
+        // for still-default titles, so continuations cannot clobber a
+        // user-renamed title.
+        generateTitleOnFinish: true,
       );
 
       await _executeGeneration(nextCtx);
@@ -4776,6 +4789,14 @@ class ChatActions {
     await _conversationStreams.remove(conversationId)?.cancel();
     onStreamError?.call(errorText);
     onStreamFinished?.call();
+    // A failed turn still leaves user + (partial) assistant messages;
+    // previously the title was never even attempted on this path. Fire
+    // before notifyTurnEnded (same ordering as _finishStreaming and
+    // cancelStreaming) so a queued dispatch cannot slip its new user
+    // message into the title snapshot.
+    if (state.ctx.generateTitleOnFinish) {
+      onMaybeGenerateTitle?.call(conversationId);
+    }
     notifyTurnEnded(conversationId);
   }
 

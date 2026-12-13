@@ -2455,6 +2455,11 @@ class HomePageController extends ChangeNotifier {
 
   String titleForLocale() => _titleForLocale(_context);
 
+  /// Voice turns bypass the composer, so the voice screen forwards its
+  /// finished-turn conversation ids here for title generation.
+  Future<void> generateTitleFor(String conversationId) =>
+      _viewModel.generateTitleFor(conversationId);
+
   /// Whether the current conversation's context boundary sits at the tail —
   /// the next `clearContext()` tap RESTORES the earlier messages.
   ///

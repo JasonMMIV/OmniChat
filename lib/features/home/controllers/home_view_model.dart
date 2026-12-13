@@ -14,6 +14,7 @@ import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/services/chat/chat_service.dart';
 import '../../../core/services/chat/recent_chats_digest_scheduler.dart';
 import '../../../core/services/chat/turn_queue/turn_queue.dart';
+import '../../../core/services/logging/flutter_logger.dart';
 import '../../chat/widgets/chat_message_widget.dart' show ToolUIPart;
 import '../services/compression_service.dart';
 import '../services/message_builder_service.dart';
@@ -21,6 +22,7 @@ import '../services/message_generation_service.dart';
 import '../services/recent_chats_service.dart';
 import 'chat_actions.dart';
 import 'chat_controller.dart';
+import 'conversation_title_defaults.dart';
 import 'generation_controller.dart';
 import 'stream_controller.dart' as stream_ctrl;
 
@@ -400,7 +402,7 @@ class HomeViewModel extends ChangeNotifier {
 
   /// Cancel the active streaming.
   Future<void> cancelStreaming() async {
-    await _chatActions.cancelStreaming(currentConversation);
+    await _chatActions.cancelStreaming(currentConversation, scheduleTitle: true);
   }
 
   // ============================================================================
@@ -547,6 +549,15 @@ class HomeViewModel extends ChangeNotifier {
       _streamController.clearGeminiThoughtSigs();
       notifyListeners();
       onConversationSwitched?.call();
+      // Catch-up: a conversation whose title never got generated (voice
+      // turn, stopped/failed turn, earlier silent failure) gets one more
+      // chance the next time it is opened. The gate inside
+      // _maybeGenerateTitleFor keeps this a no-op for named conversations
+      // and empty ones; a still-generating conversation titles itself at
+      // turn end.
+      if (!loadingConversationIds.contains(id)) {
+        unawaited(_maybeGenerateTitleFor(id));
+      }
     }
   }
 
@@ -950,17 +961,34 @@ class HomeViewModel extends ChangeNotifier {
   // Title Generation
   // ============================================================================
 
+  /// In-flight guard: the trigger sites (turn end / error / stop /
+  /// catch-up on open) can overlap; only one title request per
+  /// conversation at a time.
+  final Set<String> _titleGenerationInFlight = <String>{};
+
   /// Generate title for a conversation if needed.
   Future<void> _maybeGenerateTitleFor(
     String conversationId, {
     bool force = false,
   }) async {
+    if (_titleGenerationInFlight.contains(conversationId)) return;
+    _titleGenerationInFlight.add(conversationId);
+    try {
+      await _maybeGenerateTitleForInner(conversationId, force: force);
+    } finally {
+      _titleGenerationInFlight.remove(conversationId);
+    }
+  }
+
+  Future<void> _maybeGenerateTitleForInner(
+    String conversationId, {
+    bool force = false,
+  }) async {
     final convo = _chatService.getConversation(conversationId);
     if (convo == null) return;
-    if (!force &&
-        convo.title.isNotEmpty &&
-        convo.title != getTitleForLocale(_contextProvider))
-      return;
+    // Locale-independent: a conversation created under another app
+    // language still carries that language's default title.
+    if (!force && !isDefaultConversationTitle(convo.title)) return;
 
     final settings = _contextProvider.read<SettingsProvider>();
     final assistantProvider = _contextProvider.read<AssistantProvider>();
@@ -996,6 +1024,9 @@ class HomeViewModel extends ChangeNotifier {
               '${m.role == 'assistant' ? 'Assistant' : 'User'}: ${m.content}',
         )
         .join('\n\n');
+    // Nothing to summarize (preset-only / empty conversation): a model
+    // call would be wasted and could return garbage.
+    if (joined.trim().isEmpty) return;
     final content = joined.length > 3000 ? joined.substring(0, 3000) : joined;
     final locale = Localizations.localeOf(_contextProvider).toLanguageTag();
 
@@ -1012,7 +1043,7 @@ class HomeViewModel extends ChangeNotifier {
         thinkingBudget: settings.titleGenerationThinkingBudgetFor(
           assistant?.thinkingBudget,
         ),
-      )).trim();
+      ).timeout(const Duration(seconds: 60))).trim();
 
       if (title.isNotEmpty) {
         await _chatService.renameConversation(convo.id, title);
@@ -1023,8 +1054,10 @@ class HomeViewModel extends ChangeNotifier {
           notifyListeners();
         }
       }
-    } catch (_) {
-      // Ignore title generation failure silently
+    } catch (e) {
+      // Silent forever is undebuggable: at least record why a title was
+      // not produced (auth, quota, 4xx, timeout).
+      FlutterLogger.log('title generation failed: $e', tag: 'title');
     }
   }
 
@@ -1034,6 +1067,12 @@ class HomeViewModel extends ChangeNotifier {
     if (cid != null) {
       await _maybeGenerateTitleFor(cid, force: force);
     }
+  }
+
+  /// Generate a title for an arbitrary conversation (voice turns bypass
+  /// the composer and carry their own conversation id).
+  Future<void> generateTitleFor(String conversationId) async {
+    await _maybeGenerateTitleFor(conversationId);
   }
 
   // ============================================================================
