@@ -2773,15 +2773,16 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
             ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(
-                minWidth: 380,
-                maxWidth: 460,
-                maxHeight: 360,
+                minWidth: 420,
+                maxWidth: 640,
+                maxHeight: 680,
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(16),
                 child: Material(
                   color: cs.surface,
                   child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       // Header
@@ -2818,24 +2819,27 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
                       ),
                       const SizedBox(height: 4),
                       // Body
-                      Expanded(
+                      Flexible(
+                        fit: FlexFit.loose,
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                          child: SingleChildScrollView(
-                            child: Padding(
-                              padding: const EdgeInsets.only(bottom: 6),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  for (int i = 0; i < items.length; i++)
-                                    _SourceRow(
-                                      index: (items[i]['index'] ?? (i + 1))
-                                          .toString(),
-                                      title: (items[i]['title'] ?? '')
-                                          .toString(),
-                                      url: (items[i]['url'] ?? '').toString(),
-                                    ),
-                                ],
+                          child: Scrollbar(
+                            child: SingleChildScrollView(
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    for (int i = 0; i < items.length; i++)
+                                      _SourceRow(
+                                        index: (items[i]['index'] ?? (i + 1))
+                                            .toString(),
+                                        title: (items[i]['title'] ?? '')
+                                            .toString(),
+                                        url: (items[i]['url'] ?? '').toString(),
+                                      ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -2852,7 +2856,7 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
       return;
     }
 
-    // Mobile: keep bottom sheet
+    // Mobile: drag-to-expand bottom sheet (upstream kelivo behavior)
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -2860,16 +2864,32 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
-      builder: (ctx) {
-        final bottomInset = MediaQuery.viewInsetsOf(ctx).bottom;
+      builder: (_) {
         return SafeArea(
-          child: FractionallySizedBox(
-            heightFactor: 0.5,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, bottomInset + 16),
+          top: false,
+          child: DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.6,
+            minChildSize: 0.5,
+            maxChildSize: 0.9,
+            snap: true,
+            snapSizes: const <double>[0.6, 0.9],
+            builder: (_, sc) => Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: cs.onSurface.withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   Row(
                     children: [
                       Icon(Lucide.BookOpen, size: 18, color: cs.primary),
@@ -2887,20 +2907,25 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
                   ),
                   const SizedBox(height: 12),
                   Expanded(
-                    child: SingleChildScrollView(
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            for (int i = 0; i < items.length; i++)
-                              _SourceRow(
-                                index: (items[i]['index'] ?? (i + 1))
-                                    .toString(),
-                                title: (items[i]['title'] ?? '').toString(),
-                                url: (items[i]['url'] ?? '').toString(),
-                              ),
-                          ],
+                    child: Scrollbar(
+                      controller: sc,
+                      child: SingleChildScrollView(
+                        controller: sc,
+                        primary: false,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              for (int i = 0; i < items.length; i++)
+                                _SourceRow(
+                                  index: (items[i]['index'] ?? (i + 1))
+                                      .toString(),
+                                  title: (items[i]['title'] ?? '').toString(),
+                                  url: (items[i]['url'] ?? '').toString(),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
