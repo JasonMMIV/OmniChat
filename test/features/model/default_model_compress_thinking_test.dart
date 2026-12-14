@@ -67,7 +67,21 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Compress Model'), findsOneWidget);
-      expect(find.text('Enable thinking'), findsOneWidget);
+      // The Self-Review card reuses the same "Enable thinking" label, so
+      // scope the assertions to the Compress Model card.
+      final compressCard = find
+          .ancestor(
+            of: find.text('Compress Model'),
+            matching: find.byType(Column),
+          )
+          .first;
+      expect(
+        find.descendant(
+          of: compressCard,
+          matching: find.text('Enable thinking'),
+        ),
+        findsOneWidget,
+      );
       expect(
         find.text(
           'Off by default. Some third-party gateways reject thinking parameters on utility calls.',
@@ -75,12 +89,8 @@ void main() {
         findsNothing,
       );
 
-      final thinkingRow = find.ancestor(
-        of: find.text('Enable thinking'),
-        matching: find.byType(Row),
-      );
       final thinkingSwitch = find.descendant(
-        of: thinkingRow,
+        of: compressCard,
         matching: find.byType(Switch),
       );
       expect(tester.widget<Switch>(thinkingSwitch).value, isTrue);
