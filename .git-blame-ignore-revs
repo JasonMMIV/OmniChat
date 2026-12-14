@@ -1,0 +1,7 @@
+# Mechanical reformat: repo-wide `dart format` (tall style) applied after the
+# Flutter 3.47 upgrade. Listed here so `git blame` (and GitHub's blame view)
+# skips it instead of attributing every reformatted line to this commit.
+#
+# Local setup (one-time):
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+7bcf193cb20816a6c85ededc36e9c5369fe8f7b3

@@ -1,0 +1,38 @@
+name: Format
+
+# Enforces `dart format` (tall style, Dart >= 3.7). The repo baseline was
+# reformatted in 7bcf193c; without this gate, hand-edited or agent-edited files
+# silently drift again and the next full reformat becomes a huge commit.
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '**/*.dart'
+      - pubspec.yaml
+      - .github/workflows/format.yml
+  pull_request:
+    paths:
+      - '**/*.dart'
+      - pubspec.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    name: Flutter 3.47.6 / dart format
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter 3.47.6
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.6'
+          channel: stable
+          cache: true
+
+      - name: Verify formatting
+        run: dart format --output=none --set-exit-if-changed lib test tool
