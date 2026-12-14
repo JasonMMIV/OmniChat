@@ -2870,9 +2870,12 @@ class _ChatInputBarState extends State<ChatInputBar>
         .clamp(0.0, math.max(0.0, screen.width - 16.0))
         .toDouble();
     final availableAbove = topY - media.padding.top - 12.0;
+    // Cap by screen fraction (70% desktop / 60% mobile), then by the real
+    // space above the composer when that space exceeds the floor (keyboard
+    // open); the floors keep tiny layouts readable when space is smaller.
     final maxHeight = isMobileLayout
-        ? math.min(240.0, math.max(96.0, availableAbove))
-        : math.min(260.0, math.max(120.0, availableAbove));
+        ? math.min(screen.height * 0.6, math.max(96.0, availableAbove))
+        : math.min(screen.height * 0.7, math.max(120.0, availableAbove));
 
     final itemsCount = switch (trigger.kind) {
       ComposerAutocompleteKind.skill => skills.length,
