@@ -5,3 +5,7 @@
 # Local setup (one-time):
 #   git config blame.ignoreRevsFile .git-blame-ignore-revs
 7bcf193cb20816a6c85ededc36e9c5369fe8f7b3
+
+# Mechanical codemod: add braces to multi-line `if`/`while` bodies
+# (curly_braces_in_flow_control_structures), including formatter reflow.
+f6db5e4466dfc68c6209185cb92b89e12cd21fda
