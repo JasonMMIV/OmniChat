@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,7 @@ class DummyChatService extends ChangeNotifier implements ChatService {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
 class DummySettingsProvider extends ChangeNotifier implements SettingsProvider {
   @override
   bool get searchEnabled => false;
@@ -28,10 +30,13 @@ class DummySettingsProvider extends ChangeNotifier implements SettingsProvider {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
-class DummyAssistantProvider extends ChangeNotifier implements AssistantProvider {
+
+class DummyAssistantProvider extends ChangeNotifier
+    implements AssistantProvider {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
 class DummyTtsProvider extends ChangeNotifier implements TtsProvider {
   @override
   Future<void> stop() async {}
@@ -42,6 +47,7 @@ class DummyTtsProvider extends ChangeNotifier implements TtsProvider {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
 class DummyUserProvider extends ChangeNotifier implements UserProvider {
   @override
   String get name => 'User';
@@ -50,7 +56,9 @@ class DummyUserProvider extends ChangeNotifier implements UserProvider {
 }
 
 void main() {
-  testWidgets('VoiceChatScreen Windows initialization test', (WidgetTester tester) async {
+  testWidgets('VoiceChatScreen Windows initialization test', (
+    WidgetTester tester,
+  ) async {
     // 確保測試環境辨識為 Windows
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
 
@@ -65,7 +73,9 @@ void main() {
         providers: [
           ChangeNotifierProvider<ChatService>.value(value: dummyChatService),
           ChangeNotifierProvider<SettingsProvider>.value(value: dummySettings),
-          ChangeNotifierProvider<AssistantProvider>.value(value: dummyAssistant),
+          ChangeNotifierProvider<AssistantProvider>.value(
+            value: dummyAssistant,
+          ),
           ChangeNotifierProvider<TtsProvider>.value(value: dummyTts),
           ChangeNotifierProvider<UserProvider>.value(value: dummyUser),
         ],
@@ -82,10 +92,10 @@ void main() {
 
     // 驗證是否成功載入畫面（非崩潰狀態）
     expect(find.byType(VoiceChatScreen), findsOneWidget);
-    
+
     // 處理 dispose 中剩餘的計時器 (拉長等待時間以確保完成)
     await tester.pump(const Duration(seconds: 1));
-    
+
     debugDefaultTargetPlatformOverride = null;
   });
 }

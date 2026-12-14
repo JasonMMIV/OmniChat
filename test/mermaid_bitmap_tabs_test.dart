@@ -35,7 +35,11 @@ Future<SettingsProvider> _loadedProvider() async {
   return sp;
 }
 
-Future<void> _pumpMd(WidgetTester tester, SettingsProvider sp, String text) async {
+Future<void> _pumpMd(
+  WidgetTester tester,
+  SettingsProvider sp,
+  String text,
+) async {
   await tester.pumpWidget(
     ChangeNotifierProvider.value(
       value: sp,
@@ -77,8 +81,11 @@ void main() {
     };
     actions.forEach((name, icon) {
       expect(tester.getSize(find.byIcon(icon)), const Size(18, 18));
-      final button = tester
-          .getSize(find.ancestor(of: find.byIcon(icon), matching: find.byType(InkWell)).first);
+      final button = tester.getSize(
+        find
+            .ancestor(of: find.byIcon(icon), matching: find.byType(InkWell))
+            .first,
+      );
       expect(button, const Size(38, 38), reason: '$name must stay 38x38');
     });
     // The bitmap image is the default tab (no live WebView, no browser button).

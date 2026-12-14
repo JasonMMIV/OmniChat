@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+
 import '../../../../l10n/app_localizations.dart';
 import '../search_service.dart';
 
@@ -24,15 +26,10 @@ class TinyfishSearchService extends SearchService<TinyfishOptions> {
     required TinyfishOptions serviceOptions,
   }) async {
     try {
-      final uri = Uri.https('api.search.tinyfish.ai', '/', {
-        'query': query,
-      });
+      final uri = Uri.https('api.search.tinyfish.ai', '/', {'query': query});
 
       final response = await http
-          .get(
-            uri,
-            headers: {'X-API-Key': serviceOptions.apiKey},
-          )
+          .get(uri, headers: {'X-API-Key': serviceOptions.apiKey})
           .timeout(Duration(milliseconds: commonOptions.timeout));
 
       if (response.statusCode != 200) {
@@ -42,16 +39,20 @@ class TinyfishSearchService extends SearchService<TinyfishOptions> {
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final rawResults = (data['results'] as List?) ?? const <dynamic>[];
 
-      final results = rawResults.take(commonOptions.resultSize).map((item) {
-        final m = (item as Map).cast<String, dynamic>();
-        return SearchResultItem(
-          title: (m['title'] ?? '').toString(),
-          url: (m['url'] ?? '').toString(),
-          text: (m['snippet'] ?? '').toString(),
-        );
-      }).where((item) {
-        return item.title.trim().isNotEmpty || item.url.trim().isNotEmpty;
-      }).toList();
+      final results = rawResults
+          .take(commonOptions.resultSize)
+          .map((item) {
+            final m = (item as Map).cast<String, dynamic>();
+            return SearchResultItem(
+              title: (m['title'] ?? '').toString(),
+              url: (m['url'] ?? '').toString(),
+              text: (m['snippet'] ?? '').toString(),
+            );
+          })
+          .where((item) {
+            return item.title.trim().isNotEmpty || item.url.trim().isNotEmpty;
+          })
+          .toList();
 
       return SearchResult(items: results);
     } catch (e) {

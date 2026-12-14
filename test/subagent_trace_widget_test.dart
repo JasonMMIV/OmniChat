@@ -178,22 +178,14 @@ void main() {
 
     test('resolves renamed built-in profile id to its edited display name', () {
       final profiles = SubagentProfiles.mergeWithBuiltIns(const [
-        SubagentProfile(
-          id: 'explore',
-          name: 'Code Explorer',
-          description: 'd',
-        ),
+        SubagentProfile(id: 'explore', name: 'Code Explorer', description: 'd'),
       ]);
 
-      final summary = formatSubagentTraceSummary(
-        l10n,
-        const <String, dynamic>{
-          'status': 'finished',
-          'profile': 'explore',
-          'steps': 1,
-        },
-        profiles: profiles,
-      );
+      final summary = formatSubagentTraceSummary(l10n, const <String, dynamic>{
+        'status': 'finished',
+        'profile': 'explore',
+        'steps': 1,
+      }, profiles: profiles);
 
       expect(summary, 'Code Explorer · 1 steps');
     });
@@ -218,22 +210,27 @@ void main() {
       expect(summary, 'Renamed Auditor');
     });
 
-    test('falls back to raw id when profile was deleted and keeps ad-hoc role', () {
-      final deleted = formatSubagentTraceSummary(
-        l10n,
-        const <String, dynamic>{'profile': 'deleted_profile', 'steps': 2},
-        profiles: SubagentProfiles.builtIns,
-      );
-      expect(deleted, 'deleted_profile · 2 steps');
+    test(
+      'falls back to raw id when profile was deleted and keeps ad-hoc role',
+      () {
+        final deleted = formatSubagentTraceSummary(
+          l10n,
+          const <String, dynamic>{'profile': 'deleted_profile', 'steps': 2},
+          profiles: SubagentProfiles.builtIns,
+        );
+        expect(deleted, 'deleted_profile · 2 steps');
 
-      final adHoc = formatSubagentTraceSummary(
-        l10n,
-        const <String, dynamic>{'steps': 1},
-        profiles: SubagentProfiles.builtIns,
-        arguments: const <String, dynamic>{'role': 'Security Auditor\nLine 2'},
-      );
-      expect(adHoc, 'Security Auditor · 1 steps');
-    });
+        final adHoc = formatSubagentTraceSummary(
+          l10n,
+          const <String, dynamic>{'steps': 1},
+          profiles: SubagentProfiles.builtIns,
+          arguments: const <String, dynamic>{
+            'role': 'Security Auditor\nLine 2',
+          },
+        );
+        expect(adHoc, 'Security Auditor · 1 steps');
+      },
+    );
   });
 
   group('spawn_subagent tool card widget', () {
@@ -281,7 +278,10 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Renamed Auditor · 3 steps · 6 calls'), findsOneWidget);
+        expect(
+          find.text('Renamed Auditor · 3 steps · 6 calls'),
+          findsOneWidget,
+        );
         expect(find.textContaining('old_helper_name'), findsNothing);
 
         // Renaming the profile in SettingsProvider updates the card immediately.

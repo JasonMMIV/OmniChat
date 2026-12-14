@@ -70,10 +70,7 @@ void main() {
       expect(apiMessages[0]['content'], protocolRelative);
       expect(apiMessages[1]['content'], localInTool);
       // Real user images still work.
-      expect(
-        apiMessages[2]['content'],
-        contains('data:image/png;base64,'),
-      );
+      expect(apiMessages[2]['content'], contains('data:image/png;base64,'));
       expect(apiMessages[2]['content'], isNot(contains(file.path)));
       // Structured multimodal content is left as-is.
       expect(identical(apiMessages[3]['content'], structured), isTrue);

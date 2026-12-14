@@ -82,9 +82,10 @@ void main() {
   });
 
   test('multi-line code blocks occupy real vertical space across pages', () {
-    final codeLines = List<String>.generate(60, (i) => 'code line $i').join(
-      '\n',
-    );
+    final codeLines = List<String>.generate(
+      60,
+      (i) => 'code line $i',
+    ).join('\n');
     final bytes = MarkdownPdfConverter.convert('```\n$codeLines\n```');
     final document = PdfDocument(inputBytes: bytes);
     addTearDown(document.dispose);

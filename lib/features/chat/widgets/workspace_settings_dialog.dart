@@ -65,9 +65,7 @@ Future<void> showDefaultWorkspaceDirectoryDialog(BuildContext context) async {
         // The sheet only rounds its top corners (bottom-sheet styling); clip
         // the centered dialog to the same radius so all four corners match.
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: child,
@@ -103,9 +101,7 @@ Future<WorkspaceConfig?> showConversationWorkspaceModeSheet(
       context: context,
       builder: (_) => Dialog(
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(22),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: _WorkspaceModeSheet(

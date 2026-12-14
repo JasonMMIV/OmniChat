@@ -37,8 +37,9 @@ Future<HttpServer> _startServer(
     await server.close(force: true);
   });
   server.listen((request) async {
-    final body = jsonDecode(await utf8.decoder.bind(request).join())
-        as Map<String, dynamic>;
+    final body = jsonDecode(
+      await utf8.decoder.bind(request).join(),
+    ) as Map<String, dynamic>;
     onRequest(request.uri, body);
     request.response.statusCode = HttpStatus.ok;
     request.response.headers.contentType = ContentType.json;
@@ -102,9 +103,8 @@ void main() {
       });
 
       await ChatApiService.sendMessageStream(
-        config: _openRouterConfig(
-          modelId: 'deepseek/deepseek-chat',
-        ).copyWith(baseUrl: _baseUrl(server)),
+        config: _openRouterConfig(modelId: 'deepseek/deepseek-chat')
+            .copyWith(baseUrl: _baseUrl(server)),
         modelId: 'deepseek/deepseek-chat',
         messages: const <Map<String, dynamic>>[
           {'role': 'user', 'content': 'latest AI news'},
@@ -122,27 +122,29 @@ void main() {
       );
     });
 
-    test('Chat Completions request leaves plugins absent when disabled',
-        () async {
-      Map<String, dynamic>? receivedBody;
-      final server = await _startServer((uri, body) {
-        receivedBody = body;
-      });
+    test(
+      'Chat Completions request leaves plugins absent when disabled',
+      () async {
+        Map<String, dynamic>? receivedBody;
+        final server = await _startServer((uri, body) {
+          receivedBody = body;
+        });
 
-      await ChatApiService.sendMessageStream(
-        config: _openRouterConfig(
+        await ChatApiService.sendMessageStream(
+          config: _openRouterConfig(
+            modelId: 'deepseek/deepseek-chat',
+            searchEnabled: false,
+          ).copyWith(baseUrl: _baseUrl(server)),
           modelId: 'deepseek/deepseek-chat',
-          searchEnabled: false,
-        ).copyWith(baseUrl: _baseUrl(server)),
-        modelId: 'deepseek/deepseek-chat',
-        messages: const <Map<String, dynamic>>[
-          {'role': 'user', 'content': 'latest AI news'},
-        ],
-        stream: false,
-      ).toList();
+          messages: const <Map<String, dynamic>>[
+            {'role': 'user', 'content': 'latest AI news'},
+          ],
+          stream: false,
+        ).toList();
 
-      expect(receivedBody, isNotNull);
-      expect(receivedBody!.containsKey('plugins'), isFalse);
-    });
+        expect(receivedBody, isNotNull);
+        expect(receivedBody!.containsKey('plugins'), isFalse);
+      },
+    );
   });
 }

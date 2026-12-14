@@ -138,7 +138,11 @@ class MemoryEntry {
         MemoryStatus.active,
       ),
       content: content,
-      source: _enumByName(MemorySource.values, json['source'], MemorySource.manual),
+      source: _enumByName(
+        MemorySource.values,
+        json['source'],
+        MemorySource.manual,
+      ),
       createdAt: createdAt,
       updatedAt: updatedAt,
     );
@@ -150,7 +154,11 @@ class MemoryEntry {
     return DateTime.fromMicrosecondsSinceEpoch(micros);
   }
 
-  static T _enumByName<T extends Enum>(List<T> values, Object? raw, T fallback) {
+  static T _enumByName<T extends Enum>(
+    List<T> values,
+    Object? raw,
+    T fallback,
+  ) {
     final name = (raw ?? '').toString().trim().toLowerCase();
     for (final v in values) {
       if (v.name.toLowerCase() == name) return v;

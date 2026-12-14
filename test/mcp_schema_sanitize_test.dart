@@ -15,10 +15,7 @@ Map<String, dynamic> _chromeDevToolsClickSchema() => <String, dynamic>{
       'description': 'Targets a specific page by ID.',
     },
     'uid': <String, dynamic>{'type': 'string'},
-    'dblClick': <String, dynamic>{
-      'type': 'boolean',
-      'default': false,
-    },
+    'dblClick': <String, dynamic>{'type': 'boolean', 'default': false},
     'includeSnapshot': <String, dynamic>{
       'anyOf': <dynamic>[
         <String, dynamic>{'type': 'null'},
@@ -57,14 +54,18 @@ Map<String, Map<String, dynamic>> _chromeDevToolsSnapshot() =>
             ],
           },
           'isolatedContext': <String, dynamic>{'type': 'string'},
-          'timeout': <String, dynamic>{'type': <String>['integer', 'null']},
+          'timeout': <String, dynamic>{
+            'type': <String>['integer', 'null'],
+          },
         },
         'required': <String>['url'],
       },
       'fill_form': <String, dynamic>{
         'type': 'object',
         'properties': <String, dynamic>{
-          'pageId': <String, dynamic>{'type': <String>['number', 'null']},
+          'pageId': <String, dynamic>{
+            'type': <String>['number', 'null'],
+          },
           'includeSnapshot': <String, dynamic>{
             'oneOf': <dynamic>[
               <String, dynamic>{'type': 'null'},
@@ -88,8 +89,12 @@ Map<String, Map<String, dynamic>> _chromeDevToolsSnapshot() =>
       'take_screenshot': <String, dynamic>{
         'type': 'object',
         'properties': <String, dynamic>{
-          'pageId': <String, dynamic>{'type': <String>['number', 'null']},
-          'format': <String, dynamic>{'enum': <String>['png', 'jpeg', 'webp']},
+          'pageId': <String, dynamic>{
+            'type': <String>['number', 'null'],
+          },
+          'format': <String, dynamic>{
+            'enum': <String>['png', 'jpeg', 'webp'],
+          },
           'fullPage': <String, dynamic>{
             'anyOf': <dynamic>[
               <String, dynamic>{'type': 'null'},
@@ -129,11 +134,16 @@ void main() {
         ProviderKind.google,
       ]) {
         for (final entry in _chromeDevToolsSnapshot().entries) {
-          final sanitized = ToolHandlerService.sanitizeToolParametersForProvider(
-            entry.value,
-            kind,
+          final sanitized =
+              ToolHandlerService.sanitizeToolParametersForProvider(
+                entry.value,
+                kind,
+              );
+          expect(
+            sanitized['type'],
+            'object',
+            reason: '${kind.name}/${entry.key}',
           );
-          expect(sanitized['type'], 'object', reason: '${kind.name}/${entry.key}');
           _expectNoNullTypes(sanitized, kind);
         }
       }

@@ -54,9 +54,8 @@ class ConversationRows extends Table {
   IntColumn get lastSummarizedMessageCount => integer()
       .named('last_summarized_message_count')
       .withDefault(const Constant(0))();
-  TextColumn get mcpServerIdsJson => text()
-      .named('mcp_server_ids_json')
-      .withDefault(const Constant('[]'))();
+  TextColumn get mcpServerIdsJson =>
+      text().named('mcp_server_ids_json').withDefault(const Constant('[]'))();
   TextColumn get versionSelectionsJson => text()
       .named('version_selections_json')
       .withDefault(const Constant('{}'))();
@@ -108,7 +107,8 @@ class MessageRows extends Table {
   TextColumn get reasoningSegmentsJson =>
       text().named('reasoning_segments_json').nullable()();
   TextColumn get groupId => text().named('group_id').nullable()();
-  IntColumn get version => integer().named('version').withDefault(const Constant(0))();
+  IntColumn get version =>
+      integer().named('version').withDefault(const Constant(0))();
   TextColumn get aiTeamProposalsJson =>
       text().named('ai_team_proposals_json').nullable()();
   IntColumn get processStartedAtMs =>
@@ -143,8 +143,7 @@ class MessageParts extends Table {
   @override
   String get tableName => 'message_parts';
 
-  IntColumn get partId =>
-      integer().named('part_id').autoIncrement()();
+  IntColumn get partId => integer().named('part_id').autoIncrement()();
   TextColumn get messageId => text()
       .named('message_id')
       .references(MessageRows, #id, onDelete: KeyAction.cascade)();
@@ -154,11 +153,9 @@ class MessageParts extends Table {
   TextColumn get toolName => text().named('tool_name').nullable()();
   TextColumn get argumentsJson => text().named('arguments_json').nullable()();
   TextColumn get content => text().named('content').nullable()();
-  TextColumn get status => text()
-      .named('status')
-      .withDefault(const Constant('pending'))();
-  TextColumn get approvalState =>
-      text().named('approval_state').nullable()();
+  TextColumn get status =>
+      text().named('status').withDefault(const Constant('pending'))();
+  TextColumn get approvalState => text().named('approval_state').nullable()();
   TextColumn get metadataJson => text().named('metadata_json').nullable()();
   IntColumn get createdAtMs => integer().named('created_at')();
   IntColumn get updatedAtMs => integer().named('updated_at')();
@@ -218,11 +215,9 @@ class ConversationWorkspaceBindings extends Table {
   @override
   String get tableName => 'conversation_workspace_bindings';
 
-  TextColumn get conversationId => text().named('conversation_id').references(
-        ConversationRows,
-        #id,
-        onDelete: KeyAction.cascade,
-      )();
+  TextColumn get conversationId => text()
+      .named('conversation_id')
+      .references(ConversationRows, #id, onDelete: KeyAction.cascade)();
   TextColumn get configJson => text().named('config_json')();
   IntColumn get updatedAtMs => integer().named('updated_at')();
 
@@ -244,11 +239,9 @@ class ContextCheckpointRows extends Table {
   String get tableName => 'context_checkpoints';
 
   TextColumn get id => text().named('id')();
-  TextColumn get conversationId => text().named('conversation_id').references(
-        ConversationRows,
-        #id,
-        onDelete: KeyAction.cascade,
-      )();
+  TextColumn get conversationId => text()
+      .named('conversation_id')
+      .references(ConversationRows, #id, onDelete: KeyAction.cascade)();
   TextColumn get summary => text().named('summary')();
   TextColumn get originalSummary => text().named('original_summary')();
   TextColumn get sourceStartGroupId => text().named('source_start_group_id')();
@@ -264,9 +257,8 @@ class ContextCheckpointRows extends Table {
       integer().named('source_tokens').withDefault(const Constant(0))();
   IntColumn get summaryTokens =>
       integer().named('summary_tokens').withDefault(const Constant(0))();
-  TextColumn get status => text()
-      .named('status')
-      .withDefault(const Constant('active'))();
+  TextColumn get status =>
+      text().named('status').withDefault(const Constant('active'))();
   TextColumn get supersedesId => text().named('supersedes_id').nullable()();
   TextColumn get supersedeReason =>
       text().named('supersede_reason').nullable()();
@@ -305,8 +297,7 @@ class LegacyQuarantine extends Table {
   TextColumn get sourceBox => text().named('source_box')();
   TextColumn get sourceKey => text().named('source_key').nullable()();
   TextColumn get payloadJson => text().named('payload_json').nullable()();
-  TextColumn get payloadSha256 =>
-      text().named('payload_sha256').nullable()();
+  TextColumn get payloadSha256 => text().named('payload_sha256').nullable()();
   TextColumn get error => text().named('error')();
   IntColumn get createdAtMs => integer().named('created_at')();
 }
@@ -332,35 +323,34 @@ class AppDatabase extends _$AppDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (m) async {
-          await m.createAll();
-        },
-        // Live connections never migrate. The DatabaseInstallationGate applies
-        // published version steps against a working copy before publishing.
-        onUpgrade: (m, from, to) async {
-          throw ChatSchemaAdmissionException(
-            'Implicit schema upgrade from $from to $to refused; '
-            'run the installation gate first.',
-            userVersion: from,
-          );
-        },
-        // Downgrades are rejected by beforeOpen (and by the installation gate)
-        // without deleting or recreating anything.
-        beforeOpen: (details) async {
-          await customStatement('PRAGMA foreign_keys = ON');
-          if (details.wasCreated) return;
-          final versionRow =
-              await customSelect('PRAGMA user_version').getSingle();
-          final version = versionRow.data.values.first as int?;
-          if (version != currentChatSchemaVersion) {
-            throw ChatSchemaAdmissionException(
-              'Live connection refused schema $version; '
-              'expected $currentChatSchemaVersion.',
-              userVersion: version,
-            );
-          }
-        },
+    onCreate: (m) async {
+      await m.createAll();
+    },
+    // Live connections never migrate. The DatabaseInstallationGate applies
+    // published version steps against a working copy before publishing.
+    onUpgrade: (m, from, to) async {
+      throw ChatSchemaAdmissionException(
+        'Implicit schema upgrade from $from to $to refused; '
+        'run the installation gate first.',
+        userVersion: from,
       );
+    },
+    // Downgrades are rejected by beforeOpen (and by the installation gate)
+    // without deleting or recreating anything.
+    beforeOpen: (details) async {
+      await customStatement('PRAGMA foreign_keys = ON');
+      if (details.wasCreated) return;
+      final versionRow = await customSelect('PRAGMA user_version').getSingle();
+      final version = versionRow.data.values.first as int?;
+      if (version != currentChatSchemaVersion) {
+        throw ChatSchemaAdmissionException(
+          'Live connection refused schema $version; '
+          'expected $currentChatSchemaVersion.',
+          userVersion: version,
+        );
+      }
+    },
+  );
 
   /// Opens the chat database. [background] keeps SQLite work off the Flutter
   /// UI isolate in the app; tests may use the foreground executor.
@@ -377,11 +367,7 @@ class AppDatabase extends _$AppDatabase {
             setup: setup,
             logStatements: logStatements,
           )
-        : NativeDatabase(
-            file,
-            setup: setup,
-            logStatements: logStatements,
-          );
+        : NativeDatabase(file, setup: setup, logStatements: logStatements);
     return AppDatabase(executor);
   }
 
@@ -398,9 +384,7 @@ class AppDatabase extends _$AppDatabase {
       db.execute('PRAGMA journal_mode = WAL');
       db.execute('PRAGMA foreign_keys = ON');
       db.execute('PRAGMA busy_timeout = 5000');
-      db.execute(
-        'PRAGMA synchronous = ${synchronousFull ? 'FULL' : 'NORMAL'}',
-      );
+      db.execute('PRAGMA synchronous = ${synchronousFull ? 'FULL' : 'NORMAL'}');
     };
   }
 
@@ -465,8 +449,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<void> _verifyIntegrity(int version) async {
-    final integrity =
-        await customSelect('PRAGMA integrity_check').getSingle();
+    final integrity = await customSelect('PRAGMA integrity_check').getSingle();
     final integrityResult = integrity.data.values.first?.toString();
     if (integrityResult != 'ok') {
       throw ChatSchemaAdmissionException(

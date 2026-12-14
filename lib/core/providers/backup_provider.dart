@@ -25,9 +25,9 @@ class BackupProvider extends ChangeNotifier {
     WebDavConfig? initialConfig,
     DropboxConfig? initialDropboxConfig,
     this.onRestored,
-  })  : _dataSync = DataSync(chatService: chatService),
-        _cfg = initialConfig ?? const WebDavConfig(),
-        _dropboxCfg = initialDropboxConfig ?? const DropboxConfig();
+  }) : _dataSync = DataSync(chatService: chatService),
+       _cfg = initialConfig ?? const WebDavConfig(),
+       _dropboxCfg = initialDropboxConfig ?? const DropboxConfig();
 
   WebDavConfig get config => _cfg;
   DropboxConfig get dropboxConfig => _dropboxCfg;
@@ -45,50 +45,62 @@ class BackupProvider extends ChangeNotifier {
   }
 
   Future<void> test() async {
-    _busy = true; _message = null; notifyListeners();
+    _busy = true;
+    _message = null;
+    notifyListeners();
     try {
       await _dataSync.testWebdav(_cfg);
       _message = 'OK';
     } catch (e) {
       _message = e.toString();
     } finally {
-      _busy = false; notifyListeners();
+      _busy = false;
+      notifyListeners();
     }
   }
 
   Future<void> testDropbox(DropboxConfig cfg) async {
-    _busy = true; _message = null; notifyListeners();
+    _busy = true;
+    _message = null;
+    notifyListeners();
     try {
       await _dataSync.testDropbox(cfg);
       _message = 'OK';
     } catch (e) {
       _message = e.toString();
     } finally {
-      _busy = false; notifyListeners();
+      _busy = false;
+      notifyListeners();
     }
   }
 
   Future<void> backup() async {
-    _busy = true; _message = null; notifyListeners();
+    _busy = true;
+    _message = null;
+    notifyListeners();
     try {
       await _dataSync.backupToWebDav(_cfg);
       _message = 'Backup uploaded';
     } catch (e) {
       _message = e.toString();
     } finally {
-      _busy = false; notifyListeners();
+      _busy = false;
+      notifyListeners();
     }
   }
 
   Future<void> backupDropbox(DropboxConfig cfg) async {
-    _busy = true; _message = null; notifyListeners();
+    _busy = true;
+    _message = null;
+    notifyListeners();
     try {
       final uploadedPath = await _dataSync.backupToDropbox(cfg);
       _message = 'OK:$uploadedPath';
     } catch (e) {
       _message = e.toString();
     } finally {
-      _busy = false; notifyListeners();
+      _busy = false;
+      notifyListeners();
     }
   }
 
@@ -113,26 +125,47 @@ class BackupProvider extends ChangeNotifier {
     return 'Restored';
   }
 
-  Future<ChatRestoreResult?> restoreFromItem(BackupFileItem item, {RestoreMode mode = RestoreMode.overwrite}) async {
-    _busy = true; _message = null; notifyListeners();
+  Future<ChatRestoreResult?> restoreFromItem(
+    BackupFileItem item, {
+    RestoreMode mode = RestoreMode.overwrite,
+  }) async {
+    _busy = true;
+    _message = null;
+    notifyListeners();
     try {
       final result = await _dataSync.restoreFromWebDav(_cfg, item, mode: mode);
       if (result != null) await _notifyRestored();
       _message = _restoreMessage(result);
       return result;
-    } catch (e) { _message = e.toString(); return null; }
-    finally { _busy = false; notifyListeners(); }
+    } catch (e) {
+      _message = e.toString();
+      return null;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
   }
 
-  Future<ChatRestoreResult?> restoreDropboxFromItem(DropboxConfig cfg, BackupFileItem item, {RestoreMode mode = RestoreMode.overwrite}) async {
-    _busy = true; _message = null; notifyListeners();
+  Future<ChatRestoreResult?> restoreDropboxFromItem(
+    DropboxConfig cfg,
+    BackupFileItem item, {
+    RestoreMode mode = RestoreMode.overwrite,
+  }) async {
+    _busy = true;
+    _message = null;
+    notifyListeners();
     try {
       final result = await _dataSync.restoreFromDropbox(cfg, item, mode: mode);
       if (result != null) await _notifyRestored();
       _message = _restoreMessage(result);
       return result;
-    } catch (e) { _message = e.toString(); return null; }
-    finally { _busy = false; notifyListeners(); }
+    } catch (e) {
+      _message = e.toString();
+      return null;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
   }
 
   Future<List<BackupFileItem>> listRemote() async {
@@ -148,23 +181,38 @@ class BackupProvider extends ChangeNotifier {
     return _dataSync.listBackupFiles(_cfg);
   }
 
-  Future<List<BackupFileItem>> deleteAndReloadDropbox(DropboxConfig cfg, BackupFileItem item) async {
+  Future<List<BackupFileItem>> deleteAndReloadDropbox(
+    DropboxConfig cfg,
+    BackupFileItem item,
+  ) async {
     await _dataSync.deleteDropboxBackupFile(cfg, item);
     return _dataSync.listDropboxBackupFiles(cfg);
   }
 
   Future<File> exportToFile() => _dataSync.exportToFile(_cfg);
 
-  Future<ChatRestoreResult?> restoreFromLocalFile(File file, {RestoreMode mode = RestoreMode.overwrite}) async {
-    _busy = true; _message = null; notifyListeners();
+  Future<ChatRestoreResult?> restoreFromLocalFile(
+    File file, {
+    RestoreMode mode = RestoreMode.overwrite,
+  }) async {
+    _busy = true;
+    _message = null;
+    notifyListeners();
     try {
-      final result = await _dataSync.restoreFromLocalFile(file, _cfg, mode: mode);
+      final result = await _dataSync.restoreFromLocalFile(
+        file,
+        _cfg,
+        mode: mode,
+      );
       if (result != null) await _notifyRestored();
       _message = _restoreMessage(result);
       return result;
-    } catch (e) { _message = e.toString(); return null; }
-    finally { _busy = false; notifyListeners(); }
+    } catch (e) {
+      _message = e.toString();
+      return null;
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
   }
 }
-
-

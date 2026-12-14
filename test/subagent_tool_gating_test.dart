@@ -132,8 +132,8 @@ void main() {
       final defs = ToolHandlerService.buildSubagentToolDefinitions(
         _SubagentSettings(maxConcurrency: 2),
       );
-      final description =
-          (defs.single['function'] as Map)['description'].toString();
+      final description = (defs.single['function'] as Map)['description']
+          .toString();
       expect(description, contains('up to 2 independent'));
       expect(description, isNot(contains('Helpers run one at a time')));
     });
@@ -161,7 +161,10 @@ void main() {
       final fn = descriptions.single['function'] as Map;
       final desc = fn['description'].toString();
       expect(desc, contains('custom_helper'));
-      expect(desc, contains('pure_auditor (Pure Auditor, read-only, no tools)'));
+      expect(
+        desc,
+        contains('pure_auditor (Pure Auditor, read-only, no tools)'),
+      );
     });
 
     test('the model cannot override provider/model through the schema', () {
@@ -189,7 +192,10 @@ void main() {
       expect((properties['read_only'] as Map)['type'], 'boolean');
       expect((properties['allowed_tools'] as Map)['type'], 'array');
       expect(fn['description'].toString(), contains('Custom ad-hoc subagent'));
-      expect(fn['description'].toString(), isNot(contains('base for custom roles')));
+      expect(
+        fn['description'].toString(),
+        isNot(contains('base for custom roles')),
+      );
       final roleDesc = (properties['role'] as Map)['description'].toString();
       expect(roleDesc, contains('security auditor'));
       expect(roleDesc, isNot(contains('"code reviewer"')));
@@ -288,67 +294,67 @@ void main() {
       expect((jsonDecode(result) as Map)['error'], 'tool_not_allowed');
     });
 
-    testWidgets('distinguishes read_only_subagent vs tool_not_allowed and custom ad-hoc message', (
-      tester,
-    ) async {
-      final service = await _buildService(tester);
-      const roListProfile = SubagentProfile(
-        id: 'ro-list',
-        name: 'RO List',
-        description: 'd',
-        readOnly: true,
-        allowedTools: {'file_read'},
-      );
-      final presetHandler = service.buildToolCallHandler(
-        _SubagentSettings(),
-        null,
-        subagentContext: const SubagentLaunchConfig(
-          providerKey: 'p',
-          modelId: 'm',
-          tools: <Map<String, dynamic>>[],
-          profile: roListProfile,
-          depth: 1,
-        ),
-      )!;
+    testWidgets(
+      'distinguishes read_only_subagent vs tool_not_allowed and custom ad-hoc message',
+      (tester) async {
+        final service = await _buildService(tester);
+        const roListProfile = SubagentProfile(
+          id: 'ro-list',
+          name: 'RO List',
+          description: 'd',
+          readOnly: true,
+          allowedTools: {'file_read'},
+        );
+        final presetHandler = service.buildToolCallHandler(
+          _SubagentSettings(),
+          null,
+          subagentContext: const SubagentLaunchConfig(
+            providerKey: 'p',
+            modelId: 'm',
+            tools: <Map<String, dynamic>>[],
+            profile: roListProfile,
+            depth: 1,
+          ),
+        )!;
 
-      final writeBlocked =
-          jsonDecode(
-            await presetHandler('file_write', {'path': 'a.txt', 'content': 'x'}),
-          ) as Map;
-      expect(writeBlocked['error'], 'read_only_subagent');
+        final writeBlocked = jsonDecode(
+          await presetHandler('file_write', {'path': 'a.txt', 'content': 'x'}),
+        ) as Map;
+        expect(writeBlocked['error'], 'read_only_subagent');
 
-      final nonWriteBlocked =
-          jsonDecode(await presetHandler('web_fetch', {'url': 'https://a'}))
-              as Map;
-      expect(nonWriteBlocked['error'], 'tool_not_allowed');
+        final nonWriteBlocked = jsonDecode(
+          await presetHandler('web_fetch', {'url': 'https://a'}),
+        ) as Map;
+        expect(nonWriteBlocked['error'], 'tool_not_allowed');
 
-      const adHocProfile = SubagentProfile(
-        id: '',
-        name: '',
-        description: '',
-        allowedTools: {'file_read'},
-      );
-      final adHocHandler = service.buildToolCallHandler(
-        _SubagentSettings(),
-        null,
-        subagentContext: const SubagentLaunchConfig(
-          providerKey: 'p',
-          modelId: 'm',
-          tools: <Map<String, dynamic>>[],
-          profile: adHocProfile,
-          depth: 1,
-        ),
-      )!;
+        const adHocProfile = SubagentProfile(
+          id: '',
+          name: '',
+          description: '',
+          allowedTools: {'file_read'},
+        );
+        final adHocHandler = service.buildToolCallHandler(
+          _SubagentSettings(),
+          null,
+          subagentContext: const SubagentLaunchConfig(
+            providerKey: 'p',
+            modelId: 'm',
+            tools: <Map<String, dynamic>>[],
+            profile: adHocProfile,
+            depth: 1,
+          ),
+        )!;
 
-      final adHocBlocked =
-          jsonDecode(await adHocHandler('web_fetch', {'url': 'https://a'}))
-              as Map;
-      expect(adHocBlocked['error'], 'tool_not_allowed');
-      expect(
-        adHocBlocked['message'],
-        'This custom subagent does not permit "web_fetch".',
-      );
-    });
+        final adHocBlocked = jsonDecode(
+          await adHocHandler('web_fetch', {'url': 'https://a'}),
+        ) as Map;
+        expect(adHocBlocked['error'], 'tool_not_allowed');
+        expect(
+          adHocBlocked['message'],
+          'This custom subagent does not permit "web_fetch".',
+        );
+      },
+    );
 
     testWidgets('the parent launch has no profile and is not restricted', (
       tester,
@@ -558,7 +564,9 @@ void main() {
       final service = await _buildService(tester);
       expect(
         service.canSubagentToolCallRunConcurrently(
-          call({'allowed_tools': <String>['file_read']}),
+          call({
+            'allowed_tools': <String>['file_read'],
+          }),
           settings: _SubagentSettings(),
           launch: launch,
         ),
@@ -573,7 +581,9 @@ void main() {
       final settings = _SubagentSettings(maxConcurrency: 3);
       expect(
         service.canSubagentToolCallRunConcurrently(
-          call({'allowed_tools': <String>['file_read']}),
+          call({
+            'allowed_tools': <String>['file_read'],
+          }),
           settings: settings,
           launch: launch,
         ),
@@ -589,36 +599,39 @@ void main() {
       );
     });
 
-    testWidgets('a writer, an unknown tool or malformed allowlist stays serial', (
-      tester,
-    ) async {
-      final service = await _buildService(tester);
-      final settings = _SubagentSettings(maxConcurrency: 3);
-      expect(
-        service.canSubagentToolCallRunConcurrently(
-          call({'allowed_tools': <String>['file_write']}),
-          settings: settings,
-          launch: launch,
-        ),
-        isFalse,
-      );
-      expect(
-        service.canSubagentToolCallRunConcurrently(
-          call({'allowed_tools': 'file_read'}),
-          settings: settings,
-          launch: launch,
-        ),
-        isFalse,
-      );
-      expect(
-        service.canSubagentToolCallRunConcurrently(
-          call({'agent': 'missing'}),
-          settings: settings,
-          launch: launch,
-        ),
-        isFalse,
-      );
-    });
+    testWidgets(
+      'a writer, an unknown tool or malformed allowlist stays serial',
+      (tester) async {
+        final service = await _buildService(tester);
+        final settings = _SubagentSettings(maxConcurrency: 3);
+        expect(
+          service.canSubagentToolCallRunConcurrently(
+            call({
+              'allowed_tools': <String>['file_write'],
+            }),
+            settings: settings,
+            launch: launch,
+          ),
+          isFalse,
+        );
+        expect(
+          service.canSubagentToolCallRunConcurrently(
+            call({'allowed_tools': 'file_read'}),
+            settings: settings,
+            launch: launch,
+          ),
+          isFalse,
+        );
+        expect(
+          service.canSubagentToolCallRunConcurrently(
+            call({'agent': 'missing'}),
+            settings: settings,
+            launch: launch,
+          ),
+          isFalse,
+        );
+      },
+    );
 
     testWidgets('a resumed session allowlist decides the verdict', (
       tester,

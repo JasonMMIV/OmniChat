@@ -29,11 +29,7 @@ void main() {
     String state = 'complete_clean',
   }) async {
     await files.deleteFamily(file);
-    final db = AppDatabase.open(
-      file,
-      background: false,
-      synchronousFull: true,
-    );
+    final db = AppDatabase.open(file, background: false, synchronousFull: true);
     try {
       await db.verifyHealthy();
       await ChatRepository(db).putMigrationMeta(<String, String>{
@@ -191,114 +187,119 @@ void main() {
     expect(await files.database.exists(), isTrue);
     expect(await files.migrating.exists(), isTrue);
     expect(await files.publishIntent.exists(), isTrue);
-    expect(
-      (await probeDatabase(files.database)).databaseId,
-      'unrelated-db',
-    );
+    expect((await probeDatabase(files.database)).databaseId, 'unrelated-db');
   });
 
-  test('recovery removes the temp when the target already carries the publish id',
-      () async {
-    await createDatabase(
-      files.database,
-      databaseId: 'new-db',
-      publishId: 'new-publish',
-    );
-    await createDatabase(
-      files.migrating,
-      databaseId: 'new-db',
-      publishId: 'new-publish',
-    );
-    await writeIntent(
-      publishId: 'new-publish',
-      tempDatabaseId: 'new-db',
-      previousDatabaseId: 'old-db',
-    );
+  test(
+    'recovery removes the temp when the target already carries the publish id',
+    () async {
+      await createDatabase(
+        files.database,
+        databaseId: 'new-db',
+        publishId: 'new-publish',
+      );
+      await createDatabase(
+        files.migrating,
+        databaseId: 'new-db',
+        publishId: 'new-publish',
+      );
+      await writeIntent(
+        publishId: 'new-publish',
+        tempDatabaseId: 'new-db',
+        previousDatabaseId: 'old-db',
+      );
 
-    final publisher = DatabaseFamilyPublisher(files, appVersion: 'test');
-    final recovery = await publisher.recoverIfNeeded();
-    expect(recovery.resolved, isTrue, reason: recovery.message);
-    expect(await files.migrating.exists(), isFalse);
-    expect(await files.publishIntent.exists(), isFalse);
-    expect(await files.database.exists(), isTrue);
-  });
+      final publisher = DatabaseFamilyPublisher(files, appVersion: 'test');
+      final recovery = await publisher.recoverIfNeeded();
+      expect(recovery.resolved, isTrue, reason: recovery.message);
+      expect(await files.migrating.exists(), isFalse);
+      expect(await files.publishIntent.exists(), isFalse);
+      expect(await files.database.exists(), isTrue);
+    },
+  );
 
-  test('publishing over a corrupt target quarantines it and completes',
-      () async {
-    await files.database.writeAsBytes(List<int>.filled(128, 9));
-    await createDatabase(
-      files.migrating,
-      databaseId: 'new-db',
-      publishId: 'new-publish',
-    );
+  test(
+    'publishing over a corrupt target quarantines it and completes',
+    () async {
+      await files.database.writeAsBytes(List<int>.filled(128, 9));
+      await createDatabase(
+        files.migrating,
+        databaseId: 'new-db',
+        publishId: 'new-publish',
+      );
 
-    final publisher = DatabaseFamilyPublisher(files, appVersion: 'test');
-    final outcome = await publisher.publish(
-      temp: files.migrating,
-      operation: 'migrate',
-    );
+      final publisher = DatabaseFamilyPublisher(files, appVersion: 'test');
+      final outcome = await publisher.publish(
+        temp: files.migrating,
+        operation: 'migrate',
+      );
 
-    expect(outcome.success, isTrue, reason: outcome.error);
-    expect((await probeDatabase(files.database)).databaseId, 'new-db');
-    expect(await files.previous.exists(), isFalse);
-    final quarantined = await directory
-        .list()
-        .where((entry) => entry.path.contains('.corrupt-'))
-        .toList();
-    expect(quarantined, isNotEmpty);
-  });
+      expect(outcome.success, isTrue, reason: outcome.error);
+      expect((await probeDatabase(files.database)).databaseId, 'new-db');
+      expect(await files.previous.exists(), isFalse);
+      final quarantined = await directory
+          .list()
+          .where((entry) => entry.path.contains('.corrupt-'))
+          .toList();
+      expect(quarantined, isNotEmpty);
+    },
+  );
 
-  test('publishing never attaches orphan target sidecars to the new database',
-      () async {
-    await files.wal.writeAsBytes(List<int>.filled(64, 7));
-    await files.shm.writeAsBytes(List<int>.filled(64, 7));
-    await createDatabase(
-      files.migrating,
-      databaseId: 'new-db',
-      publishId: 'new-publish',
-    );
+  test(
+    'publishing never attaches orphan target sidecars to the new database',
+    () async {
+      await files.wal.writeAsBytes(List<int>.filled(64, 7));
+      await files.shm.writeAsBytes(List<int>.filled(64, 7));
+      await createDatabase(
+        files.migrating,
+        databaseId: 'new-db',
+        publishId: 'new-publish',
+      );
 
-    final publisher = DatabaseFamilyPublisher(files, appVersion: 'test');
-    final outcome = await publisher.publish(
-      temp: files.migrating,
-      operation: 'migrate',
-    );
+      final publisher = DatabaseFamilyPublisher(files, appVersion: 'test');
+      final outcome = await publisher.publish(
+        temp: files.migrating,
+        operation: 'migrate',
+      );
 
-    expect(outcome.success, isTrue, reason: outcome.error);
-    expect(await files.wal.exists(), isFalse);
-    expect(await files.shm.exists(), isFalse);
-    expect((await probeDatabase(files.database)).databaseId, 'new-db');
-    final quarantined = await directory
-        .list()
-        .where((entry) => entry.path.contains('.orphan-'))
-        .toList();
-    expect(quarantined, isNotEmpty);
-  });
+      expect(outcome.success, isTrue, reason: outcome.error);
+      expect(await files.wal.exists(), isFalse);
+      expect(await files.shm.exists(), isFalse);
+      expect((await probeDatabase(files.database)).databaseId, 'new-db');
+      final quarantined = await directory
+          .list()
+          .where((entry) => entry.path.contains('.orphan-'))
+          .toList();
+      expect(quarantined, isNotEmpty);
+    },
+  );
 
-  test('recovery does not restore a .previous that no longer matches',
-      () async {
-    await createDatabase(
-      files.previous,
-      databaseId: 'old-db',
-      publishId: 'old-publish',
-    );
-    await writeIntent(
-      publishId: 'new-publish',
-      tempDatabaseId: 'new-db',
-      previousDatabaseId: 'old-db',
-      previousSchemaVersion: 1,
-      previousSizeBytes: await files.previous.length(),
-      previousSha256: 'not-the-recorded-hash',
-    );
+  test(
+    'recovery does not restore a .previous that no longer matches',
+    () async {
+      await createDatabase(
+        files.previous,
+        databaseId: 'old-db',
+        publishId: 'old-publish',
+      );
+      await writeIntent(
+        publishId: 'new-publish',
+        tempDatabaseId: 'new-db',
+        previousDatabaseId: 'old-db',
+        previousSchemaVersion: 1,
+        previousSizeBytes: await files.previous.length(),
+        previousSha256: 'not-the-recorded-hash',
+      );
 
-    final publisher = DatabaseFamilyPublisher(files, appVersion: 'test');
-    final recovery = await publisher.recoverIfNeeded();
+      final publisher = DatabaseFamilyPublisher(files, appVersion: 'test');
+      final recovery = await publisher.recoverIfNeeded();
 
-    expect(recovery.failClosed, isTrue);
-    expect(await files.previous.exists(), isTrue);
-    expect(await files.database.exists(), isFalse);
-    expect(await files.publishIntent.exists(), isTrue);
-  });
+      expect(recovery.failClosed, isTrue);
+      expect(await files.previous.exists(), isTrue);
+      expect(await files.database.exists(), isFalse);
+      expect(await files.publishIntent.exists(), isTrue);
+    },
+  );
 
   test('recovery refuses to replace a newer target schema', () async {
     final handle = sqlite3.open(files.database.path);
@@ -310,10 +311,7 @@ void main() {
       databaseId: 'new-db',
       publishId: 'new-publish',
     );
-    await writeIntent(
-      publishId: 'new-publish',
-      tempDatabaseId: 'new-db',
-    );
+    await writeIntent(publishId: 'new-publish', tempDatabaseId: 'new-db');
 
     final publisher = DatabaseFamilyPublisher(files, appVersion: 'test');
     final recovery = await publisher.recoverIfNeeded();

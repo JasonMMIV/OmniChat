@@ -24,10 +24,12 @@ void main() {
       displayName: 'text-only',
       input: const [Modality.text, Modality.pdf],
     );
-    final stripped = AttachmentModalityGate.unsupported(
-      [audio, legacyAudio, pdf, video],
-      info,
-    );
+    final stripped = AttachmentModalityGate.unsupported([
+      audio,
+      legacyAudio,
+      pdf,
+      video,
+    ], info);
     expect(stripped, containsAll(<DocumentAttachment>[audio, legacyAudio]));
     expect(stripped, isNot(contains(pdf)));
     expect(stripped, isNot(contains(video)));
@@ -47,18 +49,16 @@ void main() {
       ),
       <DocumentAttachment>[audio],
     );
-    expect(
-      AttachmentModalityGate.unsupported([audio], info),
-      isEmpty,
-    );
+    expect(AttachmentModalityGate.unsupported([audio], info), isEmpty);
   });
 
   test('PDF/video/images are never reported as unsupported', () {
     final info = ModelInfo(id: 'text-only', displayName: 'text-only');
-    final stripped = AttachmentModalityGate.unsupported(
-      [pdf, video, _doc('photo.png', 'image/png')],
-      info,
-    );
+    final stripped = AttachmentModalityGate.unsupported([
+      pdf,
+      video,
+      _doc('photo.png', 'image/png'),
+    ], info);
     expect(stripped, isEmpty);
   });
 }

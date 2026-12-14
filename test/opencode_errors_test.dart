@@ -26,16 +26,19 @@ void main() {
     );
   });
 
-  test('classifies insufficient balance without matching unrelated numbers', () {
-    expect(
-      classifyOpenCodeError('HTTP 402: {"error":"insufficient funds"}'),
-      OpenCodeErrorKind.insufficientBalance,
-    );
-    expect(
-      classifyOpenCodeError('HTTP 400: invalid model id 402'),
-      OpenCodeErrorKind.none,
-    );
-  });
+  test(
+    'classifies insufficient balance without matching unrelated numbers',
+    () {
+      expect(
+        classifyOpenCodeError('HTTP 402: {"error":"insufficient funds"}'),
+        OpenCodeErrorKind.insufficientBalance,
+      );
+      expect(
+        classifyOpenCodeError('HTTP 400: invalid model id 402'),
+        OpenCodeErrorKind.none,
+      );
+    },
+  );
 
   test('classifies protocol mismatch', () {
     expect(

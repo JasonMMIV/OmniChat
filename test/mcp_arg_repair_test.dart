@@ -9,10 +9,7 @@ void main() {
         'type': 'object',
         'properties': <String, dynamic>{
           'url': <String, dynamic>{'type': 'string'},
-          'timeout': <String, dynamic>{
-            'type': 'integer',
-            'default': 30000,
-          },
+          'timeout': <String, dynamic>{'type': 'integer', 'default': 30000},
           'format': <String, dynamic>{
             'type': 'string',
             'enum': <String>['markdown', 'html'],
@@ -233,11 +230,7 @@ void main() {
           : <String, dynamic>{'child': value(depth - 1)};
 
       // Depth 5 reaches the scalar exactly at the limit.
-      final repaired = repairMcpToolArguments(
-        value(5),
-        chain(5),
-        maxDepth: 5,
-      );
+      final repaired = repairMcpToolArguments(value(5), chain(5), maxDepth: 5);
       dynamic cursor = repaired;
       for (var i = 0; i < 5; i++) {
         cursor = (cursor as Map<String, dynamic>)['child'];

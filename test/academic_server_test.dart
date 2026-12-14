@@ -45,39 +45,42 @@ void main() {
       final map = (resp as Map).cast<String, dynamic>();
       expect(map['id'], 1);
       final result = (map['result'] as Map).cast<String, dynamic>();
-      expect(
-        (result['serverInfo'] as Map)['name'],
-        'Academic_Search',
-      );
-      expect(
-        (result['capabilities'] as Map).containsKey('tools'),
-        isTrue,
-      );
+      expect((result['serverInfo'] as Map)['name'], 'Academic_Search');
+      expect((result['capabilities'] as Map).containsKey('tools'), isTrue);
     });
 
-    test('listTools exposes pubmed/arxiv/semantic_scholar with schemas',
-        () async {
-      final resp = await engine.handleMessage({
-        'jsonrpc': '2.0',
-        'id': 2,
-        'method': 'tools/list',
-        'params': {},
-      });
-      final map = (resp as Map).cast<String, dynamic>();
-      final tools =
-          ((map['result'] as Map)['tools'] as List).cast<Map<String, dynamic>>();
-      final names = tools.map((t) => t['name']).toSet();
-      expect(names, containsAll(['pubmed_search', 'arxiv_search', 'semantic_scholar_search']));
+    test(
+      'listTools exposes pubmed/arxiv/semantic_scholar with schemas',
+      () async {
+        final resp = await engine.handleMessage({
+          'jsonrpc': '2.0',
+          'id': 2,
+          'method': 'tools/list',
+          'params': {},
+        });
+        final map = (resp as Map).cast<String, dynamic>();
+        final tools = ((map['result'] as Map)['tools'] as List)
+            .cast<Map<String, dynamic>>();
+        final names = tools.map((t) => t['name']).toSet();
+        expect(
+          names,
+          containsAll([
+            'pubmed_search',
+            'arxiv_search',
+            'semantic_scholar_search',
+          ]),
+        );
 
-      final pubmed = tools.firstWhere((t) => t['name'] == 'pubmed_search');
-      final schema = (pubmed['inputSchema'] as Map).cast<String, dynamic>();
-      expect(schema['required'], contains('query'));
-      expect(
-        (schema['properties'] as Map).containsKey('max_results'),
-        isTrue,
-      );
-      expect((pubmed['description'] as String), isNotEmpty);
-    });
+        final pubmed = tools.firstWhere((t) => t['name'] == 'pubmed_search');
+        final schema = (pubmed['inputSchema'] as Map).cast<String, dynamic>();
+        expect(schema['required'], contains('query'));
+        expect(
+          (schema['properties'] as Map).containsKey('max_results'),
+          isTrue,
+        );
+        expect((pubmed['description'] as String), isNotEmpty);
+      },
+    );
 
     test('callTool with missing query returns an error result', () async {
       final resp = await engine.handleMessage({
@@ -89,7 +92,10 @@ void main() {
       final map = (resp as Map).cast<String, dynamic>();
       final result = (map['result'] as Map).cast<String, dynamic>();
       expect(result['isError'], isTrue);
-      expect((result['content'] as List).first['text'], contains('query is required'));
+      expect(
+        (result['content'] as List).first['text'],
+        contains('query is required'),
+      );
     });
 
     test('callTool with unknown tool name returns JSON-RPC error', () async {
@@ -106,12 +112,7 @@ void main() {
 
     test('batch array messages are handled', () async {
       final resp = await engine.handleMessage([
-        {
-          'jsonrpc': '2.0',
-          'id': 5,
-          'method': 'tools/list',
-          'params': {},
-        },
+        {'jsonrpc': '2.0', 'id': 5, 'method': 'tools/list', 'params': {}},
       ]);
       expect(resp, isA<List>());
     });
@@ -130,10 +131,7 @@ void main() {
 
   group('AcademicSearchOptionsResolver', () {
     test('config returns defaults when not attached', () {
-      expect(
-        AcademicSearchOptionsResolver.config().pubmedApiKey,
-        isEmpty,
-      );
+      expect(AcademicSearchOptionsResolver.config().pubmedApiKey, isEmpty);
       expect(
         AcademicSearchOptionsResolver.config().semanticScholarApiKey,
         isEmpty,
@@ -167,7 +165,10 @@ void main() {
     test('setAcademicConfig persists and loads back', () async {
       final sp = await _loadedProvider();
       await sp.setAcademicConfig(
-        const AcademicMcpConfig(pubmedApiKey: 'pk', semanticScholarApiKey: 's2k'),
+        const AcademicMcpConfig(
+          pubmedApiKey: 'pk',
+          semanticScholarApiKey: 's2k',
+        ),
       );
       // A fresh provider should read the persisted config.
       final sp2 = await _loadedProvider();
@@ -175,41 +176,39 @@ void main() {
       expect(sp2.academicConfig.semanticScholarApiKey, 's2k');
     });
 
-    test('legacy search-service academic entries migrate into config', () async {
-      // Seed prefs with legacy web-search entries containing academic providers.
-      SharedPreferences.setMockInitialValues({
-        'search_services_v1': jsonEncode([
-          {'type': 'bing_local', 'id': 'b1', 'acceptLanguage': 'en-US'},
-          {
-            'type': 'pubmed',
-            'id': 'p1',
-            'apiKey': 'pmk',
-            'tool': 'MyTool',
-            'email': 'me@x.com',
-          },
-          {'type': 'semantic_scholar', 'id': 's1', 'apiKey': 's2k'},
-          {'type': 'arxiv', 'id': 'a1'},
-        ]),
-      });
-      final sp = await _loadedProvider();
-      // Academic providers are stripped from the web search list.
-      final webTypes = sp.searchServices
-          .map((e) => e.runtimeType.toString())
-          .toList();
-      expect(
-        webTypes.any((t) => t.contains('PubMed')),
-        isFalse,
-      );
-      // Keys were moved into the standalone academic config.
-      expect(sp.academicConfig.pubmedApiKey, 'pmk');
-      expect(sp.academicConfig.pubmedTool, 'MyTool');
-      expect(sp.academicConfig.pubmedEmail, 'me@x.com');
-      expect(sp.academicConfig.semanticScholarApiKey, 's2k');
-    });
+    test(
+      'legacy search-service academic entries migrate into config',
+      () async {
+        // Seed prefs with legacy web-search entries containing academic providers.
+        SharedPreferences.setMockInitialValues({
+          'search_services_v1': jsonEncode([
+            {'type': 'bing_local', 'id': 'b1', 'acceptLanguage': 'en-US'},
+            {
+              'type': 'pubmed',
+              'id': 'p1',
+              'apiKey': 'pmk',
+              'tool': 'MyTool',
+              'email': 'me@x.com',
+            },
+            {'type': 'semantic_scholar', 'id': 's1', 'apiKey': 's2k'},
+            {'type': 'arxiv', 'id': 'a1'},
+          ]),
+        });
+        final sp = await _loadedProvider();
+        // Academic providers are stripped from the web search list.
+        final webTypes = sp.searchServices
+            .map((e) => e.runtimeType.toString())
+            .toList();
+        expect(webTypes.any((t) => t.contains('PubMed')), isFalse);
+        // Keys were moved into the standalone academic config.
+        expect(sp.academicConfig.pubmedApiKey, 'pmk');
+        expect(sp.academicConfig.pubmedTool, 'MyTool');
+        expect(sp.academicConfig.pubmedEmail, 'me@x.com');
+        expect(sp.academicConfig.semanticScholarApiKey, 's2k');
+      },
+    );
   });
-
 }
-
 
 /// Build a loaded real SettingsProvider (mirrors the pattern used by
 /// settings_provider tests).

@@ -40,10 +40,7 @@ void main() {
         const SubagentProfile(id: 'Bad Id', name: 'Bad', description: 'd'),
       ]);
       expect(
-        merged
-            .map((p) => p.id)
-            .take(SubagentProfiles.builtIns.length)
-            .toList(),
+        merged.map((p) => p.id).take(SubagentProfiles.builtIns.length).toList(),
         SubagentProfiles.builtIns.map((p) => p.id).toList(),
       );
       expect(merged.where((p) => p.id == 'custom'), hasLength(1));
@@ -329,82 +326,96 @@ void main() {
       }
     });
 
-    test('contextMode round-trips and migrates legacy built-in JSON safely', () {
-      final explicitNone = SubagentProfile.tryFromJson(<String, dynamic>{
-        'id': 'reviewer',
-        'name': 'Reviewer',
-        'description': 'd',
-        'contextMode': 'none',
-      });
-      expect(explicitNone?.contextMode, SubagentContextMode.none);
+    test(
+      'contextMode round-trips and migrates legacy built-in JSON safely',
+      () {
+        final explicitNone = SubagentProfile.tryFromJson(<String, dynamic>{
+          'id': 'reviewer',
+          'name': 'Reviewer',
+          'description': 'd',
+          'contextMode': 'none',
+        });
+        expect(explicitNone?.contextMode, SubagentContextMode.none);
 
-      final legacyReviewer = SubagentProfile.tryFromJson(<String, dynamic>{
-        'id': 'reviewer',
-        'name': 'Reviewer',
-        'description': 'd',
-      });
-      expect(legacyReviewer?.contextMode, SubagentContextMode.toolResults);
+        final legacyReviewer = SubagentProfile.tryFromJson(<String, dynamic>{
+          'id': 'reviewer',
+          'name': 'Reviewer',
+          'description': 'd',
+        });
+        expect(legacyReviewer?.contextMode, SubagentContextMode.toolResults);
 
-      final legacyCustom = SubagentProfile.tryFromJson(<String, dynamic>{
-        'id': 'custom_helper',
-        'name': 'Custom',
-        'description': 'd',
-      });
-      expect(legacyCustom?.contextMode, SubagentContextMode.none);
+        final legacyCustom = SubagentProfile.tryFromJson(<String, dynamic>{
+          'id': 'custom_helper',
+          'name': 'Custom',
+          'description': 'd',
+        });
+        expect(legacyCustom?.contextMode, SubagentContextMode.none);
 
-      final unknownMode = SubagentProfile.tryFromJson(<String, dynamic>{
-        'id': 'custom_helper',
-        'name': 'Custom',
-        'description': 'd',
-        'contextMode': 'bogus_value',
-      });
-      expect(unknownMode?.contextMode, SubagentContextMode.none);
+        final unknownMode = SubagentProfile.tryFromJson(<String, dynamic>{
+          'id': 'custom_helper',
+          'name': 'Custom',
+          'description': 'd',
+          'contextMode': 'bogus_value',
+        });
+        expect(unknownMode?.contextMode, SubagentContextMode.none);
 
-      final encoded = const SubagentProfile(
-        id: 'conv',
-        name: 'Conv',
-        description: 'd',
-        contextMode: SubagentContextMode.conversation,
-      ).toJson();
-      expect(encoded['contextMode'], 'conversation');
-      expect(
-        SubagentProfile.tryFromJson(encoded)?.contextMode,
-        SubagentContextMode.conversation,
-      );
-
-      for (final mode in SubagentContextMode.values) {
-        final json = SubagentProfile(
-          id: 'mode_${mode.wireName}',
-          name: mode.wireName,
+        final encoded = const SubagentProfile(
+          id: 'conv',
+          name: 'Conv',
           description: 'd',
-          contextMode: mode,
+          contextMode: SubagentContextMode.conversation,
         ).toJson();
-        expect(json['contextMode'], mode.wireName);
-        expect(SubagentProfile.tryFromJson(json)?.contextMode, mode);
-        expect(SubagentContextMode.tryParse(mode.wireName), mode);
-      }
-    });
+        expect(encoded['contextMode'], 'conversation');
+        expect(
+          SubagentProfile.tryFromJson(encoded)?.contextMode,
+          SubagentContextMode.conversation,
+        );
+
+        for (final mode in SubagentContextMode.values) {
+          final json = SubagentProfile(
+            id: 'mode_${mode.wireName}',
+            name: mode.wireName,
+            description: 'd',
+            contextMode: mode,
+          ).toJson();
+          expect(json['contextMode'], mode.wireName);
+          expect(SubagentProfile.tryFromJson(json)?.contextMode, mode);
+          expect(SubagentContextMode.tryParse(mode.wireName), mode);
+        }
+      },
+    );
 
     test('5-tier capability lattice clampTo narrows without cross-dimension escalation', () {
       const m = SubagentContextMode.values;
       for (final ceiling in m) {
         expect(SubagentContextMode.full.clampTo(ceiling), ceiling);
-        expect(SubagentContextMode.none.clampTo(ceiling), SubagentContextMode.none);
+        expect(
+          SubagentContextMode.none.clampTo(ceiling),
+          SubagentContextMode.none,
+        );
       }
       expect(
-        SubagentContextMode.conversation.clampTo(SubagentContextMode.toolResults),
+        SubagentContextMode.conversation.clampTo(
+          SubagentContextMode.toolResults,
+        ),
         SubagentContextMode.toolResults,
       );
       expect(
-        SubagentContextMode.conversation.clampTo(SubagentContextMode.conversationOnly),
+        SubagentContextMode.conversation.clampTo(
+          SubagentContextMode.conversationOnly,
+        ),
         SubagentContextMode.conversationOnly,
       );
       expect(
-        SubagentContextMode.toolResults.clampTo(SubagentContextMode.conversationOnly),
+        SubagentContextMode.toolResults.clampTo(
+          SubagentContextMode.conversationOnly,
+        ),
         SubagentContextMode.none,
       );
       expect(
-        SubagentContextMode.conversationOnly.clampTo(SubagentContextMode.toolResults),
+        SubagentContextMode.conversationOnly.clampTo(
+          SubagentContextMode.toolResults,
+        ),
         SubagentContextMode.none,
       );
       expect(
@@ -412,7 +423,9 @@ void main() {
         SubagentContextMode.conversationOnly,
       );
       expect(
-        SubagentContextMode.toolResults.clampTo(SubagentContextMode.conversation),
+        SubagentContextMode.toolResults.clampTo(
+          SubagentContextMode.conversation,
+        ),
         SubagentContextMode.toolResults,
       );
     });
@@ -543,9 +556,9 @@ void main() {
       final legacy = builtin.copyWith(
         instructions: SubagentProfiles.browserUseInstructionsV1,
       );
-      final merged = SubagentProfiles.mergeWithBuiltIns(
-        <SubagentProfile>[legacy],
-      );
+      final merged = SubagentProfiles.mergeWithBuiltIns(<SubagentProfile>[
+        legacy,
+      ]);
       final upgraded = merged.firstWhere((p) => p.id == 'browser_use');
       expect(upgraded.instructions, builtin.instructions);
       expect(upgraded.instructions, contains('evaluate_script CONTRACT'));
@@ -553,12 +566,10 @@ void main() {
 
     test('a user-edited browser_use prompt is preserved verbatim', () {
       final builtin = SubagentProfiles.builtIn('browser_use');
-      final edited = builtin.copyWith(
-        instructions: 'MY CUSTOM BROWSER PROMPT',
-      );
-      final merged = SubagentProfiles.mergeWithBuiltIns(
-        <SubagentProfile>[edited],
-      );
+      final edited = builtin.copyWith(instructions: 'MY CUSTOM BROWSER PROMPT');
+      final merged = SubagentProfiles.mergeWithBuiltIns(<SubagentProfile>[
+        edited,
+      ]);
       expect(
         merged.firstWhere((p) => p.id == 'browser_use').instructions,
         'MY CUSTOM BROWSER PROMPT',

@@ -118,9 +118,7 @@ Future<void> main() async {
       // P2-5: probe the Android PRoot sandbox before the first chat request so
       // `shell_exec` is advertised only when the rootfs is actually ready.
       // Non-Android returns an unsupported status without touching a channel.
-      final androidSandbox = swallow(
-        AndroidSandboxService.instance.refresh(),
-      );
+      final androidSandbox = swallow(AndroidSandboxService.instance.refresh());
       // Migrate the retired @kelivo/fetch MCP entry before SettingsProvider
       // loads, otherwise its async load reads the default `true` and the
       // migrated `web_fetch_enabled_v1` value never reaches the UI. The

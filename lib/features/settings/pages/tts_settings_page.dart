@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/tts/tts_text_selection.dart';
 import '../../../icons/lucide_adapter.dart';
@@ -49,9 +50,9 @@ class TtsSettingsContent extends StatelessWidget {
             SwitchListTile(
               value: settings.ttsAutoPlayAssistantReplies,
               onChanged: (val) {
-                context
-                    .read<SettingsProvider>()
-                    .setTtsAutoPlayAssistantReplies(val);
+                context.read<SettingsProvider>().setTtsAutoPlayAssistantReplies(
+                  val,
+                );
               },
               title: Text(
                 l10n.ttsSettingsAutoPlayTitle,
@@ -81,9 +82,9 @@ class TtsSettingsContent extends StatelessWidget {
               groupValue: settings.ttsTextSelectionMode,
               onChanged: (mode) {
                 if (mode != null) {
-                  context
-                      .read<SettingsProvider>()
-                      .setTtsTextSelectionMode(mode);
+                  context.read<SettingsProvider>().setTtsTextSelectionMode(
+                    mode,
+                  );
                 }
               },
               title: Text(
@@ -102,9 +103,9 @@ class TtsSettingsContent extends StatelessWidget {
               groupValue: settings.ttsTextSelectionMode,
               onChanged: (mode) {
                 if (mode != null) {
-                  context
-                      .read<SettingsProvider>()
-                      .setTtsTextSelectionMode(mode);
+                  context.read<SettingsProvider>().setTtsTextSelectionMode(
+                    mode,
+                  );
                 }
               },
               title: Text(

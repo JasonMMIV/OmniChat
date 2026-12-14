@@ -11,11 +11,8 @@ import 'package:OmniChat/core/services/api/chat_stream_chunk.dart';
 import 'package:OmniChat/core/services/api/stream_cancellation.dart';
 import 'package:OmniChat/core/services/tools/tool_result_caps.dart';
 
-ChatStreamChunk _text(String content, {int total = 0}) => ChatStreamChunk(
-  content: content,
-  isDone: false,
-  totalTokens: total,
-);
+ChatStreamChunk _text(String content, {int total = 0}) =>
+    ChatStreamChunk(content: content, isDone: false, totalTokens: total);
 
 ChatStreamChunk _done({int total = 0}) =>
     ChatStreamChunk(content: '', isDone: true, totalTokens: total);
@@ -56,10 +53,10 @@ void main() {
       ];
 
       final child = subagentChildTools(parent);
-      expect(
-        child.map((d) => (d['function'] as Map)['name']).toList(),
-        ['file_read', 'search_web'],
-      );
+      expect(child.map((d) => (d['function'] as Map)['name']).toList(), [
+        'file_read',
+        'search_web',
+      ]);
       expect(subagentChildTools(null), isEmpty);
       expect(subagentChildTools(const []), isEmpty);
     });
@@ -89,58 +86,61 @@ void main() {
   });
 
   group('SubagentSpec', () {
-    test('normalizes arguments without capping positive maxSteps or tokenBudget', () {
-      final spec = SubagentSpec.fromArguments(<String, dynamic>{
-        'task': '  find the TODO markers  ',
-        'role': 'code reviewer',
-        'max_steps': 999,
-        'token_budget': 500000,
-      });
-      expect(spec.task, 'find the TODO markers');
-      expect(spec.role, 'code reviewer');
-      expect(spec.maxSteps, 999);
-      expect(spec.maxStepsExplicit, isTrue);
-      expect(spec.tokenBudget, 500000);
-
-      final low = SubagentSpec.fromArguments(<String, dynamic>{
-        'task': 'x',
-        'max_steps': 0,
-        'token_budget': 500,
-      });
-      expect(low.maxSteps, 1);
-      expect(low.maxStepsExplicit, isTrue);
-      expect(low.tokenBudget, SubagentSpec.minTokenBudget);
-
-      final byDefault = SubagentSpec.fromArguments(<String, dynamic>{
-        'task': 'x',
-      });
-      expect(byDefault.maxSteps, SubagentSpec.defaultMaxSteps);
-      expect(SubagentSpec.defaultMaxSteps, 50);
-      expect(byDefault.maxStepsExplicit, isFalse);
-      expect(byDefault.tokenBudget, isNull);
-      expect(byDefault.role, isNull);
-
-      for (final raw in [0, -100, '0', '-50']) {
-        final zeroOrNeg = SubagentSpec.fromArguments(<String, dynamic>{
-          'task': 'x',
-          'token_budget': raw,
+    test(
+      'normalizes arguments without capping positive maxSteps or tokenBudget',
+      () {
+        final spec = SubagentSpec.fromArguments(<String, dynamic>{
+          'task': '  find the TODO markers  ',
+          'role': 'code reviewer',
+          'max_steps': 999,
+          'token_budget': 500000,
         });
-        expect(zeroOrNeg.tokenBudget, isNull, reason: 'raw=$raw');
-      }
-    });
+        expect(spec.task, 'find the TODO markers');
+        expect(spec.role, 'code reviewer');
+        expect(spec.maxSteps, 999);
+        expect(spec.maxStepsExplicit, isTrue);
+        expect(spec.tokenBudget, 500000);
+
+        final low = SubagentSpec.fromArguments(<String, dynamic>{
+          'task': 'x',
+          'max_steps': 0,
+          'token_budget': 500,
+        });
+        expect(low.maxSteps, 1);
+        expect(low.maxStepsExplicit, isTrue);
+        expect(low.tokenBudget, SubagentSpec.minTokenBudget);
+
+        final byDefault = SubagentSpec.fromArguments(<String, dynamic>{
+          'task': 'x',
+        });
+        expect(byDefault.maxSteps, SubagentSpec.defaultMaxSteps);
+        expect(SubagentSpec.defaultMaxSteps, 50);
+        expect(byDefault.maxStepsExplicit, isFalse);
+        expect(byDefault.tokenBudget, isNull);
+        expect(byDefault.role, isNull);
+
+        for (final raw in [0, -100, '0', '-50']) {
+          final zeroOrNeg = SubagentSpec.fromArguments(<String, dynamic>{
+            'task': 'x',
+            'token_budget': raw,
+          });
+          expect(zeroOrNeg.tokenBudget, isNull, reason: 'raw=$raw');
+        }
+      },
+    );
 
     test('resolveBudgets respects profile defaults and ceilings', () {
       final omitted = SubagentSpec.fromArguments(<String, dynamic>{
         'task': 'x',
       });
       // Both unset -> default 50 & unlimited (null)
-      expect(
-        omitted.resolveBudgets(),
-        (maxSteps: 50, tokenBudget: null),
-      );
+      expect(omitted.resolveBudgets(), (maxSteps: 50, tokenBudget: null));
       // Profile set & caller omitted -> profile value wins (even > 50)
       expect(
-        omitted.resolveBudgets(profileMaxSteps: 1000, profileTokenBudget: 250000),
+        omitted.resolveBudgets(
+          profileMaxSteps: 1000,
+          profileTokenBudget: 250000,
+        ),
         (maxSteps: 1000, tokenBudget: 250000),
       );
 
@@ -150,17 +150,20 @@ void main() {
         'token_budget': 150000,
       });
       // Profile unset -> caller value wins
-      expect(
-        explicit.resolveBudgets(),
-        (maxSteps: 80, tokenBudget: 150000),
-      );
+      expect(explicit.resolveBudgets(), (maxSteps: 80, tokenBudget: 150000));
       // Both set -> min(caller, profile)
       expect(
-        explicit.resolveBudgets(profileMaxSteps: 30, profileTokenBudget: 200000),
+        explicit.resolveBudgets(
+          profileMaxSteps: 30,
+          profileTokenBudget: 200000,
+        ),
         (maxSteps: 30, tokenBudget: 150000),
       );
       expect(
-        explicit.resolveBudgets(profileMaxSteps: 120, profileTokenBudget: 90000),
+        explicit.resolveBudgets(
+          profileMaxSteps: 120,
+          profileTokenBudget: 90000,
+        ),
         (maxSteps: 80, tokenBudget: 90000),
       );
     });
@@ -196,7 +199,10 @@ void main() {
 
       expect(outcome.status, 'finished');
       // The tool-round preamble is discarded; only the last round answers.
-      expect(outcome.summary, 'The file contains the word alpha. Summary complete.');
+      expect(
+        outcome.summary,
+        'The file contains the word alpha. Summary complete.',
+      );
       expect(outcome.toolCallCount, 1);
       expect(outcome.steps, 1);
 
@@ -217,34 +223,37 @@ void main() {
       expect(calls[1][3]['content'], 'alpha');
     });
 
-    test('stops at its own step ceiling and reports a partial summary', () async {
-      var rounds = 0;
-      final runner = SubagentRunner(
-        sendRound: (request) async {
-          final messages = request.messages;
-          rounds++;
-          return Stream<ChatStreamChunk>.fromIterable([
-            _text('round $rounds'),
-            _toolCall('c$rounds', 'file_read'),
-            _done(),
-          ]);
-        },
-        onToolCall: (call) async => 'ok',
-      );
+    test(
+      'stops at its own step ceiling and reports a partial summary',
+      () async {
+        var rounds = 0;
+        final runner = SubagentRunner(
+          sendRound: (request) async {
+            final messages = request.messages;
+            rounds++;
+            return Stream<ChatStreamChunk>.fromIterable([
+              _text('round $rounds'),
+              _toolCall('c$rounds', 'file_read'),
+              _done(),
+            ]);
+          },
+          onToolCall: (call) async => 'ok',
+        );
 
-      final outcome = await runner.run(
-        const SubagentSpec(task: 'loop', maxSteps: 2),
-      );
+        final outcome = await runner.run(
+          const SubagentSpec(task: 'loop', maxSteps: 2),
+        );
 
-      expect(rounds, 2);
-      expect(outcome.status, 'max_steps');
-      expect(outcome.steps, 2);
-      expect(outcome.toolCallCount, 2);
-      final json = jsonDecode(outcome.toToolResultJson()) as Map;
-      expect(json['type'], 'subagent_result');
-      expect(json['status'], 'max_steps');
-      expect(json['note'], contains('limit'));
-    });
+        expect(rounds, 2);
+        expect(outcome.status, 'max_steps');
+        expect(outcome.steps, 2);
+        expect(outcome.toolCallCount, 2);
+        final json = jsonDecode(outcome.toToolResultJson()) as Map;
+        expect(json['type'], 'subagent_result');
+        expect(json['status'], 'max_steps');
+        expect(json['note'], contains('limit'));
+      },
+    );
 
     test('times out with a partial summary instead of hanging', () async {
       // An open stream that never terminates: the deadline must cancel it.
@@ -259,10 +268,7 @@ void main() {
       );
 
       final outcome = await hangingRunner.run(
-        const SubagentSpec(
-          task: 'hang',
-          timeout: Duration(milliseconds: 80),
-        ),
+        const SubagentSpec(task: 'hang', timeout: Duration(milliseconds: 80)),
       );
       await hang.close();
 
@@ -301,10 +307,7 @@ void main() {
           if (active > maxActive) maxActive = active;
           await Future<void>.delayed(const Duration(milliseconds: 30));
           active--;
-          return Stream<ChatStreamChunk>.fromIterable([
-            _text('done'),
-            _done(),
-          ]);
+          return Stream<ChatStreamChunk>.fromIterable([_text('done'), _done()]);
         },
         onToolCall: (call) async => 'ok',
       );
@@ -319,35 +322,38 @@ void main() {
       expect(maxActive, 1);
     });
 
-    test('stops at a round boundary when the generation is cancelled', () async {
-      var cancelled = false;
-      final runner = SubagentRunner(
-        sendRound: (request) async {
-          final messages = request.messages;
-          return Stream<ChatStreamChunk>.fromIterable([
-            _text('working'),
-            _toolCall('c1', 'file_read'),
-            _done(),
-          ]);
-        },
-        onToolCall: (call) async {
-          cancelled = true;
-          return 'ok';
-        },
-      );
+    test(
+      'stops at a round boundary when the generation is cancelled',
+      () async {
+        var cancelled = false;
+        final runner = SubagentRunner(
+          sendRound: (request) async {
+            final messages = request.messages;
+            return Stream<ChatStreamChunk>.fromIterable([
+              _text('working'),
+              _toolCall('c1', 'file_read'),
+              _done(),
+            ]);
+          },
+          onToolCall: (call) async {
+            cancelled = true;
+            return 'ok';
+          },
+        );
 
-      final outcome = await runner.run(
-        const SubagentSpec(task: 'stop me'),
-        isCancelled: () => cancelled,
-      );
+        final outcome = await runner.run(
+          const SubagentSpec(task: 'stop me'),
+          isCancelled: () => cancelled,
+        );
 
-      expect(outcome.status, 'stopped');
-      expect(outcome.summary, isEmpty);
-      expect(
-        (jsonDecode(outcome.toToolResultJson()) as Map)['note'],
-        contains('stopped'),
-      );
-    });
+        expect(outcome.status, 'stopped');
+        expect(outcome.summary, isEmpty);
+        expect(
+          (jsonDecode(outcome.toToolResultJson()) as Map)['note'],
+          contains('stopped'),
+        );
+      },
+    );
 
     test('reports a cancelled run as stopped even when the stream still ends '
         'cleanly', () async {
@@ -376,40 +382,45 @@ void main() {
       expect(outcome.status, 'stopped');
     });
 
-    test('a transport-level StreamCancelledException is reported as stopped',
-        () async {
-      final runner = SubagentRunner(
-        sendRound: (request) async {
-          throw const StreamCancelledException();
-        },
-        onToolCall: (call) async => 'ok',
-      );
+    test(
+      'a transport-level StreamCancelledException is reported as stopped',
+      () async {
+        final runner = SubagentRunner(
+          sendRound: (request) async {
+            throw const StreamCancelledException();
+          },
+          onToolCall: (call) async => 'ok',
+        );
 
-      // No isCancelled flag: the exception itself must be the cancellation
-      // signal, not a generic transport error.
-      final outcome = await runner.run(
-        const SubagentSpec(task: 'cancel from transport'),
-      );
+        // No isCancelled flag: the exception itself must be the cancellation
+        // signal, not a generic transport error.
+        final outcome = await runner.run(
+          const SubagentSpec(task: 'cancel from transport'),
+        );
 
-      expect(outcome.cancelled, isTrue);
-      expect(outcome.status, 'stopped');
-    });
+        expect(outcome.cancelled, isTrue);
+        expect(outcome.status, 'stopped');
+      },
+    );
 
-    test('independent usage accounting does not inherit parent tokens', () async {
-      final runner = SubagentRunner(
-        sendRound: (request) async {
-          final messages = request.messages;
-          return Stream<ChatStreamChunk>.fromIterable([
-            _text('answer', total: 120),
-            _done(total: 120),
-          ]);
-        },
-        onToolCall: (call) async => 'ok',
-      );
+    test(
+      'independent usage accounting does not inherit parent tokens',
+      () async {
+        final runner = SubagentRunner(
+          sendRound: (request) async {
+            final messages = request.messages;
+            return Stream<ChatStreamChunk>.fromIterable([
+              _text('answer', total: 120),
+              _done(total: 120),
+            ]);
+          },
+          onToolCall: (call) async => 'ok',
+        );
 
-      final outcome = await runner.run(const SubagentSpec(task: 'count'));
-      expect(outcome.tokensUsed, 120);
-    });
+        final outcome = await runner.run(const SubagentSpec(task: 'count'));
+        expect(outcome.tokensUsed, 120);
+      },
+    );
   });
 
   test('clips an oversized summary without corrupting the JSON contract', () {
@@ -536,66 +547,72 @@ void main() {
       expect(spec.toolTimeout, const Duration(minutes: 3));
     });
 
-    test('roundIdleTimeout allows actively streaming rounds beyond idle window', () async {
-      final runner = SubagentRunner(
-        sendRound: (_) async {
-          Stream<ChatStreamChunk> gen() async* {
-            for (var i = 0; i < 5; i++) {
-              await Future<void>.delayed(const Duration(milliseconds: 20));
-              yield _text('part$i ');
+    test(
+      'roundIdleTimeout allows actively streaming rounds beyond idle window',
+      () async {
+        final runner = SubagentRunner(
+          sendRound: (_) async {
+            Stream<ChatStreamChunk> gen() async* {
+              for (var i = 0; i < 5; i++) {
+                await Future<void>.delayed(const Duration(milliseconds: 20));
+                yield _text('part$i ');
+              }
+              yield _done();
             }
-            yield _done();
-          }
 
-          return gen();
-        },
-        onToolCall: (_) async => 'ok',
-      );
+            return gen();
+          },
+          onToolCall: (_) async => 'ok',
+        );
 
-      final outcome = await runner.run(
-        const SubagentSpec(
-          task: 'slow steady stream',
-          roundIdleTimeout: Duration(milliseconds: 60),
-          timeout: Duration(seconds: 2),
-        ),
-      );
-      expect(outcome.status, 'finished');
-      expect(outcome.timedOut, isFalse);
-      expect(outcome.summary, 'part0 part1 part2 part3 part4');
-    });
+        final outcome = await runner.run(
+          const SubagentSpec(
+            task: 'slow steady stream',
+            roundIdleTimeout: Duration(milliseconds: 60),
+            timeout: Duration(seconds: 2),
+          ),
+        );
+        expect(outcome.status, 'finished');
+        expect(outcome.timedOut, isFalse);
+        expect(outcome.summary, 'part0 part1 part2 part3 part4');
+      },
+    );
 
-    test('roundIdleTimeout aborts a stalled stream and triggers wrap-up', () async {
-      var aborted = false;
-      final hang = StreamController<ChatStreamChunk>();
-      final runner = SubagentRunner(
-        sendRound: (_) async {
-          hang.add(_text('partial before stall'));
-          return hang.stream;
-        },
-        sendWrapUpRound: (_) async => Stream<ChatStreamChunk>.fromIterable([
-          _text('wrapped up after idle timeout'),
-          _done(),
-        ]),
-        onToolCall: (_) async => 'ok',
-        onAbort: () => aborted = true,
-      );
+    test(
+      'roundIdleTimeout aborts a stalled stream and triggers wrap-up',
+      () async {
+        var aborted = false;
+        final hang = StreamController<ChatStreamChunk>();
+        final runner = SubagentRunner(
+          sendRound: (_) async {
+            hang.add(_text('partial before stall'));
+            return hang.stream;
+          },
+          sendWrapUpRound: (_) async => Stream<ChatStreamChunk>.fromIterable([
+            _text('wrapped up after idle timeout'),
+            _done(),
+          ]),
+          onToolCall: (_) async => 'ok',
+          onAbort: () => aborted = true,
+        );
 
-      final outcome = await runner.run(
-        const SubagentSpec(
-          task: 'stall stream',
-          roundIdleTimeout: Duration(milliseconds: 50),
-          timeout: Duration(seconds: 5),
-          wrapUpTimeout: Duration(seconds: 1),
-        ),
-      );
-      await hang.close();
+        final outcome = await runner.run(
+          const SubagentSpec(
+            task: 'stall stream',
+            roundIdleTimeout: Duration(milliseconds: 50),
+            timeout: Duration(seconds: 5),
+            wrapUpTimeout: Duration(seconds: 1),
+          ),
+        );
+        await hang.close();
 
-      expect(aborted, isTrue);
-      expect(outcome.timedOut, isTrue);
-      expect(outcome.status, 'timeout');
-      expect(outcome.summarySource, SubagentSummarySource.wrapUp);
-      expect(outcome.summary, 'wrapped up after idle timeout');
-    });
+        expect(aborted, isTrue);
+        expect(outcome.timedOut, isTrue);
+        expect(outcome.status, 'timeout');
+        expect(outcome.summarySource, SubagentSummarySource.wrapUp);
+        expect(outcome.summary, 'wrapped up after idle timeout');
+      },
+    );
 
     test('roundIdleTimeout aborts a hung sendRound future', () async {
       var aborted = false;
@@ -726,79 +743,85 @@ void main() {
       expect(outcome.summary, 'done after slow tool');
     });
 
-    test('tool internal TimeoutException is not misclassified as spec.toolTimeout', () async {
-      final seenToolResults = <String>[];
-      var zombieCount = 0;
-      var round = 0;
-      final runner = SubagentRunner(
-        sendRound: (request) async {
-          round++;
-          if (round == 1) {
+    test(
+      'tool internal TimeoutException is not misclassified as spec.toolTimeout',
+      () async {
+        final seenToolResults = <String>[];
+        var zombieCount = 0;
+        var round = 0;
+        final runner = SubagentRunner(
+          sendRound: (request) async {
+            round++;
+            if (round == 1) {
+              return Stream<ChatStreamChunk>.fromIterable([
+                _toolCall('c1', 'web_fetch'),
+                _done(),
+              ]);
+            }
+            for (final m in request.messages) {
+              if (m['role'] == 'tool') {
+                seenToolResults.add(m['content'].toString());
+              }
+            }
             return Stream<ChatStreamChunk>.fromIterable([
-              _toolCall('c1', 'web_fetch'),
+              _text('Handled inner timeout.'),
               _done(),
             ]);
-          }
-          for (final m in request.messages) {
-            if (m['role'] == 'tool') {
-              seenToolResults.add(m['content'].toString());
-            }
-          }
-          return Stream<ChatStreamChunk>.fromIterable([
-            _text('Handled inner timeout.'),
-            _done(),
-          ]);
-        },
-        onToolCall: (_) async =>
-            throw TimeoutException('inner HTTP head timeout'),
-        onZombie: (inFlight) => zombieCount = inFlight,
-      );
+          },
+          onToolCall: (_) async =>
+              throw TimeoutException('inner HTTP head timeout'),
+          onZombie: (inFlight) => zombieCount = inFlight,
+        );
 
-      final outcome = await runner.run(
-        const SubagentSpec(
-          task: 'inner timeout',
-          toolTimeout: Duration(seconds: 5),
-          timeout: Duration(seconds: 5),
-        ),
-      );
+        final outcome = await runner.run(
+          const SubagentSpec(
+            task: 'inner timeout',
+            toolTimeout: Duration(seconds: 5),
+            timeout: Duration(seconds: 5),
+          ),
+        );
 
-      expect(outcome.status, 'finished');
-      expect(zombieCount, 0);
-      expect(seenToolResults, hasLength(1));
-      final err = jsonDecode(seenToolResults.single) as Map<String, dynamic>;
-      expect(err['error'], 'execution_error');
-      expect(err['message'], contains('inner HTTP head timeout'));
-    });
+        expect(outcome.status, 'finished');
+        expect(zombieCount, 0);
+        expect(seenToolResults, hasLength(1));
+        final err = jsonDecode(seenToolResults.single) as Map<String, dynamic>;
+        expect(err['error'], 'execution_error');
+        expect(err['message'], contains('inner HTTP head timeout'));
+      },
+    );
 
-    test('late events after roundIdleTimeout do not throw StateError or re-abort', () async {
-      var abortCount = 0;
-      final hang = StreamController<ChatStreamChunk>();
-      final runner = SubagentRunner(
-        sendRound: (_) async {
-          hang.add(_text('first chunk'));
-          return hang.stream;
-        },
-        onToolCall: (_) async => 'ok',
-        onAbort: () => abortCount++,
-      );
+    test(
+      'late events after roundIdleTimeout do not throw StateError or re-abort',
+      () async {
+        var abortCount = 0;
+        final hang = StreamController<ChatStreamChunk>();
+        final runner = SubagentRunner(
+          sendRound: (_) async {
+            hang.add(_text('first chunk'));
+            return hang.stream;
+          },
+          onToolCall: (_) async => 'ok',
+          onAbort: () => abortCount++,
+        );
 
-      final outcome = await runner.run(
-        const SubagentSpec(
-          task: 'late event after idle timeout',
-          roundIdleTimeout: Duration(milliseconds: 40),
-          timeout: Duration(seconds: 5),
-          wrapUpTimeout: Duration.zero,
-        ),
-      );
+        final outcome = await runner.run(
+          const SubagentSpec(
+            task: 'late event after idle timeout',
+            roundIdleTimeout: Duration(milliseconds: 40),
+            timeout: Duration(seconds: 5),
+            wrapUpTimeout: Duration.zero,
+          ),
+        );
 
-      // Push an extra chunk after the stream closed due to idle timeout.
-      hang.add(_text('late chunk'));
-      await Future<void>.delayed(const Duration(milliseconds: 60));
-      await hang.close();
+        // Push an extra chunk after the stream closed due to idle timeout.
+        hang.add(_text('late chunk'));
+        await Future<void>.delayed(const Duration(milliseconds: 60));
+        await hang.close();
 
-      expect(outcome.timedOut, isTrue);
-      expect(abortCount, 1);
-    });
+        expect(outcome.timedOut, isTrue);
+        expect(abortCount, 1);
+      },
+    );
 
     test('SubagentSpec parses optional agent and allowed_tools cleanly', () {
       final adHoc = SubagentSpec.fromArguments(<String, dynamic>{
@@ -854,7 +877,10 @@ void main() {
         contextMode: SubagentContextMode.conversation,
         maxSteps: 50,
       );
-      expect(noToolsConvPrompt, contains('- No tools are available for this task'));
+      expect(
+        noToolsConvPrompt,
+        contains('- No tools are available for this task'),
+      );
       expect(noToolsConvPrompt, isNot(contains('with your own tools')));
       expect(noToolsConvPrompt, isNot(contains('tool rounds')));
       expect(noToolsConvPrompt, isNot(contains('approval_required')));
@@ -871,9 +897,8 @@ void main() {
 
       // Narrowing a preset with non-empty instructions still surfaces the
       // explicit Read-only mode rule.
-      final narrowedCoder = SubagentProfiles.builtIn('coder').copyWith(
-        readOnly: true,
-      );
+      final narrowedCoder = SubagentProfiles.builtIn('coder')
+          .copyWith(readOnly: true);
       final narrowedPrompt = buildSubagentSystemPrompt(profile: narrowedCoder);
       expect(narrowedPrompt, contains('[Profile: Coder]'));
       expect(narrowedPrompt, contains('- Read-only mode:'));

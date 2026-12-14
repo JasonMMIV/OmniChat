@@ -2,7 +2,7 @@ import 'dart:convert';
 
 enum RestoreMode {
   overwrite, // 完全覆盖：清空本地后恢复
-  merge,     // 增量合并：智能去重
+  merge, // 增量合并：智能去重
 }
 
 class WebDavConfig {
@@ -41,13 +41,13 @@ class WebDavConfig {
   }
 
   Map<String, dynamic> toJson() => {
-        'url': url,
-        'username': username,
-        'password': password,
-        'path': path,
-        'includeChats': includeChats,
-        'includeFiles': includeFiles,
-      };
+    'url': url,
+    'username': username,
+    'password': password,
+    'path': path,
+    'includeChats': includeChats,
+    'includeFiles': includeFiles,
+  };
 
   static WebDavConfig fromJson(Map<String, dynamic> json) {
     return WebDavConfig(
@@ -129,16 +129,16 @@ class DropboxConfig {
   }
 
   Map<String, dynamic> toJson() => {
-        'accessToken': accessToken,
-        'refreshToken': refreshToken,
-        'expiresAt': expiresAt?.toIso8601String(),
-        'clientId': clientId,
-        'path': path,
-        'accountEmail': accountEmail,
-        'accountName': accountName,
-        'includeChats': includeChats,
-        'includeFiles': includeFiles,
-      };
+    'accessToken': accessToken,
+    'refreshToken': refreshToken,
+    'expiresAt': expiresAt?.toIso8601String(),
+    'clientId': clientId,
+    'path': path,
+    'accountEmail': accountEmail,
+    'accountName': accountName,
+    'includeChats': includeChats,
+    'includeFiles': includeFiles,
+  };
 
   static DropboxConfig fromJson(Map<String, dynamic> json) {
     DateTime? exp;
@@ -174,7 +174,6 @@ class DropboxConfig {
   String toJsonString() => jsonEncode(toJson());
 }
 
-
 class BackupFileItem {
   final Uri href; // absolute
   final String displayName;
@@ -187,4 +186,3 @@ class BackupFileItem {
     required this.lastModified,
   });
 }
-

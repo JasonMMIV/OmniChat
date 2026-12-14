@@ -7,7 +7,8 @@ import '../../../../l10n/app_localizations.dart';
 import '../search_service.dart';
 
 class SerperSearchService extends SearchService<SerperOptions> {
-  SerperSearchService({http.Client? client}) : _client = client ?? http.Client();
+  SerperSearchService({http.Client? client})
+    : _client = client ?? http.Client();
 
   static const String endpoint = 'https://google.serper.dev/search';
 

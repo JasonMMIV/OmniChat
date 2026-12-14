@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, TargetPlatform;
+
 import 'window_title_bar.dart';
+
 import 'package:window_manager/window_manager.dart';
+
 import 'dart:async';
+
 import 'hotkeys/hotkey_event_bus.dart';
 import 'hotkeys/chat_action_bus.dart';
 import '../features/home/pages/home_page.dart';
@@ -31,12 +35,14 @@ class _DesktopHomePageState extends State<DesktopHomePage> {
   @override
   void initState() {
     super.initState();
-    
+
     // Listen to global hotkey actions
     _hotkeySub = HotkeyEventBus.instance.stream.listen((action) async {
       switch (action) {
         case HotkeyAction.closeWindow:
-          try { await windowManager.close(); } catch (_) {}
+          try {
+            await windowManager.close();
+          } catch (_) {}
           break;
         case HotkeyAction.toggleAppVisibility:
           try {

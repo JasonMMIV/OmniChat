@@ -1,7 +1,9 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:share_plus/share_plus.dart';
+
 import '../../../icons/lucide_adapter.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../utils/app_directories.dart';
@@ -91,57 +93,75 @@ class _LogViewerPageState extends State<LogViewerPage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _logFiles.isEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Lucide.FileQuestion, size: 48, color: cs.onSurface.withValues(alpha: 0.3)),
-                      const SizedBox(height: 16),
-                      Text(
-                        l10n.logViewerEmpty,
-                        style: TextStyle(color: cs.onSurface.withValues(alpha: 0.6)),
-                      ),
-                    ],
+          ? Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Lucide.FileQuestion,
+                    size: 48,
+                    color: cs.onSurface.withValues(alpha: 0.3),
                   ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: _logFiles.length,
-                  itemBuilder: (context, index) {
-                    final file = _logFiles[index] as File;
-                    final stat = file.statSync();
-                    final fileName = p.basename(file.path); // Phase 4: split('/') breaks on Windows backslash paths
-                    final isCurrentLog = fileName == 'logs.txt';
+                  const SizedBox(height: 16),
+                  Text(
+                    l10n.logViewerEmpty,
+                    style: TextStyle(
+                      color: cs.onSurface.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.all(16),
+              itemCount: _logFiles.length,
+              itemBuilder: (context, index) {
+                final file = _logFiles[index] as File;
+                final stat = file.statSync();
+                final fileName = p.basename(
+                  file.path,
+                ); // Phase 4: split('/') breaks on Windows backslash paths
+                final isCurrentLog = fileName == 'logs.txt';
 
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      child: ListTile(
-                        leading: Icon(
-                          isCurrentLog ? Lucide.FileText : Lucide.FileClock,
-                          color: isCurrentLog ? cs.primary : cs.onSurface.withValues(alpha: 0.6),
-                        ),
-                        title: Text(
-                          isCurrentLog ? l10n.logViewerCurrentLog : fileName,
-                          style: TextStyle(
-                            fontWeight: isCurrentLog ? FontWeight.w600 : FontWeight.normal,
-                          ),
-                        ),
-                        subtitle: Text(
-                          '${_formatFileSize(stat.size)} · ${_formatDate(stat.modified)}',
-                          style: TextStyle(fontSize: 12, color: cs.onSurface.withValues(alpha: 0.6)),
-                        ),
-                        trailing: Icon(Lucide.ChevronRight, color: cs.onSurface.withValues(alpha: 0.4)),
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => _LogContentPage(file: file),
-                            ),
-                          );
-                        },
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    leading: Icon(
+                      isCurrentLog ? Lucide.FileText : Lucide.FileClock,
+                      color: isCurrentLog
+                          ? cs.primary
+                          : cs.onSurface.withValues(alpha: 0.6),
+                    ),
+                    title: Text(
+                      isCurrentLog ? l10n.logViewerCurrentLog : fileName,
+                      style: TextStyle(
+                        fontWeight: isCurrentLog
+                            ? FontWeight.w600
+                            : FontWeight.normal,
                       ),
-                    );
-                  },
-                ),
+                    ),
+                    subtitle: Text(
+                      '${_formatFileSize(stat.size)} · ${_formatDate(stat.modified)}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: cs.onSurface.withValues(alpha: 0.6),
+                      ),
+                    ),
+                    trailing: Icon(
+                      Lucide.ChevronRight,
+                      color: cs.onSurface.withValues(alpha: 0.4),
+                    ),
+                    onTap: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => _LogContentPage(file: file),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
     );
   }
 }
@@ -183,15 +203,13 @@ class _LogContentPageState extends State<_LogContentPage> {
 
   Future<void> _exportFile() async {
     try {
-      await Share.shareXFiles(
-        [XFile(widget.file.path)],
-        subject: p.basename(widget.file.path),
-      );
+      await Share.shareXFiles([
+        XFile(widget.file.path),
+      ], subject: p.basename(widget.file.path));
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Export failed: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Export failed: $e')));
       }
     }
   }
@@ -208,7 +226,9 @@ class _LogContentPageState extends State<_LogContentPage> {
           icon: Icon(Lucide.ArrowLeft, color: cs.onSurface, size: 22),
           onPressed: () => Navigator.of(context).maybePop(),
         ),
-        title: Text(fileName == 'logs.txt' ? l10n.logViewerCurrentLog : fileName),
+        title: Text(
+          fileName == 'logs.txt' ? l10n.logViewerCurrentLog : fileName,
+        ),
         actions: [
           IconButton(
             icon: Icon(Lucide.Share2, color: cs.onSurface, size: 20),
@@ -220,24 +240,24 @@ class _LogContentPageState extends State<_LogContentPage> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _content.isEmpty
-              ? Center(
-                  child: Text(
-                    l10n.logViewerEmpty,
-                    style: TextStyle(color: cs.onSurface.withValues(alpha: 0.6)),
-                  ),
-                )
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.all(16),
-                  child: SelectableText(
-                    _content,
-                    style: TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 11,
-                      color: cs.onSurface.withValues(alpha: 0.85),
-                      height: 1.4,
-                    ),
-                  ),
+          ? Center(
+              child: Text(
+                l10n.logViewerEmpty,
+                style: TextStyle(color: cs.onSurface.withValues(alpha: 0.6)),
+              ),
+            )
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: SelectableText(
+                _content,
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 11,
+                  color: cs.onSurface.withValues(alpha: 0.85),
+                  height: 1.4,
                 ),
+              ),
+            ),
     );
   }
 }

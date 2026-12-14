@@ -290,8 +290,7 @@ class SettingsProvider extends ChangeNotifier {
   /// profile used to pin `maxSteps: 16`; it now inherits the global 50 default
   /// with no profile ceiling. The flag keeps a deliberately re-set 16 from
   /// being cleared on every launch.
-  static const String _subagentBrowserStepsV2Key =
-      'subagent_browser_steps_v2';
+  static const String _subagentBrowserStepsV2Key = 'subagent_browser_steps_v2';
 
   /// PR 4 (docs/子代理並行實作計畫.md): how many subagents may run at once.
   /// `1` (the default) is the historical fully-serial behaviour; `2..3` is an
@@ -1007,12 +1006,12 @@ class SettingsProvider extends ChangeNotifier {
         prefs.getBool(_compressGenerationThinkingEnabledKey) ?? true;
     _compressKeepTurns = prefs.getInt(_compressKeepTurnsKey);
     final templateId = prefs.getString(_compressTemplateIdKey);
-    _compressTemplateId =
-        templateId == null || templateId.trim().isEmpty ? null : templateId;
+    _compressTemplateId = templateId == null || templateId.trim().isEmpty
+        ? null
+        : templateId;
     _compressApplyToNewChat =
         prefs.getBool(_compressApplyToNewChatKey) ?? false;
-    _compressCustomTemplate =
-        prefs.getString(_compressCustomTemplateKey) ?? '';
+    _compressCustomTemplate = prefs.getString(_compressCustomTemplateKey) ?? '';
     // deep research
     _deepResearchEnabled = prefs.getBool(_deepResearchEnabledKey) ?? false;
     final lmp = prefs.getString(_deepResearchPromptKey);
@@ -1126,8 +1125,8 @@ class SettingsProvider extends ChangeNotifier {
       }
       await prefs.setBool(_subagentBrowserStepsV2Key, true);
     }
-    _subagentMaxConcurrency =
-        (prefs.getInt(_subagentMaxConcurrencyKey) ?? 1).clamp(1, 3);
+    _subagentMaxConcurrency = (prefs.getInt(_subagentMaxConcurrencyKey) ?? 1)
+        .clamp(1, 3);
     _planningEnabled = prefs.getBool(_planningEnabledKey) ?? true;
     _todoEventProjectionV1 = prefs.getBool(_todoEventProjectionV1Key) ?? true;
     _showMessageNavButtons = prefs.getBool(_displayShowMessageNavKey) ?? true;
@@ -3426,7 +3425,10 @@ Requirements:
     if (_compressCustomTemplate.isEmpty) {
       await prefs.remove(_compressCustomTemplateKey);
     } else {
-      await prefs.setString(_compressCustomTemplateKey, _compressCustomTemplate);
+      await prefs.setString(
+        _compressCustomTemplateKey,
+        _compressCustomTemplate,
+      );
     }
   }
 

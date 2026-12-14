@@ -10,8 +10,11 @@ import 'package:OmniChat/core/services/agent/compaction/history_compactor.dart';
 Map<String, dynamic> user(String c) => {'role': 'user', 'content': c};
 Map<String, dynamic> assistant(String c) => {'role': 'assistant', 'content': c};
 
-Map<String, dynamic> assistantWithTool(String name, Map<String, dynamic> args,
-    {String content = '\n\n'}) {
+Map<String, dynamic> assistantWithTool(
+  String name,
+  Map<String, dynamic> args, {
+  String content = '\n\n',
+}) {
   return {
     'role': 'assistant',
     'content': content,
@@ -20,17 +23,17 @@ Map<String, dynamic> assistantWithTool(String name, Map<String, dynamic> args,
         'id': 'c_${name}_${args.hashCode}',
         'type': 'function',
         'function': {'name': name, 'arguments': jsonEncode(args)},
-      }
+      },
     ],
   };
 }
 
 Map<String, dynamic> toolMsg(String name, String c) => {
-      'role': 'tool',
-      'name': name,
-      'tool_call_id': 'x',
-      'content': c,
-    };
+  'role': 'tool',
+  'name': name,
+  'tool_call_id': 'x',
+  'content': c,
+};
 
 void main() {
   group('compactHistoryMessages', () {
@@ -87,8 +90,11 @@ void main() {
       final messages = [
         user('do it'),
         assistantWithTool('file_write', {'path': 'x.txt'}),
-        toolMsg('file_write', 'Error: workspace boundary violation — '
-            'path out of workspace. ${'z' * 500}'),
+        toolMsg(
+          'file_write',
+          'Error: workspace boundary violation — '
+              'path out of workspace. ${'z' * 500}',
+        ),
       ];
       final text = compactHistoryMessages(messages)!['content'] as String;
       expect(text, contains('Tool error from file_write: Error:'));
@@ -162,29 +168,30 @@ void main() {
       expect('- file24.txt'.allMatches(block).length, 1);
     });
 
-    test('Next Action falls back to the latest assistant text (≤200 chars)', () {
-      final block = buildKnowledgeBlock([
-        user('go'),
-        assistant('early words'),
-        assistant('${'n' * 500}'),
-      ]);
-      expect(block, contains('Next Action:'));
-      final nextLine =
-          block.split('Next Action: ').last.split('\n').first;
-      expect(nextLine.length, lessThanOrEqualTo(200));
-    });
+    test(
+      'Next Action falls back to the latest assistant text (≤200 chars)',
+      () {
+        final block = buildKnowledgeBlock([
+          user('go'),
+          assistant('early words'),
+          assistant('${'n' * 500}'),
+        ]);
+        expect(block, contains('Next Action:'));
+        final nextLine = block.split('Next Action: ').last.split('\n').first;
+        expect(nextLine.length, lessThanOrEqualTo(200));
+      },
+    );
 
     test('huge goal is capped at 2400 chars', () {
-      final block = buildKnowledgeBlock([
-        user('${'g' * 8000}'),
-      ]);
+      final block = buildKnowledgeBlock([user('${'g' * 8000}')]);
       expect(block, contains('Goal:'));
       final goalLine = block.split('Goal: ').last.split('\n').first;
       expect(goalLine.length, lessThanOrEqualTo(2401)); // 2400 + ellipsis
     });
 
     test('whole-block token cap drops trailing sections', () {
-      final longPathFor = (int i) => 'd$i/${'p' * 140}/file.txt'; // ~150 chars, unique
+      final longPathFor = (int i) =>
+          'd$i/${'p' * 140}/file.txt'; // ~150 chars, unique
       final block = buildKnowledgeBlock([
         user('${'g' * 2400}'), // ~800 tokens
         for (var i = 0; i < 30; i++)

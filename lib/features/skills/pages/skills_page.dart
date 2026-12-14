@@ -87,7 +87,10 @@ class _SkillsPageState extends State<SkillsPage> {
     );
     if (!mounted) return;
     if (!result.ok && result.exists) {
-      final overwrite = await _confirm(context, l10n.skillsOverwriteConfirm(name));
+      final overwrite = await _confirm(
+        context,
+        l10n.skillsOverwriteConfirm(name),
+      );
       if (!overwrite || !mounted) return;
       result = await provider.createSkill(
         name: name,
@@ -232,8 +235,10 @@ class _SkillsPageState extends State<SkillsPage> {
   }
 
   String? _extractName(String content) {
-    final match = RegExp(r'^name:\s*(.+)$', multiLine: true)
-        .firstMatch(content);
+    final match = RegExp(
+      r'^name:\s*(.+)$',
+      multiLine: true,
+    ).firstMatch(content);
     if (match == null) return null;
     var value = match.group(1)!.trim();
     if (value.length >= 2 &&
@@ -247,8 +252,10 @@ class _SkillsPageState extends State<SkillsPage> {
   Future<void> _deleteSkill(SkillDefinition skill) async {
     final l10n = AppLocalizations.of(context)!;
     final provider = context.read<SkillsProvider>();
-    final confirmed =
-        await _confirm(context, l10n.skillsDeleteConfirm(skill.name));
+    final confirmed = await _confirm(
+      context,
+      l10n.skillsDeleteConfirm(skill.name),
+    );
     if (!confirmed || !mounted) return;
     final result = await provider.deleteSkill(skill.name);
     if (!mounted) return;
@@ -359,7 +366,9 @@ class _SkillsPageState extends State<SkillsPage> {
                         Text(
                           l10n.skillsPreloadTitle,
                           style: const TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.w600),
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                         const SizedBox(height: 6),
                         Text(
@@ -376,8 +385,9 @@ class _SkillsPageState extends State<SkillsPage> {
                   const SizedBox(width: 12),
                   IosSwitch(
                     value: settings.skillsPreloadEnabled,
-                    onChanged: (v) =>
-                        context.read<SettingsProvider>().setSkillsPreloadEnabled(v),
+                    onChanged: (v) => context
+                        .read<SettingsProvider>()
+                        .setSkillsPreloadEnabled(v),
                   ),
                 ],
               ),
@@ -483,7 +493,11 @@ class _EmptyState extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
       child: Column(
         children: [
-          Icon(Lucide.WandSparkles, size: 56, color: cs.onSurface.withOpacity(0.3)),
+          Icon(
+            Lucide.WandSparkles,
+            size: 56,
+            color: cs.onSurface.withOpacity(0.3),
+          ),
           const SizedBox(height: 16),
           Text(
             l10n.skillsEmptyMessage,
@@ -562,7 +576,9 @@ class _SkillCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                      fontSize: 15, fontWeight: FontWeight.w600),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -599,7 +615,11 @@ class _SkillCard extends StatelessWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              Icon(Lucide.Folder, size: 13, color: cs.onSurface.withOpacity(0.5)),
+              Icon(
+                Lucide.Folder,
+                size: 13,
+                color: cs.onSurface.withOpacity(0.5),
+              ),
               const SizedBox(width: 4),
               Text(
                 l10n.skillFilesCount(skill.fileCount),
@@ -635,8 +655,7 @@ class _SkillCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: cs.error.withOpacity(0.35)),
               ),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               alignment: Alignment.center,
               child: Icon(Lucide.Trash2, color: cs.error, size: 18),
             ),
@@ -787,11 +806,7 @@ class _TactileIconButtonState extends State<_TactileIconButton> {
       },
       child: Padding(
         padding: const EdgeInsets.all(6),
-        child: Icon(
-          widget.icon,
-          size: 22,
-          color: _pressed ? press : base,
-        ),
+        child: Icon(widget.icon, size: 22, color: _pressed ? press : base),
       ),
     );
   }

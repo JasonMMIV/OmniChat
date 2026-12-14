@@ -31,17 +31,19 @@ void main() {
   });
 
   Future<void> seedRecordedMissingInstallation() async {
-    await files
-        .writeJsonAtomically(files.installationReceipt, <String, dynamic>{
-          'format': 1,
-          'version': 1,
-          'databaseId': 'lost-database',
-          'schemaVersion': currentChatSchemaVersion,
-          'source': 'hive',
-          'state': 'complete_clean',
-          'installedAtUtc': DateTime.now().toUtc().toIso8601String(),
-          'appVersion': 'test',
-        });
+    await files.writeJsonAtomically(
+      files.installationReceipt,
+      <String, dynamic>{
+        'format': 1,
+        'version': 1,
+        'databaseId': 'lost-database',
+        'schemaVersion': currentChatSchemaVersion,
+        'source': 'hive',
+        'state': 'complete_clean',
+        'installedAtUtc': DateTime.now().toUtc().toIso8601String(),
+        'appVersion': 'test',
+      },
+    );
   }
 
   test('reset creates a fresh reset database and preserves Hive', () async {

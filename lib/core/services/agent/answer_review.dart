@@ -20,7 +20,10 @@ import 'subagent_context.dart';
 import 'subagent_profiles.dart';
 
 export '../../models/answer_review.dart'
-    show ReviewIssue, kDefaultAnswerReviewPrompt, buildDefaultAnswerReviewPrompt;
+    show
+        ReviewIssue,
+        kDefaultAnswerReviewPrompt,
+        buildDefaultAnswerReviewPrompt;
 
 // ---------------------------------------------------------------------------
 // Constants (§4.4 / §7 — centralized so soak runs can tune them)
@@ -634,9 +637,9 @@ String reviewInstruction(
         : 'Review your draft answer directly above.\n\n$resolvedBase';
     final hasToolsMention = basePrompt.contains('{{tools}}');
     return '[ANSWER REVIEW — internal]\n\n'
-        '$promptText\n\n'
-        '${hasToolsMention ? '' : tools}'
-        '$noToolLine'
+            '$promptText\n\n'
+            '${hasToolsMention ? '' : tools}'
+            '$noToolLine'
         .trimRight();
   }
 
@@ -650,7 +653,8 @@ $resolvedBase
 <draft>
 $draft
 </draft>$trailingTools${noToolLine.isEmpty ? '' : '\n$noToolLine'}
-'''.trimRight();
+'''
+      .trimRight();
 }
 
 String revisionInstruction(String draft, String issuesJson) =>
@@ -844,10 +848,14 @@ bool _hasMalformedPatchMarkers(
   if (unwrapped != candidate) {
     final innerLines = unwrapped.replaceAll('\r\n', '\n').split('\n');
     final hasOpen = innerLines.any(
-      (l) => _kGenericConflictMarkerLine.hasMatch(l.trim()) && l.trim().startsWith('<'),
+      (l) =>
+          _kGenericConflictMarkerLine.hasMatch(l.trim()) &&
+          l.trim().startsWith('<'),
     );
     final hasClose = innerLines.any(
-      (l) => _kGenericConflictMarkerLine.hasMatch(l.trim()) && l.trim().startsWith('>'),
+      (l) =>
+          _kGenericConflictMarkerLine.hasMatch(l.trim()) &&
+          l.trim().startsWith('>'),
     );
     if (hasOpen && hasClose) return true;
   }
@@ -892,17 +900,15 @@ bool _looksLikeUnifiedDiffPatch(String candidate, String draft) {
 /// or accept a full-text rewrite when no patch markers are present.
 RevisionPatchResult applyRevisionOutput(String draft, String rawRevision) {
   if (rawRevision.trim().isEmpty) {
-    return RevisionPatchResult(
-      ok: false,
-      text: draft,
-      failReason: 'empty',
-    );
+    return RevisionPatchResult(ok: false, text: draft, failReason: 'empty');
   }
   final candidate = _unwrapPatchFenceIfWhole(rawRevision);
   final normalized = candidate.replaceAll('\r\n', '\n');
   final lines = normalized.split('\n');
 
-  final hasSearchMarker = lines.any((l) => _kSearchMarkerLine.hasMatch(l.trim()));
+  final hasSearchMarker = lines.any(
+    (l) => _kSearchMarkerLine.hasMatch(l.trim()),
+  );
   final hasReplaceMarker = lines.any(
     (l) => _kReplaceMarkerLine.hasMatch(l.trim()),
   );
@@ -922,11 +928,7 @@ RevisionPatchResult applyRevisionOutput(String draft, String rawRevision) {
         failReason: 'revision_patch_failed',
       );
     }
-    return RevisionPatchResult(
-      ok: true,
-      text: rawRevision,
-      mode: 'rewrite',
-    );
+    return RevisionPatchResult(ok: true, text: rawRevision, mode: 'rewrite');
   }
 
   // Parse strict SEARCH/REPLACE blocks.
@@ -1130,10 +1132,7 @@ ReviewVerdict parseReviewVerdict(String raw) {
       .map((l) => l.trim())
       .where((l) => l.isNotEmpty)
       .toList();
-  final resolvedPlainVerdict = _resolvePlainTextVerdict(
-    text,
-    nonEmptyLines,
-  );
+  final resolvedPlainVerdict = _resolvePlainTextVerdict(text, nonEmptyLines);
   if (resolvedPlainVerdict == 'revise') {
     final explanation = text
         .replaceFirst(

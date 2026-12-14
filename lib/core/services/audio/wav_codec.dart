@@ -78,10 +78,7 @@ Uint8List pcm16MonoToWav(
   fmt.setUint32(8, byteRate, Endian.little);
   fmt.setUint16(12, blockAlign, Endian.little);
   fmt.setUint16(14, bitsPerSample, Endian.little);
-  return encodeWav(
-    Uint8List.view(fmt.buffer),
-    <Uint8List>[pcm],
-  );
+  return encodeWav(Uint8List.view(fmt.buffer), <Uint8List>[pcm]);
 }
 
 /// 以既有 `fmt ` chunk 內容重寫 canonical header（不重取樣、不補零）。
@@ -136,13 +133,15 @@ WavInfo parseWav(Uint8List bytes, {bool allowStreamingLengths = false}) {
     final body = offset + 8;
 
     if (id == 'fmt ') {
-      if (declaredSize < _kFmtChunkMinLength || body + declaredSize > bytes.length) {
+      if (declaredSize < _kFmtChunkMinLength ||
+          body + declaredSize > bytes.length) {
         throw const WavFormatException('Invalid fmt chunk');
       }
       final fmt = ByteData.sublistView(bytes, body, body + _kFmtChunkMinLength);
       if (channels != null) {
         // 多個 fmt chunk 內容不一致時直接報錯，不猜。
-        final same = channels == fmt.getUint16(2, Endian.little) &&
+        final same =
+            channels == fmt.getUint16(2, Endian.little) &&
             sampleRate == fmt.getUint32(4, Endian.little);
         if (!same) {
           throw const WavFormatException('Conflicting fmt chunks');
@@ -160,7 +159,9 @@ WavInfo parseWav(Uint8List bytes, {bool allowStreamingLengths = false}) {
         throw const WavFormatException('bitsPerSample must be a multiple of 8');
       }
       if (blockAlign != channels * bitsPerSample ~/ 8) {
-        throw const WavFormatException('blockAlign does not match channels/bits');
+        throw const WavFormatException(
+          'blockAlign does not match channels/bits',
+        );
       }
       if (byteRate != sampleRate * blockAlign) {
         throw const WavFormatException('byteRate does not match sampleRate');

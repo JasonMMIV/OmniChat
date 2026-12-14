@@ -25,7 +25,11 @@ Future<SettingsProvider> _loadedProvider() async {
   return sp;
 }
 
-Future<void> _pumpMd(WidgetTester tester, SettingsProvider sp, String text) async {
+Future<void> _pumpMd(
+  WidgetTester tester,
+  SettingsProvider sp,
+  String text,
+) async {
   await tester.pumpWidget(
     ChangeNotifierProvider.value(
       value: sp,
@@ -42,10 +46,10 @@ Future<void> _pumpMd(WidgetTester tester, SettingsProvider sp, String text) asyn
 Finder _mathFinder() => find.byType(Math);
 
 String _pre(String input) => MarkdownWithCodeHighlight.preprocessFences(
-      input,
-      enableMath: true,
-      enableDollarLatex: true,
-    );
+  input,
+  enableMath: true,
+  enableDollarLatex: true,
+);
 
 void main() {
   setUp(() {
@@ -54,14 +58,16 @@ void main() {
   });
 
   group('preprocessFences boundary-aware dollar math scanner', () {
-    test(r'currency "Price is $5 and total is $10" is NOT converted to math',
-        () {
-      const input = r'Price is $5 and total is $10';
-      final out = _pre(input);
-      expect(out, isNot(contains(r'\(')));
-      expect(out, contains(r'$5'));
-      expect(out, contains(r'$10'));
-    });
+    test(
+      r'currency "Price is $5 and total is $10" is NOT converted to math',
+      () {
+        const input = r'Price is $5 and total is $10';
+        final out = _pre(input);
+        expect(out, isNot(contains(r'\(')));
+        expect(out, contains(r'$5'));
+        expect(out, contains(r'$10'));
+      },
+    );
 
     test(r'unmatched single currency dollar is left alone', () {
       const input = r'价格 $10 不渲染';
@@ -146,8 +152,9 @@ void main() {
   });
 
   group('MarkdownWithCodeHighlight rendering', () {
-    testWidgets(r'currency renders literally with no math widget',
-        (tester) async {
+    testWidgets(r'currency renders literally with no math widget', (
+      tester,
+    ) async {
       final sp = await _loadedProvider();
       await _pumpMd(tester, sp, r'Price is $5 and total is $10');
       expect(_mathFinder(), findsNothing);
@@ -178,7 +185,11 @@ void main() {
 
     testWidgets(r'list item math with pipes renders as math', (tester) async {
       final sp = await _loadedProvider();
-      await _pumpMd(tester, sp, r'- Bayes 公式：$P(A|B) = \frac{P(B|A)P(A)}{P(B)}$');
+      await _pumpMd(
+        tester,
+        sp,
+        r'- Bayes 公式：$P(A|B) = \frac{P(B|A)P(A)}{P(B)}$',
+      );
       expect(_mathFinder(), findsOneWidget);
       expect(find.textContaining(r'$P(A|B)', findRichText: true), findsNothing);
     });

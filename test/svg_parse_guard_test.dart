@@ -6,7 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:OmniChat/shared/widgets/svg_parse_guard.dart';
 
 void main() {
-  testWidgets('falls back to source when the parse misses its deadline', (tester) async {
+  testWidgets('falls back to source when the parse misses its deadline', (
+    tester,
+  ) async {
     final never = Completer<void>();
     const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>';
 
@@ -29,7 +31,8 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('rendered svg'), findsNothing);
     expect(find.byType(SelectableText), findsOneWidget);
-    final source = tester.widget<SelectableText>(find.byType(SelectableText)).data ?? '';
+    final source =
+        tester.widget<SelectableText>(find.byType(SelectableText)).data ?? '';
     expect(source, contains('<svg'));
   });
 }

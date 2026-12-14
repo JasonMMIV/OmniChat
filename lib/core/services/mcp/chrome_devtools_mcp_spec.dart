@@ -72,8 +72,10 @@ abstract final class ChromeDevToolsMcpSpec {
     '--no-usage-statistics',
     '--no-performance-crux',
     if (browser != null &&
-        (useExplicitExecutablePath || browser.label != 'Chrome'))
-      ...<String>['--executablePath', browser.path],
+        (useExplicitExecutablePath || browser.label != 'Chrome')) ...<String>[
+      '--executablePath',
+      browser.path,
+    ],
   ];
 
   /// Environment variables copied from the parent process. Everything else is

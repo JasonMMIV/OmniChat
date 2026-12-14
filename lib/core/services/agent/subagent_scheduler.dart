@@ -133,8 +133,7 @@ class _SemaphoreWaiter {
 
   final int limit;
   final bool Function()? cancelCheck;
-  final Completer<SchedulerLease?> _completer =
-      Completer<SchedulerLease?>();
+  final Completer<SchedulerLease?> _completer = Completer<SchedulerLease?>();
   bool _aborted = false;
 
   Future<SchedulerLease?> get future => _completer.future;
@@ -337,8 +336,7 @@ class _RwWaiter {
 
   final bool write;
   final bool Function()? cancelCheck;
-  final Completer<SchedulerLease?> completer =
-      Completer<SchedulerLease?>();
+  final Completer<SchedulerLease?> completer = Completer<SchedulerLease?>();
 
   bool get isCancelled => cancelCheck?.call() ?? false;
 }
@@ -377,7 +375,9 @@ class WorkspaceRwLock {
   }) async {
     if (isAborted?.call() ?? false) return null;
     final state = _buckets.putIfAbsent(bucket, _RwState.new);
-    if (state.queue.isEmpty && !state.writer && (!write || state.readers == 0)) {
+    if (state.queue.isEmpty &&
+        !state.writer &&
+        (!write || state.readers == 0)) {
       return _grant(bucket, state, write);
     }
     final waiter = _RwWaiter(write, isAborted);
@@ -479,8 +479,7 @@ class SubagentExecutionScheduler {
        workspaceLock = WorkspaceRwLock();
 
   /// Process-wide instance used by production runs.
-  static final SubagentExecutionScheduler shared =
-      SubagentExecutionScheduler();
+  static final SubagentExecutionScheduler shared = SubagentExecutionScheduler();
 
   final GlobalSemaphore globalSemaphore;
   final ProviderConcurrencyGuard providerGuard;

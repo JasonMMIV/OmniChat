@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:archive/archive.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart'
     hide SharedPreferencesAsync;
 import 'package:uuid/uuid.dart';
+
 import '../../models/backup.dart';
 import '../../models/chat_message.dart';
 import '../../models/conversation.dart';
@@ -399,9 +401,11 @@ class CherryImporter {
 
       // Prefs are applied only after the chat commit; a failure rolls back to
       // the snapshot so the previous providers/assistants survive.
-      final snapshot = await SharedPreferencesAsync.captureKeys(
-        const [_providersKey, _providersOrderKey, _assistantsKey],
-      );
+      final snapshot = await SharedPreferencesAsync.captureKeys(const [
+        _providersKey,
+        _providersOrderKey,
+        _assistantsKey,
+      ]);
       try {
         final providerCount = await _applyOverwriteProviders(cherryProviders);
         final assistantCount = await _applyOverwriteAssistants(
@@ -625,9 +629,8 @@ class CherryImporter {
         } else {
           // If it's OpenAI/Claude/Google and no trailing slash, append default version unless a suffix already exists.
           final lower = base.toLowerCase();
-          final hasVersionSuffix = RegExp(
-            r'/v\d([a-z0-9._-]+)?$',
-          ).hasMatch(lower);
+          final hasVersionSuffix = RegExp(r'/v\d([a-z0-9._-]+)?$')
+              .hasMatch(lower);
           if (!hasVersionSuffix) {
             if (kind == 'google') {
               base = '$base/v1beta';
@@ -870,11 +873,9 @@ class CherryImporter {
 
     // If a ZIP is provided, index entries under common folders for quick lookup
     Map<String, ArchiveFile>? filesIndexByBase;
-    Map<String, ArchiveFile>?
-    filesIndexByRel; // normalized rel path like files/x.pdf or data/files/uuid.png
+    Map<String, ArchiveFile>? filesIndexByRel; // normalized rel path like files/x.pdf or data/files/uuid.png
     Map<String, ArchiveFile>? filesIndexById; // id (without ext) -> entry
-    Map<String, String>?
-    diskFilesIndexByBase; // basename -> absolute path (if importing from extracted folder)
+    Map<String, String>? diskFilesIndexByBase; // basename -> absolute path (if importing from extracted folder)
     Map<String, String>?
     diskFilesIndexByRel; // normalized rel path -> absolute path
     Map<String, String>?
@@ -1261,9 +1262,8 @@ class CherryImporter {
             final isImage =
                 mime.toLowerCase().startsWith('image') ||
                 (name.toLowerCase().contains('.') &&
-                    RegExp(
-                      r"\.(png|jpg|jpeg|gif|webp)",
-                    ).hasMatch(name.toLowerCase()));
+                    RegExp(r"\.(png|jpg|jpeg|gif|webp)")
+                        .hasMatch(name.toLowerCase()));
             attachmentLines.add(
               _formatAttachmentLine(role, isImage, savedPath, name, mime),
             );

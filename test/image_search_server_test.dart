@@ -7,10 +7,15 @@ import 'package:mcp_client/mcp_client.dart' as mcp;
 
 import 'package:OmniChat/core/services/mcp/image_search/image_search_server.dart';
 
-http.Response _imageResponse({int status = 200, String contentType = 'image/jpeg'}) {
-  return http.Response('', status, headers: {
-    if (contentType.isNotEmpty) 'content-type': contentType,
-  });
+http.Response _imageResponse({
+  int status = 200,
+  String contentType = 'image/jpeg',
+}) {
+  return http.Response(
+    '',
+    status,
+    headers: {if (contentType.isNotEmpty) 'content-type': contentType},
+  );
 }
 
 void main() {
@@ -56,11 +61,12 @@ void main() {
         'params': {},
       });
       final map = (resp as Map).cast<String, dynamic>();
-      final tools =
-          ((map['result'] as Map)['tools'] as List).cast<Map<String, dynamic>>();
+      final tools = ((map['result'] as Map)['tools'] as List)
+          .cast<Map<String, dynamic>>();
       expect(tools, hasLength(1));
       expect(tools.first['name'], 'illustrate');
-      final schema = (tools.first['inputSchema'] as Map).cast<String, dynamic>();
+      final schema = (tools.first['inputSchema'] as Map)
+          .cast<String, dynamic>();
       expect(schema['required'], contains('query'));
       expect((schema['properties'] as Map).containsKey('max_results'), isTrue);
       final desc = tools.first['description'] as String;
@@ -81,7 +87,10 @@ void main() {
       final map = (resp as Map).cast<String, dynamic>();
       final result = (map['result'] as Map).cast<String, dynamic>();
       expect(result['isError'], isTrue);
-      expect((result['content'] as List).first['text'], contains('query is required'));
+      expect(
+        (result['content'] as List).first['text'],
+        contains('query is required'),
+      );
     });
 
     test('callTool with unknown tool name returns JSON-RPC error', () async {
@@ -98,12 +107,7 @@ void main() {
 
     test('batch array messages are handled', () async {
       final resp = await engine.handleMessage([
-        {
-          'jsonrpc': '2.0',
-          'id': 5,
-          'method': 'tools/list',
-          'params': {},
-        },
+        {'jsonrpc': '2.0', 'id': 5, 'method': 'tools/list', 'params': {}},
       ]);
       expect(resp, isA<List>());
     });
@@ -113,7 +117,9 @@ void main() {
       // headOnly client throws on any GET to prove that.
       final headOnly = MockClient((request) async {
         if (request.method == 'GET') {
-          throw StateError('Wikimedia should not be queried when ddgs has results');
+          throw StateError(
+            'Wikimedia should not be queried when ddgs has results',
+          );
         }
         return _imageResponse();
       });
@@ -150,8 +156,14 @@ void main() {
       final data = jsonDecode(text) as Map<String, dynamic>;
       final items = (data['items'] as List).cast<Map<String, dynamic>>();
       expect(items, hasLength(5));
-      expect(items.first['image_url'], 'https://cdn.example.com/einstein_0.jpg');
-      expect(items.first['thumbnail_url'], 'https://thumb.example.com/einstein_0_t.jpg');
+      expect(
+        items.first['image_url'],
+        'https://cdn.example.com/einstein_0.jpg',
+      );
+      expect(
+        items.first['thumbnail_url'],
+        'https://thumb.example.com/einstein_0_t.jpg',
+      );
       expect(items.first['backend'], 'duckduckgo');
       expect(items.first['index'], 1);
       expect(items.last['index'], 5);
@@ -159,38 +171,43 @@ void main() {
       headOnly.close();
     });
 
-    test('callTool returns error when ddgs succeeds but HEAD validation rejects', () async {
-      final rejecting = MockClient((request) async => _imageResponse(status: 403));
-      final engine2 = ImageSearchMcpServerEngine(
-        ddgsOverride: (query, max) async => [
-          {
-            'title': 'x',
-            'image': 'https://cdn.example.com/x.jpg',
-            'thumbnail': 'https://thumb.example.com/x_t.jpg',
-            'url': 'https://page.example.com/x',
+    test(
+      'callTool returns error when ddgs succeeds but HEAD validation rejects',
+      () async {
+        final rejecting = MockClient(
+          (request) async => _imageResponse(status: 403),
+        );
+        final engine2 = ImageSearchMcpServerEngine(
+          ddgsOverride: (query, max) async => [
+            {
+              'title': 'x',
+              'image': 'https://cdn.example.com/x.jpg',
+              'thumbnail': 'https://thumb.example.com/x_t.jpg',
+              'url': 'https://page.example.com/x',
+            },
+          ],
+          httpClient: rejecting,
+        );
+        final resp = await engine2.handleMessage({
+          'jsonrpc': '2.0',
+          'id': 7,
+          'method': 'tools/call',
+          'params': {
+            'name': 'illustrate',
+            'arguments': {'query': 'dead image'},
           },
-        ],
-        httpClient: rejecting,
-      );
-      final resp = await engine2.handleMessage({
-        'jsonrpc': '2.0',
-        'id': 7,
-        'method': 'tools/call',
-        'params': {
-          'name': 'illustrate',
-          'arguments': {'query': 'dead image'},
-        },
-      });
-      final map = (resp as Map).cast<String, dynamic>();
-      final result = (map['result'] as Map).cast<String, dynamic>();
-      expect(result['isError'], isTrue);
-      expect(
-        (result['content'] as List).first['text'] as String,
-        contains('no usable image'),
-      );
-      engine2.close();
-      rejecting.close();
-    });
+        });
+        final map = (resp as Map).cast<String, dynamic>();
+        final result = (map['result'] as Map).cast<String, dynamic>();
+        expect(result['isError'], isTrue);
+        expect(
+          (result['content'] as List).first['text'] as String,
+          contains('no usable image'),
+        );
+        engine2.close();
+        rejecting.close();
+      },
+    );
 
     test('callTool falls back to Wikimedia when ddgs fails', () async {
       final wikimedia = MockClient((request) async {
@@ -205,17 +222,15 @@ void main() {
                     'imageinfo': [
                       {
                         'url': 'https://upload.wikimedia.org/wikipedia/commons/8/8d/Einstein.jpg',
-                        'descriptionurl':
-                            'https://commons.wikimedia.org/wiki/File:Albert_Einstein_Head.jpg',
+                        'descriptionurl': 'https://commons.wikimedia.org/wiki/File:Albert_Einstein_Head.jpg',
                         'width': 1600,
                         'height': 2000,
-                        'thumburl':
-                            'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8d/Einstein.jpg/480px-Einstein.jpg',
+                        'thumburl': 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8d/Einstein.jpg/480px-Einstein.jpg',
                         'thumbwidth': 480,
                         'thumbheight': 600,
                         'extmetadata': {
                           'Artist': {
-                            'value': '<a href="//commons.wikimedia.org/wiki/User:Foo">Foo</a>'
+                            'value': '<a href="//commons.wikimedia.org/wiki/User:Foo">Foo</a>',
                           },
                           'LicenseShortName': {'value': 'CC BY-SA 4.0'},
                         },
@@ -256,7 +271,10 @@ void main() {
       expect(items.first['license'], 'CC BY-SA 4.0');
       expect(items.first['author'], 'Foo');
       expect(items.first['thumbnail_url'], contains('480px-Einstein.jpg'));
-      expect(items.first['source_url'], contains('File:Albert_Einstein_Head.jpg'));
+      expect(
+        items.first['source_url'],
+        contains('File:Albert_Einstein_Head.jpg'),
+      );
       engine2.close();
       wikimedia.close();
     });
@@ -291,80 +309,80 @@ void main() {
       engine2.close();
     });
 
-    test('falls back to Wikimedia when all ddgs candidates fail validation',
-        () async {
-      final client = MockClient((request) async {
-        if (request.method == 'GET' &&
-            request.url.host == 'commons.wikimedia.org') {
-          return http.Response(
-            jsonEncode({
-              'query': {
-                'pages': [
-                  {
-                    'title': 'File:Fallback.jpg',
-                    'imageinfo': [
-                      {
-                        'url': 'https://upload.wikimedia.org/full.jpg',
-                        'thumburl':
-                            'https://upload.wikimedia.org/thumb/480px-Fallback.jpg',
-                        'descriptionurl':
-                            'https://commons.wikimedia.org/wiki/File:Fallback.jpg',
-                        'width': 800,
-                        'height': 600,
-                        'thumbwidth': 480,
-                        'thumbheight': 360,
-                        'extmetadata': {
-                          'Artist': {'value': 'Someone'},
-                          'LicenseShortName': {'value': 'CC0'},
+    test(
+      'falls back to Wikimedia when all ddgs candidates fail validation',
+      () async {
+        final client = MockClient((request) async {
+          if (request.method == 'GET' &&
+              request.url.host == 'commons.wikimedia.org') {
+            return http.Response(
+              jsonEncode({
+                'query': {
+                  'pages': [
+                    {
+                      'title': 'File:Fallback.jpg',
+                      'imageinfo': [
+                        {
+                          'url': 'https://upload.wikimedia.org/full.jpg',
+                          'thumburl': 'https://upload.wikimedia.org/thumb/480px-Fallback.jpg',
+                          'descriptionurl': 'https://commons.wikimedia.org/wiki/File:Fallback.jpg',
+                          'width': 800,
+                          'height': 600,
+                          'thumbwidth': 480,
+                          'thumbheight': 360,
+                          'extmetadata': {
+                            'Artist': {'value': 'Someone'},
+                            'LicenseShortName': {'value': 'CC0'},
+                          },
                         },
-                      },
-                    ],
-                  },
-                ],
-              },
-            }),
-            200,
-            headers: {'content-type': 'application/json'},
-          );
-        }
-        if (request.method == 'HEAD' &&
-            request.url.host == 'upload.wikimedia.org') {
-          return _imageResponse(contentType: 'image/jpeg');
-        }
-        // Every ddgs thumbnail HEAD is rejected.
-        return _imageResponse(status: 403);
-      });
-      final engine2 = ImageSearchMcpServerEngine(
-        ddgsOverride: (query, max) async => [
-          {
-            'title': 'Dead ddgs hit',
-            'image': 'https://cdn.example.com/dead.jpg',
-            'thumbnail': 'https://thumb.example.com/dead_t.jpg',
-            'url': 'https://page.example.com/dead',
+                      ],
+                    },
+                  ],
+                },
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }
+          if (request.method == 'HEAD' &&
+              request.url.host == 'upload.wikimedia.org') {
+            return _imageResponse(contentType: 'image/jpeg');
+          }
+          // Every ddgs thumbnail HEAD is rejected.
+          return _imageResponse(status: 403);
+        });
+        final engine2 = ImageSearchMcpServerEngine(
+          ddgsOverride: (query, max) async => [
+            {
+              'title': 'Dead ddgs hit',
+              'image': 'https://cdn.example.com/dead.jpg',
+              'thumbnail': 'https://thumb.example.com/dead_t.jpg',
+              'url': 'https://page.example.com/dead',
+            },
+          ],
+          httpClient: client,
+        );
+        final resp = await engine2.handleMessage({
+          'jsonrpc': '2.0',
+          'id': 21,
+          'method': 'tools/call',
+          'params': {
+            'name': 'illustrate',
+            'arguments': {'query': 'fallback'},
           },
-        ],
-        httpClient: client,
-      );
-      final resp = await engine2.handleMessage({
-        'jsonrpc': '2.0',
-        'id': 21,
-        'method': 'tools/call',
-        'params': {
-          'name': 'illustrate',
-          'arguments': {'query': 'fallback'},
-        },
-      });
-      final map = (resp as Map).cast<String, dynamic>();
-      final result = (map['result'] as Map).cast<String, dynamic>();
-      expect(result['isError'], isFalse);
-      final text = (result['content'] as List).first['text'] as String;
-      final data = jsonDecode(text) as Map<String, dynamic>;
-      final items = (data['items'] as List).cast<Map<String, dynamic>>();
-      expect(items, hasLength(1));
-      expect(items.first['backend'], 'wikimedia');
-      engine2.close();
-      client.close();
-    });
+        });
+        final map = (resp as Map).cast<String, dynamic>();
+        final result = (map['result'] as Map).cast<String, dynamic>();
+        expect(result['isError'], isFalse);
+        final text = (result['content'] as List).first['text'] as String;
+        final data = jsonDecode(text) as Map<String, dynamic>;
+        final items = (data['items'] as List).cast<Map<String, dynamic>>();
+        expect(items, hasLength(1));
+        expect(items.first['backend'], 'wikimedia');
+        engine2.close();
+        client.close();
+      },
+    );
 
     test('SSRF guard blocks private image hosts before HEAD', () async {
       final requested = <Uri>[];
@@ -416,7 +434,8 @@ void main() {
                     'imageinfo': [
                       {
                         'url': 'https://upload.wikimedia.org/test.jpg',
-                        'thumburl': 'https://upload.wikimedia.org/thumb/test.jpg',
+                        'thumburl':
+                            'https://upload.wikimedia.org/thumb/test.jpg',
                         'extmetadata': {
                           'Artist': {'value': 'Jane &amp; John &lt;3'},
                           'LicenseShortName': {'value': 'CC0'},
@@ -471,36 +490,39 @@ void main() {
   });
 
   group('renderImageSearchResult', () {
-    test('renders 1-based index and includes optional fields only when set', () {
-      final json = renderImageSearchResult([
-        ImageSearchHit(
-          title: 'A',
-          imageUrl: 'https://x/a.jpg',
-          thumbnailUrl: 'https://x/a_t.jpg',
-          width: '100',
-          height: '200',
-          sourceUrl: 'https://x/',
-          backend: 'duckduckgo',
-        ),
-        ImageSearchHit(
-          title: 'B',
-          imageUrl: 'https://x/b.jpg',
-          thumbnailUrl: '',
-          backend: 'wikimedia',
-          attribution: 'Foo',
-          license: 'CC0',
-        ),
-      ]);
-      final data = jsonDecode(json) as Map<String, dynamic>;
-      final items = (data['items'] as List).cast<Map<String, dynamic>>();
-      expect(items, hasLength(2));
-      expect(items[0]['index'], 1);
-      expect(items[0]['width'], '100');
-      expect(items[1]['index'], 2);
-      expect(items[1].containsKey('width'), isFalse);
-      expect(items[1]['author'], 'Foo');
-      expect(items[1]['license'], 'CC0');
-      expect(items[1]['backend'], 'wikimedia');
-    });
+    test(
+      'renders 1-based index and includes optional fields only when set',
+      () {
+        final json = renderImageSearchResult([
+          ImageSearchHit(
+            title: 'A',
+            imageUrl: 'https://x/a.jpg',
+            thumbnailUrl: 'https://x/a_t.jpg',
+            width: '100',
+            height: '200',
+            sourceUrl: 'https://x/',
+            backend: 'duckduckgo',
+          ),
+          ImageSearchHit(
+            title: 'B',
+            imageUrl: 'https://x/b.jpg',
+            thumbnailUrl: '',
+            backend: 'wikimedia',
+            attribution: 'Foo',
+            license: 'CC0',
+          ),
+        ]);
+        final data = jsonDecode(json) as Map<String, dynamic>;
+        final items = (data['items'] as List).cast<Map<String, dynamic>>();
+        expect(items, hasLength(2));
+        expect(items[0]['index'], 1);
+        expect(items[0]['width'], '100');
+        expect(items[1]['index'], 2);
+        expect(items[1].containsKey('width'), isFalse);
+        expect(items[1]['author'], 'Foo');
+        expect(items[1]['license'], 'CC0');
+        expect(items[1]['backend'], 'wikimedia');
+      },
+    );
   });
 }

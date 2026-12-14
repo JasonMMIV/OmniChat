@@ -122,9 +122,7 @@ Step-by-step instructions for the model.''';
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .onSurface
+                  color: Theme.of(context).colorScheme.onSurface
                       .withOpacity(0.2),
                   borderRadius: BorderRadius.circular(999),
                 ),
@@ -134,8 +132,10 @@ Step-by-step instructions for the model.''';
             Center(
               child: Text(
                 l10n.skillsAddTitle,
-                style:
-                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
             const SizedBox(height: 16),
@@ -177,8 +177,7 @@ Step-by-step instructions for the model.''';
                         ? () {
                             Navigator.of(context).pop(<String, String>{
                               'name': _nameController.text.trim(),
-                              'description':
-                                  _descriptionController.text.trim(),
+                              'description': _descriptionController.text.trim(),
                               'body': _bodyController.text,
                             });
                           }
@@ -272,8 +271,10 @@ class _SheetFilledButtonState extends State<_SheetFilledButton> {
       behavior: HitTestBehavior.opaque,
       onTapDown: enabled ? (_) => _set(true) : null,
       onTapUp: enabled
-          ? (_) =>
-              Future.delayed(const Duration(milliseconds: 80), () => _set(false))
+          ? (_) => Future.delayed(
+              const Duration(milliseconds: 80),
+              () => _set(false),
+            )
           : null,
       onTapCancel: enabled ? () => _set(false) : null,
       onTap: enabled

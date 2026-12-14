@@ -45,7 +45,8 @@ void main() {
   });
 
   testWidgets('rejects active inline SVG content', (tester) async {
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
+    const svg =
+        '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
 
     await tester.pumpWidget(
       const MaterialApp(
@@ -60,7 +61,8 @@ void main() {
   });
 
   testWidgets('rejects oversized inline SVG dimensions', (tester) async {
-    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="4097" height="24"/>';
+    const svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="4097" height="24"/>';
 
     await tester.pumpWidget(
       const MaterialApp(

@@ -26,7 +26,8 @@ ProviderConfig _config({
   vertexAI: vertex,
   models: const ['m'],
   modelOverrides: <String, dynamic>{
-    'm': override ??
+    'm':
+        override ??
         const <String, dynamic>{
           'input': ['text', 'audio', 'pdf'],
           'output': ['text'],

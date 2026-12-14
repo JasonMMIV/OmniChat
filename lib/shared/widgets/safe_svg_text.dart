@@ -68,14 +68,19 @@ class _SafeSvgTextState extends State<SafeSvgText> {
       sourceFallback: true,
       errorBuilder: widget.errorBuilder,
       childBuilder: (_) => ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: SafeSvgImage.maxDimension, maxHeight: SafeSvgImage.maxDimension),
+        constraints: const BoxConstraints(
+          maxWidth: SafeSvgImage.maxDimension,
+          maxHeight: SafeSvgImage.maxDimension,
+        ),
         child: SvgPicture.string(
           widget.svg,
           width: width,
           height: height,
           fit: BoxFit.contain,
           theme: theme,
-          errorBuilder: (_, __, ___) => widget.errorBuilder?.call(context) ?? const Icon(Icons.broken_image),
+          errorBuilder: (_, __, ___) =>
+              widget.errorBuilder?.call(context) ??
+              const Icon(Icons.broken_image),
         ),
       ),
     );

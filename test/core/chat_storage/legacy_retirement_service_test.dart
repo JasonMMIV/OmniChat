@@ -48,16 +48,13 @@ void main() {
   }
 
   Future<void> createLegacyFiles() async {
-    await File(
-      '${directory.path}/conversations.hive',
-    ).writeAsString('conversations');
+    await File('${directory.path}/conversations.hive')
+        .writeAsString('conversations');
     await File('${directory.path}/messages.hive').writeAsString('messages');
-    await File(
-      '${directory.path}/tool_events_v1.hive',
-    ).writeAsString('tool-events');
-    await File(
-      '${directory.path}/tool_events_v1.hive.lock',
-    ).writeAsString('lock');
+    await File('${directory.path}/tool_events_v1.hive')
+        .writeAsString('tool-events');
+    await File('${directory.path}/tool_events_v1.hive.lock')
+        .writeAsString('lock');
   }
 
   test('a clean Hive migration can be exported and deleted', () async {
@@ -71,9 +68,8 @@ void main() {
     expect(status.artifacts, hasLength(4));
     expect(status.totalBytes, greaterThan(0));
 
-    final exportDir = await Directory(
-      '${directory.path}/export',
-    ).create(recursive: true);
+    final exportDir = await Directory('${directory.path}/export')
+        .create(recursive: true);
     final manifest = await service.exportToDirectory(exportDir);
     expect(await manifest.exists(), isTrue);
     expect((await service.inspect()).hasValidExport, isTrue);
@@ -115,9 +111,8 @@ void main() {
     );
     expect(await File('${directory.path}/messages.hive').exists(), isTrue);
 
-    final exportDir = await Directory(
-      '${directory.path}/export',
-    ).create(recursive: true);
+    final exportDir = await Directory('${directory.path}/export')
+        .create(recursive: true);
     await service.exportToDirectory(exportDir);
     expect((await service.inspect()).hasValidExport, isTrue);
 
@@ -161,9 +156,8 @@ void main() {
   test('a tampered export receipt is rejected', () async {
     await createDatabase();
     await createLegacyFiles();
-    final exportDir = await Directory(
-      '${directory.path}/export',
-    ).create(recursive: true);
+    final exportDir = await Directory('${directory.path}/export')
+        .create(recursive: true);
     await service.exportToDirectory(exportDir);
     final receipt = await files.readJson(files.legacyExportReceipt);
     expect(receipt, isNotNull);
@@ -178,9 +172,8 @@ void main() {
     () async {
       await createDatabase(state: 'complete_with_issues', quarantine: 1);
       await createLegacyFiles();
-      final exportDir = await Directory(
-        '${directory.path}/export',
-      ).create(recursive: true);
+      final exportDir = await Directory('${directory.path}/export')
+          .create(recursive: true);
       await service.exportToDirectory(exportDir);
 
       final file = File('${directory.path}/tool_events_v1.hive');
@@ -212,9 +205,8 @@ void main() {
     await createLegacyFiles();
     final confirmed = (await service.inspect()).artifacts;
 
-    await File(
-      '${directory.path}/message_file_records_v1.hive',
-    ).writeAsString('late');
+    await File('${directory.path}/message_file_records_v1.hive')
+        .writeAsString('late');
     await expectLater(
       service.delete(confirmed: true, expectedArtifacts: confirmed),
       throwsA(isA<LegacyRetirementException>()),
@@ -281,9 +273,8 @@ void main() {
         service.delete(confirmed: true, discardNeverMigrated: true),
         throwsA(isA<LegacyRetirementException>()),
       );
-      final exportDir = await Directory(
-        '${directory.path}/export',
-      ).create(recursive: true);
+      final exportDir = await Directory('${directory.path}/export')
+          .create(recursive: true);
       await service.exportToDirectory(exportDir);
       await expectLater(
         service.delete(confirmed: true, discardNeverMigrated: true),

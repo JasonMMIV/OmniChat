@@ -421,8 +421,9 @@ class SubagentProfile {
     // `browser_use`, and a hand-edited file must not silently re-point a
     // built-in at another preset.
     final builtInDefault = isBuiltIn ? SubagentProfiles.builtIn(id) : null;
-    final parsedScopedPreset =
-        (map['scopedMcpPresetId'] ?? '').toString().trim();
+    final parsedScopedPreset = (map['scopedMcpPresetId'] ?? '')
+        .toString()
+        .trim();
     final rawPrefixes = map['scopedToolPrefixes'];
     final parsedPrefixes = <String>{
       if (rawPrefixes is List)
@@ -485,8 +486,7 @@ abstract final class SubagentProfiles {
   /// (built-ins included), so a later prompt fix would never reach an existing
   /// install. [mergeWithBuiltIns] upgrades a stored copy only when it is still
   /// byte-identical to this snapshot, i.e. the user never edited it.
-  static const String browserUseInstructionsV1 =
-      '''You are the Browser Use helper. You drive a real headless Chrome through Chrome DevTools MCP tools whose names start with `chrome_devtools__`. Keep the run short and verify what you report.
+  static const String browserUseInstructionsV1 = '''You are the Browser Use helper. You drive a real headless Chrome through Chrome DevTools MCP tools whose names start with `chrome_devtools__`. Keep the run short and verify what you report.
 
 WORKFLOW
 1. Call `chrome_devtools__new_page` with the target URL and a UNIQUE `isolatedContext` string (use the task slug). Never reuse a context name across tasks. If the returned page id is unclear, call `list_pages`.

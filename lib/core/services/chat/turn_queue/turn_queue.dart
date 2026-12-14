@@ -75,13 +75,12 @@ class TurnQueueStore {
   bool hasItems(String conversationId) =>
       (_queues[conversationId] ?? const <QueuedMessage>[]).isNotEmpty;
 
-  int countFor(String conversationId) =>
-      _queues[conversationId]?.length ?? 0;
+  int countFor(String conversationId) => _queues[conversationId]?.length ?? 0;
 
   void enqueue(QueuedMessage message) {
-    _queues.putIfAbsent(message.conversationId, () => <QueuedMessage>[]).add(
-      message,
-    );
+    _queues
+        .putIfAbsent(message.conversationId, () => <QueuedMessage>[])
+        .add(message);
   }
 
   /// Removes and returns the item with [id], or null when it is gone.
@@ -107,7 +106,8 @@ class TurnQueueStore {
   }
 
   /// Moves the item to the front ("移到最前").
-  bool promote(String conversationId, String id) => moveItem(conversationId, id, 0);
+  bool promote(String conversationId, String id) =>
+      moveItem(conversationId, id, 0);
 
   /// Moves the item to [newIndex] (clamped). Reserved for future dock
   /// ordering; the v1 dock exposes promote instead.
@@ -140,10 +140,7 @@ class TurnQueueStore {
   /// FIFO order of both lists (steering leftovers, §3.1).
   void prependAll(String conversationId, List<QueuedMessage> messages) {
     if (messages.isEmpty) return;
-    final queue = _queues.putIfAbsent(
-      conversationId,
-      () => <QueuedMessage>[],
-    );
+    final queue = _queues.putIfAbsent(conversationId, () => <QueuedMessage>[]);
     queue.insertAll(0, messages);
   }
 
@@ -169,8 +166,7 @@ class TurnQueueStore {
   bool isInFlight(String conversationId) => _inFlight.contains(conversationId);
 
   /// Claims the dispatch slot; false when another dispatch is already running.
-  bool tryBeginDispatch(String conversationId) =>
-      _inFlight.add(conversationId);
+  bool tryBeginDispatch(String conversationId) => _inFlight.add(conversationId);
 
   void endDispatch(String conversationId) => _inFlight.remove(conversationId);
 

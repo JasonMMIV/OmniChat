@@ -45,7 +45,10 @@ void main() {
       ),
     );
     expect(merged, hasLength(2));
-    expect(merged.map((e) => e.content), containsAll(['likes tea', 'ships Flutter apps']));
+    expect(
+      merged.map((e) => e.content),
+      containsAll(['likes tea', 'ships Flutter apps']),
+    );
   });
 
   test('a normalized duplicate keeps the newer updatedAt', () {

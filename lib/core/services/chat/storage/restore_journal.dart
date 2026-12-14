@@ -121,8 +121,7 @@ class RestoreJournal {
   String get restoreId => _data['restoreId']?.toString() ?? '';
   String get archiveHash => _data['archiveHash']?.toString() ?? '';
   String get publishId => _data['publishId']?.toString() ?? '';
-  String get stagingDatabaseId =>
-      _data['stagingDatabaseId']?.toString() ?? '';
+  String get stagingDatabaseId => _data['stagingDatabaseId']?.toString() ?? '';
   String get stage => _data['stage']?.toString() ?? '';
   String? get preservedPath {
     final value = _data['preservedPath']?.toString();
@@ -263,9 +262,7 @@ class RestoreJournal {
     await _write();
   }
 
-  Future<void> setFileEntries(
-    Map<String, RestoreJournalEntry> entries,
-  ) async {
+  Future<void> setFileEntries(Map<String, RestoreJournalEntry> entries) async {
     _data['fileSwapPaths'] = <String, dynamic>{
       for (final entry in entries.entries) entry.key: entry.value.toJson(),
     };

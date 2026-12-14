@@ -1017,12 +1017,14 @@ void main() {
     );
     // Tool-round preamble never reaches the UI; the final answer replaces
     // the draft atomically once ready.
-    expect(chunks.any((c) => c.content.contains('Looking for an image')), isFalse);
+    expect(
+      chunks.any((c) => c.content.contains('Looking for an image')),
+      isFalse,
+    );
     expect(
       chunks.any(
         (c) =>
-            c.replaceContent &&
-            c.content == 'Final answer with the cat image.',
+            c.replaceContent && c.content == 'Final answer with the cat image.',
       ),
       isTrue,
     );
@@ -1260,7 +1262,10 @@ void main() {
     // Multi-turn continuation: assistant(draft) followed by user(review).
     final reviewMessages = reviewBody['messages'] as List;
     expect(reviewMessages.last['role'], 'user');
-    expect((reviewMessages.last['content'] as String), contains('[ANSWER REVIEW'));
+    expect(
+      (reviewMessages.last['content'] as String),
+      contains('[ANSWER REVIEW'),
+    );
     expect(reviewMessages[reviewMessages.length - 2]['role'], 'assistant');
     expect(
       reviewMessages[reviewMessages.length - 2]['content'],
@@ -1269,173 +1274,172 @@ void main() {
     expect(mainBody.containsKey('tools'), isTrue);
   });
 
-  test(
-    'same-model review preserves tools & tool_choice=auto and revision continues prefix',
-    () async {
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      final bodies = <Map<String, dynamic>>[];
-      final subs = <StreamSubscription<HttpRequest>>[];
-      subs.add(
-        server.listen((req) async {
-          final raw = await utf8.decoder.bind(req).join();
-          final body = jsonDecode(raw) as Map<String, dynamic>;
-          bodies.add(body);
-          final call = bodies.length;
-          final content = call == 1
-              ? 'draft from the wire'
-              : call == 2
-              ? 'REVISE: Use image_search to illustrate.'
-              : 'revised answer from the wire';
-          req.response.headers.contentType = ContentType.json;
-          req.response.write(
-            jsonEncode(<String, dynamic>{
-              'id': 'x',
-              'object': 'chat.completion',
-              'created': 1,
-              'model': 'm',
-              'choices': [
-                <String, dynamic>{
-                  'index': 0,
-                  'message': <String, dynamic>{
-                    'role': 'assistant',
-                    'content': content,
-                  },
-                  'finish_reason': 'stop',
+  test('same-model review preserves tools & tool_choice=auto and revision continues prefix', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final bodies = <Map<String, dynamic>>[];
+    final subs = <StreamSubscription<HttpRequest>>[];
+    subs.add(
+      server.listen((req) async {
+        final raw = await utf8.decoder.bind(req).join();
+        final body = jsonDecode(raw) as Map<String, dynamic>;
+        bodies.add(body);
+        final call = bodies.length;
+        final content = call == 1
+            ? 'draft from the wire'
+            : call == 2
+            ? 'REVISE: Use image_search to illustrate.'
+            : 'revised answer from the wire';
+        req.response.headers.contentType = ContentType.json;
+        req.response.write(
+          jsonEncode(<String, dynamic>{
+            'id': 'x',
+            'object': 'chat.completion',
+            'created': 1,
+            'model': 'm',
+            'choices': [
+              <String, dynamic>{
+                'index': 0,
+                'message': <String, dynamic>{
+                  'role': 'assistant',
+                  'content': content,
                 },
-              ],
-              'usage': <String, dynamic>{
-                'prompt_tokens': 10,
-                'completion_tokens': 5,
-                'total_tokens': 15,
+                'finish_reason': 'stop',
               },
-            }),
-          );
-          await req.response.close();
-        }),
-      );
-      addTearDown(() async {
-        for (final s in subs) {
-          await s.cancel();
-        }
-        await server.close(force: true);
-      });
+            ],
+            'usage': <String, dynamic>{
+              'prompt_tokens': 10,
+              'completion_tokens': 5,
+              'total_tokens': 15,
+            },
+          }),
+        );
+        await req.response.close();
+      }),
+    );
+    addTearDown(() async {
+      for (final s in subs) {
+        await s.cancel();
+      }
+      await server.close(force: true);
+    });
 
-      const tool = <String, dynamic>{
-        'type': 'function',
-        'function': <String, dynamic>{
-          'name': 'image_search',
-          'description': 'search images',
-          'parameters': <String, dynamic>{
-            'type': 'object',
-            'properties': <String, dynamic>{},
-          },
+    const tool = <String, dynamic>{
+      'type': 'function',
+      'function': <String, dynamic>{
+        'name': 'image_search',
+        'description': 'search images',
+        'parameters': <String, dynamic>{
+          'type': 'object',
+          'properties': <String, dynamic>{},
         },
-      };
+      },
+    };
 
+    final chunks = await AgentOrchestrator()
+        .run(
+          config: _config(baseUrl: 'http://127.0.0.1:${server.port}'),
+          modelId: 'm',
+          requestId: 'r-revision-wire',
+          streamOutput: false,
+          messages: const [
+            {'role': 'user', 'content': 'draw a cat'},
+          ],
+          tools: const [tool],
+          onToolCall: (name, args, {String? toolCallId}) async => 'R',
+          answerReview: const AnswerReviewConfig(mode: AnswerReviewMode.always),
+        )
+        .toList();
+
+    expect(chunks.last.reviewed, isTrue);
+    expect(bodies, hasLength(3));
+    // Same-model review preserves tools + tool_choice=auto for KV-cache reuse.
+    expect(bodies[1]['tools'], isA<List>());
+    expect((bodies[1]['tools'] as List), hasLength(1));
+    expect(bodies[1]['tool_choice'], 'auto');
+    // Revision preserves tools and extends the exact review conversation.
+    expect(bodies[2]['tools'], isA<List>());
+    expect((bodies[2]['tools'] as List), hasLength(1));
+    final revMsgs = bodies[2]['messages'] as List;
+    expect(revMsgs, hasLength(5));
+    expect(revMsgs[1]['role'], 'assistant');
+    expect(revMsgs[1]['content'], 'draft from the wire');
+    expect(revMsgs[2]['role'], 'user');
+    expect(revMsgs[3]['role'], 'assistant');
+    expect(revMsgs[3]['content'], 'REVISE: Use image_search to illustrate.');
+    expect(revMsgs[4]['role'], 'user');
+    expect(revMsgs[4]['content'], contains('[ANSWER REVISION'));
+  });
+
+  // ------------------------------------------------------------------
+  // Answer Review v2: promptTokens isolation, R2 patch, 4B dedup, cross-model
+  // ------------------------------------------------------------------
+  test(
+    'terminal usage.promptTokens stays pinned to main run (no 3x inflation)',
+    () async {
+      var reviewCall = 0;
       final chunks = await AgentOrchestrator()
           .run(
-            config: _config(baseUrl: 'http://127.0.0.1:${server.port}'),
+            config: _config(),
             modelId: 'm',
-            requestId: 'r-revision-wire',
-            streamOutput: false,
+            requestId: 'r-prompt-isolation',
+            streamOutput: true,
             messages: const [
-              {'role': 'user', 'content': 'draw a cat'},
+              {'role': 'user', 'content': 'hi'},
             ],
-            tools: const [tool],
             onToolCall: (name, args, {String? toolCallId}) async => 'R',
+            sendRound: (msgs) async =>
+                Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
+                  _text('draft'),
+                  _done(
+                    usage: const TokenUsage(
+                      promptTokens: 36000,
+                      completionTokens: 2000,
+                      cachedTokens: 30000,
+                      totalTokens: 38000,
+                    ),
+                  ),
+                ]),
+            reviewSendRound: (msgs) async {
+              reviewCall++;
+              if (reviewCall == 1) {
+                return Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
+                  _text('REVISE: fix x'),
+                  _done(
+                    usage: const TokenUsage(
+                      promptTokens: 40000,
+                      completionTokens: 300,
+                      cachedTokens: 36000,
+                      totalTokens: 40300,
+                    ),
+                  ),
+                ]);
+              }
+              return Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
+                _text('revised body'),
+                _done(
+                  usage: const TokenUsage(
+                    promptTokens: 41000,
+                    completionTokens: 500,
+                    cachedTokens: 39000,
+                    totalTokens: 41500,
+                  ),
+                ),
+              ]);
+            },
             answerReview: const AnswerReviewConfig(
               mode: AnswerReviewMode.always,
             ),
           )
           .toList();
 
-      expect(chunks.last.reviewed, isTrue);
-      expect(bodies, hasLength(3));
-      // Same-model review preserves tools + tool_choice=auto for KV-cache reuse.
-      expect(bodies[1]['tools'], isA<List>());
-      expect((bodies[1]['tools'] as List), hasLength(1));
-      expect(bodies[1]['tool_choice'], 'auto');
-      // Revision preserves tools and extends the exact review conversation.
-      expect(bodies[2]['tools'], isA<List>());
-      expect((bodies[2]['tools'] as List), hasLength(1));
-      final revMsgs = bodies[2]['messages'] as List;
-      expect(revMsgs, hasLength(5));
-      expect(revMsgs[1]['role'], 'assistant');
-      expect(revMsgs[1]['content'], 'draft from the wire');
-      expect(revMsgs[2]['role'], 'user');
-      expect(revMsgs[3]['role'], 'assistant');
-      expect(revMsgs[3]['content'], 'REVISE: Use image_search to illustrate.');
-      expect(revMsgs[4]['role'], 'user');
-      expect(revMsgs[4]['content'], contains('[ANSWER REVISION'));
+      final terminal = chunks.last;
+      expect(terminal.usage!.promptTokens, 36000);
+      expect(terminal.usage!.cachedTokens, 30000);
+      expect(terminal.usage!.completionTokens, 2800);
+      expect(terminal.reviewUsage!.totalTokens, 81800);
+      expect(terminal.totalTokens, 38000 + 81800);
     },
   );
-
-  // ------------------------------------------------------------------
-  // Answer Review v2: promptTokens isolation, R2 patch, 4B dedup, cross-model
-  // ------------------------------------------------------------------
-  test('terminal usage.promptTokens stays pinned to main run (no 3x inflation)', () async {
-    var reviewCall = 0;
-    final chunks = await AgentOrchestrator()
-        .run(
-          config: _config(),
-          modelId: 'm',
-          requestId: 'r-prompt-isolation',
-          streamOutput: true,
-          messages: const [
-            {'role': 'user', 'content': 'hi'},
-          ],
-          onToolCall: (name, args, {String? toolCallId}) async => 'R',
-          sendRound: (msgs) async => Stream<ChatStreamChunk>.fromIterable(
-            <ChatStreamChunk>[
-              _text('draft'),
-              _done(
-                usage: const TokenUsage(
-                  promptTokens: 36000,
-                  completionTokens: 2000,
-                  cachedTokens: 30000,
-                  totalTokens: 38000,
-                ),
-              ),
-            ],
-          ),
-          reviewSendRound: (msgs) async {
-            reviewCall++;
-            if (reviewCall == 1) {
-              return Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
-                _text('REVISE: fix x'),
-                _done(
-                  usage: const TokenUsage(
-                    promptTokens: 40000,
-                    completionTokens: 300,
-                    cachedTokens: 36000,
-                    totalTokens: 40300,
-                  ),
-                ),
-              ]);
-            }
-            return Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
-              _text('revised body'),
-              _done(
-                usage: const TokenUsage(
-                  promptTokens: 41000,
-                  completionTokens: 500,
-                  cachedTokens: 39000,
-                  totalTokens: 41500,
-                ),
-              ),
-            ]);
-          },
-          answerReview: const AnswerReviewConfig(mode: AnswerReviewMode.always),
-        )
-        .toList();
-
-    final terminal = chunks.last;
-    expect(terminal.usage!.promptTokens, 36000);
-    expect(terminal.usage!.cachedTokens, 30000);
-    expect(terminal.usage!.completionTokens, 2800);
-    expect(terminal.reviewUsage!.totalTokens, 81800);
-    expect(terminal.totalTokens, 38000 + 81800);
-  });
 
   test('R2 patch mode applies SEARCH/REPLACE atomically and fail-opens on mismatch', () async {
     var reviewCall = 0;
@@ -1449,10 +1453,7 @@ void main() {
             {'role': 'user', 'content': 'hi'},
           ],
           sendRound: (msgs) async => Stream<ChatStreamChunk>.fromIterable(
-            <ChatStreamChunk>[
-              _text('Line 1\nYear: 2020\nLine 3'),
-              _done(),
-            ],
+            <ChatStreamChunk>[_text('Line 1\nYear: 2020\nLine 3'), _done()],
           ),
           reviewSendRound: (msgs) async {
             reviewCall++;
@@ -1503,92 +1504,102 @@ void main() {
     expect(failChunks.last.reviewReport?.failReason, 'revision_patch_failed');
   });
 
-  test('Option 4B dedup skips smart mode when turnSignals set, never skips always', () async {
-    var reviewCalls = 0;
-    final skipped = await AgentOrchestrator()
-        .run(
-          config: _config(),
-          modelId: 'm',
-          requestId: 'r-4b-smart',
-          streamOutput: true,
-          messages: const [
-            {'role': 'user', 'content': 'research'},
-          ],
-          sendRound: (msgs) async => Stream<ChatStreamChunk>.fromIterable(
-            <ChatStreamChunk>[_text('a' * 1000), _done()],
-          ),
-          reviewSendRound: (msgs) async {
-            reviewCalls++;
-            return _verdictRound('PASS');
-          },
-          answerReview: AnswerReviewConfig(
-            mode: AnswerReviewMode.smart,
-            turnSignals: AnswerReviewTurnSignals(auditSubagentCompleted: true),
-          ),
-        )
-        .toList();
-    expect(reviewCalls, 0);
-    expect(skipped.last.reviewed, isFalse);
-
-    await AgentOrchestrator()
-        .run(
-          config: _config(),
-          modelId: 'm',
-          requestId: 'r-4b-always',
-          streamOutput: true,
-          messages: const [
-            {'role': 'user', 'content': 'research'},
-          ],
-          sendRound: (msgs) async => Stream<ChatStreamChunk>.fromIterable(
-            <ChatStreamChunk>[_text('a' * 1000), _done()],
-          ),
-          reviewSendRound: (msgs) async {
-            reviewCalls++;
-            return _verdictRound('PASS');
-          },
-          answerReview: AnswerReviewConfig(
-            mode: AnswerReviewMode.always,
-            turnSignals: AnswerReviewTurnSignals(
-              auditSubagentCompleted: true,
-              skillDisablesSelfReview: true,
+  test(
+    'Option 4B dedup skips smart mode when turnSignals set, never skips always',
+    () async {
+      var reviewCalls = 0;
+      final skipped = await AgentOrchestrator()
+          .run(
+            config: _config(),
+            modelId: 'm',
+            requestId: 'r-4b-smart',
+            streamOutput: true,
+            messages: const [
+              {'role': 'user', 'content': 'research'},
+            ],
+            sendRound: (msgs) async => Stream<ChatStreamChunk>.fromIterable(
+              <ChatStreamChunk>[_text('a' * 1000), _done()],
             ),
-          ),
-        )
-        .toList();
-    expect(reviewCalls, 1);
-  });
+            reviewSendRound: (msgs) async {
+              reviewCalls++;
+              return _verdictRound('PASS');
+            },
+            answerReview: AnswerReviewConfig(
+              mode: AnswerReviewMode.smart,
+              turnSignals: AnswerReviewTurnSignals(
+                auditSubagentCompleted: true,
+              ),
+            ),
+          )
+          .toList();
+      expect(reviewCalls, 0);
+      expect(skipped.last.reviewed, isFalse);
 
-  test('same-model review stray tool_calls fail-open without execution', () async {
-    var executed = false;
-    final chunks = await AgentOrchestrator()
-        .run(
-          config: _config(),
-          modelId: 'm',
-          requestId: 'r-review-stray-tc',
-          streamOutput: true,
-          messages: const [
-            {'role': 'user', 'content': 'hi'},
-          ],
-          onToolCall: (name, args, {String? toolCallId}) async {
-            executed = true;
-            return 'ok';
-          },
-          sendRound: (msgs) async => Stream<ChatStreamChunk>.fromIterable(
-            <ChatStreamChunk>[_text('safe draft'), _done()],
-          ),
-          reviewSendRound: (msgs) async =>
-              Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
-                _tools(),
-                _done(),
-              ]),
-          answerReview: const AnswerReviewConfig(mode: AnswerReviewMode.always),
-        )
-        .toList();
+      await AgentOrchestrator()
+          .run(
+            config: _config(),
+            modelId: 'm',
+            requestId: 'r-4b-always',
+            streamOutput: true,
+            messages: const [
+              {'role': 'user', 'content': 'research'},
+            ],
+            sendRound: (msgs) async => Stream<ChatStreamChunk>.fromIterable(
+              <ChatStreamChunk>[_text('a' * 1000), _done()],
+            ),
+            reviewSendRound: (msgs) async {
+              reviewCalls++;
+              return _verdictRound('PASS');
+            },
+            answerReview: AnswerReviewConfig(
+              mode: AnswerReviewMode.always,
+              turnSignals: AnswerReviewTurnSignals(
+                auditSubagentCompleted: true,
+                skillDisablesSelfReview: true,
+              ),
+            ),
+          )
+          .toList();
+      expect(reviewCalls, 1);
+    },
+  );
 
-    expect(executed, isFalse);
-    expect(chunks.last.reviewed, isFalse);
-    expect(chunks.last.reviewReport?.failReason, 'tool_call');
-  });
+  test(
+    'same-model review stray tool_calls fail-open without execution',
+    () async {
+      var executed = false;
+      final chunks = await AgentOrchestrator()
+          .run(
+            config: _config(),
+            modelId: 'm',
+            requestId: 'r-review-stray-tc',
+            streamOutput: true,
+            messages: const [
+              {'role': 'user', 'content': 'hi'},
+            ],
+            onToolCall: (name, args, {String? toolCallId}) async {
+              executed = true;
+              return 'ok';
+            },
+            sendRound: (msgs) async => Stream<ChatStreamChunk>.fromIterable(
+              <ChatStreamChunk>[_text('safe draft'), _done()],
+            ),
+            reviewSendRound: (msgs) async =>
+                Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
+                  _tools(),
+                  _done(),
+                ]),
+            answerReview: const AnswerReviewConfig(
+              mode: AnswerReviewMode.always,
+            ),
+          )
+          .toList();
+
+      expect(executed, isFalse);
+      expect(chunks.last.reviewed, isFalse);
+      expect(chunks.last.reviewReport?.failReason, 'tool_call');
+    },
+  );
 
   test('cross-model reviewer uses projected context, respects thinkingEnabled, and revises on main', () async {
     final mainServer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -1597,73 +1608,93 @@ void main() {
     final reviewBodies = <Map<String, dynamic>>[];
 
     final mainSub = mainServer.listen((req) async {
-      final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+      final body = jsonDecode(
+        await utf8.decoder.bind(req).join(),
+      ) as Map<String, dynamic>;
       mainBodies.add(body);
-      final isToolFollowup = (body['messages'] as List).any((m) => m['role'] == 'tool');
+      final isToolFollowup = (body['messages'] as List).any(
+        (m) => m['role'] == 'tool',
+      );
       final isRevision = mainBodies.length >= 3;
       req.response.headers.contentType = ContentType.json;
       if (!isToolFollowup && !isRevision) {
-        req.response.write(jsonEncode({
-          'id': 'm1',
-          'object': 'chat.completion',
-          'created': 1,
-          'model': 'main-m',
-          'choices': [
-            {
-              'index': 0,
-              'message': {
-                'role': 'assistant',
-                'content': '',
-                'tool_calls': [
-                  {
-                    'id': 'call_1',
-                    'type': 'function',
-                    'function': {'name': 'file_read', 'arguments': '{"path":"a.txt"}'},
-                  },
-                ],
+        req.response.write(
+          jsonEncode({
+            'id': 'm1',
+            'object': 'chat.completion',
+            'created': 1,
+            'model': 'main-m',
+            'choices': [
+              {
+                'index': 0,
+                'message': {
+                  'role': 'assistant',
+                  'content': '',
+                  'tool_calls': [
+                    {
+                      'id': 'call_1',
+                      'type': 'function',
+                      'function': {
+                        'name': 'file_read',
+                        'arguments': '{"path":"a.txt"}',
+                      },
+                    },
+                  ],
+                },
+                'finish_reason': 'tool_calls',
               },
-              'finish_reason': 'tool_calls',
-            },
-          ],
-        }));
+            ],
+          }),
+        );
       } else {
-        req.response.write(jsonEncode({
-          'id': 'm2',
-          'object': 'chat.completion',
-          'created': 1,
-          'model': 'main-m',
-          'choices': [
-            {
-              'index': 0,
-              'message': {
-                'role': 'assistant',
-                'content': isRevision ? 'revised main answer' : 'draft main answer',
+        req.response.write(
+          jsonEncode({
+            'id': 'm2',
+            'object': 'chat.completion',
+            'created': 1,
+            'model': 'main-m',
+            'choices': [
+              {
+                'index': 0,
+                'message': {
+                  'role': 'assistant',
+                  'content': isRevision
+                      ? 'revised main answer'
+                      : 'draft main answer',
+                },
+                'finish_reason': 'stop',
               },
-              'finish_reason': 'stop',
-            },
-          ],
-        }));
+            ],
+          }),
+        );
       }
       await req.response.close();
     });
 
     final revSub = reviewServer.listen((req) async {
-      final body = jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>;
+      final body = jsonDecode(
+        await utf8.decoder.bind(req).join(),
+      ) as Map<String, dynamic>;
       reviewBodies.add(body);
       req.response.headers.contentType = ContentType.json;
-      req.response.write(jsonEncode({
-        'id': 'r1',
-        'object': 'chat.completion',
-        'created': 1,
-        'model': 'rev-m',
-        'choices': [
-          {
-            'index': 0,
-            'message': {'role': 'assistant', 'content': 'REVISE: Improve details.'},
-            'finish_reason': 'stop',
-          },
-        ],
-      }));
+      req.response.write(
+        jsonEncode({
+          'id': 'r1',
+          'object': 'chat.completion',
+          'created': 1,
+          'model': 'rev-m',
+          'choices': [
+            {
+              'index': 0,
+              'message': {
+                'role': 'assistant',
+                'content': 'REVISE: Improve details.',
+              },
+              'finish_reason': 'stop',
+            },
+          ],
+        }),
+      );
       await req.response.close();
     });
 
@@ -1697,7 +1728,10 @@ void main() {
       'function': <String, dynamic>{
         'name': 'file_read',
         'description': 'read file',
-        'parameters': <String, dynamic>{'type': 'object', 'properties': <String, dynamic>{}},
+        'parameters': <String, dynamic>{
+          'type': 'object',
+          'properties': <String, dynamic>{},
+        },
       },
     };
 
@@ -1728,7 +1762,11 @@ void main() {
         .toList();
 
     expect(reviewBodies, hasLength(1));
-    expect(mainBodies, hasLength(3), reason: 'tool round + draft + revision on main');
+    expect(
+      mainBodies,
+      hasLength(3),
+      reason: 'tool round + draft + revision on main',
+    );
     final revReq = reviewBodies.single;
     expect(revReq['model'], 'rev-m');
     expect(revReq.containsKey('tools'), isFalse);
@@ -1760,7 +1798,9 @@ void main() {
   });
 
   test('userImagePaths non-empty without tools merges review into trailing user message', () async {
-    final tempFile = File('${Directory.systemTemp.path}/omnichat_review_img_${DateTime.now().microsecondsSinceEpoch}.png');
+    final tempFile = File(
+      '${Directory.systemTemp.path}/omnichat_review_img_${DateTime.now().microsecondsSinceEpoch}.png',
+    );
     await tempFile.writeAsBytes(const <int>[137, 80, 78, 71, 13, 10, 26, 10]);
     addTearDown(() async {
       if (await tempFile.exists()) await tempFile.delete();
@@ -1769,24 +1809,28 @@ void main() {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final bodies = <Map<String, dynamic>>[];
     final sub = server.listen((req) async {
-      bodies.add(jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>);
+      bodies.add(
+        jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>,
+      );
       req.response.headers.contentType = ContentType.json;
-      req.response.write(jsonEncode({
-        'id': 'x',
-        'object': 'chat.completion',
-        'created': 1,
-        'model': 'gpt-4o',
-        'choices': [
-          {
-            'index': 0,
-            'message': {
-              'role': 'assistant',
-              'content': bodies.length == 2 ? 'PASS' : 'looks like png',
+      req.response.write(
+        jsonEncode({
+          'id': 'x',
+          'object': 'chat.completion',
+          'created': 1,
+          'model': 'gpt-4o',
+          'choices': [
+            {
+              'index': 0,
+              'message': {
+                'role': 'assistant',
+                'content': bodies.length == 2 ? 'PASS' : 'looks like png',
+              },
+              'finish_reason': 'stop',
             },
-            'finish_reason': 'stop',
-          },
-        ],
-      }));
+          ],
+        }),
+      );
       await req.response.close();
     });
     addTearDown(() async {
@@ -1819,7 +1863,11 @@ void main() {
 
     expect(bodies, hasLength(2));
     final reviewMsgs = bodies[1]['messages'] as List;
-    expect(reviewMsgs, hasLength(1), reason: 'merged into trailing user so image stays attached');
+    expect(
+      reviewMsgs,
+      hasLength(1),
+      reason: 'merged into trailing user so image stays attached',
+    );
     expect(reviewMsgs.single['role'], 'user');
     final parts = reviewMsgs.single['content'] as List;
     expect(parts.any((p) => (p as Map)['type'] == 'image_url'), isTrue);
@@ -1829,19 +1877,26 @@ void main() {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final bodies = <Map<String, dynamic>>[];
     final sub = server.listen((req) async {
-      bodies.add(jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>);
+      bodies.add(
+        jsonDecode(await utf8.decoder.bind(req).join()) as Map<String, dynamic>,
+      );
       req.response.headers.contentType = ContentType.json;
-      req.response.write(jsonEncode({
-        'id': 'msg_${bodies.length}',
-        'type': 'message',
-        'role': 'assistant',
-        'model': 'claude-3-7-sonnet-20250219',
-        'content': [
-          {'type': 'text', 'text': bodies.length == 2 ? 'PASS' : 'draft text'},
-        ],
-        'stop_reason': 'end_turn',
-        'usage': {'input_tokens': 10, 'output_tokens': 5},
-      }));
+      req.response.write(
+        jsonEncode({
+          'id': 'msg_${bodies.length}',
+          'type': 'message',
+          'role': 'assistant',
+          'model': 'claude-3-7-sonnet-20250219',
+          'content': [
+            {
+              'type': 'text',
+              'text': bodies.length == 2 ? 'PASS' : 'draft text',
+            },
+          ],
+          'stop_reason': 'end_turn',
+          'usage': {'input_tokens': 10, 'output_tokens': 5},
+        }),
+      );
       await req.response.close();
     });
     addTearDown(() async {

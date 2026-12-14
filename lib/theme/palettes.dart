@@ -463,9 +463,6 @@ class ThemePalettes {
   ];
 
   static ThemePalette byId(String id) {
-    return all.firstWhere(
-      (p) => p.id == id,
-      orElse: () => blue,
-    );
+    return all.firstWhere((p) => p.id == id, orElse: () => blue);
   }
 }

@@ -444,8 +444,7 @@ class HtmlExtractor {
 
       final textLength = _textLength(cell);
       if (textLength == 0) {
-        if (cell.querySelectorAll('a').isEmpty &&
-            !_hasMeaningfulImage(cell)) {
+        if (cell.querySelectorAll('a').isEmpty && !_hasMeaningfulImage(cell)) {
           removeCell(cell);
         }
         continue;
@@ -501,8 +500,7 @@ class HtmlExtractor {
     return row.children
         .where((child) => child.localName == 'td' || child.localName == 'th')
         .any(
-          (cell) =>
-              cell.text.trim().isNotEmpty || _hasMeaningfulImage(cell),
+          (cell) => cell.text.trim().isNotEmpty || _hasMeaningfulImage(cell),
         );
   }
 
@@ -536,8 +534,7 @@ class HtmlExtractor {
       }
       if (table.querySelectorAll('a').length < _layoutLinkCount) continue;
       final linkDensity = _linkDensity(table);
-      if (linkDensity >= _layoutLinkDensity &&
-          textLength < _layoutTextCap) {
+      if (linkDensity >= _layoutLinkDensity && textLength < _layoutTextCap) {
         _removeNode(table, removed);
       }
     }
@@ -693,10 +690,7 @@ class HtmlExtractor {
     final text = element.text;
     final commas = ','.allMatches(text).length;
     final lengthComponent = (_textLength(element) / 100).floor().clamp(0, 3);
-    return 1 +
-        commas +
-        lengthComponent +
-        _tagWeight(element.localName ?? '');
+    return 1 + commas + lengthComponent + _tagWeight(element.localName ?? '');
   }
 
   static double _tagWeight(String tag) {
@@ -899,9 +893,8 @@ class HtmlExtractor {
 
   static String? _cleanText(String? raw) {
     if (raw == null) return null;
-    final value = _decodeBasicEntities(
-      raw.replaceAll(RegExp(r'\s+'), ' '),
-    ).trim();
+    final value = _decodeBasicEntities(raw.replaceAll(RegExp(r'\s+'), ' '))
+        .trim();
     return value.isEmpty ? null : value;
   }
 

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:mcp_client/mcp_client.dart' as mcp;
+
 import '../../../providers/settings_provider.dart';
 import '../../search/search_service.dart';
 import '../../search/providers/pubmed_search_service.dart';
@@ -82,8 +83,10 @@ String renderAcademicSearchResult(String source, SearchResult result) {
     });
   }
   return jsonEncode({'source': source, 'items': items});
-}  /// academic — In-memory MCP server engine exposing academic search tools
-  /// (PubMed / arXiv / Semantic Scholar).
+}
+
+/// academic — In-memory MCP server engine exposing academic search tools
+/// (PubMed / arXiv / Semantic Scholar).
 ///
 /// The server implements a minimal subset of MCP over JSON-RPC 2.0
 /// (initialize, tools/list, tools/call) and runs in the same isolate as the
@@ -123,21 +126,19 @@ class AcademicMcpServerEngine {
 
       switch (method) {
         case mcp.McpProtocol.methodInitialize:
-          return _ok(id, result: {
-            'serverInfo': {
-              'name': serverName,
-              'version': '0.1.0',
+          return _ok(
+            id,
+            result: {
+              'serverInfo': {'name': serverName, 'version': '0.1.0'},
+              'protocolVersion': mcp.McpProtocol.defaultVersion,
+              'capabilities': {
+                'tools': {'listChanged': false},
+              },
             },
-            'protocolVersion': mcp.McpProtocol.defaultVersion,
-            'capabilities': {
-              'tools': {'listChanged': false},
-            },
-          });
+          );
 
         case mcp.McpProtocol.methodListTools:
-          return _ok(id, result: {
-            'tools': _toolDefinitions(),
-          });
+          return _ok(id, result: {'tools': _toolDefinitions()});
 
         case mcp.McpProtocol.methodCallTool:
           final name = (params['name'] ?? '').toString();
@@ -151,10 +152,7 @@ class AcademicMcpServerEngine {
             case 'arxiv_search':
               return _ok(id, result: await _searchArxiv(arguments));
             case 'semantic_scholar_search':
-              return _ok(
-                id,
-                result: await _searchSemanticScholar(arguments),
-              );
+              return _ok(id, result: await _searchSemanticScholar(arguments));
             default:
               return _error(id, code: -32101, message: 'Tool not found: $name');
           }
@@ -176,15 +174,14 @@ class AcademicMcpServerEngine {
   }
 
   Map<String, dynamic> _ok(dynamic id, {required Map<String, dynamic> result}) {
-    return {
-      'jsonrpc': '2.0',
-      if (id != null) 'id': id,
-      'result': result,
-    };
+    return {'jsonrpc': '2.0', if (id != null) 'id': id, 'result': result};
   }
 
-  Map<String, dynamic> _error(dynamic id,
-      {required int code, required String message}) {
+  Map<String, dynamic> _error(
+    dynamic id, {
+    required int code,
+    required String message,
+  }) {
     return {
       'jsonrpc': '2.0',
       if (id != null) 'id': id,
@@ -195,20 +192,20 @@ class AcademicMcpServerEngine {
   Map<String, dynamic> _noop() => {'jsonrpc': '2.0'};
 
   static Map<String, dynamic> _okResult(String text) => {
-        'content': [
-          {'type': 'text', 'text': text}
-        ],
-        'isStreaming': false,
-        'isError': false,
-      };
+    'content': [
+      {'type': 'text', 'text': text},
+    ],
+    'isStreaming': false,
+    'isError': false,
+  };
 
   static Map<String, dynamic> _errResult(String message) => {
-        'content': [
-          {'type': 'text', 'text': message}
-        ],
-        'isStreaming': false,
-        'isError': true,
-      };
+    'content': [
+      {'type': 'text', 'text': message},
+    ],
+    'isStreaming': false,
+    'isError': true,
+  };
 
   static String _query(Map<String, dynamic> args) =>
       (args['query'] ?? '').toString().trim();
@@ -217,9 +214,7 @@ class AcademicMcpServerEngine {
   // Tool implementations (reuse the existing search service providers)
   // ---------------------------------------------------------------------------
 
-  Future<Map<String, dynamic>> _searchPubMed(
-    Map<String, dynamic> args,
-  ) async {
+  Future<Map<String, dynamic>> _searchPubMed(Map<String, dynamic> args) async {
     try {
       final query = _query(args);
       if (query.isEmpty) return _errResult('Error: query is required.');
@@ -293,17 +288,18 @@ class AcademicMcpServerEngine {
 
   List<Map<String, dynamic>> _toolDefinitions() {
     Map<String, dynamic> schema({required String queryDesc}) => {
-          'type': 'object',
-          'properties': {
-            'query': {'type': 'string', 'description': queryDesc},
-            'max_results': {
-              'type': 'integer',
-              'description': 'Maximum number of results to return (1-15, '
-                  'default 10).',
-            },
-          },
-          'required': ['query'],
-        };
+      'type': 'object',
+      'properties': {
+        'query': {'type': 'string', 'description': queryDesc},
+        'max_results': {
+          'type': 'integer',
+          'description':
+              'Maximum number of results to return (1-15, '
+              'default 10).',
+        },
+      },
+      'required': ['query'],
+    };
 
     return [
       {

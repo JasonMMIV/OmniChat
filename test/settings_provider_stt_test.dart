@@ -76,18 +76,21 @@ void main() {
     expect(sp2.selectedSttService?.id, sp.sttServices[1].id);
   });
 
-  test('selection is id-based and written alongside the legacy index', () async {
-    final sp = await _loadedProvider();
-    await sp.setSttServices([_openAi(id: 'a'), _groq(id: 'b')]);
-    await sp.setSttServiceSelected(1);
+  test(
+    'selection is id-based and written alongside the legacy index',
+    () async {
+      final sp = await _loadedProvider();
+      await sp.setSttServices([_openAi(id: 'a'), _groq(id: 'b')]);
+      await sp.setSttServiceSelected(1);
 
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getInt('stt_selected_v1'), 1);
-    expect(prefs.getString('stt_selected_id_v1'), 'b');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getInt('stt_selected_v1'), 1);
+      expect(prefs.getString('stt_selected_id_v1'), 'b');
 
-    final sp2 = await _loadedProvider();
-    expect(sp2.selectedSttService?.id, 'b');
-  });
+      final sp2 = await _loadedProvider();
+      expect(sp2.selectedSttService?.id, 'b');
+    },
+  );
 
   test('legacy index migrates to an id (once)', () async {
     SharedPreferences.setMockInitialValues({
@@ -117,8 +120,7 @@ void main() {
     await sp.setSttServices([a, b]);
     await sp.setSttServiceSelected(1); // select Groq
 
-    final remaining = List<SttServiceOptions>.from(sp.sttServices)
-      ..removeAt(1);
+    final remaining = List<SttServiceOptions>.from(sp.sttServices)..removeAt(1);
     await sp.setSttServices(remaining);
 
     expect(sp.sttServices, hasLength(1));
@@ -159,20 +161,23 @@ void main() {
     expect(sp.selectedSttService?.id, 'a');
   });
 
-  test('legacy index pointing at a bad entry falls back to System STT', () async {
-    SharedPreferences.setMockInitialValues({
-      'stt_services_v1': jsonEncode([
-        {'kind': 'mystery', 'enabled': true, 'name': 'Bad', 'apiKey': 'k'},
-        _openAi(id: 'a').toJson(),
-      ]),
-      'stt_selected_v1': 0,
-    });
-    final sp = await _loadedProvider();
-    expect(sp.sttServices, hasLength(1));
-    // 不可因跳過壞項而位移選到 'a'。
-    expect(sp.sttServiceSelected, -1);
-    expect(sp.usingSystemStt, isTrue);
-  });
+  test(
+    'legacy index pointing at a bad entry falls back to System STT',
+    () async {
+      SharedPreferences.setMockInitialValues({
+        'stt_services_v1': jsonEncode([
+          {'kind': 'mystery', 'enabled': true, 'name': 'Bad', 'apiKey': 'k'},
+          _openAi(id: 'a').toJson(),
+        ]),
+        'stt_selected_v1': 0,
+      });
+      final sp = await _loadedProvider();
+      expect(sp.sttServices, hasLength(1));
+      // 不可因跳過壞項而位移選到 'a'。
+      expect(sp.sttServiceSelected, -1);
+      expect(sp.usingSystemStt, isTrue);
+    },
+  );
 
   test('unknown id falls back to System STT', () async {
     SharedPreferences.setMockInitialValues({
@@ -192,22 +197,25 @@ void main() {
     expect(sp.usingSystemStt, isTrue);
   });
 
-  test('stt_system_locale_v1 round-trips and clearing returns to auto', () async {
-    final sp = await _loadedProvider();
-    expect(sp.sttSystemLocaleId, isNull);
+  test(
+    'stt_system_locale_v1 round-trips and clearing returns to auto',
+    () async {
+      final sp = await _loadedProvider();
+      expect(sp.sttSystemLocaleId, isNull);
 
-    await sp.setSttSystemLocaleId('zh_TW');
-    expect(sp.sttSystemLocaleId, 'zh_TW');
+      await sp.setSttSystemLocaleId('zh_TW');
+      expect(sp.sttSystemLocaleId, 'zh_TW');
 
-    final sp2 = await _loadedProvider();
-    expect(sp2.sttSystemLocaleId, 'zh_TW');
+      final sp2 = await _loadedProvider();
+      expect(sp2.sttSystemLocaleId, 'zh_TW');
 
-    await sp2.setSttSystemLocaleId(null);
-    expect(sp2.sttSystemLocaleId, isNull);
+      await sp2.setSttSystemLocaleId(null);
+      expect(sp2.sttSystemLocaleId, isNull);
 
-    final sp3 = await _loadedProvider();
-    expect(sp3.sttSystemLocaleId, isNull);
-  });
+      final sp3 = await _loadedProvider();
+      expect(sp3.sttSystemLocaleId, isNull);
+    },
+  );
 
   test('selectedSttService resolves only within range', () async {
     final sp = await _loadedProvider();

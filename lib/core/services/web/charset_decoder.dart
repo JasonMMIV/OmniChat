@@ -241,8 +241,7 @@ class CharsetDecoder {
     }
   }
 
-  static int _tolerance(int length) =>
-      (length ~/ 100).clamp(1, 8).toInt();
+  static int _tolerance(int length) => (length ~/ 100).clamp(1, 8).toInt();
 
   static int _plausibility(String text, String label) {
     final hints = switch (label) {
@@ -259,8 +258,7 @@ class CharsetDecoder {
   }
 
   static bool _isKana(int rune) =>
-      (rune >= 0x3040 && rune <= 0x309F) ||
-      (rune >= 0x30A0 && rune <= 0x30FF);
+      (rune >= 0x3040 && rune <= 0x309F) || (rune >= 0x30A0 && rune <= 0x30FF);
 
   static String? _charsetFromContentType(String? contentType) {
     if (contentType == null) return null;
@@ -337,7 +335,8 @@ class CharsetDecoder {
         case 'utf-8':
           return utf8.decode(bytes, allowMalformed: true);
         case 'big5':
-          return const enough_big5.Big5Decoder(allowInvalid: true).convert(bytes);
+          return const enough_big5.Big5Decoder(allowInvalid: true)
+              .convert(bytes);
         case 'gbk':
           return const enough_gbk.GbkDecoder(allowInvalid: true).convert(bytes);
         case 'shift_jis':

@@ -171,21 +171,26 @@ void main() {
     expect(find.text('Step two'), findsOneWidget);
   });
 
-  testWidgets('an older card collapses when a newer plan appears',
-      (tester) async {
-    await tester.pumpWidget(_wrap(TodoPlanCard(
-      arguments: _args(),
-      content: null,
-      status: 'completed',
-    )));
+  testWidgets('an older card collapses when a newer plan appears', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrap(
+        TodoPlanCard(arguments: _args(), content: null, status: 'completed'),
+      ),
+    );
     expect(find.text('Step one'), findsOneWidget);
 
-    await tester.pumpWidget(_wrap(TodoPlanCard(
-      arguments: _args(),
-      content: null,
-      status: 'completed',
-      isLatestPlan: false,
-    )));
+    await tester.pumpWidget(
+      _wrap(
+        TodoPlanCard(
+          arguments: _args(),
+          content: null,
+          status: 'completed',
+          isLatestPlan: false,
+        ),
+      ),
+    );
     await tester.pump();
     expect(find.text('Step one'), findsNothing);
   });
@@ -290,42 +295,41 @@ void main() {
     },
   );
 
-  testWidgets(
-    'centers row icons vertically against scaled first-line text',
-    (tester) async {
-      await tester.pumpWidget(
-        _wrap(
-          TodoPlanCard(
-            arguments: _args([
-              {'content': 'Short done', 'status': 'completed'},
-              {'content': 'Short active', 'status': 'in_progress'},
-            ]),
-            content: null,
-            status: 'completed',
-          ),
-          textScaler: const TextScaler.linear(2.0),
+  testWidgets('centers row icons vertically against scaled first-line text', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _wrap(
+        TodoPlanCard(
+          arguments: _args([
+            {'content': 'Short done', 'status': 'completed'},
+            {'content': 'Short active', 'status': 'in_progress'},
+          ]),
+          content: null,
+          status: 'completed',
         ),
+        textScaler: const TextScaler.linear(2.0),
+      ),
+    );
+
+    void expectAligned(String label, IconData expectedIcon) {
+      final textFinder = find.text(label);
+      final rowFinder = find.ancestor(
+        of: textFinder,
+        matching: find.byType(Row),
       );
+      final iconFinder = find.descendant(
+        of: rowFinder,
+        matching: find.byIcon(expectedIcon),
+      );
+      expect(
+        (tester.getCenter(iconFinder).dy - tester.getCenter(textFinder).dy)
+            .abs(),
+        lessThanOrEqualTo(2.0),
+      );
+    }
 
-      void expectAligned(String label, IconData expectedIcon) {
-        final textFinder = find.text(label);
-        final rowFinder = find.ancestor(
-          of: textFinder,
-          matching: find.byType(Row),
-        );
-        final iconFinder = find.descendant(
-          of: rowFinder,
-          matching: find.byIcon(expectedIcon),
-        );
-        expect(
-          (tester.getCenter(iconFinder).dy - tester.getCenter(textFinder).dy)
-              .abs(),
-          lessThanOrEqualTo(2.0),
-        );
-      }
-
-      expectAligned('Short done', Lucide.Check);
-      expectAligned('Short active', Lucide.Circle);
-    },
-  );
+    expectAligned('Short done', Lucide.Check);
+    expectAligned('Short active', Lucide.Circle);
+  });
 }

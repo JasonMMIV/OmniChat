@@ -589,9 +589,7 @@ class _OAuthModelRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
-                    color: enabled
-                        ? null
-                        : cs.onSurface.withOpacity(0.45),
+                    color: enabled ? null : cs.onSurface.withOpacity(0.45),
                   ),
                 ),
                 if (showId) ...[

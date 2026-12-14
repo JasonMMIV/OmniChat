@@ -23,11 +23,10 @@ import 'provider_oauth_adapter.dart';
 
 /// Persists a credential/model update for one provider. Registered once from
 /// `main.dart` so the auth layer never depends on widget-tree providers.
-typedef OAuthConfigUpdater =
-    Future<void> Function(
-      String providerId,
-      ProviderConfig Function(ProviderConfig current) update,
-    );
+typedef OAuthConfigUpdater = Future<void> Function(
+  String providerId,
+  ProviderConfig Function(ProviderConfig current) update,
+);
 
 class ProviderOAuthService extends ChangeNotifier {
   ProviderOAuthService._({
@@ -352,9 +351,8 @@ class ProviderOAuthService extends ChangeNotifier {
     }
     final client = _newClient(config);
     try {
-      final refreshed = await _adapter(
-        config.oauthProvider!,
-      ).refresh(credentials: current, client: client);
+      final refreshed = await _adapter(config.oauthProvider!)
+          .refresh(credentials: current, client: client);
       // Re-check after the await: a logout or a fresh login may have landed
       // while the refresh was in flight. The epoch catches a sign-out that
       // completed just before the session check re-read the stored blob.
@@ -544,9 +542,8 @@ class ProviderOAuthService extends ChangeNotifier {
     final access = await resolve(config);
     final client = _newClient(config);
     try {
-      final entries = await _adapter(
-        config.oauthProvider!,
-      ).fetchModels(credentials: access.credentials, client: client);
+      final entries = await _adapter(config.oauthProvider!)
+          .fetchModels(credentials: access.credentials, client: client);
       // Signing out during the fetch must not restore the model list onto a
       // signed-out account (and must never re-persist the old credentials).
       if (_epochOf(config.id) != epoch) {
@@ -615,9 +612,8 @@ class ProviderOAuthService extends ChangeNotifier {
     final access = await resolve(config);
     final client = _newClient(config);
     try {
-      return await _adapter(
-        config.oauthProvider!,
-      ).fetchModels(credentials: access.credentials, client: client);
+      return await _adapter(config.oauthProvider!)
+          .fetchModels(credentials: access.credentials, client: client);
     } on OAuthException catch (e) {
       if (e.loginRequired) markLoginRequired(config.id);
       rethrow;
@@ -674,9 +670,8 @@ class ProviderOAuthService extends ChangeNotifier {
     final access = await resolve(config);
     final client = _newClient(config);
     try {
-      final usage = await _adapter(
-        config.oauthProvider!,
-      ).fetchUsage(credentials: access.credentials, client: client);
+      final usage = await _adapter(config.oauthProvider!)
+          .fetchUsage(credentials: access.credentials, client: client);
       // Never cache a previous session's usage after a re-login raced the
       // request; the caller's own session guard handles the display.
       if (credentialsFor(config)?.sessionId == access.sessionId) {

@@ -86,14 +86,17 @@ class ReasoningOverride {
       hasEfforts: _effortsField(raw) != null,
       efforts: _effortsField(raw) ?? const <String>{},
       hasOffFallback: raw['offFallback'] is String,
-      offFallback:
-          raw['offFallback'] is String ? raw['offFallback'] as String : null,
+      offFallback: raw['offFallback'] is String
+          ? raw['offFallback'] as String
+          : null,
       hasSupportsXhigh: raw['supportsXhigh'] is bool,
-      supportsXhigh:
-          raw['supportsXhigh'] is bool ? raw['supportsXhigh'] as bool : false,
+      supportsXhigh: raw['supportsXhigh'] is bool
+          ? raw['supportsXhigh'] as bool
+          : false,
       hasSupportsMax: raw['supportsMax'] is bool,
-      supportsMax:
-          raw['supportsMax'] is bool ? raw['supportsMax'] as bool : false,
+      supportsMax: raw['supportsMax'] is bool
+          ? raw['supportsMax'] as bool
+          : false,
       hasThinkingAlwaysOn: raw['thinkingAlwaysOn'] is bool,
       thinkingAlwaysOn: raw['thinkingAlwaysOn'] is bool
           ? raw['thinkingAlwaysOn'] as bool
@@ -127,18 +130,18 @@ class ReasoningOverride {
   }
 
   Map<String, dynamic> toMap() => <String, dynamic>{
-        'v': 1,
-        'efforts': [
-          for (final e in allEfforts)
-            if (efforts.contains(e)) e,
-        ],
-        if (hasOffFallback && offFallback != null) 'offFallback': offFallback,
-        'supportsXhigh': supportsXhigh,
-        'supportsMax': supportsMax,
-        'thinkingAlwaysOn': thinkingAlwaysOn,
-        'samplingRequiresNone': samplingRequiresNone,
-        'adaptiveThinking': adaptiveThinking,
-      };
+    'v': 1,
+    'efforts': [
+      for (final e in allEfforts)
+        if (efforts.contains(e)) e,
+    ],
+    if (hasOffFallback && offFallback != null) 'offFallback': offFallback,
+    'supportsXhigh': supportsXhigh,
+    'supportsMax': supportsMax,
+    'thinkingAlwaysOn': thinkingAlwaysOn,
+    'samplingRequiresNone': samplingRequiresNone,
+    'adaptiveThinking': adaptiveThinking,
+  };
 
   /// Extract the override from one `modelOverrides[modelId]` entry, returning
   /// `null` when absent (or not a map) so callers use built-in behavior.
@@ -177,22 +180,21 @@ class ReasoningOverride {
     bool? samplingRequiresNone,
     bool? adaptiveThinking,
   }) => ReasoningOverride(
-        hasEfforts: true,
-        efforts: efforts ?? this.efforts,
-        hasOffFallback: !clearOffFallback,
-        offFallback:
-            clearOffFallback ? null : (offFallback ?? this.offFallback),
-        hasSupportsXhigh: true,
-        supportsXhigh: supportsXhigh ?? this.supportsXhigh,
-        hasSupportsMax: true,
-        supportsMax: supportsMax ?? this.supportsMax,
-        hasThinkingAlwaysOn: true,
-        thinkingAlwaysOn: thinkingAlwaysOn ?? this.thinkingAlwaysOn,
-        hasSamplingRequiresNone: true,
-        samplingRequiresNone: samplingRequiresNone ?? this.samplingRequiresNone,
-        hasAdaptiveThinking: true,
-        adaptiveThinking: adaptiveThinking ?? this.adaptiveThinking,
-      );
+    hasEfforts: true,
+    efforts: efforts ?? this.efforts,
+    hasOffFallback: !clearOffFallback,
+    offFallback: clearOffFallback ? null : (offFallback ?? this.offFallback),
+    hasSupportsXhigh: true,
+    supportsXhigh: supportsXhigh ?? this.supportsXhigh,
+    hasSupportsMax: true,
+    supportsMax: supportsMax ?? this.supportsMax,
+    hasThinkingAlwaysOn: true,
+    thinkingAlwaysOn: thinkingAlwaysOn ?? this.thinkingAlwaysOn,
+    hasSamplingRequiresNone: true,
+    samplingRequiresNone: samplingRequiresNone ?? this.samplingRequiresNone,
+    hasAdaptiveThinking: true,
+    adaptiveThinking: adaptiveThinking ?? this.adaptiveThinking,
+  );
 }
 
 /// Field-wise merge: an override field only replaces the built-in value when
@@ -214,13 +216,13 @@ ReasoningCapabilities mergeReasoningCapabilities(
     supportsXhigh: override.hasEfforts
         ? override.efforts.contains('xhigh')
         : override.hasSupportsXhigh
-            ? override.supportsXhigh
-            : base.supportsXhigh,
+        ? override.supportsXhigh
+        : base.supportsXhigh,
     supportsMax: override.hasEfforts
         ? override.efforts.contains('max')
         : override.hasSupportsMax
-            ? override.supportsMax
-            : base.supportsMax,
+        ? override.supportsMax
+        : base.supportsMax,
     supportsAdaptiveThinking: override.hasAdaptiveThinking
         ? override.adaptiveThinking
         : base.supportsAdaptiveThinking,
@@ -231,8 +233,7 @@ ReasoningCapabilities mergeReasoningCapabilities(
         ? override.samplingRequiresNone
         : base.samplingRequiresNone,
     samplingUnsupported: base.samplingUnsupported,
-    openAiEfforts:
-        override.hasEfforts ? override.efforts : base.openAiEfforts,
+    openAiEfforts: override.hasEfforts ? override.efforts : base.openAiEfforts,
     openAiOffFallback: override.hasOffFallback
         ? override.offFallback
         : base.openAiOffFallback,
@@ -298,9 +299,8 @@ ReasoningCapabilities reasoningCapabilitiesForCall(
           final lowerId = modelId.toLowerCase();
           for (final candidate in overrides.values) {
             if (candidate is! Map) continue;
-            final apiId =
-                (candidate['apiModelId'] ?? candidate['api_model_id'])
-                    ?.toString();
+            final apiId = (candidate['apiModelId'] ?? candidate['api_model_id'])
+                ?.toString();
             if (apiId == null || apiId.trim().toLowerCase() != lowerId) {
               continue;
             }

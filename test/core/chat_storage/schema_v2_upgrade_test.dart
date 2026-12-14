@@ -62,10 +62,10 @@ void main() {
     try {
       raw.execute('PRAGMA foreign_keys = OFF');
       raw.execute('DROP TABLE IF EXISTS context_checkpoints');
-      raw.execute('UPDATE migration_meta SET value = ? WHERE key = ?', <Object?>[
-        '1',
-        'installed_schema_version',
-      ]);
+      raw.execute(
+        'UPDATE migration_meta SET value = ? WHERE key = ?',
+        <Object?>['1', 'installed_schema_version'],
+      );
       raw.execute('PRAGMA user_version = 1');
       raw.execute('PRAGMA wal_checkpoint(TRUNCATE)');
     } finally {
@@ -111,10 +111,10 @@ void main() {
 
   test('legacyImportDisabled startup upgrades v1 to v2', () async {
     await createV1Database();
-    await files.writeJsonAtomically(files.legacyImportDisabled, <String, dynamic>{
-      'format': 1,
-      'reason': 'reset',
-    });
+    await files.writeJsonAtomically(
+      files.legacyImportDisabled,
+      <String, dynamic>{'format': 1, 'reason': 'reset'},
+    );
 
     final result = await runGate();
     expect(result.state, ChatInstallationState.ready);

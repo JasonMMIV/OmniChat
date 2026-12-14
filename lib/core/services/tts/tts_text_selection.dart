@@ -1,7 +1,4 @@
-enum TtsTextSelectionMode {
-  fullText,
-  outsideParentheses,
-}
+enum TtsTextSelectionMode { fullText, outsideParentheses }
 
 extension TtsTextSelectionModeStorage on TtsTextSelectionMode {
   String get storageValue => name;

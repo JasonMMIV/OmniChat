@@ -33,11 +33,15 @@ class SettingsSnapshot {
     if (!await pending.exists()) return false;
     if (debugFailOnApply) {
       debugFailOnApply = false;
-      throw const FileSystemException('Injected settings apply failure (debug).');
+      throw const FileSystemException(
+        'Injected settings apply failure (debug).',
+      );
     }
     final data = await files.readJson(pending);
     if (data == null) {
-      throw const FormatException('The staged settings snapshot is unreadable.');
+      throw const FormatException(
+        'The staged settings snapshot is unreadable.',
+      );
     }
     final prefs = await SharedPreferencesAsync.instance;
     await prefs.restore(data);

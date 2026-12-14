@@ -29,9 +29,12 @@ void main() {
       'the request exceeds the context window',
     ];
     for (final p in positives) {
-      test('"${p.length > 40 ? p.substring(0, 40) : p}…" classifies as overflow', () {
-        expect(isContextOverflowMessage(p), isTrue);
-      });
+      test(
+        '"${p.length > 40 ? p.substring(0, 40) : p}…" classifies as overflow',
+        () {
+          expect(isContextOverflowMessage(p), isTrue);
+        },
+      );
     }
   });
 
@@ -53,7 +56,9 @@ void main() {
   group('isContextOverflowError', () {
     test('400 + marker → true', () {
       final e = FakeHttpError(
-          400, '{"error":{"message":"maximum context length is 200000 tokens"}}');
+        400,
+        '{"error":{"message":"maximum context length is 200000 tokens"}}',
+      );
       expect(isContextOverflowError(e), isTrue);
     });
 
@@ -63,8 +68,10 @@ void main() {
     });
 
     test('400 without marker → false', () {
-      expect(isContextOverflowError(FakeHttpError(400, 'invalid api key')),
-          isFalse);
+      expect(
+        isContextOverflowError(FakeHttpError(400, 'invalid api key')),
+        isFalse,
+      );
     });
   });
 
@@ -158,7 +165,10 @@ void main() {
         assistant('keep me'),
       ];
       final plan = planContextOverflowTrim(
-        error: FakeHttpError(400, 'prompt is too long: 21000 tokens > 12000 maximum'),
+        error: FakeHttpError(
+          400,
+          'prompt is too long: 21000 tokens > 12000 maximum',
+        ),
         messages: messages,
         alreadyTrimmed: false,
         statusCode: 400,
@@ -169,27 +179,34 @@ void main() {
       expect(plan.windowTokens, 12_000);
       expect(plan.targetTokens, lessThanOrEqualTo(12_000));
       expect(plan.messages.length, lessThan(messages.length));
-      expect(estimateApiMessagesTokens(plan.messages),
-          lessThan(estimateApiMessagesTokens(messages)));
+      expect(
+        estimateApiMessagesTokens(plan.messages),
+        lessThan(estimateApiMessagesTokens(messages)),
+      );
       // The newest message survives.
       expect(plan.messages.last['content'], 'keep me');
     });
 
-    test('declared window (seed/fallback) used when the message has no digits',
-        () {
-      final plan = planContextOverflowTrim(
-        error: FakeHttpError(400, 'your input is too long, please shorten it'),
-        messages: [user('x' * 300_000), user('x' * 300_000), assistant('a')],
-        alreadyTrimmed: false,
-        statusCode: 400,
-        estimateTokens: estimateApiMessagesTokens,
-        declaredWindowTokens: 200_000,
-      )!;
-      expect(plan.learnedWindowTokens, isNull);
-      expect(plan.windowTokens, 200_000);
-      // reserve(200k, output unknown) = 0.12 × 200k = 24k → target 176k.
-      expect(plan.targetTokens, 176_000);
-    });
+    test(
+      'declared window (seed/fallback) used when the message has no digits',
+      () {
+        final plan = planContextOverflowTrim(
+          error: FakeHttpError(
+            400,
+            'your input is too long, please shorten it',
+          ),
+          messages: [user('x' * 300_000), user('x' * 300_000), assistant('a')],
+          alreadyTrimmed: false,
+          statusCode: 400,
+          estimateTokens: estimateApiMessagesTokens,
+          declaredWindowTokens: 200_000,
+        )!;
+        expect(plan.learnedWindowTokens, isNull);
+        expect(plan.windowTokens, 200_000);
+        // reserve(200k, output unknown) = 0.12 × 200k = 24k → target 176k.
+        expect(plan.targetTokens, 176_000);
+      },
+    );
 
     test('null declared window and no digits → null (no-window)', () {
       expect(

@@ -140,9 +140,10 @@ class SsrfGuard {
   /// Blocked IPv6 ranges as (network bytes, prefix length).
   static final List<(List<int>, int)> _blockedIpv6 = <(List<int>, int)>[
     (_ipv6Bytes(const <int>[]), 128), // ::/128
-    (_ipv6Bytes(const <int>[
-      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
-    ]), 128), // ::1/128
+    (
+      _ipv6Bytes(const <int>[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]),
+      128,
+    ), // ::1/128
     (_ipv6Bytes(const <int>[0x00, 0x64, 0xff, 0x9b]), 96), // 64:ff9b::/96
     (_ipv6Bytes(const <int>[0x01, 0x00]), 64), // 100::/64
     (_ipv6Bytes(const <int>[0x20, 0x01, 0x0d, 0xb8]), 32), // 2001:db8::/32

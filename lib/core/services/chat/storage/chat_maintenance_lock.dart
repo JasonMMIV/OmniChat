@@ -159,10 +159,11 @@ class ChatMaintenanceLock {
     if (ownerPid <= 0) return false;
     try {
       if (Platform.isWindows) {
-        final result = await Process.run(
-          'tasklist',
-          <String>['/FI', 'PID eq $ownerPid', '/NH'],
-        );
+        final result = await Process.run('tasklist', <String>[
+          '/FI',
+          'PID eq $ownerPid',
+          '/NH',
+        ]);
         if (result.exitCode != 0) return true;
         return result.stdout.toString().contains('$ownerPid');
       }

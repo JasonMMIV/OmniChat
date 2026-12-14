@@ -187,31 +187,33 @@ void main() {
       expect(body['output_config'], <String, dynamic>{'effort': 'high'});
     });
 
-    test('non-DeepSeek Claude providers keep adaptive/disabled behavior',
-        () async {
-      final body = await _captureClaudeRequest(
-        config: ProviderConfig(
-          id: 'Claude',
-          enabled: true,
-          name: 'Claude',
-          apiKey: 'test-key',
-          baseUrl: 'https://api.anthropic.com',
-          providerType: ProviderKind.claude,
-          modelOverrides: <String, dynamic>{
-            'claude-opus-4-7': <String, dynamic>{
-              'type': 'chat',
-              'input': ['text'],
-              'output': ['text'],
-              'abilities': ['reasoning'],
+    test(
+      'non-DeepSeek Claude providers keep adaptive/disabled behavior',
+      () async {
+        final body = await _captureClaudeRequest(
+          config: ProviderConfig(
+            id: 'Claude',
+            enabled: true,
+            name: 'Claude',
+            apiKey: 'test-key',
+            baseUrl: 'https://api.anthropic.com',
+            providerType: ProviderKind.claude,
+            modelOverrides: <String, dynamic>{
+              'claude-opus-4-7': <String, dynamic>{
+                'type': 'chat',
+                'input': ['text'],
+                'output': ['text'],
+                'abilities': ['reasoning'],
+              },
             },
-          },
-        ),
-        modelId: 'claude-opus-4-7',
-        thinkingBudget: ReasoningBudget.heavy,
-      );
+          ),
+          modelId: 'claude-opus-4-7',
+          thinkingBudget: ReasoningBudget.heavy,
+        );
 
-      // claude-opus-4-7 is not DeepSeek-compatible: keeps adaptive thinking.
-      expect(body['thinking'], isNot(<String, dynamic>{'type': 'enabled'}));
-    });
+        // claude-opus-4-7 is not DeepSeek-compatible: keeps adaptive thinking.
+        expect(body['thinking'], isNot(<String, dynamic>{'type': 'enabled'}));
+      },
+    );
   });
 }

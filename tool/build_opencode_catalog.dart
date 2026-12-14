@@ -80,7 +80,10 @@ Future<void> main(List<String> args) async {
     '${(bytes / 1024).toStringAsFixed(0)} KB',
   );
   stdout.writeln('Wrote $noticePath (extracted $date)');
-}String _notice(String date) => '''# OpenCode catalog overlay snapshot
+}
+
+String _notice(String date) =>
+    '''# OpenCode catalog overlay snapshot
 
 - Source: $_sourceUrl
 - Extracted: $date

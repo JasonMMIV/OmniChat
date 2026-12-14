@@ -41,11 +41,8 @@ Future<Stream<ChatStreamChunk>> _sendRound(
   ]);
 }
 
-ToolCallInfo _call(String id, String name) => ToolCallInfo(
-  id: id,
-  name: name,
-  arguments: const <String, dynamic>{},
-);
+ToolCallInfo _call(String id, String name) =>
+    ToolCallInfo(id: id, name: name, arguments: const <String, dynamic>{});
 
 void main() {
   group('parallel batches', () {
@@ -95,10 +92,7 @@ void main() {
 
     test('a throwing call is isolated and does not cancel siblings', () async {
       final rounds = <_Round>[
-        _Round(<ToolCallInfo>[
-          _call('1', 'read_boom'),
-          _call('2', 'read_ok'),
-        ]),
+        _Round(<ToolCallInfo>[_call('1', 'read_boom'), _call('2', 'read_ok')]),
       ];
       final results = <String, String>{};
       final stream = runAgentLoop(
@@ -252,10 +246,7 @@ void main() {
 
     test('emitCalls still yields one toolResults chunk per call', () async {
       final rounds = <_Round>[
-        _Round(<ToolCallInfo>[
-          _call('1', 'read_a'),
-          _call('2', 'read_b'),
-        ]),
+        _Round(<ToolCallInfo>[_call('1', 'read_a'), _call('2', 'read_b')]),
       ];
       final resultChunks = <List<ToolResultInfo>>[];
       final stream = runAgentLoop(

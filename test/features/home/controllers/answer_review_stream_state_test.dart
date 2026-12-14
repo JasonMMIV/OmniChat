@@ -46,8 +46,7 @@ void main() {
       expect(s.takeDraftForRestore(), '');
     });
 
-    test('markRevisionFailed switches the phase without touching backup',
-        () {
+    test('markRevisionFailed switches the phase without touching backup', () {
       final s = AnswerReviewStreamState();
       s.beginRevision('draft');
       s.markRevisionFailed();

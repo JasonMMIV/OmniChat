@@ -55,28 +55,30 @@ void main() {
     expect(sp.voiceCallMode, VoiceCallMode.standard);
   });
 
-  test('live_api_base_url_v1 / api_key_v1 round-trip and clear on empty',
-      () async {
-    final sp = await _loadedProvider();
-    expect(sp.liveApiBaseUrl, '');
-    expect(sp.liveApiApiKey, '');
+  test(
+    'live_api_base_url_v1 / api_key_v1 round-trip and clear on empty',
+    () async {
+      final sp = await _loadedProvider();
+      expect(sp.liveApiBaseUrl, '');
+      expect(sp.liveApiApiKey, '');
 
-    await sp.setLiveApiBaseUrl('wss://example.com/ws');
-    await sp.setLiveApiApiKey('AIza-test-key');
-    expect(sp.liveApiConfigured, isTrue);
+      await sp.setLiveApiBaseUrl('wss://example.com/ws');
+      await sp.setLiveApiApiKey('AIza-test-key');
+      expect(sp.liveApiConfigured, isTrue);
 
-    final sp2 = await _loadedProvider();
-    expect(sp2.liveApiBaseUrl, 'wss://example.com/ws');
-    expect(sp2.liveApiApiKey, 'AIza-test-key');
-    expect(sp2.liveApiConfigured, isTrue);
+      final sp2 = await _loadedProvider();
+      expect(sp2.liveApiBaseUrl, 'wss://example.com/ws');
+      expect(sp2.liveApiApiKey, 'AIza-test-key');
+      expect(sp2.liveApiConfigured, isTrue);
 
-    await sp2.setLiveApiBaseUrl('   ');
-    await sp2.setLiveApiApiKey('');
-    final sp3 = await _loadedProvider();
-    expect(sp3.liveApiBaseUrl, '');
-    expect(sp3.liveApiApiKey, '');
-    expect(sp3.liveApiConfigured, isFalse);
-  });
+      await sp2.setLiveApiBaseUrl('   ');
+      await sp2.setLiveApiApiKey('');
+      final sp3 = await _loadedProvider();
+      expect(sp3.liveApiBaseUrl, '');
+      expect(sp3.liveApiApiKey, '');
+      expect(sp3.liveApiConfigured, isFalse);
+    },
+  );
 
   test('live_api_model_v1 / voice_v1 round-trip with defaults', () async {
     final sp = await _loadedProvider();
@@ -92,15 +94,17 @@ void main() {
     expect(sp2.liveApiVoice, 'Puck');
   });
 
-  test('resolvedLiveApiBaseUrl falls back to official endpoint when empty',
-      () async {
-    final sp = await _loadedProvider();
-    expect(sp.liveApiBaseUrl, '');
-    expect(sp.resolvedLiveApiBaseUrl, VoiceCallDefaults.officialBaseUrl);
+  test(
+    'resolvedLiveApiBaseUrl falls back to official endpoint when empty',
+    () async {
+      final sp = await _loadedProvider();
+      expect(sp.liveApiBaseUrl, '');
+      expect(sp.resolvedLiveApiBaseUrl, VoiceCallDefaults.officialBaseUrl);
 
-    await sp.setLiveApiBaseUrl('wss://custom.example/ws');
-    expect(sp.resolvedLiveApiBaseUrl, 'wss://custom.example/ws');
-  });
+      await sp.setLiveApiBaseUrl('wss://custom.example/ws');
+      expect(sp.resolvedLiveApiBaseUrl, 'wss://custom.example/ws');
+    },
+  );
 
   test('liveApiConfigured requires a non-empty key', () async {
     final sp = await _loadedProvider();
@@ -113,8 +117,7 @@ void main() {
     expect(sp.liveApiConfigured, isTrue);
   });
 
-  test('setLiveApiApiKey stores to secure storage and clears legacy',
-      () async {
+  test('setLiveApiApiKey stores to secure storage and clears legacy', () async {
     // 模擬舊版殘留的 SharedPreferences key
     SharedPreferences.setMockInitialValues({
       LiveApiKeyStore.legacyPrefsKey: 'AIza-legacy',
@@ -123,16 +126,12 @@ void main() {
     await sp.setLiveApiApiKey('AIza-new');
 
     const storage = FlutterSecureStorage();
-    expect(
-      await storage.read(key: LiveApiKeyStore.secureKey),
-      'AIza-new',
-    );
+    expect(await storage.read(key: LiveApiKeyStore.secureKey), 'AIza-new');
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(LiveApiKeyStore.legacyPrefsKey), isNull);
   });
 
-  test('legacy live_api_key_v1 migrates to secure storage on load',
-      () async {
+  test('legacy live_api_key_v1 migrates to secure storage on load', () async {
     SharedPreferences.setMockInitialValues({
       LiveApiKeyStore.legacyPrefsKey: 'AIza-legacy-key',
     });
@@ -150,8 +149,7 @@ void main() {
     );
   });
 
-  test('secure storage value takes precedence over legacy on load',
-      () async {
+  test('secure storage value takes precedence over legacy on load', () async {
     SharedPreferences.setMockInitialValues({
       LiveApiKeyStore.legacyPrefsKey: 'AIza-legacy',
     });

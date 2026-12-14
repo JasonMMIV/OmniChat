@@ -7,12 +7,17 @@ import 'dart:convert';
 
 import '../search/search_service.dart';
 
-typedef ProviderUriBuilder =
-    Uri Function(String url, SearchServiceOptions options);
-typedef ProviderHeadersBuilder =
-    Map<String, String> Function(SearchServiceOptions options);
-typedef ProviderBodyBuilder =
-    Map<String, dynamic> Function(String url, SearchServiceOptions options);
+typedef ProviderUriBuilder = Uri Function(
+  String url,
+  SearchServiceOptions options,
+);
+typedef ProviderHeadersBuilder = Map<String, String> Function(
+  SearchServiceOptions options,
+);
+typedef ProviderBodyBuilder = Map<String, dynamic> Function(
+  String url,
+  SearchServiceOptions options,
+);
 
 class ProviderFetchAdapter {
   const ProviderFetchAdapter({

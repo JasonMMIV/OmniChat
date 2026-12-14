@@ -35,18 +35,19 @@ class AskUserQuestion {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'question': question,
-        'kind': kind,
-        'options': options,
-      };
+    'id': id,
+    'question': question,
+    'kind': kind,
+    'options': options,
+  };
 
   static AskUserQuestion fromJson(Map<String, dynamic> json) {
     return AskUserQuestion(
       id: (json['id'] ?? '').toString(),
       question: (json['question'] ?? '').toString(),
       kind: json['kind'] == 'multi' ? 'multi' : 'single',
-      options: (json['options'] as List?)
+      options:
+          (json['options'] as List?)
               ?.map((e) => e.toString())
               .where((e) => e.trim().isNotEmpty)
               .toList() ??
@@ -65,22 +66,24 @@ List<AskUserQuestion> normalizeAskUserQuestions(dynamic raw) {
   for (final item in raw) {
     if (out.length >= askUserMaxQuestions) break;
     if (item is! Map) continue;
-    final question =
-        (item['question'] ?? item['text'] ?? '').toString().trim();
+    final question = (item['question'] ?? item['text'] ?? '').toString().trim();
     if (question.isEmpty) continue;
     final kind = item['kind'].toString() == 'multi' ? 'multi' : 'single';
-    final options = (item['options'] as List?)
+    final options =
+        (item['options'] as List?)
             ?.map((e) => e.toString().trim())
             .where((e) => e.isNotEmpty)
             .take(askUserMaxOptions)
             .toList() ??
         <String>[];
-    out.add(AskUserQuestion(
-      id: 'q${++index}',
-      question: question,
-      kind: kind,
-      options: options,
-    ));
+    out.add(
+      AskUserQuestion(
+        id: 'q${++index}',
+        question: question,
+        kind: kind,
+        options: options,
+      ),
+    );
   }
   return out;
 }
@@ -106,12 +109,12 @@ class AskUserAnswerEntry {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'question': question,
-        'selected': selected,
-        'other': other,
-        'skipped': skipped,
-      };
+    'id': id,
+    'question': question,
+    'selected': selected,
+    'other': other,
+    'skipped': skipped,
+  };
 
   /// Human-readable summary used by the answered card and the model-facing
   /// tool result.
@@ -175,15 +178,16 @@ List<AskUserAnswerEntry> answersFromAnswerContent(Map<String, dynamic> obj) {
   if (raw is! List) return const <AskUserAnswerEntry>[];
   return raw
       .whereType<Map>()
-      .map((m) => AskUserAnswerEntry(
-            id: (m['id'] ?? '').toString(),
-            question: (m['question'] ?? '').toString(),
-            selected: (m['selected'] as List?)
-                    ?.map((e) => e.toString())
-                    .toList() ??
-                const <String>[],
-            other: (m['other'] ?? '').toString(),
-            skipped: m['skipped'] == true,
-          ))
+      .map(
+        (m) => AskUserAnswerEntry(
+          id: (m['id'] ?? '').toString(),
+          question: (m['question'] ?? '').toString(),
+          selected:
+              (m['selected'] as List?)?.map((e) => e.toString()).toList() ??
+              const <String>[],
+          other: (m['other'] ?? '').toString(),
+          skipped: m['skipped'] == true,
+        ),
+      )
       .toList();
 }

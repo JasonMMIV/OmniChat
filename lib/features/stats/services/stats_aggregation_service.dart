@@ -167,11 +167,16 @@ class StatsAggregationService {
         final outTok = message.completionTokens ?? 0;
         final cacheTok = message.cachedTokens ?? 0;
         final totalTok = message.totalTokens ?? 0;
-        final uncategorizedTok = (inTok == 0 && outTok == 0 && totalTok > 0) ? totalTok : 0;
+        final uncategorizedTok = (inTok == 0 && outTok == 0 && totalTok > 0)
+            ? totalTok
+            : 0;
 
         final providerId = message.providerId?.trim();
         if ((providerId == null || providerId.isEmpty) &&
-            inTok == 0 && outTok == 0 && cacheTok == 0 && uncategorizedTok == 0) {
+            inTok == 0 &&
+            outTok == 0 &&
+            cacheTok == 0 &&
+            uncategorizedTok == 0) {
           continue;
         }
         final providerLabel = providerId == null || providerId.isEmpty

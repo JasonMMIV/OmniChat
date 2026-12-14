@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:archive/archive_io.dart';
 import 'package:xml/xml.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
+
 import '../../../utils/sandbox_path_resolver.dart';
 import '../../../utils/unicode_sanitizer.dart';
 
@@ -45,7 +46,10 @@ class DocumentExtractionResult {
 }
 
 class DocumentTextExtractor {
-  static Future<String> extract({required String path, required String mime}) async {
+  static Future<String> extract({
+    required String path,
+    required String mime,
+  }) async {
     try {
       // Remap old iOS sandbox path if needed
       final fixedPath = SandboxPathResolver.fix(path);
@@ -73,7 +77,8 @@ class DocumentTextExtractor {
       if (mime == 'application/vnd.ms-powerpoint') {
         return '[[PPT format (.ppt) not supported for text extraction]]';
       }
-      if (mime == 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+      if (mime ==
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
         return await _extractDocx(path);
       }
       if (mime ==
@@ -90,7 +95,9 @@ class DocumentTextExtractor {
       // Fallback: read as text
       final file = File(fixedPath);
       final bytes = await file.readAsBytes();
-      return UnicodeSanitizer.sanitize(utf8.decode(bytes, allowMalformed: true));
+      return UnicodeSanitizer.sanitize(
+        utf8.decode(bytes, allowMalformed: true),
+      );
     } catch (e) {
       return '[[Failed to read file: $e]]';
     }
@@ -226,10 +233,7 @@ class DocumentTextExtractor {
         : format.toLowerCase();
     switch (resolved) {
       case 'pdf':
-        return await _extractPdfWorkspace(
-          file,
-          maxOutputBytes: maxOutputBytes,
-        );
+        return await _extractPdfWorkspace(file, maxOutputBytes: maxOutputBytes);
       case 'docx':
         return _extractDocxWorkspace(file, maxOutputBytes: maxOutputBytes);
       case 'pptx':
@@ -390,9 +394,7 @@ class DocumentTextExtractor {
         truncated: truncated,
       );
     } catch (_) {
-      throw const DocumentExtractionException(
-        'The PDF could not be parsed.',
-      );
+      throw const DocumentExtractionException('The PDF could not be parsed.');
     } finally {
       // Always release the native PDF document, even on failure.
       document?.dispose();
@@ -536,10 +538,9 @@ class DocumentTextExtractor {
     final List<String> slideRelIds;
     try {
       slideRelIds = _slideRelationshipIds(
-        XmlDocument.parse(utf8.decode(_readEntryBounded(
-          presentation,
-          'ppt/presentation.xml',
-        ))),
+        XmlDocument.parse(
+          utf8.decode(_readEntryBounded(presentation, 'ppt/presentation.xml')),
+        ),
       );
     } catch (_) {
       throw const DocumentExtractionException(

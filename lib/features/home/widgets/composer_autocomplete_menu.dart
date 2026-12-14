@@ -184,16 +184,17 @@ class _ComposerAutocompleteMenuState extends State<ComposerAutocompleteMenu> {
                                       ),
                                     ComposerAutocompleteKind.conversation =>
                                       _ConversationItemRow(
-                                        conversation:
-                                            widget.conversations[i - _entryCount],
+                                        conversation: widget
+                                            .conversations[i - _entryCount],
                                         query: widget.query,
                                         selected: i == widget.selectedIndex,
                                         isMobileLayout: widget.isMobileLayout,
                                         onHover: () => widget.onHoverIndex(i),
                                         onTap: () =>
                                             widget.onSelectConversation(
-                                          widget.conversations[i - _entryCount],
-                                        ),
+                                              widget.conversations[i -
+                                                  _entryCount],
+                                            ),
                                       ),
                                   },
                           ),
@@ -346,8 +347,10 @@ class _SkillItemRow extends StatelessWidget {
             )
           : LayoutBuilder(
               builder: (context, constraints) {
-                final maxNameWidth =
-                    (constraints.maxWidth * 0.55).clamp(80.0, 320.0);
+                final maxNameWidth = (constraints.maxWidth * 0.55).clamp(
+                  80.0,
+                  320.0,
+                );
                 return Row(
                   children: [
                     Icon(
@@ -490,8 +493,10 @@ class _SubagentItemRow extends StatelessWidget {
             )
           : LayoutBuilder(
               builder: (context, constraints) {
-                final maxIdentityWidth =
-                    (constraints.maxWidth * 0.50).clamp(80.0, 300.0);
+                final maxIdentityWidth = (constraints.maxWidth * 0.50).clamp(
+                  80.0,
+                  300.0,
+                );
                 return Row(
                   children: [
                     SubagentProfileIcon(
@@ -632,8 +637,10 @@ class _ConversationItemRow extends StatelessWidget {
             )
           : LayoutBuilder(
               builder: (context, constraints) {
-                final maxTitleWidth =
-                    (constraints.maxWidth * 0.6).clamp(80.0, 360.0);
+                final maxTitleWidth = (constraints.maxWidth * 0.6).clamp(
+                  80.0,
+                  360.0,
+                );
                 return Row(
                   children: [
                     Icon(
@@ -750,8 +757,10 @@ class _ConversationsEntryRow extends StatelessWidget {
             )
           : LayoutBuilder(
               builder: (context, constraints) {
-                final maxTitleWidth =
-                    (constraints.maxWidth * 0.4).clamp(80.0, 240.0);
+                final maxTitleWidth = (constraints.maxWidth * 0.4).clamp(
+                  80.0,
+                  240.0,
+                );
                 return Row(
                   children: [
                     Icon(

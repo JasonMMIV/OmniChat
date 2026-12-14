@@ -10,23 +10,31 @@ import 'package:gpt_markdown/gpt_markdown.dart';
 const _gate1ModernMarkdown = bool.fromEnvironment('GATE1_MODERN_GPT_MARKDOWN');
 
 void main() {
-  testWidgets('gpt_markdown 1.4 renders HTML tables inside a Flutter Material host', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF4C6FFF))),
-        home: const Scaffold(
-          body: GptMarkdown(
-            '<table><tr><th>Name</th><th>Value</th></tr>'
-            '<tr><td>Alpha</td><td>1</td></tr></table>',
-            isStreaming: false,
+  testWidgets(
+    'gpt_markdown 1.4 renders HTML tables inside a Flutter Material host',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: const Color(0xFF4C6FFF),
+            ),
+          ),
+          home: const Scaffold(
+            body: GptMarkdown(
+              '<table><tr><th>Name</th><th>Value</th></tr>'
+              '<tr><td>Alpha</td><td>1</td></tr></table>',
+              isStreaming: false,
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pump();
+      );
+      await tester.pump();
 
-    expect(tester.takeException(), isNull);
-    expect(find.textContaining('Alpha', findRichText: true), findsOneWidget);
-    expect(find.textContaining('Name', findRichText: true), findsOneWidget);
-  }, skip: !_gate1ModernMarkdown);
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('Alpha', findRichText: true), findsOneWidget);
+      expect(find.textContaining('Name', findRichText: true), findsOneWidget);
+    },
+    skip: !_gate1ModernMarkdown,
+  );
 }

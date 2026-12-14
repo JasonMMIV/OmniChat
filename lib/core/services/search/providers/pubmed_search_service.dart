@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:xml/xml.dart';
+
 import '../../../../l10n/app_localizations.dart';
 import '../search_service.dart';
 
@@ -83,8 +84,7 @@ class PubmedSearchService extends SearchService<PubMedOptions> {
       final items = <SearchResultItem>[];
 
       for (final article in articles) {
-        final pmid =
-            article.getElement('PMID')?.innerText.trim() ?? '';
+        final pmid = article.getElement('PMID')?.innerText.trim() ?? '';
         final title =
             article.getElement('ArticleTitle')?.innerText.trim() ?? '';
         // Abstract may have multiple structured sections (AbstractText).
@@ -94,10 +94,14 @@ class PubmedSearchService extends SearchService<PubMedOptions> {
             .where((s) => s.isNotEmpty)
             .toList();
         final journal =
-            article.getElement('JournalIssue')?.getElement('Title')?.innerText
+            article
+                .getElement('JournalIssue')
+                ?.getElement('Title')
+                ?.innerText
                 .trim() ??
             '';
-        final year = article
+        final year =
+            article
                 .getElement('PubDate')
                 ?.getElement('Year')
                 ?.innerText
@@ -107,12 +111,16 @@ class PubmedSearchService extends SearchService<PubMedOptions> {
             ? [journal, year].where((s) => s.isNotEmpty).join(' · ')
             : abstractParts.join('\n');
         if (title.isEmpty && pmid.isEmpty && text.isEmpty) continue;
-        items.add(SearchResultItem(
-          title: title.isEmpty ? pmid : title,
-          url: pmid.isNotEmpty ? 'https://pubmed.ncbi.nlm.nih.gov/$pmid/' : '',
-          text: text,
-          id: pmid,
-        ));
+        items.add(
+          SearchResultItem(
+            title: title.isEmpty ? pmid : title,
+            url: pmid.isNotEmpty
+                ? 'https://pubmed.ncbi.nlm.nih.gov/$pmid/'
+                : '',
+            text: text,
+            id: pmid,
+          ),
+        );
       }
 
       return SearchResult(items: items);

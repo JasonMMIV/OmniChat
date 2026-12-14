@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
-import 'package:gpt_markdown/custom_widgets/markdown_config.dart' show GptMarkdownConfig;
+import 'package:gpt_markdown/custom_widgets/markdown_config.dart'
+    show GptMarkdownConfig;
 
 import '../markdown/markdown_directive.dart';
 import 'markdown_block_renderer.dart';
@@ -14,15 +15,22 @@ import 'markdown_callout_card.dart';
 class DirectiveBlockMd extends BlockMd {
   // Markdown indented code starts at four spaces; only allow up to three so
   // `    :::note` stays code instead of becoming a card.
-  static const String _header = r'^ {0,3}:::[ \t]*[A-Za-z][\w-]*[ \t]*(?:title="[^"]*")?[ \t]*\n';
-  static const String _closedPattern = _header + r'(?:[\s\S]*?\n)? {0,3}:::[ \t]*$';
+  static const String _header =
+      r'^ {0,3}:::[ \t]*[A-Za-z][\w-]*[ \t]*(?:title="[^"]*")?[ \t]*\n';
+  static const String _closedPattern =
+      _header + r'(?:[\s\S]*?\n)? {0,3}:::[ \t]*$';
   static const String _openPattern = _header + r'[\s\S]*$';
 
   @override
   String get expString => _closedPattern;
 
   @override
-  RegExp get exp => RegExp('$_closedPattern|$_openPattern', multiLine: true, dotAll: true, caseSensitive: false);
+  RegExp get exp => RegExp(
+    '$_closedPattern|$_openPattern',
+    multiLine: true,
+    dotAll: true,
+    caseSensitive: false,
+  );
 
   @override
   InlineSpan span(BuildContext context, String text, GptMarkdownConfig config) {
@@ -56,10 +64,20 @@ class DirectiveBlockMd extends BlockMd {
       if (directive.body.isEmpty) return const SizedBox.shrink();
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
-        child: buildMarkdownBlockColumn(context, directive.body, config, includeGlobal: true),
+        child: buildMarkdownBlockColumn(
+          context,
+          directive.body,
+          config,
+          includeGlobal: true,
+        ),
       );
     }
 
-    return MarkdownCalloutCard(kind: directive.kind!, title: directive.title, body: directive.body, config: config);
+    return MarkdownCalloutCard(
+      kind: directive.kind!,
+      title: directive.title,
+      body: directive.body,
+      config: config,
+    );
   }
 }

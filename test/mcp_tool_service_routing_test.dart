@@ -6,7 +6,8 @@ import 'package:OmniChat/core/services/mcp/mcp_tool_service.dart';
 McpToolConfig _tool(String name, {bool enabled = true}) =>
     McpToolConfig(enabled: enabled, name: name);
 
-McpServerConfig _server(String id, List<McpToolConfig> tools) => McpServerConfig(
+McpServerConfig _server(String id, List<McpToolConfig> tools) =>
+    McpServerConfig(
       id: id,
       enabled: true,
       name: id,
@@ -19,10 +20,9 @@ void main() {
 
   group('McpToolService.resolveCallTarget', () {
     test('routes a stale image_search call to built-in illustrate', () {
-      final builtin = _server(
-        McpProvider.builtinImageSearchServerId,
-        [_tool('illustrate')],
-      );
+      final builtin = _server(McpProvider.builtinImageSearchServerId, [
+        _tool('illustrate'),
+      ]);
 
       final target = McpToolService.resolveCallTarget(
         connectedServers: [builtin],
@@ -35,10 +35,9 @@ void main() {
     });
 
     test('does not route when the built-in illustrate tool is disabled', () {
-      final builtin = _server(
-        McpProvider.builtinImageSearchServerId,
-        [_tool('illustrate', enabled: false)],
-      );
+      final builtin = _server(McpProvider.builtinImageSearchServerId, [
+        _tool('illustrate', enabled: false),
+      ]);
 
       final target = McpToolService.resolveCallTarget(
         connectedServers: [builtin],
@@ -52,10 +51,9 @@ void main() {
 
     test('does not hijack a third-party image_search tool', () {
       final thirdParty = _server('third_party', [_tool('image_search')]);
-      final builtin = _server(
-        McpProvider.builtinImageSearchServerId,
-        [_tool('illustrate')],
-      );
+      final builtin = _server(McpProvider.builtinImageSearchServerId, [
+        _tool('illustrate'),
+      ]);
 
       final target = McpToolService.resolveCallTarget(
         connectedServers: [thirdParty, builtin],
@@ -68,10 +66,9 @@ void main() {
     });
 
     test('passes through a normal illustrate call', () {
-      final builtin = _server(
-        McpProvider.builtinImageSearchServerId,
-        [_tool('illustrate')],
-      );
+      final builtin = _server(McpProvider.builtinImageSearchServerId, [
+        _tool('illustrate'),
+      ]);
 
       final target = McpToolService.resolveCallTarget(
         connectedServers: [builtin],
@@ -84,10 +81,9 @@ void main() {
     });
 
     test('ignores servers that are not selected', () {
-      final builtin = _server(
-        McpProvider.builtinImageSearchServerId,
-        [_tool('illustrate')],
-      );
+      final builtin = _server(McpProvider.builtinImageSearchServerId, [
+        _tool('illustrate'),
+      ]);
 
       final target = McpToolService.resolveCallTarget(
         connectedServers: [builtin],

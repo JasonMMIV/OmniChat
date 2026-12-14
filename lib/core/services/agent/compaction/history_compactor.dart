@@ -204,7 +204,9 @@ String summarizeToolCall(String toolName, Map<String, dynamic> args) {
     case 'file_delete':
       return path.isNotEmpty ? 'deleted file: $path' : 'deleted a file';
     case 'file_mkdir':
-      return path.isNotEmpty ? 'created directory: $path' : 'created a directory';
+      return path.isNotEmpty
+          ? 'created directory: $path'
+          : 'created a directory';
     case 'file_move':
     case 'file_copy':
       final dest = (args['destination'] ?? '').toString().trim();
@@ -236,15 +238,20 @@ String? summarizeToolResult(String toolName, String content) {
   final trimmed = content.trim();
   if (trimmed.isEmpty) return null;
   final isEditTool =
-      toolName == 'file_write' || toolName == 'file_append' || toolName == 'file_edit' || toolName == 'file_patch';
+      toolName == 'file_write' ||
+      toolName == 'file_append' ||
+      toolName == 'file_edit' ||
+      toolName == 'file_patch';
   if (trimmed.toLowerCase().startsWith('error')) {
-    final errorText =
-        trimmed.length > 100 ? '${trimmed.substring(0, 100)}...' : trimmed;
+    final errorText = trimmed.length > 100
+        ? '${trimmed.substring(0, 100)}...'
+        : trimmed;
     return 'Tool error from $toolName: $errorText';
   }
   if (isEditTool) {
-    final resultText =
-        trimmed.length > 200 ? '${trimmed.substring(0, 200)}...' : trimmed;
+    final resultText = trimmed.length > 200
+        ? '${trimmed.substring(0, 200)}...'
+        : trimmed;
     return 'Edit result from $toolName:\n$resultText';
   }
   return null;
@@ -281,7 +288,8 @@ List<_SummaryEntry> summarizeMessagesIntoEntries(
       if (text.isEmpty) continue;
       text = text.replaceAll(_markerNoiseRe, '').trim();
       if (text.isEmpty) continue;
-      final hasImages = message['content'] is String &&
+      final hasImages =
+          message['content'] is String &&
           (message['content'] as String).contains('[image:');
       final imageNote = hasImages ? ' [image(s) were attached]' : '';
       final limited = truncateLongText(
@@ -330,9 +338,11 @@ List<_SummaryEntry> summarizeMessagesIntoEntries(
       final name = (message['name'] ?? '').toString();
       final summarized = summarizeToolResult(name, _contentOf(message));
       if (summarized != null) {
-        entries.add(_SummaryEntry(false, <String>[
-          truncateLongText(summarized, toolEntryLimitTokens * charsPerToken),
-        ]));
+        entries.add(
+          _SummaryEntry(false, <String>[
+            truncateLongText(summarized, toolEntryLimitTokens * charsPerToken),
+          ]),
+        );
       }
     }
   }
@@ -356,8 +366,7 @@ List<_SummaryEntry> selectEntriesWithinBudget(
 
   for (var i = entries.length - 1; i >= 0; i--) {
     final entry = entries[i];
-    final entryTokens =
-        estimateTextTokens(entry.parts.join(entrySeparator));
+    final entryTokens = estimateTextTokens(entry.parts.join(entrySeparator));
     if (entry.isUser) {
       if (userExhausted) continue;
       if (userTokens + entryTokens > userBudget) {
@@ -413,8 +422,7 @@ String buildKnowledgeBlock(
   for (final message in messages) {
     final role = message['role'];
     if (role == 'user') {
-      final text =
-          _contentOf(message).replaceAll(_markerNoiseRe, '').trim();
+      final text = _contentOf(message).replaceAll(_markerNoiseRe, '').trim();
       if (text.isEmpty) continue;
       final bare = text.replaceAll(RegExp(r'<[^>]+>'), '').trim();
       if (_goalNoiseRe.hasMatch(bare)) continue;
@@ -495,7 +503,8 @@ Map<String, dynamic> buildSummaryMessage(
   String summaryText,
   String knowledgeBlock,
 ) {
-  final text = '$summaryContentPrefix\n'
+  final text =
+      '$summaryContentPrefix\n'
       '$summaryHeader\n\n'
       '${knowledgeBlock.isEmpty ? '' : '$knowledgeBlock\n\n'}'
       '<historical_memory>\n'

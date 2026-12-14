@@ -5,8 +5,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/cupertino.dart';
+
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/snackbar.dart';
+
 import 'package:cross_file/cross_file.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -87,7 +89,10 @@ class _BackupPageState extends State<BackupPage> {
                 Center(
                   child: Text(
                     l10n.backupPageImportFromCherryStudio,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -102,7 +107,11 @@ class _BackupPageState extends State<BackupPage> {
                     Expanded(
                       child: Text(
                         body,
-                        style: TextStyle(fontSize: 14, height: 1.35, color: onSurface60),
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.35,
+                          color: onSurface60,
+                        ),
                       ),
                     ),
                   ],
@@ -173,7 +182,10 @@ class _BackupPageState extends State<BackupPage> {
     );
   }
 
-  Future<T> _runWithExportingOverlay<T>(BuildContext context, Future<T> Function() task) async {
+  Future<T> _runWithExportingOverlay<T>(
+    BuildContext context,
+    Future<T> Function() task,
+  ) async {
     final cs = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     showDialog<void>(
@@ -197,7 +209,10 @@ class _BackupPageState extends State<BackupPage> {
                   const SizedBox(height: 12),
                   Text(
                     l10n.backupPageExporting,
-                    style: TextStyle(fontSize: 14, color: cs.onSurface.withOpacity(0.8)),
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: cs.onSurface.withOpacity(0.8),
+                    ),
                   ),
                 ],
               ),
@@ -216,7 +231,10 @@ class _BackupPageState extends State<BackupPage> {
     }
   }
 
-  Future<T> _runWithImportingOverlay<T>(BuildContext context, Future<T> Function() task) async {
+  Future<T> _runWithImportingOverlay<T>(
+    BuildContext context,
+    Future<T> Function() task,
+  ) async {
     final cs = Theme.of(context).colorScheme;
     showDialog<void>(
       context: context,
@@ -253,7 +271,7 @@ class _BackupPageState extends State<BackupPage> {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     final settings = context.watch<SettingsProvider>();
-    
+
     return ChangeNotifierProvider(
       create: (_) => BackupProvider(
         chatService: context.read<ChatService>(),
@@ -263,531 +281,709 @@ class _BackupPageState extends State<BackupPage> {
         // refresh the memory cache too (not just the app-level provider).
         onRestored: () => context.read<MemoryProvider>().reload(),
       ),
-      child: Builder(builder: (context) {
-        final vm = context.watch<BackupProvider>();
-        final cfg = vm.config;
-        final dropboxCfg = settings.dropboxConfig;
+      child: Builder(
+        builder: (context) {
+          final vm = context.watch<BackupProvider>();
+          final cfg = vm.config;
+          final dropboxCfg = settings.dropboxConfig;
 
-        // iOS-style section header
-        Widget header(String text, {bool first = false}) => Padding(
-          padding: EdgeInsets.fromLTRB(12, first ? 2 : 18, 12, 6),
-          child: Text(
-            text,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: cs.onSurface.withOpacity(0.8),
-            ),
-          ),
-        );
-
-        return Scaffold(
-          appBar: AppBar(
-            leading: Tooltip(
-              message: l10n.settingsPageBackButton,
-              child: _TactileIconButton(
-                icon: Lucide.ArrowLeft,
-                color: cs.onSurface,
-                size: 22,
-                onTap: () => Navigator.of(context).maybePop(),
+          // iOS-style section header
+          Widget header(String text, {bool first = false}) => Padding(
+            padding: EdgeInsets.fromLTRB(12, first ? 2 : 18, 12, 6),
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: cs.onSurface.withOpacity(0.8),
               ),
             ),
-            title: Text(l10n.backupPageTitle),
-            actions: const [SizedBox(width: 12)],
-          ),
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            children: [
-              // Section 1: 備份管理
-              header(l10n.backupPageBackupManagement, first: true),
-              _iosSectionCard(children: [
-                _iosSwitchRow(
-                  context,
-                  icon: Lucide.MessageSquare,
-                  label: l10n.backupPageChatsLabel,
-                  value: cfg.includeChats,
-                  onChanged: (v) async {
-                    final newCfg = cfg.copyWith(includeChats: v);
-                    await settings.setWebDavConfig(newCfg);
-                    vm.updateConfig(newCfg);
-                    final newDb = dropboxCfg.copyWith(includeChats: v);
-                    await settings.setDropboxConfig(newDb);
-                    vm.updateDropboxConfig(newDb);
-                  },
-                ),
-                _iosDivider(context),
-                _iosSwitchRow(
-                  context,
-                  icon: Lucide.FileText,
-                  label: l10n.backupPageFilesLabel,
-                  value: cfg.includeFiles,
-                  onChanged: (v) async {
-                    final newCfg = cfg.copyWith(includeFiles: v);
-                    await settings.setWebDavConfig(newCfg);
-                    vm.updateConfig(newCfg);
-                    final newDb = dropboxCfg.copyWith(includeFiles: v);
-                    await settings.setDropboxConfig(newDb);
-                    vm.updateDropboxConfig(newDb);
-                  },
-                ),
-              ]),
+          );
 
-              // Section 2: 本地備份
-              header(l10n.backupPageLocalBackup),
-              _iosSectionCard(children: [
-                _iosNavRow(
-                  context,
-                  icon: Lucide.Export,
-                  label: l10n.backupPageExportToFile,
-                  onTap: () => _doExport(context, vm),
+          return Scaffold(
+            appBar: AppBar(
+              leading: Tooltip(
+                message: l10n.settingsPageBackButton,
+                child: _TactileIconButton(
+                  icon: Lucide.ArrowLeft,
+                  color: cs.onSurface,
+                  size: 22,
+                  onTap: () => Navigator.of(context).maybePop(),
                 ),
-                _iosDivider(context),
-                _iosNavRow(
-                  context,
-                  icon: Lucide.Import2,
-                  label: l10n.backupPageImportBackupFile,
-                  onTap: () => _doImportLocal(context, vm),
+              ),
+              title: Text(l10n.backupPageTitle),
+              actions: const [SizedBox(width: 12)],
+            ),
+            body: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              children: [
+                // Section 1: 備份管理
+                header(l10n.backupPageBackupManagement, first: true),
+                _iosSectionCard(
+                  children: [
+                    _iosSwitchRow(
+                      context,
+                      icon: Lucide.MessageSquare,
+                      label: l10n.backupPageChatsLabel,
+                      value: cfg.includeChats,
+                      onChanged: (v) async {
+                        final newCfg = cfg.copyWith(includeChats: v);
+                        await settings.setWebDavConfig(newCfg);
+                        vm.updateConfig(newCfg);
+                        final newDb = dropboxCfg.copyWith(includeChats: v);
+                        await settings.setDropboxConfig(newDb);
+                        vm.updateDropboxConfig(newDb);
+                      },
+                    ),
+                    _iosDivider(context),
+                    _iosSwitchRow(
+                      context,
+                      icon: Lucide.FileText,
+                      label: l10n.backupPageFilesLabel,
+                      value: cfg.includeFiles,
+                      onChanged: (v) async {
+                        final newCfg = cfg.copyWith(includeFiles: v);
+                        await settings.setWebDavConfig(newCfg);
+                        vm.updateConfig(newCfg);
+                        final newDb = dropboxCfg.copyWith(includeFiles: v);
+                        await settings.setDropboxConfig(newDb);
+                        vm.updateDropboxConfig(newDb);
+                      },
+                    ),
+                  ],
                 ),
-                _iosDivider(context),
-                _iosNavRow(
-                  context,
-                  icon: Lucide.Box,
-                  label: l10n.backupPageImportFromCherryStudio,
-                  onTap: () async {
-                    final acknowledged = await _confirmCherryImport(context);
-                    if (acknowledged != true) return;
-                    if (!mounted) return;
-                    final result = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['zip', 'bak']);
-                    final path = result?.files.single.path;
-                    if (path == null) return;
 
-                    final mode = await _chooseImportModeDialog(context);
-                    if (mode == null) return;
-
-                    await _runWithImportingOverlay(context, () async {
-                      try {
-                        final file = File(path);
-                        final res = await CherryImporter.importFromCherryStudio(
-                          file: file,
-                          mode: mode,
-                          settings: settings,
-                          chatService: context.read<ChatService>(),
+                // Section 2: 本地備份
+                header(l10n.backupPageLocalBackup),
+                _iosSectionCard(
+                  children: [
+                    _iosNavRow(
+                      context,
+                      icon: Lucide.Export,
+                      label: l10n.backupPageExportToFile,
+                      onTap: () => _doExport(context, vm),
+                    ),
+                    _iosDivider(context),
+                    _iosNavRow(
+                      context,
+                      icon: Lucide.Import2,
+                      label: l10n.backupPageImportBackupFile,
+                      onTap: () => _doImportLocal(context, vm),
+                    ),
+                    _iosDivider(context),
+                    _iosNavRow(
+                      context,
+                      icon: Lucide.Box,
+                      label: l10n.backupPageImportFromCherryStudio,
+                      onTap: () async {
+                        final acknowledged = await _confirmCherryImport(
+                          context,
                         );
+                        if (acknowledged != true) return;
                         if (!mounted) return;
-                        await showDialog(
+                        final result = await FilePicker.platform.pickFiles(
+                          type: FileType.custom,
+                          allowedExtensions: ['zip', 'bak'],
+                        );
+                        final path = result?.files.single.path;
+                        if (path == null) return;
+
+                        final mode = await _chooseImportModeDialog(context);
+                        if (mode == null) return;
+
+                        await _runWithImportingOverlay(context, () async {
+                          try {
+                            final file = File(path);
+                            final res =
+                                await CherryImporter.importFromCherryStudio(
+                                  file: file,
+                                  mode: mode,
+                                  settings: settings,
+                                  chatService: context.read<ChatService>(),
+                                );
+                            if (!mounted) return;
+                            await showDialog(
+                              context: context,
+                              builder: (dctx) => AlertDialog(
+                                title: Text(l10n.backupPageRestartRequired),
+                                content: Text(
+                                  '${l10n.backupPageImportFromCherryStudio}:\n'
+                                  ' • Providers: ${res.providers}\n'
+                                  ' • Assistants: ${res.assistants}\n'
+                                  ' • Conversations: ${res.conversations}\n'
+                                  ' • Messages: ${res.messages}\n'
+                                  ' • Files: ${res.files}\n\n'
+                                  '${l10n.backupPageRestartContent}',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.of(dctx).pop(),
+                                    child: Text(l10n.backupPageOK),
+                                  ),
+                                ],
+                              ),
+                            );
+                          } catch (e) {
+                            if (!mounted) return;
+                            showAppSnackBar(
+                              context,
+                              message: e.toString(),
+                              type: NotificationType.error,
+                            );
+                          }
+                        });
+                      },
+                    ),
+                    _iosDivider(context),
+                    _iosNavRow(
+                      context,
+                      icon: Lucide.Box,
+                      label: l10n.backupPageImportFromChatbox,
+                      onTap: () async {
+                        final result = await FilePicker.platform.pickFiles(
+                          type: FileType.custom,
+                          allowedExtensions: ['json'],
+                        );
+                        final path = result?.files.single.path;
+                        if (path == null) return;
+
+                        final mode = await _chooseImportModeDialog(context);
+                        if (mode == null) return;
+
+                        await _runWithImportingOverlay(context, () async {
+                          try {
+                            final file = File(path);
+                            final res = await ChatboxImporter.importFromChatbox(
+                              file: file,
+                              mode: mode,
+                              settings: settings,
+                              chatService: context.read<ChatService>(),
+                            );
+                            if (!mounted) return;
+                            await showDialog(
+                              context: context,
+                              builder: (dctx) => AlertDialog(
+                                title: Text(l10n.backupPageRestartRequired),
+                                content: Text(
+                                  '${l10n.backupPageImportFromChatbox}:\n'
+                                  ' • Providers: ${res.providers}\n'
+                                  ' • Assistants: ${res.assistants}\n'
+                                  ' • Conversations: ${res.conversations}\n'
+                                  ' • Messages: ${res.messages}\n\n'
+                                  '${l10n.backupPageRestartContent}',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.of(dctx).pop(),
+                                    child: Text(l10n.backupPageOK),
+                                  ),
+                                ],
+                              ),
+                            );
+                          } catch (e) {
+                            if (!mounted) return;
+                            showAppSnackBar(
+                              context,
+                              message: e.toString(),
+                              type: NotificationType.error,
+                            );
+                          }
+                        });
+                      },
+                    ),
+                  ],
+                ),
+
+                // Section 3: Dropbox備份
+                header('Dropbox 備份'),
+                _iosSectionCard(
+                  children: [
+                    _iosNavRow(
+                      context,
+                      icon: Lucide.KeyRound,
+                      label:
+                          'App Key (Client ID): ${dropboxCfg.clientId.isEmpty ? "未設定 (請設定)" : dropboxCfg.clientId}',
+                      onTap: () async {
+                        final ctrl = TextEditingController(
+                          text: dropboxCfg.clientId,
+                        );
+                        final newKey = await showDialog<String>(
                           context: context,
                           builder: (dctx) => AlertDialog(
-                            title: Text(l10n.backupPageRestartRequired),
-                            content: Text(
-                              '${l10n.backupPageImportFromCherryStudio}:\n'
-                              ' • Providers: ${res.providers}\n'
-                              ' • Assistants: ${res.assistants}\n'
-                              ' • Conversations: ${res.conversations}\n'
-                              ' • Messages: ${res.messages}\n'
-                              ' • Files: ${res.files}\n\n'
-                              '${l10n.backupPageRestartContent}',
+                            title: const Text('設定 Dropbox App Key'),
+                            content: TextField(
+                              controller: ctrl,
+                              decoration: const InputDecoration(
+                                hintText: '請輸入您在 Dropbox Developer Console 建立的 App Key',
+                              ),
                             ),
                             actions: [
                               TextButton(
                                 onPressed: () => Navigator.of(dctx).pop(),
+                                child: Text(l10n.backupPageCancel),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.of(dctx).pop(ctrl.text.trim()),
                                 child: Text(l10n.backupPageOK),
                               ),
                             ],
                           ),
                         );
-                      } catch (e) {
-                        if (!mounted) return;
-                        showAppSnackBar(context, message: e.toString(), type: NotificationType.error);
-                      }
-                    });
-                  },
-                ),
-                _iosDivider(context),
-                _iosNavRow(
-                  context,
-                  icon: Lucide.Box,
-                  label: l10n.backupPageImportFromChatbox,
-                  onTap: () async {
-                    final result = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['json']);
-                    final path = result?.files.single.path;
-                    if (path == null) return;
-
-                    final mode = await _chooseImportModeDialog(context);
-                    if (mode == null) return;
-
-                    await _runWithImportingOverlay(context, () async {
-                      try {
-                        final file = File(path);
-                        final res = await ChatboxImporter.importFromChatbox(
-                          file: file,
-                          mode: mode,
-                          settings: settings,
-                          chatService: context.read<ChatService>(),
+                        if (newKey != null) {
+                          final newCfg = dropboxCfg.copyWith(clientId: newKey);
+                          await settings.setDropboxConfig(newCfg);
+                          vm.updateDropboxConfig(newCfg);
+                        }
+                      },
+                    ),
+                    _iosDivider(context),
+                    _iosNavRow(
+                      context,
+                      icon: Lucide.Link,
+                      label: dropboxCfg.isConnected
+                          ? '帳號連結 (${dropboxCfg.accountEmail.isNotEmpty ? dropboxCfg.accountEmail : "已連結"})'
+                          : '連結 Dropbox 帳號',
+                      onTap: vm.busy
+                          ? null
+                          : () async {
+                              if (dropboxCfg.isConnected) {
+                                final newCfg = const DropboxConfig();
+                                await settings.setDropboxConfig(newCfg);
+                                vm.updateDropboxConfig(newCfg);
+                                showAppSnackBar(
+                                  context,
+                                  message: '已解除 Dropbox 連結',
+                                  type: NotificationType.info,
+                                );
+                              } else {
+                                try {
+                                  final newCfg =
+                                      await DropboxAuthService.authenticate(
+                                        customClientId: dropboxCfg.clientId,
+                                      );
+                                  final updatedCfg = newCfg.copyWith(
+                                    includeChats: cfg.includeChats,
+                                    includeFiles: cfg.includeFiles,
+                                  );
+                                  await settings.setDropboxConfig(updatedCfg);
+                                  vm.updateDropboxConfig(updatedCfg);
+                                  showAppSnackBar(
+                                    context,
+                                    message: 'Dropbox 連結成功！',
+                                    type: NotificationType.success,
+                                  );
+                                } catch (e) {
+                                  if (!mounted) return;
+                                  showAppSnackBar(
+                                    context,
+                                    message: e.toString(),
+                                    type: NotificationType.error,
+                                  );
+                                }
+                              }
+                            },
+                    ),
+                    _iosDivider(context),
+                    _iosNavRow(
+                      context,
+                      icon: Lucide.Folder,
+                      label: '路徑: ${dropboxCfg.path}',
+                      onTap: () async {
+                        final ctrl = TextEditingController(
+                          text: dropboxCfg.path,
                         );
-                        if (!mounted) return;
-                        await showDialog(
+                        final newPath = await showDialog<String>(
                           context: context,
                           builder: (dctx) => AlertDialog(
-                            title: Text(l10n.backupPageRestartRequired),
-                            content: Text(
-                              '${l10n.backupPageImportFromChatbox}:\n'
-                              ' • Providers: ${res.providers}\n'
-                              ' • Assistants: ${res.assistants}\n'
-                              ' • Conversations: ${res.conversations}\n'
-                              ' • Messages: ${res.messages}\n\n'
-                              '${l10n.backupPageRestartContent}',
+                            title: const Text('設定 Dropbox 備份路徑'),
+                            content: TextField(
+                              controller: ctrl,
+                              decoration: const InputDecoration(
+                                hintText: 'omnichat_backups',
+                              ),
                             ),
                             actions: [
                               TextButton(
                                 onPressed: () => Navigator.of(dctx).pop(),
+                                child: Text(l10n.backupPageCancel),
+                              ),
+                              TextButton(
+                                onPressed: () =>
+                                    Navigator.of(dctx).pop(ctrl.text.trim()),
                                 child: Text(l10n.backupPageOK),
                               ),
                             ],
                           ),
                         );
-                      } catch (e) {
-                        if (!mounted) return;
-                        showAppSnackBar(context, message: e.toString(), type: NotificationType.error);
-                      }
-                    });
-                  },
-                ),
-              ]),
+                        if (newPath != null) {
+                          final clean = newPath.isEmpty
+                              ? 'omnichat_backups'
+                              : newPath;
+                          final newCfg = dropboxCfg.copyWith(path: clean);
+                          await settings.setDropboxConfig(newCfg);
+                          vm.updateDropboxConfig(newCfg);
+                        }
+                      },
+                    ),
+                    _iosDivider(context),
+                    _iosNavRow(
+                      context,
+                      icon: Lucide.Cable,
+                      label: l10n.backupPageTestConnection,
+                      onTap: (vm.busy || !dropboxCfg.isConnected)
+                          ? null
+                          : () async {
+                              await vm.testDropbox(dropboxCfg);
+                              if (!mounted) return;
+                              final rawMessage = vm.message;
+                              final message =
+                                  rawMessage ?? l10n.backupPageTestDone;
+                              showAppSnackBar(
+                                context,
+                                message: message,
+                                type: rawMessage != null && rawMessage != 'OK'
+                                    ? NotificationType.error
+                                    : NotificationType.success,
+                              );
+                            },
+                    ),
+                    _iosDivider(context),
+                    _iosNavRow(
+                      context,
+                      icon: Lucide.Import,
+                      label: l10n.backupPageRestore,
+                      onTap: (vm.busy || !dropboxCfg.isConnected)
+                          ? null
+                          : () async {
+                              setState(() => _loadingRemote = true);
+                              try {
+                                final list = await vm.listDropboxRemote(
+                                  dropboxCfg,
+                                );
+                                list.sort((a, b) {
+                                  if (a.lastModified != null &&
+                                      b.lastModified != null)
+                                    return b.lastModified!.compareTo(
+                                      a.lastModified!,
+                                    );
+                                  if (a.lastModified == null &&
+                                      b.lastModified == null)
+                                    return b.displayName.compareTo(
+                                      a.displayName,
+                                    );
+                                  if (a.lastModified == null) return 1;
+                                  return -1;
+                                });
+                                setState(() => _remote = list);
+                              } finally {
+                                setState(() => _loadingRemote = false);
+                              }
 
-              // Section 3: Dropbox備份
-              header('Dropbox 備份'),
-              _iosSectionCard(children: [
-                _iosNavRow(
-                  context,
-                  icon: Lucide.KeyRound,
-                  label: 'App Key (Client ID): ${dropboxCfg.clientId.isEmpty ? "未設定 (請設定)" : dropboxCfg.clientId}',
-                  onTap: () async {
-                    final ctrl = TextEditingController(text: dropboxCfg.clientId);
-                    final newKey = await showDialog<String>(
-                      context: context,
-                      builder: (dctx) => AlertDialog(
-                        title: const Text('設定 Dropbox App Key'),
-                        content: TextField(
-                          controller: ctrl,
-                          decoration: const InputDecoration(
-                            hintText: '請輸入您在 Dropbox Developer Console 建立的 App Key',
-                          ),
-                        ),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.of(dctx).pop(), child: Text(l10n.backupPageCancel)),
-                          TextButton(onPressed: () => Navigator.of(dctx).pop(ctrl.text.trim()), child: Text(l10n.backupPageOK)),
-                        ],
-                      ),
-                    );
-                    if (newKey != null) {
-                      final newCfg = dropboxCfg.copyWith(clientId: newKey);
-                      await settings.setDropboxConfig(newCfg);
-                      vm.updateDropboxConfig(newCfg);
-                    }
-                  },
-                ),
-                _iosDivider(context),
-                _iosNavRow(
-                  context,
-                  icon: Lucide.Link,
-                  label: dropboxCfg.isConnected ? '帳號連結 (${dropboxCfg.accountEmail.isNotEmpty ? dropboxCfg.accountEmail : "已連結"})' : '連結 Dropbox 帳號',
-                  onTap: vm.busy ? null : () async {
-                    if (dropboxCfg.isConnected) {
-                      final newCfg = const DropboxConfig();
-                      await settings.setDropboxConfig(newCfg);
-                      vm.updateDropboxConfig(newCfg);
-                      showAppSnackBar(context, message: '已解除 Dropbox 連結', type: NotificationType.info);
-                    } else {
-                      try {
-                        final newCfg = await DropboxAuthService.authenticate(customClientId: dropboxCfg.clientId);
-                        final updatedCfg = newCfg.copyWith(
-                          includeChats: cfg.includeChats,
-                          includeFiles: cfg.includeFiles,
-                        );
-                        await settings.setDropboxConfig(updatedCfg);
-                        vm.updateDropboxConfig(updatedCfg);
-                        showAppSnackBar(context, message: 'Dropbox 連結成功！', type: NotificationType.success);
-                      } catch (e) {
-                        if (!mounted) return;
-                        showAppSnackBar(context, message: e.toString(), type: NotificationType.error);
-                      }
-                    }
-                  },
-                ),
-                _iosDivider(context),
-                _iosNavRow(
-                  context,
-                  icon: Lucide.Folder,
-                  label: '路徑: ${dropboxCfg.path}',
-                  onTap: () async {
-                    final ctrl = TextEditingController(text: dropboxCfg.path);
-                    final newPath = await showDialog<String>(
-                      context: context,
-                      builder: (dctx) => AlertDialog(
-                        title: const Text('設定 Dropbox 備份路徑'),
-                        content: TextField(
-                          controller: ctrl,
-                          decoration: const InputDecoration(hintText: 'omnichat_backups'),
-                        ),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.of(dctx).pop(), child: Text(l10n.backupPageCancel)),
-                          TextButton(onPressed: () => Navigator.of(dctx).pop(ctrl.text.trim()), child: Text(l10n.backupPageOK)),
-                        ],
-                      ),
-                    );
-                    if (newPath != null) {
-                      final clean = newPath.isEmpty ? 'omnichat_backups' : newPath;
-                      final newCfg = dropboxCfg.copyWith(path: clean);
-                      await settings.setDropboxConfig(newCfg);
-                      vm.updateDropboxConfig(newCfg);
-                    }
-                  },
-                ),
-                _iosDivider(context),
-                _iosNavRow(
-                  context,
-                  icon: Lucide.Cable,
-                  label: l10n.backupPageTestConnection,
-                  onTap: (vm.busy || !dropboxCfg.isConnected) ? null : () async {
-                    await vm.testDropbox(dropboxCfg);
-                    if (!mounted) return;
-                    final rawMessage = vm.message;
-                    final message = rawMessage ?? l10n.backupPageTestDone;
-                    showAppSnackBar(
+                              if (!mounted) return;
+                              await showModalBottomSheet(
+                                context: context,
+                                isScrollControlled: true,
+                                backgroundColor: cs.surface,
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.vertical(
+                                    top: Radius.circular(16),
+                                  ),
+                                ),
+                                builder: (ctx) => _RemoteListSheet(
+                                  items: _remote,
+                                  loading: _loadingRemote,
+                                  onDelete: (item) async {
+                                    final list = await vm
+                                        .deleteAndReloadDropbox(
+                                          dropboxCfg,
+                                          item,
+                                        );
+                                    list.sort((a, b) {
+                                      if (a.lastModified != null &&
+                                          b.lastModified != null)
+                                        return b.lastModified!.compareTo(
+                                          a.lastModified!,
+                                        );
+                                      if (a.lastModified == null &&
+                                          b.lastModified == null)
+                                        return b.displayName.compareTo(
+                                          a.displayName,
+                                        );
+                                      if (a.lastModified == null) return 1;
+                                      return -1;
+                                    });
+                                    setState(() => _remote = list);
+                                  },
+                                  onRestore: (item) async {
+                                    Navigator.of(ctx).pop();
+                                    if (!mounted) return;
+                                    final mode = await _chooseImportModeDialog(
+                                      context,
+                                    );
+                                    if (mode == null) return;
+                                    final result =
+                                        await _runWithImportingOverlay(
+                                          context,
+                                          () => vm.restoreDropboxFromItem(
+                                            dropboxCfg,
+                                            item,
+                                            mode: mode,
+                                          ),
+                                        );
+                                    if (!mounted) return;
+                                    if (result != null &&
+                                        !result.settingsApplied) {
+                                      showAppSnackBar(
+                                        context,
+                                        message: result.settingsError ?? 'Chat data was restored, but settings were not applied.',
+                                        type: NotificationType.error,
+                                      );
+                                    }
+                                    await showDialog(
+                                      context: context,
+                                      builder: (dctx) => AlertDialog(
+                                        title: Text(
+                                          l10n.backupPageRestartRequired,
+                                        ),
+                                        content: Text(
+                                          l10n.backupPageRestartContent,
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.of(dctx).pop(),
+                                            child: Text(l10n.backupPageOK),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                              );
+                            },
+                    ),
+                    _iosDivider(context),
+                    _iosNavRow(
                       context,
-                      message: message,
-                      type: rawMessage != null && rawMessage != 'OK'
-                          ? NotificationType.error
-                          : NotificationType.success,
-                    );
-                  },
+                      icon: Lucide.Upload,
+                      label: l10n.backupPageBackupNow,
+                      onTap: (vm.busy || !dropboxCfg.isConnected)
+                          ? null
+                          : () async {
+                              await _runWithExportingOverlay(
+                                context,
+                                () => vm.backupDropbox(dropboxCfg),
+                              );
+                              if (!mounted) return;
+                              final rawMessage = vm.message;
+                              final isSuccess =
+                                  rawMessage != null &&
+                                  rawMessage.startsWith('OK:');
+                              final String message;
+                              if (isSuccess) {
+                                final path = rawMessage.substring(3);
+                                message = 'Dropbox 備份上傳成功！檔案已儲存至：$path';
+                              } else {
+                                message = rawMessage ?? 'Dropbox 備份失敗';
+                              }
+                              showAppSnackBar(
+                                context,
+                                message: message,
+                                type: isSuccess
+                                    ? NotificationType.success
+                                    : NotificationType.error,
+                              );
+                            },
+                    ),
+                  ],
                 ),
-                _iosDivider(context),
-                _iosNavRow(
-                  context,
-                  icon: Lucide.Import,
-                  label: l10n.backupPageRestore,
-                  onTap: (vm.busy || !dropboxCfg.isConnected) ? null : () async {
-                    setState(() => _loadingRemote = true);
-                    try {
-                      final list = await vm.listDropboxRemote(dropboxCfg);
-                      list.sort((a, b) {
-                        if (a.lastModified != null && b.lastModified != null) return b.lastModified!.compareTo(a.lastModified!);
-                        if (a.lastModified == null && b.lastModified == null) return b.displayName.compareTo(a.displayName);
-                        if (a.lastModified == null) return 1;
-                        return -1;
-                      });
-                      setState(() => _remote = list);
-                    } finally {
-                      setState(() => _loadingRemote = false);
-                    }
 
-                    if (!mounted) return;
-                    await showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      backgroundColor: cs.surface,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-                      ),
-                      builder: (ctx) => _RemoteListSheet(
-                        items: _remote,
-                        loading: _loadingRemote,
-                        onDelete: (item) async {
-                          final list = await vm.deleteAndReloadDropbox(dropboxCfg, item);
-                          list.sort((a, b) {
-                            if (a.lastModified != null && b.lastModified != null) return b.lastModified!.compareTo(a.lastModified!);
-                            if (a.lastModified == null && b.lastModified == null) return b.displayName.compareTo(a.displayName);
-                            if (a.lastModified == null) return 1;
-                            return -1;
-                          });
-                          setState(() => _remote = list);
-                        },
-                        onRestore: (item) async {
-                          Navigator.of(ctx).pop();
-                          if (!mounted) return;
-                          final mode = await _chooseImportModeDialog(context);
-                          if (mode == null) return;
-                          final result = await _runWithImportingOverlay(context, () => vm.restoreDropboxFromItem(dropboxCfg, item, mode: mode));
-                          if (!mounted) return;
-                          if (result != null && !result.settingsApplied) {
-                            showAppSnackBar(
-                              context,
-                              message: result.settingsError ?? 'Chat data was restored, but settings were not applied.',
-                              type: NotificationType.error,
-                            );
-                          }
-                          await showDialog(
-                            context: context,
-                            builder: (dctx) => AlertDialog(
-                              title: Text(l10n.backupPageRestartRequired),
-                              content: Text(l10n.backupPageRestartContent),
-                              actions: [
-                                TextButton(onPressed: () => Navigator.of(dctx).pop(), child: Text(l10n.backupPageOK)),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    );
-                  },
-                ),
-                _iosDivider(context),
-                _iosNavRow(
-                  context,
-                  icon: Lucide.Upload,
-                  label: l10n.backupPageBackupNow,
-                  onTap: (vm.busy || !dropboxCfg.isConnected) ? null : () async {
-                    await _runWithExportingOverlay(context, () => vm.backupDropbox(dropboxCfg));
-                    if (!mounted) return;
-                    final rawMessage = vm.message;
-                    final isSuccess = rawMessage != null && rawMessage.startsWith('OK:');
-                    final String message;
-                    if (isSuccess) {
-                      final path = rawMessage.substring(3);
-                      message = 'Dropbox 備份上傳成功！檔案已儲存至：$path';
-                    } else {
-                      message = rawMessage ?? 'Dropbox 備份失敗';
-                    }
-                    showAppSnackBar(
+                // Section 4: WebDAV份
+                header(l10n.backupPageWebDavBackup),
+                _iosSectionCard(
+                  children: [
+                    _iosNavRow(
                       context,
-                      message: message,
-                      type: isSuccess ? NotificationType.success : NotificationType.error,
-                    );
-                  },
-                ),
-              ]),
+                      icon: Lucide.Settings,
+                      label: l10n.backupPageWebDavServerSettings,
+                      onTap: () =>
+                          _showWebDavSettingsSheet(context, settings, vm, cfg),
+                    ),
+                    _iosDivider(context),
+                    _iosNavRow(
+                      context,
+                      icon: Lucide.Cable,
+                      label: l10n.backupPageTestConnection,
+                      onTap: vm.busy
+                          ? null
+                          : () async {
+                              await vm.test();
+                              if (!mounted) return;
+                              final rawMessage = vm.message;
+                              final message =
+                                  rawMessage ?? l10n.backupPageTestDone;
+                              showAppSnackBar(
+                                context,
+                                message: message,
+                                type: rawMessage != null && rawMessage != 'OK'
+                                    ? NotificationType.error
+                                    : NotificationType.success,
+                              );
+                            },
+                    ),
+                    _iosDivider(context),
+                    _iosNavRow(
+                      context,
+                      icon: Lucide.Import,
+                      label: l10n.backupPageRestore,
+                      onTap: vm.busy
+                          ? null
+                          : () async {
+                              // 加载远程备份列表
+                              setState(() => _loadingRemote = true);
+                              try {
+                                final list = await vm.listRemote();
+                                list.sort((a, b) {
+                                  if (a.lastModified != null &&
+                                      b.lastModified != null)
+                                    return b.lastModified!.compareTo(
+                                      a.lastModified!,
+                                    );
+                                  if (a.lastModified == null &&
+                                      b.lastModified == null)
+                                    return b.displayName.compareTo(
+                                      a.displayName,
+                                    );
+                                  if (a.lastModified == null) return 1;
+                                  return -1;
+                                });
+                                setState(() => _remote = list);
+                              } finally {
+                                setState(() => _loadingRemote = false);
+                              }
 
-              // Section 4: WebDAV份
-              header(l10n.backupPageWebDavBackup),
-              _iosSectionCard(children: [
-                _iosNavRow(
-                  context,
-                  icon: Lucide.Settings,
-                  label: l10n.backupPageWebDavServerSettings,
-                  onTap: () => _showWebDavSettingsSheet(context, settings, vm, cfg),
-                ),
-                _iosDivider(context),
-                _iosNavRow(
-                  context,
-                  icon: Lucide.Cable,
-                  label: l10n.backupPageTestConnection,
-                  onTap: vm.busy ? null : () async {
-                    await vm.test();
-                    if (!mounted) return;
-                    final rawMessage = vm.message;
-                    final message = rawMessage ?? l10n.backupPageTestDone;
-                    showAppSnackBar(
+                              if (!mounted) return;
+                              await showModalBottomSheet(
+                                context: context,
+                                isScrollControlled: true,
+                                backgroundColor: cs.surface,
+                                shape: const RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.vertical(
+                                    top: Radius.circular(16),
+                                  ),
+                                ),
+                                builder: (ctx) => _RemoteListSheet(
+                                  items: _remote,
+                                  loading: _loadingRemote,
+                                  onDelete: (item) async {
+                                    final list = await vm.deleteAndReload(item);
+                                    list.sort((a, b) {
+                                      if (a.lastModified != null &&
+                                          b.lastModified != null)
+                                        return b.lastModified!.compareTo(
+                                          a.lastModified!,
+                                        );
+                                      if (a.lastModified == null &&
+                                          b.lastModified == null)
+                                        return b.displayName.compareTo(
+                                          a.displayName,
+                                        );
+                                      if (a.lastModified == null) return 1;
+                                      return -1;
+                                    });
+                                    setState(() => _remote = list);
+                                  },
+                                  onRestore: (item) async {
+                                    Navigator.of(ctx).pop();
+                                    if (!mounted) return;
+                                    final mode = await _chooseImportModeDialog(
+                                      context,
+                                    );
+                                    if (mode == null) return;
+                                    final result =
+                                        await _runWithImportingOverlay(
+                                          context,
+                                          () => vm.restoreFromItem(
+                                            item,
+                                            mode: mode,
+                                          ),
+                                        );
+                                    if (!mounted) return;
+                                    if (result != null &&
+                                        !result.settingsApplied) {
+                                      showAppSnackBar(
+                                        context,
+                                        message: result.settingsError ?? 'Chat data was restored, but settings were not applied.',
+                                        type: NotificationType.error,
+                                      );
+                                    }
+                                    await showDialog(
+                                      context: context,
+                                      builder: (dctx) => AlertDialog(
+                                        title: Text(
+                                          l10n.backupPageRestartRequired,
+                                        ),
+                                        content: Text(
+                                          l10n.backupPageRestartContent,
+                                        ),
+                                        actions: [
+                                          TextButton(
+                                            onPressed: () =>
+                                                Navigator.of(dctx).pop(),
+                                            child: Text(l10n.backupPageOK),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                              );
+                            },
+                    ),
+                    _iosDivider(context),
+                    _iosNavRow(
                       context,
-                      message: message,
-                      type: rawMessage != null && rawMessage != 'OK'
-                          ? NotificationType.error
-                          : NotificationType.success,
-                    );
-                  },
+                      icon: Lucide.Upload,
+                      label: l10n.backupPageBackupNow,
+                      onTap: vm.busy
+                          ? null
+                          : () async {
+                              await _runWithExportingOverlay(
+                                context,
+                                () => vm.backup(),
+                              );
+                              if (!mounted) return;
+                              final rawMessage = vm.message;
+                              final message =
+                                  rawMessage ?? l10n.backupPageBackupUploaded;
+                              showAppSnackBar(
+                                context,
+                                message: message,
+                                type: NotificationType.info,
+                              );
+                            },
+                    ),
+                  ],
                 ),
-                _iosDivider(context),
-                _iosNavRow(
-                  context,
-                  icon: Lucide.Import,
-                  label: l10n.backupPageRestore,
-                  onTap: vm.busy ? null : () async {
-                    // 加载远程备份列表
-                    setState(() => _loadingRemote = true);
-                    try {
-                      final list = await vm.listRemote();
-                      list.sort((a, b) {
-                        if (a.lastModified != null && b.lastModified != null) return b.lastModified!.compareTo(a.lastModified!);
-                        if (a.lastModified == null && b.lastModified == null) return b.displayName.compareTo(a.displayName);
-                        if (a.lastModified == null) return 1;
-                        return -1;
-                      });
-                      setState(() => _remote = list);
-                    } finally {
-                      setState(() => _loadingRemote = false);
-                    }
-                    
-                    if (!mounted) return;
-                    await showModalBottomSheet(
-                      context: context,
-                      isScrollControlled: true,
-                      backgroundColor: cs.surface,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-                      ),
-                      builder: (ctx) => _RemoteListSheet(
-                        items: _remote,
-                        loading: _loadingRemote,
-                        onDelete: (item) async {
-                          final list = await vm.deleteAndReload(item);
-                          list.sort((a, b) {
-                            if (a.lastModified != null && b.lastModified != null) return b.lastModified!.compareTo(a.lastModified!);
-                            if (a.lastModified == null && b.lastModified == null) return b.displayName.compareTo(a.displayName);
-                            if (a.lastModified == null) return 1;
-                            return -1;
-                          });
-                          setState(() => _remote = list);
-                        },
-                        onRestore: (item) async {
-                          Navigator.of(ctx).pop();
-                          if (!mounted) return;
-                          final mode = await _chooseImportModeDialog(context);
-                          if (mode == null) return;
-                          final result = await _runWithImportingOverlay(context, () => vm.restoreFromItem(item, mode: mode));
-                          if (!mounted) return;
-                          if (result != null && !result.settingsApplied) {
-                            showAppSnackBar(
-                              context,
-                              message: result.settingsError ?? 'Chat data was restored, but settings were not applied.',
-                              type: NotificationType.error,
-                            );
-                          }
-                          await showDialog(
-                            context: context,
-                            builder: (dctx) => AlertDialog(
-                              title: Text(l10n.backupPageRestartRequired),
-                              content: Text(l10n.backupPageRestartContent),
-                              actions: [
-                                TextButton(onPressed: () => Navigator.of(dctx).pop(), child: Text(l10n.backupPageOK)),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    );
-                  },
-                ),
-                _iosDivider(context),
-                _iosNavRow(
-                  context,
-                  icon: Lucide.Upload,
-                  label: l10n.backupPageBackupNow,
-                  onTap: vm.busy ? null : () async {
-                    await _runWithExportingOverlay(context, () => vm.backup());
-                    if (!mounted) return;
-                    final rawMessage = vm.message;
-                    final message = rawMessage ?? l10n.backupPageBackupUploaded;
-                    showAppSnackBar(
-                      context,
-                      message: message,
-                      type: NotificationType.info,
-                    );
-                  },
-                ),
-              ]),
-            ],
-          ),
-        );
-      }),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 
   Future<void> _doExport(BuildContext context, BackupProvider vm) async {
     final l10n = AppLocalizations.of(context)!;
-    final file = await _runWithExportingOverlay(context, () => vm.exportToFile());
+    final file = await _runWithExportingOverlay(
+      context,
+      () => vm.exportToFile(),
+    );
     if (!mounted) return;
-    
-    final isDesktop = Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+
+    final isDesktop =
+        Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
     if (isDesktop) {
       final String? savePath = await FilePicker.platform.saveFile(
@@ -801,7 +997,7 @@ class _BackupPageState extends State<BackupPage> {
           if (mounted) {
             showAppSnackBar(
               context,
-              message: l10n.backupPageBackupUploaded, 
+              message: l10n.backupPageBackupUploaded,
               type: NotificationType.success,
             );
           }
@@ -826,34 +1022,43 @@ class _BackupPageState extends State<BackupPage> {
         rect = Rect.fromCenter(center: global, width: 1, height: 1);
       } else {
         final size = MediaQuery.of(context).size;
-        rect = Rect.fromCenter(center: Offset(size.width / 2, size.height / 2), width: 1, height: 1);
+        rect = Rect.fromCenter(
+          center: Offset(size.width / 2, size.height / 2),
+          width: 1,
+          height: 1,
+        );
       }
-      
+
       await Future.delayed(const Duration(milliseconds: 50));
-      await Share.shareXFiles(
-        [XFile(file.path)],
-        sharePositionOrigin: rect,
-      );
+      await Share.shareXFiles([XFile(file.path)], sharePositionOrigin: rect);
     }
   }
 
   Future<void> _doImportLocal(BuildContext context, BackupProvider vm) async {
     final l10n = AppLocalizations.of(context)!;
-    final result = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['zip']);
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['zip'],
+    );
     final path = result?.files.single.path;
     if (path == null) return;
-    
+
     if (!mounted) return;
     final mode = await _chooseImportModeDialog(context);
-    
+
     if (mode == null) return;
-    
-    final restoreResult = await _runWithImportingOverlay(context, () => vm.restoreFromLocalFile(File(path), mode: mode));
+
+    final restoreResult = await _runWithImportingOverlay(
+      context,
+      () => vm.restoreFromLocalFile(File(path), mode: mode),
+    );
     if (!mounted) return;
     if (restoreResult != null && !restoreResult.settingsApplied) {
       showAppSnackBar(
         context,
-        message: restoreResult.settingsError ?? 'Chat data was restored, but settings were not applied.',
+        message:
+            restoreResult.settingsError ??
+            'Chat data was restored, but settings were not applied.',
         type: NotificationType.error,
       );
     }
@@ -862,12 +1067,22 @@ class _BackupPageState extends State<BackupPage> {
       builder: (dctx) => AlertDialog(
         title: Text(l10n.backupPageRestartRequired),
         content: Text(l10n.backupPageRestartContent),
-        actions: [TextButton(onPressed: () => Navigator.of(dctx).pop(), child: Text(l10n.backupPageOK))],
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dctx).pop(),
+            child: Text(l10n.backupPageOK),
+          ),
+        ],
       ),
     );
   }
 
-  Future<void> _showWebDavSettingsSheet(BuildContext context, SettingsProvider settings, BackupProvider vm, WebDavConfig cfg) async {
+  Future<void> _showWebDavSettingsSheet(
+    BuildContext context,
+    SettingsProvider settings,
+    BackupProvider vm,
+    WebDavConfig cfg,
+  ) async {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -875,11 +1090,8 @@ class _BackupPageState extends State<BackupPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
-      builder: (ctx) => _WebDavSettingsSheet(
-        settings: settings,
-        vm: vm,
-        cfg: cfg,
-      ),
+      builder: (ctx) =>
+          _WebDavSettingsSheet(settings: settings, vm: vm, cfg: cfg),
     );
   }
 }
@@ -903,7 +1115,7 @@ class _InputRow extends StatelessWidget {
   final bool enabled;
   final Widget? suffix;
   final ValueChanged<String>? onChanged;
-  
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -911,7 +1123,10 @@ class _InputRow extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: TextStyle(fontSize: 13, color: cs.onSurface.withOpacity(0.8))),
+        Text(
+          label,
+          style: TextStyle(fontSize: 13, color: cs.onSurface.withOpacity(0.8)),
+        ),
         const SizedBox(height: 6),
         TextField(
           controller: controller,
@@ -922,9 +1137,18 @@ class _InputRow extends StatelessWidget {
             hintText: hint,
             filled: true,
             fillColor: isDark ? Colors.white10 : const Color(0xFFF2F3F5),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Colors.transparent)),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Colors.transparent)),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.primary.withOpacity(0.4))),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: Colors.transparent),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: Colors.transparent),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: cs.primary.withOpacity(0.4)),
+            ),
             suffixIcon: suffix,
           ),
         ),
@@ -934,7 +1158,12 @@ class _InputRow extends StatelessWidget {
 }
 
 class _TactileIconButton extends StatefulWidget {
-  const _TactileIconButton({required this.icon, required this.color, required this.onTap, this.size = 22});
+  const _TactileIconButton({
+    required this.icon,
+    required this.color,
+    required this.onTap,
+    this.size = 22,
+  });
   final IconData icon;
   final Color color;
   final VoidCallback onTap;
@@ -960,14 +1189,22 @@ class _TactileIconButtonState extends State<_TactileIconButton> {
       },
       child: Padding(
         padding: const EdgeInsets.all(6),
-        child: Icon(widget.icon, size: widget.size, color: _pressed ? press : base),
+        child: Icon(
+          widget.icon,
+          size: widget.size,
+          color: _pressed ? press : base,
+        ),
       ),
     );
   }
 }
 
 class _TactileTextButton extends StatefulWidget {
-  const _TactileTextButton({required this.label, required this.color, required this.onTap});
+  const _TactileTextButton({
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
   final String label;
   final Color color;
   final VoidCallback onTap;
@@ -1006,7 +1243,11 @@ class _TactileTextButtonState extends State<_TactileTextButton> {
 }
 
 class _TactileRow extends StatefulWidget {
-  const _TactileRow({required this.builder, this.onTap, this.pressedScale = 1.0});
+  const _TactileRow({
+    required this.builder,
+    this.onTap,
+    this.pressedScale = 1.0,
+  });
   final Widget Function(bool pressed) builder;
   final VoidCallback? onTap;
   final double pressedScale;
@@ -1019,6 +1260,7 @@ class _TactileRowState extends State<_TactileRow> {
   void _set(bool v) {
     if (_pressed != v) setState(() => _pressed = v);
   }
+
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -1029,7 +1271,8 @@ class _TactileRowState extends State<_TactileRow> {
       onTap: widget.onTap == null
           ? null
           : () {
-              if (context.read<SettingsProvider>().hapticsOnListItemTap) Haptics.soft();
+              if (context.read<SettingsProvider>().hapticsOnListItemTap)
+                Haptics.soft();
               widget.onTap!.call();
             },
       child: AnimatedScale(
@@ -1043,7 +1286,11 @@ class _TactileRowState extends State<_TactileRow> {
 }
 
 class _SmallTactileIcon extends StatefulWidget {
-  const _SmallTactileIcon({required this.icon, required this.onTap, this.baseColor});
+  const _SmallTactileIcon({
+    required this.icon,
+    required this.onTap,
+    this.baseColor,
+  });
   final IconData icon;
   final VoidCallback onTap;
   final Color? baseColor;
@@ -1075,40 +1322,57 @@ class _SmallTactileIconState extends State<_SmallTactileIcon> {
 }
 
 Widget _iosSectionCard({required List<Widget> children}) {
-  return Builder(builder: (context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-    final Color bg = isDark ? Colors.white10 : Colors.white.withOpacity(0.96);
-    return Container(
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: cs.outlineVariant.withOpacity(isDark ? 0.08 : 0.06), width: 0.6),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(children: children),
-      ),
-    );
-  });
+  return Builder(
+    builder: (context) {
+      final theme = Theme.of(context);
+      final cs = theme.colorScheme;
+      final isDark = theme.brightness == Brightness.dark;
+      final Color bg = isDark ? Colors.white10 : Colors.white.withOpacity(0.96);
+      return Container(
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: cs.outlineVariant.withOpacity(isDark ? 0.08 : 0.06),
+            width: 0.6,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(children: children),
+        ),
+      );
+    },
+  );
 }
 
 Widget _iosDivider(BuildContext context) {
   final cs = Theme.of(context).colorScheme;
-  return Divider(height: 6, thickness: 0.6, indent: 54, endIndent: 12, color: cs.outlineVariant.withOpacity(0.18));
+  return Divider(
+    height: 6,
+    thickness: 0.6,
+    indent: 54,
+    endIndent: 12,
+    color: cs.outlineVariant.withOpacity(0.18),
+  );
 }
 
 class _AnimatedPressColor extends StatelessWidget {
-  const _AnimatedPressColor({required this.pressed, required this.base, required this.builder});
+  const _AnimatedPressColor({
+    required this.pressed,
+    required this.base,
+    required this.builder,
+  });
   final bool pressed;
   final Color base;
   final Widget Function(Color color) builder;
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final target = pressed ? (Color.lerp(base, isDark ? Colors.black : Colors.white, 0.55) ?? base) : base;
+    final target = pressed
+        ? (Color.lerp(base, isDark ? Colors.black : Colors.white, 0.55) ?? base)
+        : base;
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: target),
       duration: const Duration(milliseconds: 220),
@@ -1140,15 +1404,15 @@ Widget _iosNavRow(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
             child: Row(
               children: [
-                SizedBox(
-                  width: 36,
-                  child: Icon(icon, size: 20, color: c),
-                ),
+                SizedBox(width: 36, child: Icon(icon, size: 20, color: c)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     label,
-                    style: TextStyle(fontSize: 15, color: c),  //, fontWeight: FontWeight.w500),
+                    style: TextStyle(
+                      fontSize: 15,
+                      color: c,
+                    ), //, fontWeight: FontWeight.w500),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -1156,7 +1420,13 @@ Widget _iosNavRow(
                 if (detailText != null)
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
-                    child: Text(detailText, style: TextStyle(fontSize: 13, color: cs.onSurface.withOpacity(0.6))),
+                    child: Text(
+                      detailText,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: cs.onSurface.withOpacity(0.6),
+                      ),
+                    ),
                   ),
                 if (interactive) Icon(Lucide.ChevronRight, size: 16, color: c),
               ],
@@ -1171,25 +1441,35 @@ Widget _iosNavRow(
 // --- Local iOS-style buttons for sheets ---
 class _IosOutlineButton extends StatefulWidget {
   const _IosOutlineButton({required this.label, required this.onTap});
-  final String label; final VoidCallback onTap;
-  @override State<_IosOutlineButton> createState() => _IosOutlineButtonState();
+  final String label;
+  final VoidCallback onTap;
+  @override
+  State<_IosOutlineButton> createState() => _IosOutlineButtonState();
 }
 
 class _IosOutlineButtonState extends State<_IosOutlineButton> {
   bool _pressed = false;
-  void _set(bool v){ if(_pressed!=v) setState(()=>_pressed=v);} 
+  void _set(bool v) {
+    if (_pressed != v) setState(() => _pressed = v);
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => _set(true),
-      onTapUp: (_) => Future.delayed(const Duration(milliseconds: 80), ()=>_set(false)),
+      onTapUp: (_) =>
+          Future.delayed(const Duration(milliseconds: 80), () => _set(false)),
       onTapCancel: () => _set(false),
-      onTap: () { Haptics.soft(); widget.onTap(); },
+      onTap: () {
+        Haptics.soft();
+        widget.onTap();
+      },
       child: AnimatedScale(
         scale: _pressed ? 0.97 : 1.0,
-        duration: const Duration(milliseconds: 110), curve: Curves.easeOutCubic,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOutCubic,
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12),
           alignment: Alignment.center,
@@ -1197,7 +1477,10 @@ class _IosOutlineButtonState extends State<_IosOutlineButton> {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: cs.primary.withOpacity(0.5)),
           ),
-          child: Text(widget.label, style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600)),
+          child: Text(
+            widget.label,
+            style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600),
+          ),
         ),
       ),
     );
@@ -1206,37 +1489,59 @@ class _IosOutlineButtonState extends State<_IosOutlineButton> {
 
 class _IosFilledButton extends StatefulWidget {
   const _IosFilledButton({required this.label, required this.onTap});
-  final String label; final VoidCallback onTap;
-  @override State<_IosFilledButton> createState() => _IosFilledButtonState();
+  final String label;
+  final VoidCallback onTap;
+  @override
+  State<_IosFilledButton> createState() => _IosFilledButtonState();
 }
 
 class _IosFilledButtonState extends State<_IosFilledButton> {
   bool _pressed = false;
-  void _set(bool v){ if(_pressed!=v) setState(()=>_pressed=v);} 
+  void _set(bool v) {
+    if (_pressed != v) setState(() => _pressed = v);
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => _set(true),
-      onTapUp: (_) => Future.delayed(const Duration(milliseconds: 80), ()=>_set(false)),
+      onTapUp: (_) =>
+          Future.delayed(const Duration(milliseconds: 80), () => _set(false)),
       onTapCancel: () => _set(false),
-      onTap: () { Haptics.soft(); widget.onTap(); },
+      onTap: () {
+        Haptics.soft();
+        widget.onTap();
+      },
       child: AnimatedScale(
         scale: _pressed ? 0.97 : 1.0,
-        duration: const Duration(milliseconds: 110), curve: Curves.easeOutCubic,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOutCubic,
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 12),
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(12)),
-          child: Text(widget.label, style: TextStyle(color: cs.onPrimary, fontWeight: FontWeight.w600)),
+          decoration: BoxDecoration(
+            color: cs.primary,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(
+            widget.label,
+            style: TextStyle(color: cs.onPrimary, fontWeight: FontWeight.w600),
+          ),
         ),
       ),
     );
   }
 }
 
-Widget _iosSwitchRow(BuildContext context, {IconData? icon, required String label, required bool value, required ValueChanged<bool> onChanged}) {
+Widget _iosSwitchRow(
+  BuildContext context, {
+  IconData? icon,
+  required String label,
+  required bool value,
+  required ValueChanged<bool> onChanged,
+}) {
   final cs = Theme.of(context).colorScheme;
   return _TactileRow(
     onTap: () => onChanged(!value),
@@ -1255,7 +1560,9 @@ Widget _iosSwitchRow(BuildContext context, {IconData? icon, required String labe
                   SizedBox(width: 36, child: Icon(icon, size: 20, color: c)),
                   const SizedBox(width: 12),
                 ],
-                Expanded(child: Text(label, style: TextStyle(fontSize: 15, color: c))), //, fontWeight: FontWeight.w500))),
+                Expanded(
+                  child: Text(label, style: TextStyle(fontSize: 15, color: c)),
+                ), //, fontWeight: FontWeight.w500))),
                 IosSwitch(value: value, onChanged: onChanged),
               ],
             ),
@@ -1267,7 +1574,12 @@ Widget _iosSwitchRow(BuildContext context, {IconData? icon, required String labe
 }
 
 class _RemoteListSheet extends StatelessWidget {
-  const _RemoteListSheet({required this.items, required this.loading, required this.onDelete, required this.onRestore});
+  const _RemoteListSheet({
+    required this.items,
+    required this.loading,
+    required this.onDelete,
+    required this.onRestore,
+  });
   final List<BackupFileItem> items;
   final bool loading;
   final Future<void> Function(BackupFileItem) onDelete;
@@ -1288,18 +1600,35 @@ class _RemoteListSheet extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
           child: Column(
             children: [
-              Container(width: 42, height: 4, decoration: BoxDecoration(color: cs.onSurface.withOpacity(0.2), borderRadius: BorderRadius.circular(2))),
+              Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: cs.onSurface.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
               const SizedBox(height: 10),
               Stack(
                 alignment: Alignment.center,
                 children: [
                   Center(
-                    child: Text(l10n.backupPageRemoteBackups, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                    child: Text(
+                      l10n.backupPageRemoteBackups,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                   if (loading)
                     Positioned(
                       right: 0,
-                      child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                      child: SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
                     ),
                 ],
               ),
@@ -1308,7 +1637,12 @@ class _RemoteListSheet extends StatelessWidget {
                 child: (items.isEmpty)
                     ? Padding(
                         padding: const EdgeInsets.all(20),
-                        child: Text(l10n.backupPageNoBackups, style: TextStyle(color: cs.onSurface.withOpacity(0.6))),
+                        child: Text(
+                          l10n.backupPageNoBackups,
+                          style: TextStyle(
+                            color: cs.onSurface.withOpacity(0.6),
+                          ),
+                        ),
                       )
                     : ListView.builder(
                         controller: controller,
@@ -1319,27 +1653,59 @@ class _RemoteListSheet extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(vertical: 6),
                             child: Container(
                               decoration: BoxDecoration(
-                                color: Theme.of(context).brightness == Brightness.dark ? Colors.white10 : const Color(0xFFF7F7F9),
+                                color:
+                                    Theme.of(context).brightness ==
+                                        Brightness.dark
+                                    ? Colors.white10
+                                    : const Color(0xFFF7F7F9),
                                 borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: cs.outlineVariant.withOpacity(0.18)),
+                                border: Border.all(
+                                  color: cs.outlineVariant.withOpacity(0.18),
+                                ),
                               ),
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
                               child: Row(
                                 children: [
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Text(it.displayName, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                        Text(
+                                          it.displayName,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
                                         const SizedBox(height: 4),
-                                        Text(_fmtBytes(it.size), style: TextStyle(fontSize: 12, color: cs.onSurface.withOpacity(0.7))),
+                                        Text(
+                                          _fmtBytes(it.size),
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: cs.onSurface.withOpacity(
+                                              0.7,
+                                            ),
+                                          ),
+                                        ),
                                       ],
                                     ),
                                   ),
-                                  _SmallTactileIcon(icon: Lucide.Import, onTap: () => onRestore(it)),
+                                  _SmallTactileIcon(
+                                    icon: Lucide.Import,
+                                    onTap: () => onRestore(it),
+                                  ),
                                   const SizedBox(width: 6),
-                                  _SmallTactileIcon(icon: Lucide.Trash2, onTap: () => onDelete(it), baseColor: cs.error),
+                                  _SmallTactileIcon(
+                                    icon: Lucide.Trash2,
+                                    onTap: () => onDelete(it),
+                                    baseColor: cs.error,
+                                  ),
                                 ],
                               ),
                             ),
@@ -1356,7 +1722,13 @@ class _RemoteListSheet extends StatelessWidget {
 }
 
 class _ActionCard extends StatelessWidget {
-  const _ActionCard({required this.color, required this.icon, required this.title, required this.subtitle, required this.onTap});
+  const _ActionCard({
+    required this.color,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
   final Color color;
   final IconData icon;
   final String title;
@@ -1370,7 +1742,11 @@ class _ActionCard extends StatelessWidget {
       onTap: onTap,
       builder: (pressed) {
         final isDark = Theme.of(context).brightness == Brightness.dark;
-        final overlay = pressed ? (isDark ? Colors.black.withOpacity(0.06) : Colors.white.withOpacity(0.05)) : Colors.transparent;
+        final overlay = pressed
+            ? (isDark
+                  ? Colors.black.withOpacity(0.06)
+                  : Colors.white.withOpacity(0.05))
+            : Colors.transparent;
         return AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           curve: Curves.easeOutCubic,
@@ -1385,7 +1761,10 @@ class _ActionCard extends StatelessWidget {
               Container(
                 width: 40,
                 height: 40,
-                decoration: BoxDecoration(color: cs.primary.withOpacity(0.10), borderRadius: BorderRadius.circular(10)),
+                decoration: BoxDecoration(
+                  color: cs.primary.withOpacity(0.10),
+                  borderRadius: BorderRadius.circular(10),
+                ),
                 alignment: Alignment.center,
                 child: Icon(icon, color: cs.primary),
               ),
@@ -1394,9 +1773,18 @@ class _ActionCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Text(
+                      title,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
                     const SizedBox(height: 2),
-                    Text(subtitle, style: TextStyle(fontSize: 12, color: cs.onSurface.withOpacity(0.7))),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: cs.onSurface.withOpacity(0.7),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -1437,7 +1825,9 @@ class _WebDavSettingsSheetState extends State<_WebDavSettingsSheet> {
     _urlCtrl = TextEditingController(text: widget.cfg.url);
     _userCtrl = TextEditingController(text: widget.cfg.username);
     _passCtrl = TextEditingController(text: widget.cfg.password);
-    _pathCtrl = TextEditingController(text: widget.cfg.path.isEmpty ? 'omnichat_backups' : widget.cfg.path);
+    _pathCtrl = TextEditingController(
+      text: widget.cfg.path.isEmpty ? 'omnichat_backups' : widget.cfg.path,
+    );
   }
 
   @override
@@ -1479,7 +1869,7 @@ class _WebDavSettingsSheetState extends State<_WebDavSettingsSheet> {
                 ),
               ),
               const SizedBox(height: 12),
-              
+
               // Header: Close (X) - Title (center) - Save (text)
               Row(
                 children: [
@@ -1493,7 +1883,10 @@ class _WebDavSettingsSheetState extends State<_WebDavSettingsSheet> {
                     child: Center(
                       child: Text(
                         l10n.backupPageWebDavServerSettings,
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
@@ -1505,7 +1898,9 @@ class _WebDavSettingsSheetState extends State<_WebDavSettingsSheet> {
                         url: _urlCtrl.text.trim(),
                         username: _userCtrl.text.trim(),
                         password: _passCtrl.text,
-                        path: _pathCtrl.text.trim().isEmpty ? 'omnichat_backups' : _pathCtrl.text.trim(),
+                        path: _pathCtrl.text.trim().isEmpty
+                            ? 'omnichat_backups'
+                            : _pathCtrl.text.trim(),
                       );
                       await widget.settings.setWebDavConfig(newCfg);
                       widget.vm.updateConfig(newCfg);
@@ -1517,7 +1912,7 @@ class _WebDavSettingsSheetState extends State<_WebDavSettingsSheet> {
                 ],
               ),
               const SizedBox(height: 16),
-              
+
               // Input fields
               _InputRow(
                 label: l10n.backupPageWebDavServerUrl,
@@ -1525,10 +1920,7 @@ class _WebDavSettingsSheetState extends State<_WebDavSettingsSheet> {
                 hint: 'https://example.com/dav',
               ),
               const SizedBox(height: 12),
-              _InputRow(
-                label: l10n.backupPageUsername,
-                controller: _userCtrl,
-              ),
+              _InputRow(label: l10n.backupPageUsername, controller: _userCtrl),
               const SizedBox(height: 12),
               _InputRow(
                 label: l10n.backupPagePassword,
@@ -1536,7 +1928,8 @@ class _WebDavSettingsSheetState extends State<_WebDavSettingsSheet> {
                 obscure: !_showPassword,
                 suffix: _PasswordToggleButton(
                   showPassword: _showPassword,
-                  onPressed: () => setState(() => _showPassword = !_showPassword),
+                  onPressed: () =>
+                      setState(() => _showPassword = !_showPassword),
                 ),
               ),
               const SizedBox(height: 12),
@@ -1574,8 +1967,10 @@ class _PasswordToggleButtonState extends State<_PasswordToggleButton> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final color = _pressed ? cs.onSurface.withOpacity(0.5) : cs.onSurface.withOpacity(0.7);
-    
+    final color = _pressed
+        ? cs.onSurface.withOpacity(0.5)
+        : cs.onSurface.withOpacity(0.7);
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => setState(() => _pressed = true),

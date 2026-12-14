@@ -148,8 +148,9 @@ class SkillsProvider extends ChangeNotifier {
       final map = SkillService.loadSkills(
         globalRoot: _globalRootPath ?? await SkillService.globalSkillsRoot(),
       );
-      _globalSkills = map.values.where((s) => s.scope == SkillScope.global).toList()
-        ..sort((a, b) => a.name.compareTo(b.name));
+      _globalSkills =
+          map.values.where((s) => s.scope == SkillScope.global).toList()
+            ..sort((a, b) => a.name.compareTo(b.name));
       _error = null;
     } catch (e) {
       // Transport/IO error is NOT an empty folder — keep the distinction so

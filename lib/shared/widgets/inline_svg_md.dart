@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:gpt_markdown/custom_widgets/markdown_config.dart' show GptMarkdownConfig;
+import 'package:gpt_markdown/custom_widgets/markdown_config.dart'
+    show GptMarkdownConfig;
 import 'package:gpt_markdown/gpt_markdown.dart';
 
 import '../markdown/markdown_surface_scope.dart';
@@ -12,7 +13,11 @@ import 'safe_svg_text.dart';
 /// `SvgPicture.string`.
 class InlineSvgMd extends InlineMd {
   @override
-  RegExp get exp => RegExp(r'<svg\b[^>]*/>|<svg\b[\s\S]*?</svg\s*>', caseSensitive: false, dotAll: true);
+  RegExp get exp => RegExp(
+    r'<svg\b[^>]*/>|<svg\b[\s\S]*?</svg\s*>',
+    caseSensitive: false,
+    dotAll: true,
+  );
 
   @override
   InlineSpan span(BuildContext context, String text, GptMarkdownConfig config) {
@@ -21,7 +26,8 @@ class InlineSvgMd extends InlineMd {
 
     final baseStyle = config.style ?? DefaultTextStyle.of(context).style;
     final fontSize = baseStyle.fontSize ?? 15.5;
-    final currentColor = baseStyle.color ?? MarkdownSurfaceScope.of(context).onSurface;
+    final currentColor =
+        baseStyle.color ?? MarkdownSurfaceScope.of(context).onSurface;
     return WidgetSpan(
       alignment: PlaceholderAlignment.baseline,
       baseline: TextBaseline.alphabetic,

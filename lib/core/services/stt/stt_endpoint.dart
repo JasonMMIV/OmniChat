@@ -4,10 +4,7 @@ import 'network_stt.dart';
 ///
 /// `raw` 可能是完整 endpoint（既有 OpenAI／Groq 預設值）或 base URL；
 /// 規則避免重複拼接後綴，並處理代理前綴與版本段（`/v1`、Groq `/openai`）。
-Uri resolveSttEndpoint({
-  required String raw,
-  required NetworkSttKind kind,
-}) {
+Uri resolveSttEndpoint({required String raw, required NetworkSttKind kind}) {
   if (kind == NetworkSttKind.qwenAudio) {
     throw ArgumentError.value(
       kind,
@@ -72,13 +69,17 @@ Uri resolveQwenSttEndpoint({
     return Uri.parse(override);
   }
   final workspace = workspaceId.trim();
-  final effectiveRegion = region.trim().isEmpty ? kDefaultQwenSttRegion : region.trim();
+  final effectiveRegion = region.trim().isEmpty
+      ? kDefaultQwenSttRegion
+      : region.trim();
   const path = '/api/v1/services/aigc/multimodal-generation/generation';
   if (workspace.isNotEmpty) {
     if (!isValidSttWorkspaceId(workspace)) {
       throw FormatException('Invalid workspace ID: $workspace');
     }
-    return Uri.parse('https://$workspace.$effectiveRegion.maas.aliyuncs.com$path');
+    return Uri.parse(
+      'https://$workspace.$effectiveRegion.maas.aliyuncs.com$path',
+    );
   }
   final host = effectiveRegion == 'ap-southeast-1'
       ? 'dashscope-intl.aliyuncs.com'

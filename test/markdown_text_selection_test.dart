@@ -179,83 +179,83 @@ void main() {}
     },
   );
 
-  testWidgets(
-    'Windows text selection survives unrelated parent rebuilds',
-    (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      try {
-        tester.view.physicalSize = const Size(1200, 900);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('Windows text selection survives unrelated parent rebuilds', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-        final sp = await _loadedProvider();
-        String? selectedText;
-        late StateSetter rebuildParent;
-        var counter = 0;
-        final tappedCitations = <String>[];
+      final sp = await _loadedProvider();
+      String? selectedText;
+      late StateSetter rebuildParent;
+      var counter = 0;
+      final tappedCitations = <String>[];
 
-        await tester.pumpWidget(
-          ChangeNotifierProvider.value(
-            value: sp,
-            child: MaterialApp(
-              theme: ThemeData(platform: TargetPlatform.windows),
-              supportedLocales: AppLocalizations.supportedLocales,
-              localizationsDelegates: AppLocalizations.localizationsDelegates,
-              home: Scaffold(
-                body: StatefulBuilder(
-                  builder: (context, setState) {
-                    rebuildParent = setState;
-                    final tickSnapshot = counter;
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('tick=$counter'),
-                        SelectionArea(
-                          onSelectionChanged: (content) {
-                            selectedText = content?.plainText;
-                          },
-                          child: MarkdownWithCodeHighlight(
-                            text: '## Rebuild Title\n\nSelectable `snippet` here [citation](1:c1).',
-                            isStreaming: false,
-                            onCitationTap: (id) => tappedCitations.add('v$tickSnapshot:$id'),
-                          ),
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: sp,
+          child: MaterialApp(
+            theme: ThemeData(platform: TargetPlatform.windows),
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) {
+                  rebuildParent = setState;
+                  final tickSnapshot = counter;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('tick=$counter'),
+                      SelectionArea(
+                        onSelectionChanged: (content) {
+                          selectedText = content?.plainText;
+                        },
+                        child: MarkdownWithCodeHighlight(
+                          text: '## Rebuild Title\n\nSelectable `snippet` here [citation](1:c1).',
+                          isStreaming: false,
+                          onCitationTap: (id) =>
+                              tappedCitations.add('v$tickSnapshot:$id'),
                         ),
-                      ],
-                    );
-                  },
-                ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           ),
-        );
-        await tester.pumpAndSettle();
+        ),
+      );
+      await tester.pumpAndSettle();
 
-        final titleRect = tester.getRect(
-          find.textContaining('Rebuild Title', findRichText: true).first,
-        );
-        await _mouseDragSelect(
-          tester,
-          Offset(titleRect.left + 2, titleRect.center.dy),
-          Offset(titleRect.right - 2, titleRect.center.dy),
-        );
-        expect(selectedText, contains('Rebuild Title'));
+      final titleRect = tester.getRect(
+        find.textContaining('Rebuild Title', findRichText: true).first,
+      );
+      await _mouseDragSelect(
+        tester,
+        Offset(titleRect.left + 2, titleRect.center.dy),
+        Offset(titleRect.right - 2, titleRect.center.dy),
+      );
+      expect(selectedText, contains('Rebuild Title'));
 
-        // Simulate scroll nav button hide timer triggering parent rebuild with a new inline closure.
-        rebuildParent(() => counter++);
-        await tester.pump();
-        expect(find.text('tick=1'), findsOneWidget);
-        expect(selectedText, contains('Rebuild Title'));
+      // Simulate scroll nav button hide timer triggering parent rebuild with a new inline closure.
+      rebuildParent(() => counter++);
+      await tester.pump();
+      expect(find.text('tick=1'), findsOneWidget);
+      expect(selectedText, contains('Rebuild Title'));
 
-        // Cached subtree must still invoke the updated inline closure, not v0.
-        await tester.tap(find.text('1'));
-        await tester.pump();
-        expect(tappedCitations, ['v1:c1']);
-      } finally {
-        debugDefaultTargetPlatformOverride = null;
-      }
-    },
-  );
+      // Cached subtree must still invoke the updated inline closure, not v0.
+      await tester.tap(find.text('1'));
+      await tester.pump();
+      expect(tappedCitations, ['v1:c1']);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 
   testWidgets(
     'Windows table tall-row top line in right column selects on first drag',
@@ -389,7 +389,10 @@ void main() {}
         await tester.drag(scrollerFinder, const Offset(-120, 0));
         await tester.pumpAndSettle();
         final scrollableState = tester.state<ScrollableState>(
-          find.descendant(of: scrollerFinder, matching: find.byType(Scrollable)),
+          find.descendant(
+            of: scrollerFinder,
+            matching: find.byType(Scrollable),
+          ),
         );
         expect(scrollableState.position.pixels, greaterThan(0));
         scrollableState.position.jumpTo(0);

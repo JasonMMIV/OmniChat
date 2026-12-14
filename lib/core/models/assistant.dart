@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'preset_message.dart';
 import 'assistant_regex.dart';
 import 'workspace_config.dart';
@@ -255,7 +256,11 @@ class Assistant {
     })(),
   );
 
-  static T _enumByName<T extends Enum>(List<T> values, Object? raw, T fallback) {
+  static T _enumByName<T extends Enum>(
+    List<T> values,
+    Object? raw,
+    T fallback,
+  ) {
     final name = (raw ?? '').toString().trim().toLowerCase();
     for (final v in values) {
       if (v.name.toLowerCase() == name) return v;

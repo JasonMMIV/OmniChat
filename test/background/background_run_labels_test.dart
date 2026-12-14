@@ -21,7 +21,10 @@ void main() {
         activeConversationIds: <String>{'c1'},
       );
 
-      expect(backgroundRunStatusLabel(snap, l10n), l10n.desktopTrayRunGenerating);
+      expect(
+        backgroundRunStatusLabel(snap, l10n),
+        l10n.desktopTrayRunGenerating,
+      );
     });
 
     test('running with a title appends it', () {
@@ -38,19 +41,22 @@ void main() {
       );
     });
 
-    test('concurrent runs expose the count so the status is not misleading', () {
-      const snap = BackgroundRunSnapshot(
-        phase: BackgroundRunPhase.running,
-        activeConversationIds: <String>{'c1', 'c2'},
-        activeTitle: 'Plan',
-        activeTitledConversationId: 'c2',
-      );
+    test(
+      'concurrent runs expose the count so the status is not misleading',
+      () {
+        const snap = BackgroundRunSnapshot(
+          phase: BackgroundRunPhase.running,
+          activeConversationIds: <String>{'c1', 'c2'},
+          activeTitle: 'Plan',
+          activeTitledConversationId: 'c2',
+        );
 
-      expect(
-        backgroundRunStatusLabel(snap, l10n),
-        '${l10n.desktopTrayRunGenerating} (2) — Plan',
-      );
-    });
+        expect(
+          backgroundRunStatusLabel(snap, l10n),
+          '${l10n.desktopTrayRunGenerating} (2) — Plan',
+        );
+      },
+    );
 
     test('terminal phases keep the title', () {
       const ready = BackgroundRunSnapshot(
@@ -69,12 +75,18 @@ void main() {
         lastTitle: 'Plan',
       );
 
-      expect(backgroundRunStatusLabel(ready, l10n),
-          '${l10n.desktopTrayRunReady} — Plan');
-      expect(backgroundRunStatusLabel(failed, l10n),
-          '${l10n.desktopTrayRunFailed} — Plan');
-      expect(backgroundRunStatusLabel(stopped, l10n),
-          '${l10n.desktopTrayRunStopped} — Plan');
+      expect(
+        backgroundRunStatusLabel(ready, l10n),
+        '${l10n.desktopTrayRunReady} — Plan',
+      );
+      expect(
+        backgroundRunStatusLabel(failed, l10n),
+        '${l10n.desktopTrayRunFailed} — Plan',
+      );
+      expect(
+        backgroundRunStatusLabel(stopped, l10n),
+        '${l10n.desktopTrayRunStopped} — Plan',
+      );
     });
 
     test('terminal phases without a title stay bare', () {

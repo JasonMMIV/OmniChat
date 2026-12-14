@@ -274,13 +274,15 @@ int resolveToolEvidenceTotalBudgetChars({
   if (targetContextWindowTokens == null || targetContextWindowTokens <= 0) {
     return maxBudgetChars;
   }
-  final windowCap =
-      (targetContextWindowTokens * 0.15 * charsPerToken).floor();
+  final windowCap = (targetContextWindowTokens * 0.15 * charsPerToken).floor();
   final trigger = compactionTriggerTokens(targetContextWindowTokens, null);
   final remainingTokens = trigger - existingMessagesTokens;
   if (remainingTokens <= 0) return 0;
   final headroomCap = (remainingTokens * 0.5 * charsPerToken).floor();
-  return math.max(0, math.min(maxBudgetChars, math.min(windowCap, headroomCap)));
+  return math.max(
+    0,
+    math.min(maxBudgetChars, math.min(windowCap, headroomCap)),
+  );
 }
 
 int _estimateContentCharsIgnoringBase64(Object? content) {
@@ -321,9 +323,7 @@ int _estimateContentCharsIgnoringBase64(Object? content) {
 
 /// Estimates tokens for [messages] while counting inline base64 payloads as a
 /// fixed placeholder so images do not zero out text evidence budgets.
-int estimateMessagesTokensIgnoringBase64(
-  List<Map<String, dynamic>> messages,
-) {
+int estimateMessagesTokensIgnoringBase64(List<Map<String, dynamic>> messages) {
   var total = 0;
   for (final m in messages) {
     var chars = _estimateContentCharsIgnoringBase64(m['content']);
@@ -371,10 +371,10 @@ class _PreparedCall {
     required this.rawLength,
     required this.isHighPriority,
     this.supersededLine,
-  })  : entryPrefix = localIndex > 1 ? '\n\n' : '',
-        omittedLine = supersededLine != null
-            ? '\nResult: $supersededLine'
-            : '\nResult: (omitted due to context budget; original $rawLength chars)';
+  }) : entryPrefix = localIndex > 1 ? '\n\n' : '',
+       omittedLine = supersededLine != null
+           ? '\nResult: $supersededLine'
+           : '\nResult: (omitted due to context budget; original $rawLength chars)';
 
   final int stepIndex;
   final int localIndex;
@@ -443,11 +443,11 @@ List<String> buildToolEvidenceBlocks({
       final raw = call.result;
       if (raw == null) continue;
 
-      final preparedResult =
-          resultTransform != null ? resultTransform(call.name, raw) : raw;
+      final preparedResult = resultTransform != null
+          ? resultTransform(call.name, raw)
+          : raw;
       final escapedRaw = escapeToolEvidenceText(preparedResult);
-      final displayResult =
-          escapedRaw.isEmpty ? '(empty output)' : escapedRaw;
+      final displayResult = escapedRaw.isEmpty ? '(empty output)' : escapedRaw;
       final safeName = escapeToolEvidenceText(call.name);
       final compactArgs = formatCompactToolArguments(call.arguments);
       final rawSuperseded = call.supersededNotice?.trim();
@@ -491,7 +491,8 @@ List<String> buildToolEvidenceBlocks({
     0,
     (sum, s) => sum + s.wrapperLen,
   );
-  final baselineTotal = totalWrapperLen +
+  final baselineTotal =
+      totalWrapperLen +
       allCalls.fold<int>(0, (sum, c) => sum + c.omittedEntryLen);
 
   // Case 2: extreme budget pressure where even all omitted entries exceed
@@ -559,10 +560,11 @@ List<String> buildToolEvidenceBlocks({
     for (final c in allCalls)
       c.isSuperseded ? 0 : math.min(c.escapedResult.length, effectiveCap),
   ];
-  final baseIncludedOverhead = totalWrapperLen +
+  final baseIncludedOverhead =
+      totalWrapperLen +
       allCalls.fold<int>(0, (sum, c) => sum + c.baseIncludedEntryLen);
-  final desiredTotal = baseIncludedOverhead +
-      desiredCaps.fold<int>(0, (sum, d) => sum + d);
+  final desiredTotal =
+      baseIncludedOverhead + desiredCaps.fold<int>(0, (sum, d) => sum + d);
 
   final included = List<bool>.filled(allCalls.length, true);
   final allocatedChars = List<int>.from(desiredCaps);
@@ -667,8 +669,7 @@ List<String> buildToolEvidenceBlocks({
         if (maxCharsForThis >= target) {
           included[i] = true;
           allocatedChars[i] = target;
-          currentTotal +=
-              c.baseIncludedEntryLen + target - c.omittedEntryLen;
+          currentTotal += c.baseIncludedEntryLen + target - c.omittedEntryLen;
         } else if (maxCharsForThis >= toolEvidenceMinResultBudgetChars) {
           included[i] = true;
           allocatedChars[i] = maxCharsForThis;

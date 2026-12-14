@@ -70,8 +70,10 @@ dynamic _repairValue(
   try {
     // Structural repair first: object / array containers are normalized
     // recursively so nested scalar strings can still be fixed.
-    if (value is Map && (types.contains('object') || resolved['properties'] is Map)) {
-      final props = (resolved['properties'] as Map?)?.cast<String, dynamic>() ??
+    if (value is Map &&
+        (types.contains('object') || resolved['properties'] is Map)) {
+      final props =
+          (resolved['properties'] as Map?)?.cast<String, dynamic>() ??
           const <String, dynamic>{};
       final out = <String, dynamic>{};
       for (final entry in value.entries) {
@@ -90,7 +92,8 @@ dynamic _repairValue(
       return out;
     }
 
-    if (value is List && (types.contains('array') || resolved['items'] is Map)) {
+    if (value is List &&
+        (types.contains('array') || resolved['items'] is Map)) {
       final items = (resolved['items'] as Map?)?.cast<String, dynamic>();
       if (items == null || items.isEmpty) return value;
       return <dynamic>[
@@ -153,8 +156,7 @@ dynamic _repairValue(
       if (types.contains('integer') && _integerPattern.hasMatch(value)) {
         final parsed = int.tryParse(value);
         if (parsed != null) return _clampToMaximum(parsed, schema, resolved);
-      } else if (types.contains('number') &&
-          _numberPattern.hasMatch(value)) {
+      } else if (types.contains('number') && _numberPattern.hasMatch(value)) {
         final parsed = num.tryParse(value);
         if (parsed != null) return _clampToMaximum(parsed, schema, resolved);
       } else if (types.contains('boolean')) {
@@ -199,10 +201,7 @@ num? _maximumOf(Map<String, dynamic> schema) {
 
 /// Choose the union branch that matches [value]'s runtime shape. Falls back to
 /// the first non-null branch (so `type: ['number','null']` becomes `number`).
-Map<String, dynamic> _selectBranch(
-  Map<String, dynamic> schema,
-  dynamic value,
-) {
+Map<String, dynamic> _selectBranch(Map<String, dynamic> schema, dynamic value) {
   final branches = _unionBranches(schema);
   if (branches.isEmpty) return schema;
   for (final branch in branches) {

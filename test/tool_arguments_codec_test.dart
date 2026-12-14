@@ -52,7 +52,8 @@ void main() {
     test('repairs raw newlines inside a multi-line script string', () {
       // At runtime this contains REAL newlines inside the JSON string, which
       // JSON forbids. This is the AnyBuff browser-use failure shape.
-      const raw = '{"pageId":1,"function":"() => {\n  return document.title;\n}"}';
+      const raw =
+          '{"pageId":1,"function":"() => {\n  return document.title;\n}"}';
       final result = parseToolCallArguments(raw);
       expect(result.error, isNull);
       expect(result.repaired, isTrue);
@@ -100,14 +101,12 @@ void main() {
 
   group('toolArgumentsErrorResult', () {
     test('is a structured tool_error the model can act on', () {
-      final json =
-          jsonDecode(
-                toolArgumentsErrorResult(
-                  toolName: 'chrome_devtools__evaluate_script',
-                  detail: 'not valid JSON (42 chars)',
-                ),
-              )
-              as Map<String, dynamic>;
+      final json = jsonDecode(
+        toolArgumentsErrorResult(
+          toolName: 'chrome_devtools__evaluate_script',
+          detail: 'not valid JSON (42 chars)',
+        ),
+      ) as Map<String, dynamic>;
       expect(json['type'], 'tool_error');
       expect(json['error'], 'invalid_tool_arguments');
       expect(json['tool'], 'chrome_devtools__evaluate_script');

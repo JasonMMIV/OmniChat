@@ -35,13 +35,16 @@ Conversation _conversation(
   updatedAt: _base.add(Duration(minutes: minute)),
 );
 
-ChatMessage _message(String conversationId, String content, {String role = 'user'}) =>
-    ChatMessage(
-      role: role,
-      content: content,
-      conversationId: conversationId,
-      timestamp: _base,
-    );
+ChatMessage _message(
+  String conversationId,
+  String content, {
+  String role = 'user',
+}) => ChatMessage(
+  role: role,
+  content: content,
+  conversationId: conversationId,
+  timestamp: _base,
+);
 
 const List<ConversationMentionInfo> _known = <ConversationMentionInfo>[
   ConversationMentionInfo(
@@ -112,7 +115,9 @@ void main() {
   // real path here (production initializes it at startup).
   late Directory tempDir;
   setUpAll(() {
-    tempDir = Directory.systemTemp.createTempSync('omnichat_conv_mentions_handler_');
+    tempDir = Directory.systemTemp.createTempSync(
+      'omnichat_conv_mentions_handler_',
+    );
     Hive.init(tempDir.path);
   });
   tearDownAll(() async {
@@ -156,10 +161,7 @@ void main() {
         <String>['abc123', 'def456'],
       );
       // A deleted id is not a reference.
-      expect(
-        extractConversationMentionIds('@conv:gone-id', _known),
-        isEmpty,
-      );
+      expect(extractConversationMentionIds('@conv:gone-id', _known), isEmpty);
     });
 
     test('recognizes a token after CJK punctuation or with no space', () {
@@ -178,7 +180,10 @@ void main() {
     });
 
     test('ignores subagent mentions, emails and empty text', () {
-      expect(extractConversationMentionIds('@reviewer please look', _known), isEmpty);
+      expect(
+        extractConversationMentionIds('@reviewer please look', _known),
+        isEmpty,
+      );
       expect(extractConversationMentionIds('me@conv:abc123', _known), isEmpty);
       expect(extractConversationMentionIds('', _known), isEmpty);
     });
@@ -199,10 +204,10 @@ void main() {
         ConversationMentionInfo(id: 'a', title: 'Same'),
         ConversationMentionInfo(id: 'b', title: 'Same'),
       ];
-      expect(
-        extractConversationMentionIds('see @conv:same', twins),
-        <String>['a', 'b'],
-      );
+      expect(extractConversationMentionIds('see @conv:same', twins), <String>[
+        'a',
+        'b',
+      ]);
     });
   });
 
@@ -216,7 +221,10 @@ void main() {
         'compare with our code',
       );
       expect(
-        stripConversationMentionTokens('  @conv:Deploy script   please check  ', _known),
+        stripConversationMentionTokens(
+          '  @conv:Deploy script   please check  ',
+          _known,
+        ),
         'please check',
       );
     });
@@ -227,10 +235,7 @@ void main() {
         '請參考',
       );
       expect(
-        stripConversationMentionTokens(
-          '請參考，@conv:Deploy script 後回答',
-          _known,
-        ),
+        stripConversationMentionTokens('請參考，@conv:Deploy script 後回答', _known),
         '請參考， 後回答',
       );
     });
@@ -262,7 +267,10 @@ void main() {
     test('only normalizes the whitespace that touches the token', () {
       const code = 'const a = 1  // aligned\nconst bb = 2';
       expect(
-        stripConversationMentionTokens('check @conv:Deploy script\n$code', _known),
+        stripConversationMentionTokens(
+          'check @conv:Deploy script\n$code',
+          _known,
+        ),
         'check\n$code',
       );
       const table = '| a  | b       |\n| c  | d       |';
@@ -274,8 +282,14 @@ void main() {
 
     test('strips only user API messages', () {
       final apiMessages = <Map<String, dynamic>>[
-        <String, dynamic>{'role': 'system', 'content': 'keep @conv:Deploy script'},
-        <String, dynamic>{'role': 'user', 'content': 'ask @conv:Deploy script now'},
+        <String, dynamic>{
+          'role': 'system',
+          'content': 'keep @conv:Deploy script',
+        },
+        <String, dynamic>{
+          'role': 'user',
+          'content': 'ask @conv:Deploy script now',
+        },
         <String, dynamic>{
           'role': 'user',
           'content': <Map<String, dynamic>>[
@@ -348,28 +362,36 @@ void main() {
   });
 
   group('menu pool', () {
-    test('scopes to the assistant, excludes the current chat, newest first', () {
-      final pool = conversationMentionInfos(
-        <Conversation>[
-          _conversation('c1', assistantId: 'a1', title: 'Old', minute: 1),
-          _conversation('c2', assistantId: 'a2', title: 'Other'),
-          _conversation('c3', assistantId: 'a1', title: 'New', minute: 5),
-          _conversation('c4', assistantId: 'a1', title: 'Current'),
-          _conversation('c5', title: 'Global'),
-          _conversation('c6', assistantId: 'a1', title: '   '),
-        ],
-        assistantId: 'a1',
-        excludeConversationId: 'c4',
-        assistantNames: const <String, String>{'a1': 'Work'},
-      );
-      expect(pool.map((c) => c.id), <String>['c3', 'c1', 'c5']);
-      expect(pool.first.assistantName, 'Work');
-    });
+    test(
+      'scopes to the assistant, excludes the current chat, newest first',
+      () {
+        final pool = conversationMentionInfos(
+          <Conversation>[
+            _conversation('c1', assistantId: 'a1', title: 'Old', minute: 1),
+            _conversation('c2', assistantId: 'a2', title: 'Other'),
+            _conversation('c3', assistantId: 'a1', title: 'New', minute: 5),
+            _conversation('c4', assistantId: 'a1', title: 'Current'),
+            _conversation('c5', title: 'Global'),
+            _conversation('c6', assistantId: 'a1', title: '   '),
+          ],
+          assistantId: 'a1',
+          excludeConversationId: 'c4',
+          assistantNames: const <String, String>{'a1': 'Work'},
+        );
+        expect(pool.map((c) => c.id), <String>['c3', 'c1', 'c5']);
+        expect(pool.first.assistantName, 'Work');
+      },
+    );
 
     test('filters by title, assistant and id', () {
       final pool = conversationMentionInfos(
         <Conversation>[
-          _conversation('abc', assistantId: 'a1', title: 'Fix login', minute: 1),
+          _conversation(
+            'abc',
+            assistantId: 'a1',
+            title: 'Fix login',
+            minute: 1,
+          ),
           _conversation('def', assistantId: 'a1', title: 'Deploy', minute: 2),
         ],
         assistantId: 'a1',
@@ -383,10 +405,9 @@ void main() {
         filterConversationMentions(pool, 'beta').map((c) => c.id),
         <String>['def', 'abc'],
       );
-      expect(
-        filterConversationMentions(pool, 'def').map((c) => c.id),
-        <String>['def'],
-      );
+      expect(filterConversationMentions(pool, 'def').map((c) => c.id), <String>[
+        'def',
+      ]);
       expect(filterConversationMentions(pool, ''), hasLength(2));
     });
   });
@@ -410,10 +431,9 @@ void main() {
       expect(resolution.refs.map((r) => r.id), <String>['def456']);
       // The assistant turn's token never votes, so only the user label is
       // in the strip plan.
-      expect(
-        resolution.stripInfos.map((i) => i.title),
-        <String>['Deploy script'],
-      );
+      expect(resolution.stripInfos.map((i) => i.title), <String>[
+        'Deploy script',
+      ]);
     });
 
     test('a frozen id survives a rename and the old label still strips', () {
@@ -502,17 +522,14 @@ void main() {
     });
 
     test('lists id, title and date, and marks the data as untrusted', () {
-      final block = buildConversationReferencesBlock(
-        <ConversationMentionInfo>[
-          ConversationMentionInfo(
-            id: 'abc123',
-            title: 'Fix the "login" bug',
-            assistantName: 'Work',
-            updatedAt: DateTime(2026, 3, 4),
-          ),
-        ],
-        supportsTools: true,
-      );
+      final block = buildConversationReferencesBlock(<ConversationMentionInfo>[
+        ConversationMentionInfo(
+          id: 'abc123',
+          title: 'Fix the "login" bug',
+          assistantName: 'Work',
+          updatedAt: DateTime(2026, 3, 4),
+        ),
+      ], supportsTools: true);
       expect(block, contains('## Referenced conversations'));
       expect(block, contains('conversation_id: `abc123`'));
       expect(block, contains('title: "Fix the \'login\' bug"'));
@@ -523,16 +540,19 @@ void main() {
     });
 
     test('a model without tools is told it cannot open them', () {
-      final block = buildConversationReferencesBlock(_known, supportsTools: false);
+      final block = buildConversationReferencesBlock(
+        _known,
+        supportsTools: false,
+      );
       expect(block, contains('No read tool is available'));
       expect(block, isNot(contains('Use the `read_conversation` tool')));
     });
 
     test('dedupes the same conversation', () {
-      final block = buildConversationReferencesBlock(
-        <ConversationMentionInfo>[_known.first, _known.first],
-        supportsTools: true,
-      );
+      final block = buildConversationReferencesBlock(<ConversationMentionInfo>[
+        _known.first,
+        _known.first,
+      ], supportsTools: true);
       expect('conversation_id: `abc123`'.allMatches(block).length, 1);
     });
   });
@@ -546,9 +566,10 @@ void main() {
     });
 
     test('schema is fenced to the referenced ids', () {
-      final defs = RecentChatsTools.conversationReferenceDefinitions(
-        <String>['abc123', ' '],
-      );
+      final defs = RecentChatsTools.conversationReferenceDefinitions(<String>[
+        'abc123',
+        ' ',
+      ]);
       expect(defs, hasLength(1));
       final fn = defs.single['function'] as Map;
       expect(fn['name'], RecentChatsTools.readConversation);
@@ -570,7 +591,9 @@ void main() {
           _conversation('other', assistantId: 'a1', title: 'Unrelated'),
         ],
         messages: <String, List<ChatMessage>>{
-          'cur': <ChatMessage>[_message('cur', 'compare @conv:Design talk please')],
+          'cur': <ChatMessage>[
+            _message('cur', 'compare @conv:Design talk please'),
+          ],
           'ref': <ChatMessage>[_message('ref', 'we chose the queue design')],
           'other': <ChatMessage>[_message('other', 'a secret')],
         },
@@ -595,7 +618,10 @@ void main() {
       final payload = _payload(allowed!);
       expect(payload['untrusted'], isTrue);
       expect(payload['id'], 'ref');
-      expect((payload['messages'] as List).single, containsPair('role', 'user'));
+      expect(
+        (payload['messages'] as List).single,
+        containsPair('role', 'user'),
+      );
     });
 
     test('a read failure reports the invoked tool name', () async {

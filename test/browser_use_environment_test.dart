@@ -30,11 +30,15 @@ void main() {
       );
       expect(
         candidates,
-        contains(r'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe'),
+        contains(
+          r'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
+        ),
       );
       expect(
         candidates,
-        contains(r'C:\Users\me\AppData\Local\Microsoft\Edge\Application\msedge.exe'),
+        contains(
+          r'C:\Users\me\AppData\Local\Microsoft\Edge\Application\msedge.exe',
+        ),
       );
     });
 
@@ -45,11 +49,15 @@ void main() {
       );
       expect(
         candidates,
-        contains('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),
+        contains(
+          '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+        ),
       );
       expect(
         candidates,
-        contains('/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'),
+        contains(
+          '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+        ),
       );
     });
   });
@@ -63,10 +71,7 @@ void main() {
         ),
         'Edge',
       );
-      expect(
-        browserLabelForPath('/usr/bin/chromium-browser'),
-        'Chromium',
-      );
+      expect(browserLabelForPath('/usr/bin/chromium-browser'), 'Chromium');
       expect(
         browserLabelForPath(
           '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -105,7 +110,8 @@ void main() {
     });
 
     test('falls through to an Edge-only Windows install', () async {
-      final edge = r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe';
+      final edge =
+          r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe';
       final browser = await resolveLocalBrowserAsync(
         operatingSystem: 'windows',
         env: <String, String>{
@@ -123,11 +129,8 @@ void main() {
     test('finds npx.cmd on Windows PATH', () async {
       final found = await resolveNpxAsync(
         operatingSystem: 'windows',
-        env: <String, String>{
-          'PATH': r'C:\Windows;C:\Program Files\nodejs',
-        },
-        fileExists: (path) async =>
-            path == r'C:\Program Files\nodejs\npx.cmd',
+        env: <String, String>{'PATH': r'C:\Windows;C:\Program Files\nodejs'},
+        fileExists: (path) async => path == r'C:\Program Files\nodejs\npx.cmd',
       );
       expect(found, r'C:\Program Files\nodejs\npx.cmd');
     });
@@ -173,10 +176,7 @@ void main() {
         env: const <String, String>{'PATH': '/usr/bin'},
         fileExists: (path) async => path == '/usr/bin/npx',
       );
-      expect(
-        missingBrowser.status,
-        BrowserUseReadinessStatus.missingBrowser,
-      );
+      expect(missingBrowser.status, BrowserUseReadinessStatus.missingBrowser);
 
       final missingNode = await BrowserUseEnvironment.check(
         operatingSystem: 'linux',
@@ -192,10 +192,7 @@ void main() {
         env: const <String, String>{},
         fileExists: (_) async => true,
       );
-      expect(
-        readiness.status,
-        BrowserUseReadinessStatus.unsupportedPlatform,
-      );
+      expect(readiness.status, BrowserUseReadinessStatus.unsupportedPlatform);
       expect(readiness.diagnostic, isNotEmpty);
     });
   });

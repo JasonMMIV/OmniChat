@@ -44,25 +44,25 @@ void main() {
       expect(ovr.samplingRequiresNone, isTrue);
     });
 
-    test('is lenient: unknown effort strings dropped, empty list = no opinion',
-        () {
-      final junk = ReasoningOverride.fromMap(const {
-        'efforts': ['ultra', 'persistent', '', 'LOW', 'high'],
-        'offFallback': 7,
-        'supportsXhigh': 'yes',
-      });
-      expect(junk, isNotNull);
-      // 'LOW' normalizes to 'low' and 'high' kept; unknown dropped.
-      expect(junk!.efforts, {'low', 'high'});
-      expect(junk.hasOffFallback, isFalse);
-      expect(junk.hasSupportsXhigh, isFalse);
+    test(
+      'is lenient: unknown effort strings dropped, empty list = no opinion',
+      () {
+        final junk = ReasoningOverride.fromMap(const {
+          'efforts': ['ultra', 'persistent', '', 'LOW', 'high'],
+          'offFallback': 7,
+          'supportsXhigh': 'yes',
+        });
+        expect(junk, isNotNull);
+        // 'LOW' normalizes to 'low' and 'high' kept; unknown dropped.
+        expect(junk!.efforts, {'low', 'high'});
+        expect(junk.hasOffFallback, isFalse);
+        expect(junk.hasSupportsXhigh, isFalse);
 
-      final empty = ReasoningOverride.fromMap(const {
-        'efforts': <String>[],
-      });
-      expect(empty!.hasEfforts, isFalse);
-      expect(empty.isEmpty, isTrue);
-    });
+        final empty = ReasoningOverride.fromMap(const {'efforts': <String>[]});
+        expect(empty!.hasEfforts, isFalse);
+        expect(empty.isEmpty, isTrue);
+      },
+    );
 
     test('round-trips through toMap', () {
       final ovr = const ReasoningOverride(
@@ -118,19 +118,10 @@ void main() {
         ReasoningTransport.openAi,
         'gpt-5.4',
       );
-      expect(
-        identical(
-          mergeReasoningCapabilities(base, null),
-          base,
-        ),
-        isTrue,
-      );
+      expect(identical(mergeReasoningCapabilities(base, null), base), isTrue);
       final emptyOvr = ReasoningOverride.fromMap(const <String, dynamic>{});
       expect(
-        identical(
-          mergeReasoningCapabilities(base, emptyOvr),
-          base,
-        ),
+        identical(mergeReasoningCapabilities(base, emptyOvr), base),
         isTrue,
       );
     });
@@ -244,9 +235,7 @@ void main() {
         'efforts': ['low', 'high'],
         'offFallback': 'low',
       });
-      final user = ReasoningOverride.fromMap(const {
-        'thinkingAlwaysOn': true,
-      });
+      final user = ReasoningOverride.fromMap(const {'thinkingAlwaysOn': true});
       final caps = resolveReasoningCapabilities(
         ReasoningTransport.openAi,
         'brand-new-model-9000',
@@ -352,23 +341,25 @@ void main() {
       expect(body['reasoning_effort'], 'max');
     });
 
-    test('unknown model without an override stays clamped to built-in',
-        () async {
-      final body = await captureBody(
-        modelId: 'brand-new-model-9000',
-        thinkingBudget: ReasoningBudget.max,
-        modelOverrides: const {
-          'brand-new-model-9000': {
-            'apiModelId': 'brand-new-model-9000',
-            'abilities': ['reasoning'],
+    test(
+      'unknown model without an override stays clamped to built-in',
+      () async {
+        final body = await captureBody(
+          modelId: 'brand-new-model-9000',
+          thinkingBudget: ReasoningBudget.max,
+          modelOverrides: const {
+            'brand-new-model-9000': {
+              'apiModelId': 'brand-new-model-9000',
+              'abilities': ['reasoning'],
+            },
           },
-        },
-      );
-      // Built-in table has no entry for this model: xhigh/max unsupported,
-      // so the request must not claim max.
-      expect(body['reasoning_effort'], isNot('max'));
-      expect(body['reasoning_effort'], isNot('xhigh'));
-    });
+        );
+        // Built-in table has no entry for this model: xhigh/max unsupported,
+        // so the request must not claim max.
+        expect(body['reasoning_effort'], isNot('max'));
+        expect(body['reasoning_effort'], isNot('xhigh'));
+      },
+    );
 
     test('samplingRequiresNone strips temperature/top_p', () async {
       final body = await captureBody(
@@ -394,19 +385,21 @@ void main() {
 
   group('reasoningCapabilitiesFor (SettingsProvider static)', () {
     ProviderConfig cfgWith(Map<String, dynamic> overrides) => ProviderConfig(
-          id: 'Aggregator',
-          enabled: true,
-          name: 'Aggregator',
-          apiKey: '',
-          baseUrl: 'https://example.invalid/v1',
-          providerType: ProviderKind.openai,
-          modelOverrides: overrides,
-        );
+      id: 'Aggregator',
+      enabled: true,
+      name: 'Aggregator',
+      apiKey: '',
+      baseUrl: 'https://example.invalid/v1',
+      providerType: ProviderKind.openai,
+      modelOverrides: overrides,
+    );
 
     test('null config yields unsupported', () {
       expect(
-        SettingsProvider.reasoningCapabilitiesFor(null, 'whatever')
-            .supportsXhigh,
+        SettingsProvider.reasoningCapabilitiesFor(
+          null,
+          'whatever',
+        ).supportsXhigh,
         isFalse,
       );
     });
@@ -459,23 +452,25 @@ void main() {
     expect(caps.openAiEfforts, {'medium', 'high'});
   });
 
-  test('transport helper resolves overrides by upstream id (reverse lookup)',
-      () {
-    // The Claude path passes _apiModelId(config, modelId) — the upstream id,
-    // not the logical key the override map is keyed by.
-    final caps = reasoningCapabilitiesForCall(
-      ReasoningTransport.claude,
-      'upstream-vendor-id',
-      const _FakeCfg({
-        'my-logical-key': {
-          'apiModelId': 'upstream-vendor-id',
-          'reasoning': {
-            'v': 1,
-            'efforts': ['low', 'high'],
+  test(
+    'transport helper resolves overrides by upstream id (reverse lookup)',
+    () {
+      // The Claude path passes _apiModelId(config, modelId) — the upstream id,
+      // not the logical key the override map is keyed by.
+      final caps = reasoningCapabilitiesForCall(
+        ReasoningTransport.claude,
+        'upstream-vendor-id',
+        const _FakeCfg({
+          'my-logical-key': {
+            'apiModelId': 'upstream-vendor-id',
+            'reasoning': {
+              'v': 1,
+              'efforts': ['low', 'high'],
+            },
           },
-        },
-      }),
-    );
-    expect(caps.openAiEfforts, {'low', 'high'});
-  });
+        }),
+      );
+      expect(caps.openAiEfforts, {'low', 'high'});
+    },
+  );
 }

@@ -8,13 +8,14 @@ import 'package:OmniChat/core/models/skill.dart';
 import 'package:OmniChat/core/services/skills/github_skill_service.dart';
 import 'package:OmniChat/core/services/skills/skill_service.dart';
 
-http.Response _treesResponse(List<Map<String, dynamic>> tree,
-        {bool truncated = false}) =>
-    http.Response(
-      jsonEncode({'sha': 'HEAD', 'truncated': truncated, 'tree': tree}),
-      200,
-      headers: {'content-type': 'application/json'},
-    );
+http.Response _treesResponse(
+  List<Map<String, dynamic>> tree, {
+  bool truncated = false,
+}) => http.Response(
+  jsonEncode({'sha': 'HEAD', 'truncated': truncated, 'tree': tree}),
+  200,
+  headers: {'content-type': 'application/json'},
+);
 
 void main() {
   late Directory globalRoot;
@@ -79,8 +80,7 @@ void main() {
     test('finds folders containing SKILL.md including repo root', () async {
       GithubSkillService.debugHttpClient = MockClient((request) async {
         expect(request.url.host, 'api.github.com');
-        expect(request.url.path,
-            '/repos/owner/repo/git/trees/HEAD');
+        expect(request.url.path, '/repos/owner/repo/git/trees/HEAD');
         expect(request.headers['User-Agent'], 'OmniChat');
         return _treesResponse([
           {'path': 'SKILL.md', 'type': 'blob'},
@@ -93,8 +93,11 @@ void main() {
       });
       final result = await GithubSkillService.listGithubSkills('owner/repo');
       expect(result.ok, isTrue);
-      expect(result.candidates.map((c) => c.path).toList(),
-          ['', 'api-design', 'git-release']);
+      expect(result.candidates.map((c) => c.path).toList(), [
+        '',
+        'api-design',
+        'git-release',
+      ]);
       expect(result.candidates.last.fileCount, 3);
     });
 
@@ -109,8 +112,11 @@ void main() {
 
     test('403 with exhausted rate limit → rate_limit', () async {
       GithubSkillService.debugHttpClient = MockClient((request) async {
-        return http.Response('rate limited', 403,
-            headers: {'x-ratelimit-remaining': '0'});
+        return http.Response(
+          'rate limited',
+          403,
+          headers: {'x-ratelimit-remaining': '0'},
+        );
       });
       final result = await GithubSkillService.listGithubSkills('owner/repo');
       expect(result.error, 'rate_limit');
@@ -128,8 +134,9 @@ void main() {
       GithubSkillService.debugHttpClient = MockClient((request) async {
         fail('network should not be reached');
       });
-      final result =
-          await GithubSkillService.listGithubSkills('gitlab.com/a/b');
+      final result = await GithubSkillService.listGithubSkills(
+        'gitlab.com/a/b',
+      );
       expect(result.error, 'invalid_repo');
     });
 
@@ -238,7 +245,17 @@ void main() {
       // A text round-trip used to write replacement characters over every
       // non-UTF-8 attachment fetched from GitHub.
       final png = <int>[
-        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0xFF, 0x00, 0x7F,
+        0x89,
+        0x50,
+        0x4E,
+        0x47,
+        0x0D,
+        0x0A,
+        0x1A,
+        0x0A,
+        0xFF,
+        0x00,
+        0x7F,
       ];
       GithubSkillService.debugHttpClient = MockClient((request) async {
         if (request.url.host == 'api.github.com') {
@@ -268,27 +285,30 @@ void main() {
       );
     });
 
-    test('frontmatter name mismatch with folder name installs by name', () async {
-      GithubSkillService.debugHttpClient = MockClient((request) async {
-        if (request.url.host == 'api.github.com') {
-          return _treesResponse([
-            {'path': 'weird-folder/SKILL.md', 'type': 'blob'},
-          ]);
-        }
-        return http.Response(
-          '---\nname: real-name\ndescription: d\n---\n',
-          200,
+    test(
+      'frontmatter name mismatch with folder name installs by name',
+      () async {
+        GithubSkillService.debugHttpClient = MockClient((request) async {
+          if (request.url.host == 'api.github.com') {
+            return _treesResponse([
+              {'path': 'weird-folder/SKILL.md', 'type': 'blob'},
+            ]);
+          }
+          return http.Response(
+            '---\nname: real-name\ndescription: d\n---\n',
+            200,
+          );
+        });
+        final result = await GithubSkillService.downloadGithubSkill(
+          repoInput: 'owner/repo',
+          path: 'weird-folder',
+          globalRoot: globalRoot.path,
         );
-      });
-      final result = await GithubSkillService.downloadGithubSkill(
-        repoInput: 'owner/repo',
-        path: 'weird-folder',
-        globalRoot: globalRoot.path,
-      );
-      expect(result.ok, isTrue);
-      expect(result.skill!.name, 'real-name');
-      expect(Directory('${globalRoot.path}/real-name').existsSync(), isTrue);
-    });
+        expect(result.ok, isTrue);
+        expect(result.skill!.name, 'real-name');
+        expect(Directory('${globalRoot.path}/real-name').existsSync(), isTrue);
+      },
+    );
 
     test('unsafe path aborts the whole download', () async {
       GithubSkillService.debugHttpClient = MockClient((request) async {

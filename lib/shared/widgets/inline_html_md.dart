@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
-import 'package:gpt_markdown/custom_widgets/markdown_config.dart' show GptMarkdownConfig;
+import 'package:gpt_markdown/custom_widgets/markdown_config.dart'
+    show GptMarkdownConfig;
 
 import '../markdown/markdown_inline_style.dart';
 import '../markdown/markdown_surface_scope.dart';
@@ -56,7 +57,12 @@ class InlineHtmlMd extends InlineMd {
           child: Text.rich(
             TextSpan(
               style: small,
-              children: MarkdownComponent.generate(context, inner, config.copyWith(style: small), false),
+              children: MarkdownComponent.generate(
+                context,
+                inner,
+                config.copyWith(style: small),
+                false,
+              ),
             ),
             textDirection: config.textDirection,
           ),
@@ -79,7 +85,10 @@ class InlineHtmlMd extends InlineMd {
         style = base.copyWith(decoration: TextDecoration.lineThrough);
       case 'mark':
         style = base.copyWith(
-          backgroundColor: Color.alphaBlend(cs.primary.withOpacity(isDark ? 0.32 : 0.20), mdSurface.surface),
+          backgroundColor: Color.alphaBlend(
+            cs.primary.withOpacity(isDark ? 0.32 : 0.20),
+            mdSurface.surface,
+          ),
           color: mdSurface.onSurface,
         );
       case 'code':
@@ -87,18 +96,31 @@ class InlineHtmlMd extends InlineMd {
         style = base.copyWith(
           fontFamily: 'monospace',
           fontSize: baseSize * 0.90,
-          backgroundColor: Color.alphaBlend(cs.primary.withOpacity(isDark ? 0.16 : 0.08), mdSurface.surface),
+          backgroundColor: Color.alphaBlend(
+            cs.primary.withOpacity(isDark ? 0.16 : 0.08),
+            mdSurface.surface,
+          ),
           color: mdSurface.onSurface,
         );
       case 'span':
         style = _respectSurfaceInk(
-          applyInlineCssStyle(base, _attribute(attrs, 'style'), surface: mdSurface.surface, ink: mdSurface.onSurface) ??
+          applyInlineCssStyle(
+                base,
+                _attribute(attrs, 'style'),
+                surface: mdSurface.surface,
+                ink: mdSurface.onSurface,
+              ) ??
               base,
           mdSurface,
         );
       case 'font':
         style = _respectSurfaceInk(
-          applyFontColor(base, _attribute(attrs, 'color'), surface: mdSurface.surface, ink: mdSurface.onSurface) ??
+          applyFontColor(
+                base,
+                _attribute(attrs, 'color'),
+                surface: mdSurface.surface,
+                ink: mdSurface.onSurface,
+              ) ??
               base,
           mdSurface,
         );
@@ -113,7 +135,12 @@ class InlineHtmlMd extends InlineMd {
 
     return TextSpan(
       style: style,
-      children: MarkdownComponent.generate(context, inner, config.copyWith(style: style), false),
+      children: MarkdownComponent.generate(
+        context,
+        inner,
+        config.copyWith(style: style),
+        false,
+      ),
     );
   }
 
@@ -127,7 +154,10 @@ class InlineHtmlMd extends InlineMd {
         (open == 'del' && close == 's');
   }
 
-  static TextStyle _respectSurfaceInk(TextStyle style, MarkdownSurface surface) {
+  static TextStyle _respectSurfaceInk(
+    TextStyle style,
+    MarkdownSurface surface,
+  ) {
     // The clamp above is measured against the opaque block surface. Over a
     // frosted bubble or wallpaper the effective backdrop is different, so
     // fall back to the paired ink that the surface contract already validated.

@@ -10,8 +10,7 @@ import 'package:flutter/services.dart';
 class AndroidFolderReveal {
   AndroidFolderReveal._();
 
-  static const MethodChannel _channel =
-      MethodChannel('omnichat/folder_reveal');
+  static const MethodChannel _channel = MethodChannel('omnichat/folder_reveal');
 
   /// Builds the SAF document URI for a shared-storage folder path.
   ///
@@ -22,14 +21,13 @@ class AndroidFolderReveal {
     final trimmed = folderPath.trim();
     if (trimmed.isEmpty) return null;
     if (trimmed.startsWith('content://')) return Uri.tryParse(trimmed);
-    final raw =
-        trimmed.startsWith('file://') ? trimmed.substring(7) : trimmed;
+    final raw = trimmed.startsWith('file://') ? trimmed.substring(7) : trimmed;
 
     const primaryRoot = '/storage/emulated/0';
     const sdcardRoot = '/sdcard';
-    final removableVolume =
-        RegExp(r'^/storage/([0-9A-Fa-f]{4}-[0-9A-Fa-f]{4})(/.*)?$')
-            .firstMatch(raw);
+    final removableVolume = RegExp(
+      r'^/storage/([0-9A-Fa-f]{4}-[0-9A-Fa-f]{4})(/.*)?$',
+    ).firstMatch(raw);
 
     final String docId;
     if (raw == primaryRoot || raw.startsWith('$primaryRoot/')) {

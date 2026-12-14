@@ -1,10 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:OmniChat/core/services/web/content_extractor.dart';
 
-String _articleHtml({
-  String outside = '',
-  String extra = '',
-}) =>
+String _articleHtml({String outside = '', String extra = ''}) =>
     '''
 <!doctype html>
 <html lang="zh-Hant">
@@ -108,7 +105,8 @@ void main() {
         8,
         (index) => '<a href="/nav/$index">nav link $index</a>',
       ).join(' ');
-      final html = '''
+      final html =
+          '''
 <html><body>
 <table id="top-nav"><tr><td>$navLinks</td></tr></table>
 <table id="layout"><tr>
@@ -136,7 +134,8 @@ void main() {
         (index) =>
             '<a href="/nav/$index"><img src="/nav/$index.gif" alt="nav $index"></a>',
       ).join(' ');
-      final html = '''
+      final html =
+          '''
 <html><body>
 <table id="layout">
   <tr><td>$nav</td></tr>
@@ -161,7 +160,8 @@ void main() {
         30,
         (index) => '<a href="/item/$index">item $index long label text</a>',
       ).join(' ');
-      final html = '''
+      final html =
+          '''
 <html><body>
 <table id="layout">
   <tr>
@@ -181,7 +181,8 @@ void main() {
     test('keeps a page whose content is one link-dense table', () {
       final links = List<String>.generate(
         40,
-        (index) => '<a href="/item/$index">item $index with enough label text</a>',
+        (index) =>
+            '<a href="/item/$index">item $index with enough label text</a>',
       ).join(' ');
       final html =
           '<html><body><table><tr><td>$links</td></tr></table></body></html>';
@@ -192,7 +193,8 @@ void main() {
     });
 
     test('keeps image-only tables without width or height attributes', () {
-      final html = '''
+      final html =
+          '''
 <html><body>
 <table id="hero"><tr><td><img src="/hero.jpg"></td></tr></table>
 <p>${'Article text after the hero image. ' * 20}</p>
@@ -209,7 +211,8 @@ void main() {
         8,
         (index) => '<a href="/episode/$index">episode $index</a>',
       ).join(' ');
-      final html = '''
+      final html =
+          '''
 <html><body>
 <article>
   <h1>Episode guide</h1>

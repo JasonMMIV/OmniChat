@@ -55,8 +55,8 @@ void main() {
       maxPixels: 120000000,
     );
 
-    final expectedTileHeight = LongImageTilePlan.maxTilePx /
-        plan.effectivePixelRatio;
+    final expectedTileHeight =
+        LongImageTilePlan.maxTilePx / plan.effectivePixelRatio;
     expect(plan.tileLogicalHeight, expectedTileHeight);
     expect(plan.tileCount, (40000 / expectedTileHeight).ceil());
     expect(plan.capturePixelRatio, plan.effectivePixelRatio);
@@ -126,10 +126,19 @@ void main() {
 
     expect(plan.widthPx, 1440);
     expect(plan.heightPx, 300000);
-    expect(plan.pageHeightPx, lessThanOrEqualTo(LongImageSegmentPlan.defaultPagePixels ~/ plan.widthPx));
+    expect(
+      plan.pageHeightPx,
+      lessThanOrEqualTo(LongImageSegmentPlan.defaultPagePixels ~/ plan.widthPx),
+    );
     expect(plan.pageCount, greaterThan(1));
-    expect(plan.widthPx * plan.pageHeightPx, lessThanOrEqualTo(LongImageSegmentPlan.defaultPagePixels));
-    expect(plan.pageCount * plan.pageHeightPx, greaterThanOrEqualTo(plan.heightPx));
+    expect(
+      plan.widthPx * plan.pageHeightPx,
+      lessThanOrEqualTo(LongImageSegmentPlan.defaultPagePixels),
+    );
+    expect(
+      plan.pageCount * plan.pageHeightPx,
+      greaterThanOrEqualTo(plan.heightPx),
+    );
   });
 
   test('segmented plan uses one page for short content', () {

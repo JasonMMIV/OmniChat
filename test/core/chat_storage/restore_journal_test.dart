@@ -119,8 +119,9 @@ void main() {
       publishId: 'publish-2',
       stagingDatabaseId: 'db-2',
     );
-    final raw = jsonDecode(await files.restoreJournal.readAsString())
-        as Map<String, dynamic>;
+    final raw = jsonDecode(
+      await files.restoreJournal.readAsString(),
+    ) as Map<String, dynamic>;
     expect(raw['format'], RestoreJournal.formatVersion);
     expect(raw['restoreId'], 'restore-2');
     expect(raw['archiveHash'], 'hash-2');

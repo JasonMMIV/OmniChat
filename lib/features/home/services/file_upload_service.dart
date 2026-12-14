@@ -56,13 +56,14 @@ class FileUploadService {
     for (var index = 0; index < files.length; index++) {
       final f = files[index];
       try {
-        final override =
-            names != null && index < names.length ? names[index] : null;
+        final override = names != null && index < names.length
+            ? names[index]
+            : null;
         final rawName = override != null && override.isNotEmpty
             ? override
             : (f.name.isNotEmpty
-                ? f.name
-                : (f.path.split(Platform.pathSeparator).last));
+                  ? f.name
+                  : (f.path.split(Platform.pathSeparator).last));
         final name = rawName.split(RegExp(r'[/\\]')).last;
         if (name.isEmpty) continue;
         // 内容去重：同批同文件名且大小一致视为同一附件（指定目的檔名時不做）
@@ -171,7 +172,15 @@ class FileUploadService {
           allowMultiple: true,
           withData: false,
           type: FileType.custom,
-          allowedExtensions: const ['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic', 'heif'],
+          allowedExtensions: const [
+            'png',
+            'jpg',
+            'jpeg',
+            'gif',
+            'webp',
+            'heic',
+            'heif',
+          ],
         );
         if (res == null || res.files.isEmpty) return;
         final toCopy = <XFile>[];
@@ -376,7 +385,9 @@ class FileUploadService {
         } else {
           final name = names[i];
           final mime = inferMimeByExtension(name);
-          docs.add(DocumentAttachment(path: savedPath, fileName: name, mime: mime));
+          docs.add(
+            DocumentAttachment(path: savedPath, fileName: name, mime: mime),
+          );
         }
       }
       if (images.isNotEmpty) {
@@ -402,7 +413,9 @@ class FileUploadService {
       final kinds = <bool>[]; // true=image, false=document
       final names = <String>[];
       for (final f in files) {
-        final name = (f.name.isNotEmpty ? f.name : (f.path.split(Platform.pathSeparator).last));
+        final name = (f.name.isNotEmpty
+            ? f.name
+            : (f.path.split(Platform.pathSeparator).last));
         toCopy.add(f);
         kinds.add(isImageExtension(name));
         names.add(name);
@@ -417,7 +430,9 @@ class FileUploadService {
         } else {
           final name = names[i];
           final mime = inferMimeByExtension(name);
-          docs.add(DocumentAttachment(path: savedPath, fileName: name, mime: mime));
+          docs.add(
+            DocumentAttachment(path: savedPath, fileName: name, mime: mime),
+          );
         }
       }
       if (images.isNotEmpty) mediaController.addImages(images);

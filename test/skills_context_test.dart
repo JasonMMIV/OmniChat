@@ -10,8 +10,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   group('extractSkillInvocations', () {
     test('finds a simple token', () {
-      final invocations =
-          SkillInvocations.extractSkillInvocations('/skill git-release');
+      final invocations = SkillInvocations.extractSkillInvocations(
+        '/skill git-release',
+      );
       expect(invocations, hasLength(1));
       expect(invocations.first.name, 'git-release');
     });
@@ -32,8 +33,9 @@ void main() {
     });
 
     test('keyword is case-insensitive', () {
-      final invocations =
-          SkillInvocations.extractSkillInvocations('/SKILL git-release');
+      final invocations = SkillInvocations.extractSkillInvocations(
+        '/SKILL git-release',
+      );
       expect(invocations, hasLength(1));
     });
 
@@ -44,8 +46,10 @@ void main() {
       final invocations = SkillInvocations.extractSkillInvocations(text);
       expect(invocations, hasLength(1));
       final inv = invocations.first;
-      expect(text.substring(inv.tokenStart, inv.tokenEnd),
-          '/skill  git-release');
+      expect(
+        text.substring(inv.tokenStart, inv.tokenEnd),
+        '/skill  git-release',
+      );
     });
 
     test('leading newline before the keyword is preserved', () {
@@ -61,14 +65,8 @@ void main() {
         isEmpty,
         reason: 'uppercase names are not valid skill names (§9)',
       );
-      expect(
-        SkillInvocations.extractSkillInvocations('/skill -bad'),
-        isEmpty,
-      );
-      expect(
-        SkillInvocations.extractSkillInvocations('/skill'),
-        isEmpty,
-      );
+      expect(SkillInvocations.extractSkillInvocations('/skill -bad'), isEmpty);
+      expect(SkillInvocations.extractSkillInvocations('/skill'), isEmpty);
       expect(
         SkillInvocations.extractSkillInvocations('/skillx git-release'),
         isEmpty,
@@ -103,40 +101,46 @@ void main() {
         description: 'desc of $name',
         disableModelInvocation: disabled,
         disableSelfReview: disableSelfReview,
-        content: '---\nname: $name\ndescription: desc of $name\n---\n\nBody of $name.',
+        content:
+            '---\nname: $name\ndescription: desc of $name\n---\n\nBody of $name.',
         filePath: '/skills/$name/SKILL.md',
         scope: SkillScope.global,
       );
     }
 
-    test('lastUserMessageDisablesSelfReview only checks the last user turn', () {
-      final olderTurnMessages = <Map<String, dynamic>>[
-        {'role': 'user', 'content': '/skill deep-research topic'},
-        {'role': 'assistant', 'content': 'report'},
-        {'role': 'user', 'content': 'follow up question'},
-      ];
-      final resOlder = SkillInvocations.resolveInMessages(
-        olderTurnMessages,
-        loadSkill: (name) => skill(name, disableSelfReview: name == 'deep-research'),
-      );
-      expect(resOlder.lastUserMessageDisablesSelfReview, isFalse);
+    test(
+      'lastUserMessageDisablesSelfReview only checks the last user turn',
+      () {
+        final olderTurnMessages = <Map<String, dynamic>>[
+          {'role': 'user', 'content': '/skill deep-research topic'},
+          {'role': 'assistant', 'content': 'report'},
+          {'role': 'user', 'content': 'follow up question'},
+        ];
+        final resOlder = SkillInvocations.resolveInMessages(
+          olderTurnMessages,
+          loadSkill: (name) =>
+              skill(name, disableSelfReview: name == 'deep-research'),
+        );
+        expect(resOlder.lastUserMessageDisablesSelfReview, isFalse);
 
-      final currentTurnMessages = <Map<String, dynamic>>[
-        {'role': 'user', 'content': 'hi'},
-        {'role': 'assistant', 'content': 'hello'},
-        {'role': 'user', 'content': '/skill deep-research new topic'},
-      ];
-      final resCurrent = SkillInvocations.resolveInMessages(
-        currentTurnMessages,
-        loadSkill: (name) => skill(name, disableSelfReview: name == 'deep-research'),
-      );
-      expect(resCurrent.lastUserMessageDisablesSelfReview, isTrue);
-    });
+        final currentTurnMessages = <Map<String, dynamic>>[
+          {'role': 'user', 'content': 'hi'},
+          {'role': 'assistant', 'content': 'hello'},
+          {'role': 'user', 'content': '/skill deep-research new topic'},
+        ];
+        final resCurrent = SkillInvocations.resolveInMessages(
+          currentTurnMessages,
+          loadSkill: (name) =>
+              skill(name, disableSelfReview: name == 'deep-research'),
+        );
+        expect(resCurrent.lastUserMessageDisablesSelfReview, isTrue);
+      },
+    );
 
     List<Map<String, dynamic>> messagesWithUser(String content) => [
-          {'role': 'system', 'content': 'You are helpful.'},
-          {'role': 'user', 'content': content},
-        ];
+      {'role': 'system', 'content': 'You are helpful.'},
+      {'role': 'user', 'content': content},
+    ];
 
     test('hit: explicit invocation frame replaces the token', () {
       final apiMessages = messagesWithUser('Use /skill git-release please');
@@ -149,10 +153,7 @@ void main() {
       final user = apiMessages[1]['content'] as String;
       // Anybuff `buildFinalPrompt` frame: explicit line, block, then the
       // remaining text under a `User request:` label.
-      expect(
-        user,
-        startsWith('I invoke the following skill: git-release\n\n'),
-      );
+      expect(user, startsWith('I invoke the following skill: git-release\n\n'));
       expect(user, contains('<skill name="git-release">'));
       expect(user, contains('Body of git-release.'));
       expect(user, endsWith('User request: Use  please'));
@@ -174,10 +175,7 @@ void main() {
       );
       expect(apiMessages[0]['content'], 'You are helpful.');
       final user = apiMessages[1]['content'] as String;
-      expect(
-        user,
-        startsWith('I invoke the following skill: git-release\n\n'),
-      );
+      expect(user, startsWith('I invoke the following skill: git-release\n\n'));
       expect(user, contains('<skill name="git-release">'));
       expect(user, contains('User request: 翻譯這段'));
     });
@@ -215,10 +213,7 @@ void main() {
       );
       expect(resolution.failedNames, isEmpty);
       final user = apiMessages[1]['content'] as String;
-      expect(
-        user,
-        startsWith('I invoke the following skills: a-b, c-d\n\n'),
-      );
+      expect(user, startsWith('I invoke the following skills: a-b, c-d\n\n'));
       final abIdx = user.indexOf('<skill name="a-b">');
       final cdIdx = user.indexOf('<skill name="c-d">');
       expect(abIdx, greaterThan(0));
@@ -352,10 +347,7 @@ void main() {
       expect(resolution.changed, isTrue);
       expect(resolution.failedNames, isEmpty);
       final user = apiMessages[1]['content'] as String;
-      expect(
-        user,
-        startsWith('I invoke the following skill: git-release\n\n'),
-      );
+      expect(user, startsWith('I invoke the following skill: git-release\n\n'));
       expect(user, endsWith('</skill>'));
       expect(user.contains('User request:'), isFalse);
       expect(apiMessages[0]['content'], 'You are helpful.');
@@ -368,10 +360,7 @@ void main() {
         loadSkill: (name) => skill(name),
       );
       final user = apiMessages[1]['content'] as String;
-      expect(
-        user,
-        startsWith('I invoke the following skills: a-b, c-d\n\n'),
-      );
+      expect(user, startsWith('I invoke the following skills: a-b, c-d\n\n'));
       expect(user, contains('<skill name="a-b">'));
       expect(user, contains('<skill name="c-d">'));
       expect(user.trim(), endsWith('</skill>'));
@@ -512,9 +501,9 @@ void main() {
       });
       var dir = Directory('${globalRoot.path}/git-release')
         ..createSync(recursive: true);
-      File('${dir.path}/SKILL.md').writeAsStringSync(
-        '---\nname: git-release\ndescription: global\n---\n',
-      );
+      File(
+        '${dir.path}/SKILL.md',
+      ).writeAsStringSync('---\nname: git-release\ndescription: global\n---\n');
       dir = Directory('${projectRoot.path}/.agents/skills/git-release')
         ..createSync(recursive: true);
       File('${dir.path}/SKILL.md').writeAsStringSync(
@@ -562,36 +551,40 @@ void main() {
 
     Future<void> writeSkill(String rootPath, String name) async {
       final dir = Directory('$rootPath/$name')..createSync(recursive: true);
-      File('${dir.path}/SKILL.md').writeAsStringSync(
-        '---\nname: $name\ndescription: d\n---\n',
-      );
+      File('${dir.path}/SKILL.md')
+          .writeAsStringSync('---\nname: $name\ndescription: d\n---\n');
     }
 
-    test('reports a same-named read-only project skill after a delete',
-        () async {
-      final provider = SkillsProvider();
-      await provider.initialize();
-      await writeSkill('${home.path}/.agents/skills', 'notes');
-      await writeSkill('${workspace.path}/.agents/skills', 'notes');
-      await provider.refresh();
+    test(
+      'reports a same-named read-only project skill after a delete',
+      () async {
+        final provider = SkillsProvider();
+        await provider.initialize();
+        await writeSkill('${home.path}/.agents/skills', 'notes');
+        await writeSkill('${workspace.path}/.agents/skills', 'notes');
+        await provider.refresh();
 
-      // What the input-bar menu does before offering the skill.
-      provider.skillsForContext(workspace.path);
+        // What the input-bar menu does before offering the skill.
+        provider.skillsForContext(workspace.path);
 
-      final result = await provider.deleteSkill('notes', mobilePlatform: true);
+        final result = await provider.deleteSkill(
+          'notes',
+          mobilePlatform: true,
+        );
 
-      expect(result.ok, isTrue, reason: result.error);
-      expect(result.projectShadow, isTrue);
-      expect(
-        Directory('${home.path}/.agents/skills/notes').existsSync(),
-        isFalse,
-      );
-      // The menu keeps listing the name — via the project layer, by design.
-      expect(
-        provider.skillsForContext(workspace.path).containsKey('notes'),
-        isTrue,
-      );
-    });
+        expect(result.ok, isTrue, reason: result.error);
+        expect(result.projectShadow, isTrue);
+        expect(
+          Directory('${home.path}/.agents/skills/notes').existsSync(),
+          isFalse,
+        );
+        // The menu keeps listing the name — via the project layer, by design.
+        expect(
+          provider.skillsForContext(workspace.path).containsKey('notes'),
+          isTrue,
+        );
+      },
+    );
 
     test('no shadow flag when only the global copy existed', () async {
       final provider = SkillsProvider();
@@ -708,15 +701,15 @@ void main() {
         await wsEmpty.delete(recursive: true);
       });
 
-      final projShadowDir =
-          Directory('${wsWithProject.path}/.agents/skills/shared')
-            ..createSync(recursive: true);
+      final projShadowDir = Directory(
+        '${wsWithProject.path}/.agents/skills/shared',
+      )..createSync(recursive: true);
       File('${projShadowDir.path}/SKILL.md').writeAsStringSync(
         '---\nname: shared\ndescription: project override\n---\n\nProj.\n',
       );
-      final projOnlyDir =
-          Directory('${wsWithProject.path}/.agents/skills/zeta-local')
-            ..createSync(recursive: true);
+      final projOnlyDir = Directory(
+        '${wsWithProject.path}/.agents/skills/zeta-local',
+      )..createSync(recursive: true);
       File('${projOnlyDir.path}/SKILL.md').writeAsStringSync(
         '---\nname: zeta-local\ndescription: local only\n---\n\nZeta.\n',
       );
@@ -725,10 +718,10 @@ void main() {
       await provider.refreshForWorkspace(wsWithProject.path);
 
       // globalSkills preserves the global `shared` entry.
-      expect(
-        provider.globalSkills.map((s) => '${s.name}:${s.description}'),
-        ['alpha:global only', 'shared:global version'],
-      );
+      expect(provider.globalSkills.map((s) => '${s.name}:${s.description}'), [
+        'alpha:global only',
+        'shared:global version',
+      ]);
 
       // cachedSkillsForInput merges project over global, sorted alphabetically.
       expect(

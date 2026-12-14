@@ -25,8 +25,12 @@ Future<SkillDefinition?> showDesktopSkillsPopover(
   if (box == null) return null;
   final offset = box.localToGlobal(Offset.zero);
   final size = box.size;
-  final anchorRect =
-      Rect.fromLTWH(offset.dx, offset.dy, size.width, size.height);
+  final anchorRect = Rect.fromLTWH(
+    offset.dx,
+    offset.dy,
+    size.width,
+    size.height,
+  );
 
   final completer = Completer<SkillDefinition?>();
   late OverlayEntry entry;
@@ -82,8 +86,10 @@ class _SkillsPopoverState extends State<_SkillsPopover>
   @override
   void initState() {
     super.initState();
-    _controller =
-        AnimationController(vsync: this, duration: const Duration(milliseconds: 260));
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 260),
+    );
     _fadeIn = CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
@@ -114,8 +120,11 @@ class _SkillsPopoverState extends State<_SkillsPopover>
   Widget build(BuildContext context) {
     final screen = MediaQuery.of(context).size;
     final width = (widget.anchorWidth - 16).clamp(320.0, 720.0);
-    final left = (widget.anchorRect.left + (widget.anchorRect.width - width) / 2)
-        .clamp(8.0, screen.width - width - 8.0);
+    final left =
+        (widget.anchorRect.left + (widget.anchorRect.width - width) / 2).clamp(
+          8.0,
+          screen.width - width - 8.0,
+        );
     final clipHeight = widget.anchorRect.top.clamp(0.0, screen.height);
 
     return Stack(
@@ -145,8 +154,9 @@ class _SkillsPopoverState extends State<_SkillsPopover>
                       curve: Curves.easeOutCubic,
                       offset: _offset,
                       child: _GlassPanel(
-                        borderRadius:
-                            const BorderRadius.vertical(top: Radius.circular(14)),
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(14),
+                        ),
                         child: _SkillList(
                           skills: widget.skills,
                           onSelect: (s) {
@@ -181,24 +191,25 @@ class _GlassPanel extends StatelessWidget {
         filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: (isDark ? Colors.black : Colors.white)
-                .withOpacity(isDark ? 0.28 : 0.56),
+            color: (isDark ? Colors.black : Colors.white).withOpacity(
+              isDark ? 0.28 : 0.56,
+            ),
             border: Border(
               top: BorderSide(
-                  color: Colors.white.withOpacity(isDark ? 0.06 : 0.18),
-                  width: 0.7),
+                color: Colors.white.withOpacity(isDark ? 0.06 : 0.18),
+                width: 0.7,
+              ),
               left: BorderSide(
-                  color: Colors.white.withOpacity(isDark ? 0.04 : 0.12),
-                  width: 0.6),
+                color: Colors.white.withOpacity(isDark ? 0.04 : 0.12),
+                width: 0.6,
+              ),
               right: BorderSide(
-                  color: Colors.white.withOpacity(isDark ? 0.04 : 0.12),
-                  width: 0.6),
+                color: Colors.white.withOpacity(isDark ? 0.04 : 0.12),
+                width: 0.6,
+              ),
             ),
           ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: child,
-          ),
+          child: Material(type: MaterialType.transparency, child: child),
         ),
       ),
     );
@@ -224,10 +235,7 @@ class _SkillList extends StatelessWidget {
             final s = skills[index];
             return Padding(
               padding: const EdgeInsets.only(bottom: 1),
-              child: _SkillRow(
-                skill: s,
-                onTap: () => onSelect(s),
-              ),
+              child: _SkillRow(skill: s, onTap: () => onSelect(s)),
             );
           },
         ),
@@ -253,8 +261,9 @@ class _SkillRowState extends State<_SkillRow> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final hoverBg = (isDark ? Colors.white : Colors.black)
-        .withOpacity(isDark ? 0.12 : 0.10);
+    final hoverBg = (isDark ? Colors.white : Colors.black).withOpacity(
+      isDark ? 0.12 : 0.10,
+    );
     final l10n = AppLocalizations.of(context)!;
     final scopeLabel = widget.skill.scope == SkillScope.project
         ? l10n.skillScopeProject
@@ -309,8 +318,7 @@ class _SkillRowState extends State<_SkillRow> {
               ),
               const SizedBox(width: 8),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                 decoration: BoxDecoration(
                   color: cs.primary.withOpacity(0.08),
                   borderRadius: BorderRadius.circular(999),

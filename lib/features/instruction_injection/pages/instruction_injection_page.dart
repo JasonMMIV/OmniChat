@@ -10,7 +10,9 @@ import '../../../icons/lucide_adapter.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../core/models/instruction_injection.dart';
 import '../../../core/providers/instruction_injection_provider.dart';
+
 import 'package:uuid/uuid.dart';
+
 import '../../../core/services/haptics.dart';
 import '../../../shared/widgets/snackbar.dart';
 
@@ -18,7 +20,8 @@ class InstructionInjectionPage extends StatefulWidget {
   const InstructionInjectionPage({super.key});
 
   @override
-  State<InstructionInjectionPage> createState() => _InstructionInjectionPageState();
+  State<InstructionInjectionPage> createState() =>
+      _InstructionInjectionPageState();
 }
 
 class _InstructionInjectionPageState extends State<InstructionInjectionPage> {
@@ -63,9 +66,7 @@ class _InstructionInjectionPageState extends State<InstructionInjectionPage> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (ctx) {
-        return _InstructionInjectionEditSheet(
-          item: item,
-        );
+        return _InstructionInjectionEditSheet(item: item);
       },
     );
 
@@ -152,7 +153,9 @@ class _InstructionInjectionPageState extends State<InstructionInjectionPage> {
     showAppSnackBar(
       context,
       message: l10n.instructionInjectionImportSuccess(imports.length),
-      type: imports.isEmpty ? NotificationType.warning : NotificationType.success,
+      type: imports.isEmpty
+          ? NotificationType.warning
+          : NotificationType.success,
     );
   }
 
@@ -239,13 +242,15 @@ class _InstructionInjectionPageState extends State<InstructionInjectionPage> {
               onReorder: (oldIndex, newIndex) {
                 if (newIndex > oldIndex) newIndex -= 1;
                 context.read<InstructionInjectionProvider>().reorder(
-                      oldIndex: oldIndex,
-                      newIndex: newIndex,
-                    );
+                  oldIndex: oldIndex,
+                  newIndex: newIndex,
+                );
               },
               itemBuilder: (context, index) {
                 final item = items[index];
-                final displayTitle = item.title.trim().isEmpty ? l10n.instructionInjectionDefaultTitle : item.title;
+                final displayTitle = item.title.trim().isEmpty
+                    ? l10n.instructionInjectionDefaultTitle
+                    : item.title;
                 return KeyedSubtree(
                   key: ValueKey('reorder-instruction-injection-${item.id}'),
                   child: ReorderableDelayedDragStartListener(
@@ -265,7 +270,9 @@ class _InstructionInjectionPageState extends State<InstructionInjectionPage> {
                                 width: double.infinity,
                                 height: double.infinity,
                                 decoration: BoxDecoration(
-                                  color: isDark ? cs.error.withOpacity(0.22) : cs.error.withOpacity(0.14),
+                                  color: isDark
+                                      ? cs.error.withOpacity(0.22)
+                                      : cs.error.withOpacity(0.14),
                                   borderRadius: BorderRadius.circular(14),
                                   border: Border.all(
                                     color: cs.error.withOpacity(0.35),
@@ -306,13 +313,17 @@ class _InstructionInjectionPageState extends State<InstructionInjectionPage> {
                           pressedScale: 0.98,
                           onTap: () => _showAddEditSheet(item: item),
                           builder: (pressed, overlay) {
-                            final baseBg = isDark ? Colors.white10 : Colors.white.withOpacity(0.96);
+                            final baseBg = isDark
+                                ? Colors.white10
+                                : Colors.white.withOpacity(0.96);
                             return Container(
                               decoration: BoxDecoration(
                                 color: Color.alphaBlend(overlay, baseBg),
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
-                                  color: cs.outlineVariant.withOpacity(isDark ? 0.1 : 0.08),
+                                  color: cs.outlineVariant.withOpacity(
+                                    isDark ? 0.1 : 0.08,
+                                  ),
                                   width: 0.6,
                                 ),
                               ),
@@ -323,19 +334,28 @@ class _InstructionInjectionPageState extends State<InstructionInjectionPage> {
                                   children: [
                                     Expanded(
                                       child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           Row(
                                             children: [
-                                              Icon(Lucide.Layers, size: 18, color: cs.primary),
+                                              Icon(
+                                                Lucide.Layers,
+                                                size: 18,
+                                                color: cs.primary,
+                                              ),
                                               const SizedBox(width: 8),
                                               Expanded(
                                                 child: Text(
                                                   displayTitle,
                                                   maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
                                                 ),
                                               ),
                                             ],
@@ -347,7 +367,10 @@ class _InstructionInjectionPageState extends State<InstructionInjectionPage> {
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               fontSize: 13,
-                                              color: Theme.of(context).colorScheme.onSurface.withOpacity(0.7),
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurface
+                                                  .withOpacity(0.7),
                                             ),
                                           ),
                                         ],
@@ -357,7 +380,10 @@ class _InstructionInjectionPageState extends State<InstructionInjectionPage> {
                                     Icon(
                                       Lucide.ChevronRight,
                                       size: 16,
-                                      color: Theme.of(context).colorScheme.onSurface.withOpacity(0.5),
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurface
+                                          .withOpacity(0.5),
                                     ),
                                   ],
                                 ),
@@ -376,17 +402,17 @@ class _InstructionInjectionPageState extends State<InstructionInjectionPage> {
 }
 
 class _InstructionInjectionEditSheet extends StatefulWidget {
-  const _InstructionInjectionEditSheet({
-    required this.item,
-  });
+  const _InstructionInjectionEditSheet({required this.item});
 
   final InstructionInjection? item;
 
   @override
-  State<_InstructionInjectionEditSheet> createState() => _InstructionInjectionEditSheetState();
+  State<_InstructionInjectionEditSheet> createState() =>
+      _InstructionInjectionEditSheetState();
 }
 
-class _InstructionInjectionEditSheetState extends State<_InstructionInjectionEditSheet> {
+class _InstructionInjectionEditSheetState
+    extends State<_InstructionInjectionEditSheet> {
   late final TextEditingController _titleController;
   late final TextEditingController _promptController;
 
@@ -436,8 +462,13 @@ class _InstructionInjectionEditSheetState extends State<_InstructionInjectionEdi
             const SizedBox(height: 12),
             Center(
               child: Text(
-                widget.item == null ? l10n.instructionInjectionAddTitle : l10n.instructionInjectionEditTitle,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                widget.item == null
+                    ? l10n.instructionInjectionAddTitle
+                    : l10n.instructionInjectionEditTitle,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
             const SizedBox(height: 16),
@@ -524,7 +555,12 @@ class _InstructionInjectionEditSheetState extends State<_InstructionInjectionEdi
 }
 
 class _TactileIconButton extends StatefulWidget {
-  const _TactileIconButton({required this.icon, required this.color, required this.onTap, this.size = 22});
+  const _TactileIconButton({
+    required this.icon,
+    required this.color,
+    required this.onTap,
+    this.size = 22,
+  });
   final IconData icon;
   final Color color;
   final VoidCallback onTap;
@@ -552,14 +588,22 @@ class _TactileIconButtonState extends State<_TactileIconButton> {
       },
       child: Padding(
         padding: const EdgeInsets.all(6),
-        child: Icon(widget.icon, size: widget.size, color: _pressed ? press : base),
+        child: Icon(
+          widget.icon,
+          size: widget.size,
+          color: _pressed ? press : base,
+        ),
       ),
     );
   }
 }
 
 class _TactileCard extends StatefulWidget {
-  const _TactileCard({required this.builder, this.onTap, this.pressedScale = 0.98});
+  const _TactileCard({
+    required this.builder,
+    this.onTap,
+    this.pressedScale = 0.98,
+  });
   final Widget Function(bool pressed, Color overlay) builder;
   final VoidCallback? onTap;
   final double pressedScale;
@@ -579,12 +623,19 @@ class _TactileCardState extends State<_TactileCard> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final overlay = _pressed
-        ? (isDark ? Colors.white.withOpacity(0.06) : Colors.black.withOpacity(0.05))
+        ? (isDark
+              ? Colors.white.withOpacity(0.06)
+              : Colors.black.withOpacity(0.05))
         : Colors.transparent;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: widget.onTap == null ? null : (_) => _set(true),
-      onTapUp: widget.onTap == null ? null : (_) => Future.delayed(const Duration(milliseconds: 120), () => _set(false)),
+      onTapUp: widget.onTap == null
+          ? null
+          : (_) => Future.delayed(
+              const Duration(milliseconds: 120),
+              () => _set(false),
+            ),
       onTapCancel: widget.onTap == null ? null : () => _set(false),
       onTap: widget.onTap == null
           ? null
@@ -624,7 +675,8 @@ class _IosOutlineButtonState extends State<_IosOutlineButton> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => _set(true),
-      onTapUp: (_) => Future.delayed(const Duration(milliseconds: 80), () => _set(false)),
+      onTapUp: (_) =>
+          Future.delayed(const Duration(milliseconds: 80), () => _set(false)),
       onTapCancel: () => _set(false),
       onTap: () {
         Haptics.soft();
@@ -677,7 +729,8 @@ class _IosFilledButtonState extends State<_IosFilledButton> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => _set(true),
-      onTapUp: (_) => Future.delayed(const Duration(milliseconds: 80), () => _set(false)),
+      onTapUp: (_) =>
+          Future.delayed(const Duration(milliseconds: 80), () => _set(false)),
       onTapCancel: () => _set(false),
       onTap: () {
         Haptics.soft();

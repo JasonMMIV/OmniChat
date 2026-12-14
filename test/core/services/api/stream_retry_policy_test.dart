@@ -16,17 +16,11 @@ void main() {
     });
 
     test('attempt=10 with jitter off is capped at 8000 ms', () {
-      expect(
-        StreamRetryConfig.computeBackoffDelayMs(10, jitter: false),
-        8000,
-      );
+      expect(StreamRetryConfig.computeBackoffDelayMs(10, jitter: false), 8000);
     });
 
     test('negative attempt is treated as 0', () {
-      expect(
-        StreamRetryConfig.computeBackoffDelayMs(-5, jitter: false),
-        1000,
-      );
+      expect(StreamRetryConfig.computeBackoffDelayMs(-5, jitter: false), 1000);
     });
 
     test('with jitter the result falls within ±20%', () {

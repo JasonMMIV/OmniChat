@@ -24,10 +24,7 @@ void main() {
     final file = File('${temp.path}/voice.mp3');
     await file.writeAsBytes(const [0xFF, 0xFB, 0x90, 0x00, 0x48, 0x00]);
     expect(
-      await DocumentTextExtractor.extract(
-        path: file.path,
-        mime: 'audio/mpeg',
-      ),
+      await DocumentTextExtractor.extract(path: file.path, mime: 'audio/mpeg'),
       '',
     );
   });

@@ -38,8 +38,7 @@ void main() {
             builder: (context) => Scaffold(
               body: Center(
                 child: TextButton(
-                  onPressed: () =>
-                      showDefaultWorkspaceDirectoryDialog(context),
+                  onPressed: () => showDefaultWorkspaceDirectoryDialog(context),
                   child: const Text('open'),
                 ),
               ),

@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+
 import '../../../../l10n/app_localizations.dart';
 import '../search_service.dart';
 
@@ -11,7 +13,10 @@ class OllamaSearchService extends SearchService<OllamaOptions> {
   @override
   Widget description(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Text(l10n.searchProviderOllamaDescription, style: const TextStyle(fontSize: 12));
+    return Text(
+      l10n.searchProviderOllamaDescription,
+      style: const TextStyle(fontSize: 12),
+    );
   }
 
   @override
@@ -58,4 +63,3 @@ class OllamaSearchService extends SearchService<OllamaOptions> {
     }
   }
 }
-

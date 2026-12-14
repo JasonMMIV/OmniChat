@@ -614,20 +614,13 @@ void main() {
             'data: ${jsonEncode({
               'type': 'content_block_start',
               'index': 0,
-              'content_block': {
-                'type': 'server_tool_use',
-                'id': 'srvtoolu_1',
-                'name': 'web_search',
-              },
+              'content_block': {'type': 'server_tool_use', 'id': 'srvtoolu_1', 'name': 'web_search'},
             })}',
             '',
             'data: ${jsonEncode({
               'type': 'content_block_delta',
               'index': 0,
-              'delta': {
-                'type': 'input_json_delta',
-                'partial_json': '{"query":"x"}',
-              },
+              'delta': {'type': 'input_json_delta', 'partial_json': '{"query":"x"}'},
             })}',
             '',
             'data: ${jsonEncode({'type': 'content_block_stop', 'index': 0})}',
@@ -639,11 +632,7 @@ void main() {
                 'type': 'web_search_tool_result',
                 'tool_use_id': 'srvtoolu_1',
                 'content': [
-                  {
-                    'type': 'web_search_result',
-                    'title': 'T',
-                    'url': 'https://example.com',
-                  },
+                  {'type': 'web_search_result', 'title': 'T', 'url': 'https://example.com'},
                 ],
               },
             })}',
@@ -693,61 +682,64 @@ void main() {
       await fix.stop();
     });
 
-    test('server tool is display-only and never executable by the kernel', () async {
-      final config = ProviderConfig(
-        id: 'claude-test',
-        enabled: true,
-        name: 'claude-test',
-        apiKey: 'test-key',
-        baseUrl: fix.baseUrl,
-        providerType: ProviderKind.claude,
-        models: const ['claude-test'],
-        modelOverrides: const {
-          'claude-test': {
-            'type': 'chat',
-            'input': ['text'],
-            'output': ['text'],
-            'abilities': ['tool'],
+    test(
+      'server tool is display-only and never executable by the kernel',
+      () async {
+        final config = ProviderConfig(
+          id: 'claude-test',
+          enabled: true,
+          name: 'claude-test',
+          apiKey: 'test-key',
+          baseUrl: fix.baseUrl,
+          providerType: ProviderKind.claude,
+          models: const ['claude-test'],
+          modelOverrides: const {
+            'claude-test': {
+              'type': 'chat',
+              'input': ['text'],
+              'output': ['text'],
+              'abilities': ['tool'],
+            },
           },
-        },
-      );
+        );
 
-      final chunks = await ChatApiService.sendMessageStream(
-        config: config,
-        modelId: 'claude-test',
-        messages: const [
-          {'role': 'user', 'content': 'search it'},
-        ],
-        stream: true,
-        requestId: 'server-tool',
-      ).toList();
+        final chunks = await ChatApiService.sendMessageStream(
+          config: config,
+          modelId: 'claude-test',
+          messages: const [
+            {'role': 'user', 'content': 'search it'},
+          ],
+          stream: true,
+          requestId: 'server-tool',
+        ).toList();
 
-      // The transport continued the same turn internally (pause_turn-like
-      // server-tool continuation), so two requests are expected.
-      expect(fix.bodies, hasLength(2));
+        // The transport continued the same turn internally (pause_turn-like
+        // server-tool continuation), so two requests are expected.
+        expect(fix.bodies, hasLength(2));
 
-      final callChunks = chunks
-          .where((c) => (c.toolCalls ?? const []).isNotEmpty)
-          .toList();
-      expect(callChunks, hasLength(1));
-      final call = callChunks.single.toolCalls!.single;
-      expect(call.id, 'srvtoolu_1');
-      expect(call.name, 'search_web');
-      expect(
-        call.execute,
-        isFalse,
-        reason: 'server tools already ran inside the provider turn',
-      );
+        final callChunks = chunks
+            .where((c) => (c.toolCalls ?? const []).isNotEmpty)
+            .toList();
+        expect(callChunks, hasLength(1));
+        final call = callChunks.single.toolCalls!.single;
+        expect(call.id, 'srvtoolu_1');
+        expect(call.name, 'search_web');
+        expect(
+          call.execute,
+          isFalse,
+          reason: 'server tools already ran inside the provider turn',
+        );
 
-      // The server result is surfaced for the UI under the same id.
-      final resultChunks = chunks
-          .where((c) => (c.toolResults ?? const []).isNotEmpty)
-          .toList();
-      expect(resultChunks, isNotEmpty);
-      expect(resultChunks.single.toolResults!.single.id, 'srvtoolu_1');
+        // The server result is surfaced for the UI under the same id.
+        final resultChunks = chunks
+            .where((c) => (c.toolResults ?? const []).isNotEmpty)
+            .toList();
+        expect(resultChunks, isNotEmpty);
+        expect(resultChunks.single.toolResults!.single.id, 'srvtoolu_1');
 
-      expect(chunks.map((c) => c.content).join(), contains('Done.'));
-      expect(chunks.last.isDone, isTrue);
-    });
+        expect(chunks.map((c) => c.content).join(), contains('Done.'));
+        expect(chunks.last.isDone, isTrue);
+      },
+    );
   });
 }

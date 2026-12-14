@@ -18,21 +18,18 @@ final _cfg = ProviderConfig(
   providerType: ProviderKind.openai,
 );
 
-http.Response _ok([
-  Map<String, dynamic>? usage,
-]) =>
-    http.Response(
-      jsonEncode({
-        'choices': [
-          {
-            'message': {'content': 'ok'},
-          },
-        ],
-        if (usage != null) 'usage': usage,
-      }),
-      200,
-      headers: {'content-type': 'application/json'},
-    );
+http.Response _ok([Map<String, dynamic>? usage]) => http.Response(
+  jsonEncode({
+    'choices': [
+      {
+        'message': {'content': 'ok'},
+      },
+    ],
+    if (usage != null) 'usage': usage,
+  }),
+  200,
+  headers: {'content-type': 'application/json'},
+);
 
 http.Response _reject(String body) => http.Response(body, 400);
 
@@ -52,8 +49,10 @@ void main() {
           return _ok();
         case 'xhigh':
         case 'max':
-          return _reject('{"error":{"message":"reasoning_effort is not '
-              'supported by this model"}}');
+          return _reject(
+            '{"error":{"message":"reasoning_effort is not '
+            'supported by this model"}}',
+          );
         default:
           return _ok();
       }
@@ -81,8 +80,7 @@ void main() {
     expect(requests.first.containsKey('reasoning_effort'), isFalse);
   });
 
-  test('probe reports reasoning_tokens signal when usage exposes it',
-      () async {
+  test('probe reports reasoning_tokens signal when usage exposes it', () async {
     final client = MockClient((req) async {
       final body = jsonDecode(req.body) as Map<String, dynamic>;
       final effort = body['reasoning_effort'] as String?;
@@ -129,46 +127,48 @@ void main() {
     expect(summary.toOverrideMap(), isNull);
   });
 
-  test('probe retried without the token cap when the validator names it',
-      () async {
-    final requests = <Map<String, dynamic>>[];
-    final client = MockClient((req) async {
-      final body = jsonDecode(req.body) as Map<String, dynamic>;
-      requests.add(body);
-      if (body.containsKey('max_tokens')) {
-        return _reject('{"error":{"message":"max_tokens is not supported, '
-            'use max_completion_tokens"}}');
-      }
-      return _ok();
-    });
+  test(
+    'probe retried without the token cap when the validator names it',
+    () async {
+      final requests = <Map<String, dynamic>>[];
+      final client = MockClient((req) async {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        requests.add(body);
+        if (body.containsKey('max_tokens')) {
+          return _reject(
+            '{"error":{"message":"max_tokens is not supported, '
+            'use max_completion_tokens"}}',
+          );
+        }
+        return _ok();
+      });
 
-    final summary = await ProviderManager.probeReasoning(
-      _cfg,
-      'brand-new-model',
-      client: client,
-      efforts: ['low'],
-    );
-
-    expect(summary.baselineOk, isTrue);
-    expect(summary.supported, ['low']);
-    // Baseline renegotiated the cap key, so the ladder request used it.
-    expect(requests.last['max_completion_tokens'], 16);
-    expect(requests.last.containsKey('max_tokens'), isFalse);
-  });
-
-  test('probe fails fast with ReasoningProbeException on baseline failure',
-      () async {
-    final client = MockClient((req) async => http.Response('denied', 401));
-
-    await expectLater(
-      ProviderManager.probeReasoning(
+      final summary = await ProviderManager.probeReasoning(
         _cfg,
         'brand-new-model',
         client: client,
-      ),
-      throwsA(isA<ReasoningProbeException>()),
-    );
-  });
+        efforts: ['low'],
+      );
+
+      expect(summary.baselineOk, isTrue);
+      expect(summary.supported, ['low']);
+      // Baseline renegotiated the cap key, so the ladder request used it.
+      expect(requests.last['max_completion_tokens'], 16);
+      expect(requests.last.containsKey('max_tokens'), isFalse);
+    },
+  );
+
+  test(
+    'probe fails fast with ReasoningProbeException on baseline failure',
+    () async {
+      final client = MockClient((req) async => http.Response('denied', 401));
+
+      await expectLater(
+        ProviderManager.probeReasoning(_cfg, 'brand-new-model', client: client),
+        throwsA(isA<ReasoningProbeException>()),
+      );
+    },
+  );
 
   test('probe rejects non-OpenAI transports', () async {
     final claudeCfg = ProviderConfig(

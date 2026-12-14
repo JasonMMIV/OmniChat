@@ -945,10 +945,7 @@ class _SttEditSheetState extends State<_SttEditSheet> {
                             alignment: Alignment.centerLeft,
                             child: Text(
                               l10n.sttServicesRealtimeUnsupported,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: cs.error,
-                              ),
+                              style: TextStyle(fontSize: 12, color: cs.error),
                             ),
                           ),
                         ),
@@ -1263,9 +1260,8 @@ Widget _sheetSelectRow(
             }
           },
     builder: (pressed) {
-      final baseColor = Theme.of(
-        context,
-      ).colorScheme.onSurface.withOpacity(0.9);
+      final baseColor = Theme.of(context).colorScheme.onSurface
+          .withOpacity(0.9);
       return _AnimatedPressColor(
         pressed: pressed,
         base: baseColor,
@@ -1283,9 +1279,8 @@ Widget _sheetSelectRow(
                     value,
                     style: TextStyle(
                       fontSize: 13,
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withOpacity(0.6),
+                      color: Theme.of(context).colorScheme.onSurface
+                          .withOpacity(0.6),
                     ),
                   ),
                 ),

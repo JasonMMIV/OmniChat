@@ -24,7 +24,11 @@ Future<SettingsProvider> _loadedProvider() async {
   return sp;
 }
 
-Future<void> _pumpMd(WidgetTester tester, SettingsProvider sp, String text) async {
+Future<void> _pumpMd(
+  WidgetTester tester,
+  SettingsProvider sp,
+  String text,
+) async {
   await tester.pumpWidget(
     ChangeNotifierProvider.value(
       value: sp,
@@ -122,18 +126,25 @@ void main() {
   });
 
   group('MarkdownWithCodeHighlight rendering', () {
-    testWidgets(r'inline code renders $ literally, prose math does not leak',
-        (tester) async {
+    testWidgets(r'inline code renders $ literally, prose math does not leak', (
+      tester,
+    ) async {
       final sp = await _loadedProvider();
       await _pumpMd(tester, sp, r'run `a $b$ c` and $x^2$');
 
       // Inline code content is restored exactly (mask -> unmask at render).
-      expect(find.textContaining(r'a $b$ c', findRichText: true), findsOneWidget);
+      expect(
+        find.textContaining(r'a $b$ c', findRichText: true),
+        findsOneWidget,
+      );
       // The converted prose math must not leak raw \(...\) text.
       expect(find.textContaining(r'\(x^2\)', findRichText: true), findsNothing);
       // No mask placeholder may leak into the UI.
       expect(
-        find.textContaining(MarkdownWithCodeHighlight.codeDollarMask, findRichText: true),
+        find.textContaining(
+          MarkdownWithCodeHighlight.codeDollarMask,
+          findRichText: true,
+        ),
         findsNothing,
       );
     });
@@ -142,19 +153,29 @@ void main() {
       final sp = await _loadedProvider();
       await _pumpMd(tester, sp, '```\n\$x\$ = 5\n```');
 
-      expect(find.textContaining(r'$x$ = 5', findRichText: true), findsOneWidget);
+      expect(
+        find.textContaining(r'$x$ = 5', findRichText: true),
+        findsOneWidget,
+      );
       expect(find.textContaining(r'\(x\)', findRichText: true), findsNothing);
     });
 
-    testWidgets(r'inline code renders $ literally when math is disabled',
-        (tester) async {
+    testWidgets(r'inline code renders $ literally when math is disabled', (
+      tester,
+    ) async {
       final sp = await _loadedProvider();
       await sp.setEnableMathRendering(false);
       await _pumpMd(tester, sp, r'keep `$PATH$` literally');
 
-      expect(find.textContaining(r'$PATH$', findRichText: true), findsOneWidget);
       expect(
-        find.textContaining(MarkdownWithCodeHighlight.codeDollarMask, findRichText: true),
+        find.textContaining(r'$PATH$', findRichText: true),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          MarkdownWithCodeHighlight.codeDollarMask,
+          findRichText: true,
+        ),
         findsNothing,
       );
     });

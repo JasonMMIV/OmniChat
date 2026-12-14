@@ -25,10 +25,14 @@ import '../agent/compaction/context_trim.dart';
 final List<RegExp> contextOverflowPatterns = <RegExp>[
   RegExp(r'context_length_exceeded', caseSensitive: false),
   RegExp(r'maximum context length', caseSensitive: false),
-  RegExp(r'prompt is too long|input is too long|too many (input )?tokens',
-      caseSensitive: false),
-  RegExp(r'reduce[^\n]*the length|exceeds (the )?(context|maximum)',
-      caseSensitive: false),
+  RegExp(
+    r'prompt is too long|input is too long|too many (input )?tokens',
+    caseSensitive: false,
+  ),
+  RegExp(
+    r'reduce[^\n]*the length|exceeds (the )?(context|maximum)',
+    caseSensitive: false,
+  ),
 ];
 
 bool isContextOverflowMessage(String text) {
@@ -143,10 +147,12 @@ int? parseLearnedContextWindow(String message, int requestLocalTokenEstimate) {
 
   // Prefer the smaller plausible side per the "X > Y maximum" phrasing.
   final plausible = candidates
-      .where((v) =>
-          v >= learnedWindowMinTokens &&
-          v < learnedWindowMaxTokens &&
-          v <= requestLocalTokenEstimate * learnedWindowEstimateTolerance)
+      .where(
+        (v) =>
+            v >= learnedWindowMinTokens &&
+            v < learnedWindowMaxTokens &&
+            v <= requestLocalTokenEstimate * learnedWindowEstimateTolerance,
+      )
       .toList();
   if (plausible.isEmpty) return null;
   return plausible.reduce((a, b) => a < b ? a : b);
@@ -216,8 +222,9 @@ ContextOverflowTrimPlan? planContextOverflowTrim({
   }
 
   final reserve = reserveTokens(windowTokens, null);
-  final target =
-      minTrimTargetTokens > windowTokens - reserve ? minTrimTargetTokens : windowTokens - reserve;
+  final target = minTrimTargetTokens > windowTokens - reserve
+      ? minTrimTargetTokens
+      : windowTokens - reserve;
 
   final trimmed = trimMessagesToFitTokenLimit(messages, target);
   if (trimmed == null) return null;

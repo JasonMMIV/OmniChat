@@ -42,17 +42,11 @@ void main() {
         kPartStatusCompleted,
       );
       expect(
-        deriveLegacyToolPartStatus(
-          approvalState: kApprovalAuto,
-          content: null,
-        ),
+        deriveLegacyToolPartStatus(approvalState: kApprovalAuto, content: null),
         kPartStatusInterrupted,
       );
       expect(
-        deriveLegacyToolPartStatus(
-          approvalState: kApprovalAuto,
-          content: '',
-        ),
+        deriveLegacyToolPartStatus(approvalState: kApprovalAuto, content: ''),
         kPartStatusCompleted,
       );
     });
@@ -134,8 +128,7 @@ void main() {
       expect(draft.status, kPartStatusCompleted);
       expect(draft.approvalState, kApprovalAuto);
 
-      final metadata =
-          jsonDecode(draft.metadataJson!) as Map<String, dynamic>;
+      final metadata = jsonDecode(draft.metadataJson!) as Map<String, dynamic>;
       expect(metadata['webFetchSource'], 'Local');
       expect(metadata['customFutureKey'], {'nested': true});
       // Column-backed keys are never duplicated.

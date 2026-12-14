@@ -101,7 +101,10 @@ void main() {
       // judged parallel-safe (kernel uses this verdict).
       expect(resolved.readOnlyEffective, isFalse);
       expect(resolved.profile!.permits('chrome_devtools__click'), isTrue);
-      expect(resolved.profile!.permits('chrome_devtools__take_snapshot'), isTrue);
+      expect(
+        resolved.profile!.permits('chrome_devtools__take_snapshot'),
+        isTrue,
+      );
       expect(resolved.profile!.permits('file_write'), isFalse);
       expect(resolved.profile!.permits('web_fetch'), isFalse);
       expect(resolved.contextMode, SubagentContextMode.none);
@@ -140,9 +143,8 @@ void main() {
     });
 
     test('a user-added read-only tool is kept beside the scoped family', () {
-      final profile = SubagentProfiles.builtIn(
-        'browser_use',
-      ).copyWith(allowedTools: <String>{'file_read'});
+      final profile = SubagentProfiles.builtIn('browser_use')
+          .copyWith(allowedTools: <String>{'file_read'});
       final resolved = _resolve(
         args: <String, dynamic>{'task': 'verify', 'agent': 'browser_use'},
         profile: profile,

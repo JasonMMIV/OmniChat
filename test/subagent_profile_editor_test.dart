@@ -531,7 +531,10 @@ void main() {
       await _pumpPage(tester, settings);
 
       expect(find.textContaining('general · All tools'), findsOneWidget);
-      expect(find.textContaining('explore · Read-only · 7 tools'), findsOneWidget);
+      expect(
+        find.textContaining('explore · Read-only · 7 tools'),
+        findsOneWidget,
+      );
       expect(
         find.textContaining('pure_auditor · Read-only · No tools'),
         findsOneWidget,

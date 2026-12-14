@@ -148,42 +148,45 @@ void main() {
     },
   );
 
-  test('normalizes Kimi K2.5 thinking body and strips sampling params', () async {
-    final enabledBody = await _captureRequest(
-      config: ProviderConfig(
-        id: 'OpenAI',
-        enabled: true,
-        name: 'OpenAI',
-        apiKey: '',
-        baseUrl: '',
-        providerType: ProviderKind.openai,
-      ),
-      modelId: 'moonshotai/kimi-k2.5',
-      thinkingBudget: ReasoningBudget.medium,
-    );
-    final offBody = await _captureRequest(
-      config: ProviderConfig(
-        id: 'OpenAI',
-        enabled: true,
-        name: 'OpenAI',
-        apiKey: '',
-        baseUrl: '',
-        providerType: ProviderKind.openai,
-      ),
-      modelId: 'moonshotai/kimi-k2.5',
-      thinkingBudget: ReasoningBudget.off,
-    );
+  test(
+    'normalizes Kimi K2.5 thinking body and strips sampling params',
+    () async {
+      final enabledBody = await _captureRequest(
+        config: ProviderConfig(
+          id: 'OpenAI',
+          enabled: true,
+          name: 'OpenAI',
+          apiKey: '',
+          baseUrl: '',
+          providerType: ProviderKind.openai,
+        ),
+        modelId: 'moonshotai/kimi-k2.5',
+        thinkingBudget: ReasoningBudget.medium,
+      );
+      final offBody = await _captureRequest(
+        config: ProviderConfig(
+          id: 'OpenAI',
+          enabled: true,
+          name: 'OpenAI',
+          apiKey: '',
+          baseUrl: '',
+          providerType: ProviderKind.openai,
+        ),
+        modelId: 'moonshotai/kimi-k2.5',
+        thinkingBudget: ReasoningBudget.off,
+      );
 
-    expect(enabledBody['thinking'], {'type': 'enabled'});
-    expect(offBody['thinking'], {'type': 'disabled'});
-    expect(enabledBody.containsKey('reasoning_effort'), isFalse);
-    expect(offBody.containsKey('reasoning_effort'), isFalse);
-    expect(enabledBody.containsKey('temperature'), isFalse);
-    expect(enabledBody.containsKey('top_p'), isFalse);
-    expect(enabledBody.containsKey('n'), isFalse);
-    expect(enabledBody.containsKey('presence_penalty'), isFalse);
-    expect(enabledBody.containsKey('frequency_penalty'), isFalse);
-  });
+      expect(enabledBody['thinking'], {'type': 'enabled'});
+      expect(offBody['thinking'], {'type': 'disabled'});
+      expect(enabledBody.containsKey('reasoning_effort'), isFalse);
+      expect(offBody.containsKey('reasoning_effort'), isFalse);
+      expect(enabledBody.containsKey('temperature'), isFalse);
+      expect(enabledBody.containsKey('top_p'), isFalse);
+      expect(enabledBody.containsKey('n'), isFalse);
+      expect(enabledBody.containsKey('presence_penalty'), isFalse);
+      expect(enabledBody.containsKey('frequency_penalty'), isFalse);
+    },
+  );
 
   test('maps DeepSeek thinking mode and effort for chat completions', () async {
     final enabledBody = await _captureRequest(
@@ -331,44 +334,47 @@ void main() {
     expect(proBody['temperature'], 0.3);
   });
 
-  test('normalizes Kimi K2.7 thinking body and strips sampling params', () async {
-    final enabledBody = await _captureRequest(
-      config: ProviderConfig(
-        id: 'OpenAI',
-        enabled: true,
-        name: 'OpenAI',
-        apiKey: '',
-        baseUrl: '',
-        providerType: ProviderKind.openai,
-      ),
-      modelId: 'moonshotai/kimi-k2.7',
-      thinkingBudget: ReasoningBudget.medium,
-    );
-    final offBody = await _captureRequest(
-      config: ProviderConfig(
-        id: 'OpenAI',
-        enabled: true,
-        name: 'OpenAI',
-        apiKey: '',
-        baseUrl: '',
-        providerType: ProviderKind.openai,
-      ),
-      modelId: 'moonshotai/kimi-k2.7',
-      thinkingBudget: ReasoningBudget.off,
-    );
+  test(
+    'normalizes Kimi K2.7 thinking body and strips sampling params',
+    () async {
+      final enabledBody = await _captureRequest(
+        config: ProviderConfig(
+          id: 'OpenAI',
+          enabled: true,
+          name: 'OpenAI',
+          apiKey: '',
+          baseUrl: '',
+          providerType: ProviderKind.openai,
+        ),
+        modelId: 'moonshotai/kimi-k2.7',
+        thinkingBudget: ReasoningBudget.medium,
+      );
+      final offBody = await _captureRequest(
+        config: ProviderConfig(
+          id: 'OpenAI',
+          enabled: true,
+          name: 'OpenAI',
+          apiKey: '',
+          baseUrl: '',
+          providerType: ProviderKind.openai,
+        ),
+        modelId: 'moonshotai/kimi-k2.7',
+        thinkingBudget: ReasoningBudget.off,
+      );
 
-    expect(enabledBody['thinking'], {'type': 'enabled'});
-    expect(offBody['thinking'], {'type': 'disabled'});
-    expect(enabledBody.containsKey('reasoning_effort'), isFalse);
-    expect(offBody.containsKey('reasoning_effort'), isFalse);
-    expect(enabledBody.containsKey('temperature'), isFalse);
-    expect(enabledBody.containsKey('top_p'), isFalse);
-    expect(enabledBody.containsKey('n'), isFalse);
-    expect(enabledBody.containsKey('presence_penalty'), isFalse);
-    expect(enabledBody.containsKey('frequency_penalty'), isFalse);
-    expect(offBody.containsKey('temperature'), isFalse);
-    expect(offBody.containsKey('top_p'), isFalse);
-  });
+      expect(enabledBody['thinking'], {'type': 'enabled'});
+      expect(offBody['thinking'], {'type': 'disabled'});
+      expect(enabledBody.containsKey('reasoning_effort'), isFalse);
+      expect(offBody.containsKey('reasoning_effort'), isFalse);
+      expect(enabledBody.containsKey('temperature'), isFalse);
+      expect(enabledBody.containsKey('top_p'), isFalse);
+      expect(enabledBody.containsKey('n'), isFalse);
+      expect(enabledBody.containsKey('presence_penalty'), isFalse);
+      expect(enabledBody.containsKey('frequency_penalty'), isFalse);
+      expect(offBody.containsKey('temperature'), isFalse);
+      expect(offBody.containsKey('top_p'), isFalse);
+    },
+  );
 
   test('normalizes GLM 5.x and Zhipu-like provider thinking knob', () async {
     final glmBody = await _captureRequest(
@@ -490,47 +496,50 @@ void main() {
     expect(offBody['temperature'], 0.3);
   });
 
-  test('Muse Spark 1.3 always reasons: off becomes minimal, max clamps to xhigh', () async {
-    final mediumBody = await _captureRequest(
-      config: ProviderConfig(
-        id: 'MetaModelApi',
-        enabled: true,
-        name: 'MetaModelApi',
-        apiKey: '',
-        baseUrl: 'https://api.meta.ai/v1',
-        providerType: ProviderKind.openai,
-      ),
-      modelId: 'muse-spark-1.3',
-      thinkingBudget: ReasoningBudget.medium,
-    );
-    final maxBody = await _captureRequest(
-      config: ProviderConfig(
-        id: 'MetaModelApi',
-        enabled: true,
-        name: 'MetaModelApi',
-        apiKey: '',
-        baseUrl: 'https://api.meta.ai/v1',
-        providerType: ProviderKind.openai,
-      ),
-      modelId: 'muse-spark-1.3',
-      thinkingBudget: ReasoningBudget.max,
-    );
-    final offBody = await _captureRequest(
-      config: ProviderConfig(
-        id: 'MetaModelApi',
-        enabled: true,
-        name: 'MetaModelApi',
-        apiKey: '',
-        baseUrl: 'https://api.meta.ai/v1',
-        providerType: ProviderKind.openai,
-      ),
-      modelId: 'muse-spark-1.3',
-      thinkingBudget: ReasoningBudget.off,
-    );
+  test(
+    'Muse Spark 1.3 always reasons: off becomes minimal, max clamps to xhigh',
+    () async {
+      final mediumBody = await _captureRequest(
+        config: ProviderConfig(
+          id: 'MetaModelApi',
+          enabled: true,
+          name: 'MetaModelApi',
+          apiKey: '',
+          baseUrl: 'https://api.meta.ai/v1',
+          providerType: ProviderKind.openai,
+        ),
+        modelId: 'muse-spark-1.3',
+        thinkingBudget: ReasoningBudget.medium,
+      );
+      final maxBody = await _captureRequest(
+        config: ProviderConfig(
+          id: 'MetaModelApi',
+          enabled: true,
+          name: 'MetaModelApi',
+          apiKey: '',
+          baseUrl: 'https://api.meta.ai/v1',
+          providerType: ProviderKind.openai,
+        ),
+        modelId: 'muse-spark-1.3',
+        thinkingBudget: ReasoningBudget.max,
+      );
+      final offBody = await _captureRequest(
+        config: ProviderConfig(
+          id: 'MetaModelApi',
+          enabled: true,
+          name: 'MetaModelApi',
+          apiKey: '',
+          baseUrl: 'https://api.meta.ai/v1',
+          providerType: ProviderKind.openai,
+        ),
+        modelId: 'muse-spark-1.3',
+        thinkingBudget: ReasoningBudget.off,
+      );
 
-    expect(mediumBody['reasoning_effort'], 'medium');
-    // The API rejects effort 'none' (always reasons) and has no 'max' yet.
-    expect(maxBody['reasoning_effort'], 'xhigh');
-    expect(offBody['reasoning_effort'], 'minimal');
-  });
+      expect(mediumBody['reasoning_effort'], 'medium');
+      // The API rejects effort 'none' (always reasons) and has no 'max' yet.
+      expect(maxBody['reasoning_effort'], 'xhigh');
+      expect(offBody['reasoning_effort'], 'minimal');
+    },
+  );
 }

@@ -13,13 +13,8 @@ void main() {
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: MediaQuery(
-        data: MediaQueryData(
-          size: screenSize,
-          textScaler: textScaler,
-        ),
-        child: const Scaffold(
-          body: CompressContextOptionsDialog(),
-        ),
+        data: MediaQueryData(size: screenSize, textScaler: textScaler),
+        child: const Scaffold(body: CompressContextOptionsDialog()),
       ),
     );
   }

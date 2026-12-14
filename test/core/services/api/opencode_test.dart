@@ -126,7 +126,10 @@ void main() {
 
     test('leaves bare ids and unrelated slashes intact', () {
       expect(normalizeOpenCodeModelId('glm-5.3'), 'glm-5.3');
-      expect(normalizeOpenCodeModelId('anthropic/claude-sonnet-5'), 'anthropic/claude-sonnet-5');
+      expect(
+        normalizeOpenCodeModelId('anthropic/claude-sonnet-5'),
+        'anthropic/claude-sonnet-5',
+      );
     });
   });
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../icons/lucide_adapter.dart';
 import '../../../l10n/app_localizations.dart';
 
@@ -19,26 +20,14 @@ class ChatInputButtonSpec {
 }
 
 const List<ChatInputButtonSpec> chatInputButtonCatalog = [
-  ChatInputButtonSpec(
-    id: 'model',
-    icon: Lucide.Boxes,
-    label: _modelLabel,
-  ),
+  ChatInputButtonSpec(id: 'model', icon: Lucide.Boxes, label: _modelLabel),
   ChatInputButtonSpec(
     id: 'imageRatio',
     icon: Lucide.Ratio,
     label: _imageRatioLabel,
   ),
-  ChatInputButtonSpec(
-    id: 'search',
-    icon: Lucide.Globe,
-    label: _searchLabel,
-  ),
-  ChatInputButtonSpec(
-    id: 'addons',
-    icon: Lucide.Shapes,
-    label: _addonsLabel,
-  ),
+  ChatInputButtonSpec(id: 'search', icon: Lucide.Globe, label: _searchLabel),
+  ChatInputButtonSpec(id: 'addons', icon: Lucide.Shapes, label: _addonsLabel),
   ChatInputButtonSpec(
     id: 'quickPhrase',
     icon: Lucide.Zap,
@@ -49,16 +38,8 @@ const List<ChatInputButtonSpec> chatInputButtonCatalog = [
     icon: Lucide.Mic,
     label: _dictationLabel,
   ),
-  ChatInputButtonSpec(
-    id: 'camera',
-    icon: Lucide.Camera,
-    label: _cameraLabel,
-  ),
-  ChatInputButtonSpec(
-    id: 'photos',
-    icon: Lucide.Image,
-    label: _photosLabel,
-  ),
+  ChatInputButtonSpec(id: 'camera', icon: Lucide.Camera, label: _cameraLabel),
+  ChatInputButtonSpec(id: 'photos', icon: Lucide.Image, label: _photosLabel),
   ChatInputButtonSpec(
     id: 'upload',
     icon: Lucide.Paperclip,
@@ -69,11 +50,7 @@ const List<ChatInputButtonSpec> chatInputButtonCatalog = [
     icon: Lucide.Brain,
     label: _reasoningLabel,
   ),
-  ChatInputButtonSpec(
-    id: 'aiTeam',
-    icon: Lucide.Users,
-    label: _aiTeamLabel,
-  ),
+  ChatInputButtonSpec(id: 'aiTeam', icon: Lucide.Users, label: _aiTeamLabel),
   ChatInputButtonSpec(
     id: 'instruction',
     icon: Lucide.Layers,
@@ -94,11 +71,7 @@ const List<ChatInputButtonSpec> chatInputButtonCatalog = [
     icon: Lucide.workflow,
     label: _contextLabel,
   ),
-  ChatInputButtonSpec(
-    id: 'ocr',
-    icon: Lucide.Eye,
-    label: _ocrLabel,
-  ),
+  ChatInputButtonSpec(id: 'ocr', icon: Lucide.Eye, label: _ocrLabel),
 ];
 
 /// Default order matches the original fixed layout of the input bar.
@@ -143,10 +116,11 @@ List<String> chatInputButtonEffectiveOrder(List<String> order) {
   return result;
 }
 
-String _modelLabel(AppLocalizations l10n) => l10n.chatInputBarSelectModelTooltip;
-String _searchLabel(AppLocalizations l10n) => l10n.chatInputBarOnlineSearchTooltip;
-String _addonsLabel(AppLocalizations l10n) =>
-    l10n.chatInputBarAddonsTooltip;
+String _modelLabel(AppLocalizations l10n) =>
+    l10n.chatInputBarSelectModelTooltip;
+String _searchLabel(AppLocalizations l10n) =>
+    l10n.chatInputBarOnlineSearchTooltip;
+String _addonsLabel(AppLocalizations l10n) => l10n.chatInputBarAddonsTooltip;
 String _quickPhraseLabel(AppLocalizations l10n) =>
     l10n.chatInputBarQuickPhraseTooltip;
 String _dictationLabel(AppLocalizations l10n) =>

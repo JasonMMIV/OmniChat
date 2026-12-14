@@ -101,7 +101,8 @@ void main() {
 
     final result = await FileToolService.execute('file_patch', {
       'path': 'patch.txt',
-      'patch': '--- a/patch.txt\n'
+      'patch':
+          '--- a/patch.txt\n'
           '+++ b/patch.txt\n'
           '@@ -1,3 +1,3 @@\n'
           ' one\n'

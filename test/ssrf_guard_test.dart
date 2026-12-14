@@ -68,14 +68,8 @@ void main() {
     }
 
     test('blocks IPv4-mapped loopback', () {
-      expect(
-        SsrfGuard.isBlocked(InternetAddress('::ffff:127.0.0.1')),
-        isTrue,
-      );
-      expect(
-        SsrfGuard.isBlocked(InternetAddress('::ffff:10.0.0.1')),
-        isTrue,
-      );
+      expect(SsrfGuard.isBlocked(InternetAddress('::ffff:127.0.0.1')), isTrue);
+      expect(SsrfGuard.isBlocked(InternetAddress('::ffff:10.0.0.1')), isTrue);
     });
 
     test('allows a public IPv6 address', () {
@@ -127,15 +121,10 @@ void main() {
     test('allows a public hostname', () async {
       final guard = SsrfGuard(
         lookup: _lookup({
-          'public.example': <InternetAddress>[
-            InternetAddress('93.184.216.34'),
-          ],
+          'public.example': <InternetAddress>[InternetAddress('93.184.216.34')],
         }),
       );
-      expect(
-        await guard.check(Uri.parse('https://public.example/a')),
-        isNull,
-      );
+      expect(await guard.check(Uri.parse('https://public.example/a')), isNull);
     });
 
     test('literal loopback is refused without a lookup', () async {
@@ -165,14 +154,8 @@ void main() {
 
     test('allowPrivateHosts disables every check', () async {
       final guard = SsrfGuard(allowPrivateHosts: true);
-      expect(
-        await guard.check(Uri.parse('http://127.0.0.1:8080/')),
-        isNull,
-      );
-      expect(
-        await guard.check(Uri.parse('http://192.168.1.1/')),
-        isNull,
-      );
+      expect(await guard.check(Uri.parse('http://127.0.0.1:8080/')), isNull);
+      expect(await guard.check(Uri.parse('http://192.168.1.1/')), isNull);
     });
   });
 }

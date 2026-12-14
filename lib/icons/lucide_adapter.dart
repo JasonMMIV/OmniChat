@@ -104,6 +104,7 @@ class Lucide {
   static const IconData Hash = lucide.LucideIcons.hash;
   static const IconData Link = lucide.LucideIcons.link;
   static const IconData Eraser = lucide.LucideIcons.eraser;
+
   /// 隔離上下文：boundary marker，與訊息列表中的上下文分隔線同一個意象。
   static const IconData SeparatorHorizontal =
       lucide.LucideIcons.separatorHorizontal;

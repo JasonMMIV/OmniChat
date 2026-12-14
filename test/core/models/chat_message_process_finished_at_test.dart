@@ -59,13 +59,16 @@ void main() {
       expect(ChatMessage.fromJson(base.toJson()).processStartedAt, isNull);
     });
 
-    test('a tool-only turn round-trips a start with no reasoning timestamps', () {
-      final stamp = DateTime.utc(2026, 10, 5, 8, 59, 30);
-      final message = base.copyWith(processStartedAt: stamp);
-      final restored = ChatMessage.fromJson(message.toJson());
-      expect(restored.processStartedAt, stamp);
-      expect(restored.reasoningStartAt, isNull);
-      expect(restored.reasoningText, isNull);
-    });
+    test(
+      'a tool-only turn round-trips a start with no reasoning timestamps',
+      () {
+        final stamp = DateTime.utc(2026, 10, 5, 8, 59, 30);
+        final message = base.copyWith(processStartedAt: stamp);
+        final restored = ChatMessage.fromJson(message.toJson());
+        expect(restored.processStartedAt, stamp);
+        expect(restored.reasoningStartAt, isNull);
+        expect(restored.reasoningText, isNull);
+      },
+    );
   });
 }

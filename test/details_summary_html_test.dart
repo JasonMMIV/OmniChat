@@ -23,7 +23,11 @@ Future<SettingsProvider> _loadedProvider() async {
   return sp;
 }
 
-Future<void> _pumpMd(WidgetTester tester, SettingsProvider sp, String text) async {
+Future<void> _pumpMd(
+  WidgetTester tester,
+  SettingsProvider sp,
+  String text,
+) async {
   await tester.pumpWidget(
     ChangeNotifierProvider.value(
       value: sp,
@@ -38,10 +42,10 @@ Future<void> _pumpMd(WidgetTester tester, SettingsProvider sp, String text) asyn
 }
 
 String _pre(String input) => MarkdownWithCodeHighlight.preprocessFences(
-      input,
-      enableMath: true,
-      enableDollarLatex: true,
-    );
+  input,
+  enableMath: true,
+  enableDollarLatex: true,
+);
 
 void main() {
   setUp(() {
@@ -51,7 +55,8 @@ void main() {
 
   group('preprocessFences masks <details>/<summary> inside fenced code', () {
     test('fenced tag starts are masked; prose details stays intact', () {
-      const input = '```html\n'
+      const input =
+          '```html\n'
           '<details>\n'
           '<summary>x</summary>\n'
           '</details>\n'
@@ -64,9 +69,7 @@ void main() {
       // Fenced starts masked (mask + tag name without the leading '<').
       expect(
         out,
-        contains(
-          '${MarkdownWithCodeHighlight.fencedHtmlTagStartMask}details',
-        ),
+        contains('${MarkdownWithCodeHighlight.fencedHtmlTagStartMask}details'),
       );
       // Prose details block is untouched.
       expect(out, contains('<details>\n<summary>prose</summary>'));
@@ -79,13 +82,17 @@ void main() {
       const input = '```html\n<div>hi</div>\n```';
       final out = _pre(input);
       expect(out, contains('<div>hi</div>'));
-      expect(out, isNot(contains(MarkdownWithCodeHighlight.fencedHtmlTagStartMask)));
+      expect(
+        out,
+        isNot(contains(MarkdownWithCodeHighlight.fencedHtmlTagStartMask)),
+      );
     });
   });
 
   group('MarkdownWithCodeHighlight details/summary + anchors', () {
-    testWidgets('<details> renders collapsible, collapsed by default',
-        (tester) async {
+    testWidgets('<details> renders collapsible, collapsed by default', (
+      tester,
+    ) async {
       final sp = await _loadedProvider();
       await _pumpMd(
         tester,
@@ -129,8 +136,9 @@ void main() {
       expect(find.textContaining('inner body'), findsOneWidget);
     });
 
-    testWidgets('fenced code containing <details> stays literal code',
-        (tester) async {
+    testWidgets('fenced code containing <details> stays literal code', (
+      tester,
+    ) async {
       final sp = await _loadedProvider();
       await _pumpMd(
         tester,
@@ -153,7 +161,10 @@ void main() {
         sp,
         'See <a href="https://example.com">example</a> now',
       );
-      expect(find.textContaining('example', findRichText: true), findsOneWidget);
+      expect(
+        find.textContaining('example', findRichText: true),
+        findsOneWidget,
+      );
     });
   });
 }

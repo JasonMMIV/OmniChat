@@ -16,9 +16,8 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
         home: Builder(
@@ -54,7 +53,9 @@ void main() {
     expect(labelTextWidth(tester), greaterThan(95));
   });
 
-  testWidgets('menu width follows the system text scale (133%)', (tester) async {
+  testWidgets('menu width follows the system text scale (133%)', (
+    tester,
+  ) async {
     await openMenu(tester, 1.33);
     expect(find.text(label), findsOneWidget);
     // One line at 133% needs roughly 135px; the old estimate capped the menu

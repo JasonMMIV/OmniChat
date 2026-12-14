@@ -57,13 +57,16 @@ void main() {
     final info = ModelRegistry.infer(
       ModelInfo(id: 'gemini-4-pro', displayName: 'gemini-4-pro'),
     );
-    expect(info.input, containsAll(<Modality>[
-      Modality.text,
-      Modality.image,
-      Modality.audio,
-      Modality.video,
-      Modality.pdf,
-    ]));
+    expect(
+      info.input,
+      containsAll(<Modality>[
+        Modality.text,
+        Modality.image,
+        Modality.audio,
+        Modality.video,
+        Modality.pdf,
+      ]),
+    );
     // Output audio must NOT be projected: it would imply native chat audio
     // output, which no transport supports.
     expect(info.output, isNot(contains(Modality.audio)));
@@ -119,10 +122,10 @@ void main() {
     });
     expect(info.input, <Modality>[Modality.text, Modality.audio, Modality.pdf]);
     expect(info.input, isNot(contains(Modality.image)));
-    expect(info.abilities, containsAll(<ModelAbility>[
-      ModelAbility.tool,
-      ModelAbility.reasoning,
-    ]));
+    expect(
+      info.abilities,
+      containsAll(<ModelAbility>[ModelAbility.tool, ModelAbility.reasoning]),
+    );
   });
 
   test('legacy override keeps newly projected modalities', () {
@@ -140,12 +143,15 @@ void main() {
     final legacy = ModelRegistry.applyOverride(base, const <String, dynamic>{
       'input': ['text', 'image'],
     });
-    expect(legacy.input, containsAll(<Modality>[
-      Modality.text,
-      Modality.image,
-      Modality.audio,
-      Modality.pdf,
-    ]));
+    expect(
+      legacy.input,
+      containsAll(<Modality>[
+        Modality.text,
+        Modality.image,
+        Modality.audio,
+        Modality.pdf,
+      ]),
+    );
 
     // Versioned save: explicit removal is respected.
     final current = ModelRegistry.applyOverride(base, const <String, dynamic>{

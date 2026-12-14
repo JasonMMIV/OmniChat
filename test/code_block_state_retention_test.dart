@@ -23,7 +23,11 @@ Future<SettingsProvider> _loadedProvider() async {
   return sp;
 }
 
-Future<void> _pumpMd(WidgetTester tester, SettingsProvider sp, String text) async {
+Future<void> _pumpMd(
+  WidgetTester tester,
+  SettingsProvider sp,
+  String text,
+) async {
   await tester.pumpWidget(
     ChangeNotifierProvider.value(
       value: sp,
@@ -66,7 +70,9 @@ void main() {
     expect(find.byKey(_expandedKey), findsNothing);
   });
 
-  testWidgets('manual expansion survives content growth during streaming', (tester) async {
+  testWidgets('manual expansion survives content growth during streaming', (
+    tester,
+  ) async {
     final sp = await _loadedProvider();
     sp.setAutoCollapseCodeBlock(true);
     sp.setAutoCollapseCodeBlockLines(2);
@@ -87,33 +93,47 @@ void main() {
     expect(find.byKey(_expandedKey), findsOneWidget);
   });
 
-  testWidgets('manual choice is restored after widget recreation (scroll virtualization)', (tester) async {
+  testWidgets(
+    'manual choice is restored after widget recreation (scroll virtualization)',
+    (tester) async {
+      final sp = await _loadedProvider();
+      sp.setAutoCollapseCodeBlock(true);
+      sp.setAutoCollapseCodeBlockLines(2);
+
+      await _pumpMd(
+        tester,
+        sp,
+        _longCode('python', 'def gamma_function(a):', 8),
+      );
+      expect(find.byKey(_expandedKey), findsNothing);
+
+      await tester.tap(find.text('python'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(_expandedKey), findsOneWidget);
+
+      // Fully dispose the widget tree (simulates scrolling a message out of view).
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+
+      // Recreate from scratch: the static content-addressed map must restore it.
+      await _pumpMd(
+        tester,
+        sp,
+        _longCode('python', 'def gamma_function(a):', 8),
+      );
+      expect(find.byKey(_expandedKey), findsOneWidget);
+    },
+  );
+
+  testWidgets('two blocks with different prefixes keep independent state', (
+    tester,
+  ) async {
     final sp = await _loadedProvider();
     sp.setAutoCollapseCodeBlock(true);
     sp.setAutoCollapseCodeBlockLines(2);
 
-    await _pumpMd(tester, sp, _longCode('python', 'def gamma_function(a):', 8));
-    expect(find.byKey(_expandedKey), findsNothing);
-
-    await tester.tap(find.text('python'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(_expandedKey), findsOneWidget);
-
-    // Fully dispose the widget tree (simulates scrolling a message out of view).
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-
-    // Recreate from scratch: the static content-addressed map must restore it.
-    await _pumpMd(tester, sp, _longCode('python', 'def gamma_function(a):', 8));
-    expect(find.byKey(_expandedKey), findsOneWidget);
-  });
-
-  testWidgets('two blocks with different prefixes keep independent state', (tester) async {
-    final sp = await _loadedProvider();
-    sp.setAutoCollapseCodeBlock(true);
-    sp.setAutoCollapseCodeBlockLines(2);
-
-    final both = '${_longCode('python', 'def delta_function(a):', 8)}\n\n'
+    final both =
+        '${_longCode('python', 'def delta_function(a):', 8)}\n\n'
         '${_longCode('python', 'def epsilon_function(x):', 8)}';
     await _pumpMd(tester, sp, both);
     expect(find.byKey(_expandedKey), findsNothing);

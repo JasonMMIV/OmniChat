@@ -110,7 +110,9 @@ void main() {
     const markdown =
         'before ![x](//thumb.wikimedia.org/wikipedia/commons/a.png) after';
     final sw = Stopwatch()..start();
-    final out = await MarkdownMediaSanitizer.inlineLocalImagesToBase64(markdown);
+    final out = await MarkdownMediaSanitizer.inlineLocalImagesToBase64(
+      markdown,
+    );
     sw.stop();
 
     expect(out, markdown);
@@ -119,9 +121,12 @@ void main() {
   });
 
   test('leaves root-relative and UNC images untouched', () async {
-    const markdown = 'a ![x](/assets/logo.png) b '
+    const markdown =
+        'a ![x](/assets/logo.png) b '
         r'![y](\\server\share\a.png)';
-    final out = await MarkdownMediaSanitizer.inlineLocalImagesToBase64(markdown);
+    final out = await MarkdownMediaSanitizer.inlineLocalImagesToBase64(
+      markdown,
+    );
     expect(out, markdown);
   });
 
@@ -138,8 +143,9 @@ void main() {
   test('resolves a file URI to a local path', () async {
     final file = await _writeTempPng('omni_inline_uri_');
     final uri = Uri.file(file.path).toString();
-    final out =
-        await MarkdownMediaSanitizer.inlineLocalImagesToBase64('![x]($uri)');
+    final out = await MarkdownMediaSanitizer.inlineLocalImagesToBase64(
+      '![x]($uri)',
+    );
 
     expect(out, contains('data:image/png;base64,'));
     expect(out, isNot(contains(uri)));

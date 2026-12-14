@@ -42,15 +42,16 @@ const String _promptTooLong =
     '{"type":"error","error":{"type":"invalid_request_error","message":'
     '"prompt is too long: 180000 tokens > 200000 maximum"}}';
 
-ProviderConfig _config({Map<String, dynamic>? modelOverrides}) => ProviderConfig(
-  id: 'p',
-  enabled: true,
-  name: 'Claude',
-  apiKey: 'test-key',
-  baseUrl: 'https://api.anthropic.com',
-  providerType: ProviderKind.claude,
-  modelOverrides: modelOverrides ?? const <String, dynamic>{},
-);
+ProviderConfig _config({Map<String, dynamic>? modelOverrides}) =>
+    ProviderConfig(
+      id: 'p',
+      enabled: true,
+      name: 'Claude',
+      apiKey: 'test-key',
+      baseUrl: 'https://api.anthropic.com',
+      providerType: ProviderKind.claude,
+      modelOverrides: modelOverrides ?? const <String, dynamic>{},
+    );
 
 List<Map<String, dynamic>> _messages() => <Map<String, dynamic>>[
   <String, dynamic>{'role': 'user', 'content': 'hello'},
@@ -186,8 +187,7 @@ void main() {
         'budget_tokens': ReasoningBudget.heavy,
       });
       expect(requests.last['max_tokens'], 12800);
-      final retriedThinking =
-          requests.last['thinking'] as Map<String, dynamic>;
+      final retriedThinking = requests.last['thinking'] as Map<String, dynamic>;
       expect(retriedThinking['budget_tokens'], 12799);
     },
   );
@@ -212,37 +212,40 @@ void main() {
     expect(requests, hasLength(1));
   });
 
-  test('the learned ceiling is reused on the next call without a 400', () async {
-    final requests = <Map<String, dynamic>>[];
-    var calls = 0;
-    final client = MockClient((request) async {
-      requests.add(jsonDecode(request.body) as Map<String, dynamic>);
-      calls += 1;
-      if (calls == 1) return http.Response(_ceiling64000, 400);
-      return http.Response(_okBody, 200);
-    });
+  test(
+    'the learned ceiling is reused on the next call without a 400',
+    () async {
+      final requests = <Map<String, dynamic>>[];
+      var calls = 0;
+      final client = MockClient((request) async {
+        requests.add(jsonDecode(request.body) as Map<String, dynamic>);
+        calls += 1;
+        if (calls == 1) return http.Response(_ceiling64000, 400);
+        return http.Response(_okBody, 200);
+      });
 
-    Future<void> run() async {
-      await ChatApiService.debugSendClaudeStream(
-        client: client,
-        config: _config(),
-        modelId: 'claude-sonnet-4-5',
-        messages: _messages(),
-      ).toList();
-    }
+      Future<void> run() async {
+        await ChatApiService.debugSendClaudeStream(
+          client: client,
+          config: _config(),
+          modelId: 'claude-sonnet-4-5',
+          messages: _messages(),
+        ).toList();
+      }
 
-    await run();
-    await run();
+      await run();
+      await run();
 
-    expect(requests, hasLength(3));
-    expect(requests.first['max_tokens'], claudeMaxTokensInitial);
-    expect(requests[1]['max_tokens'], 64000);
-    expect(
-      requests[2]['max_tokens'],
-      64000,
-      reason: 'the second call starts from the learned ceiling',
-    );
-  });
+      expect(requests, hasLength(3));
+      expect(requests.first['max_tokens'], claudeMaxTokensInitial);
+      expect(requests[1]['max_tokens'], 64000);
+      expect(
+        requests[2]['max_tokens'],
+        64000,
+        reason: 'the second call starts from the learned ceiling',
+      );
+    },
+  );
 
   test('a ceiling stated on the final 400 is still remembered', () async {
     const ceiling32000 =

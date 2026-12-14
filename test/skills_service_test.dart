@@ -16,8 +16,7 @@ void main() {
     String? content,
     Map<String, String> extra = const {},
   }) async {
-    final dir = Directory('${root.path}/$name')
-      ..createSync(recursive: true);
+    final dir = Directory('${root.path}/$name')..createSync(recursive: true);
     File('${dir.path}/SKILL.md').writeAsStringSync(
       content ??
           '---\nname: $name\ndescription: $description\n---\n\n# $name\n',
@@ -58,18 +57,14 @@ void main() {
 
     test('skips folders without SKILL.md', () {
       Directory('${globalRoot.path}/empty-skill').createSync();
-      expect(
-        SkillService.loadSkills(globalRoot: globalRoot.path),
-        isEmpty,
-      );
+      expect(SkillService.loadSkills(globalRoot: globalRoot.path), isEmpty);
     });
 
     test('accepts case-insensitive skill.md filename', () {
       final dir = Directory('${globalRoot.path}/git-release')
         ..createSync(recursive: true);
-      File('${dir.path}/skill.md').writeAsStringSync(
-        '---\nname: git-release\ndescription: d\n---\n',
-      );
+      File('${dir.path}/skill.md')
+          .writeAsStringSync('---\nname: git-release\ndescription: d\n---\n');
       final skills = SkillService.loadSkills(globalRoot: globalRoot.path);
       expect(skills, hasLength(1));
     });
@@ -182,10 +177,7 @@ void main() {
     });
 
     test('returns empty string for no visible skills', () {
-      expect(
-        SkillService.formatAvailableSkillsXml(const {}),
-        '',
-      );
+      expect(SkillService.formatAvailableSkillsXml(const {}), '');
     });
   });
 
@@ -268,8 +260,7 @@ void main() {
       );
       expect(result.ok, isTrue);
       expect(
-        File('${globalRoot.path}/test-skill/references/extra.md')
-            .existsSync(),
+        File('${globalRoot.path}/test-skill/references/extra.md').existsSync(),
         isTrue,
       );
       expect(result.skill!.fileCount, 2);
@@ -295,51 +286,58 @@ void main() {
       );
       expect(result.ok, isFalse);
       expect(result.error, contains('unsafe_path'));
-      expect(
-        File('${globalRoot.path}/escape.txt').existsSync(),
-        isFalse,
-      );
+      expect(File('${globalRoot.path}/escape.txt').existsSync(), isFalse);
       // Pre-validation must run before createTemp — an early return after
       // it would leak a `.{name}_install_*` directory into the root.
       final residue = globalRoot
           .listSync()
           .map((e) => e.path.split(Platform.pathSeparator).last)
-          .where((n) =>
-              n.startsWith('.') &&
-              (n.contains('_install_') || n.contains('_old_')))
+          .where(
+            (n) =>
+                n.startsWith('.') &&
+                (n.contains('_install_') || n.contains('_old_')),
+          )
           .toList();
       expect(residue, isEmpty);
     });
 
-    test('overwrite with confirm replaces atomically (no stale backup left)',
-        () async {
-      writeSkill(globalRoot, 'test-skill', 'old',
-          extra: {'references/old.md': 'old attachment'});
-      final result = await SkillService.installSkillMulti(
-        name: 'test-skill',
-        files: {
-          'SKILL.md': '---\nname: test-skill\ndescription: new\n---\n',
-          'references/new.md': 'new attachment',
-        },
-        confirm: true,
-        globalRoot: globalRoot.path,
-      );
-      expect(result.ok, isTrue);
-      expect(
-        File('${globalRoot.path}/test-skill/references/new.md').existsSync(),
-        isTrue,
-      );
-      expect(
-        File('${globalRoot.path}/test-skill/references/old.md').existsSync(),
-        isFalse,
-      );
-      // No temp/backup folders left behind.
-      final leftovers = globalRoot
-          .listSync()
-          .where((e) => e.path.contains('_install_') || e.path.contains('_old_'))
-          .toList();
-      expect(leftovers, isEmpty);
-    });
+    test(
+      'overwrite with confirm replaces atomically (no stale backup left)',
+      () async {
+        writeSkill(
+          globalRoot,
+          'test-skill',
+          'old',
+          extra: {'references/old.md': 'old attachment'},
+        );
+        final result = await SkillService.installSkillMulti(
+          name: 'test-skill',
+          files: {
+            'SKILL.md': '---\nname: test-skill\ndescription: new\n---\n',
+            'references/new.md': 'new attachment',
+          },
+          confirm: true,
+          globalRoot: globalRoot.path,
+        );
+        expect(result.ok, isTrue);
+        expect(
+          File('${globalRoot.path}/test-skill/references/new.md').existsSync(),
+          isTrue,
+        );
+        expect(
+          File('${globalRoot.path}/test-skill/references/old.md').existsSync(),
+          isFalse,
+        );
+        // No temp/backup folders left behind.
+        final leftovers = globalRoot
+            .listSync()
+            .where(
+              (e) => e.path.contains('_install_') || e.path.contains('_old_'),
+            )
+            .toList();
+        expect(leftovers, isEmpty);
+      },
+    );
   });
 
   group('deleteSkill', () {
@@ -352,10 +350,7 @@ void main() {
       );
       expect(result.ok, isFalse);
       expect(result.error, 'notSupported');
-      expect(
-        Directory('${globalRoot.path}/test-skill').existsSync(),
-        isTrue,
-      );
+      expect(Directory('${globalRoot.path}/test-skill').existsSync(), isTrue);
     });
 
     test('deletes on mobile', () async {
@@ -522,33 +517,34 @@ void main() {
       );
     });
 
-    test('folder import is desktop-only (flattened mobile picks stay single)',
-        () async {
-      final skillDir = Directory('${projectRoot.path}/mobile-skill')
-        ..createSync(recursive: true);
-      final src = File('${skillDir.path}/SKILL.md')
-        ..writeAsStringSync('---\nname: mobile-skill\ndescription: d\n---\n');
-      // A second pick cached in the same flattened picker directory.
-      File('${skillDir.path}/other-skill.md').writeAsStringSync(
-        '---\nname: other-skill\ndescription: d\n---\n',
-      );
+    test(
+      'folder import is desktop-only (flattened mobile picks stay single)',
+      () async {
+        final skillDir = Directory('${projectRoot.path}/mobile-skill')
+          ..createSync(recursive: true);
+        final src = File('${skillDir.path}/SKILL.md')
+          ..writeAsStringSync('---\nname: mobile-skill\ndescription: d\n---\n');
+        // A second pick cached in the same flattened picker directory.
+        File('${skillDir.path}/other-skill.md')
+            .writeAsStringSync('---\nname: other-skill\ndescription: d\n---\n');
 
-      SkillService.debugFolderImportOverride = false; // simulate mobile
-      addTearDown(() => SkillService.debugFolderImportOverride = null);
+        SkillService.debugFolderImportOverride = false; // simulate mobile
+        addTearDown(() => SkillService.debugFolderImportOverride = null);
 
-      final result = await SkillService.importSkillFile(
-        sourcePath: src.path,
-        globalRoot: globalRoot.path,
-      );
-      expect(result.folderConfirm, isFalse);
-      expect(result.ok, isTrue, reason: result.error);
-      expect(result.skill!.fileCount, 1);
-      expect(
-        File('${globalRoot.path}/mobile-skill/other-skill.md').existsSync(),
-        isFalse,
-        reason: 'another cached pick must never travel with this skill',
-      );
-    });
+        final result = await SkillService.importSkillFile(
+          sourcePath: src.path,
+          globalRoot: globalRoot.path,
+        );
+        expect(result.folderConfirm, isFalse);
+        expect(result.ok, isTrue, reason: result.error);
+        expect(result.skill!.fileCount, 1);
+        expect(
+          File('${globalRoot.path}/mobile-skill/other-skill.md').existsSync(),
+          isFalse,
+          reason: 'another cached pick must never travel with this skill',
+        );
+      },
+    );
 
     test('a picked my-skill.md inside a folder becomes SKILL.md', () async {
       final skillDir = Directory('${projectRoot.path}/renamed-skill')
@@ -592,12 +588,17 @@ void main() {
 
   group('countSkillFiles', () {
     test('counts nested files, skipping .git and node_modules', () {
-      writeSkill(globalRoot, 'test-skill', 'd', extra: {
-        'references/a.md': 'a',
-        'scripts/run.py': 'b',
-        '.git/config': 'c',
-        'node_modules/pkg/index.js': 'd',
-      });
+      writeSkill(
+        globalRoot,
+        'test-skill',
+        'd',
+        extra: {
+          'references/a.md': 'a',
+          'scripts/run.py': 'b',
+          '.git/config': 'c',
+          'node_modules/pkg/index.js': 'd',
+        },
+      );
       final count = SkillService.countSkillFiles(
         '${globalRoot.path}/test-skill',
       );
@@ -626,8 +627,10 @@ void main() {
       );
       expect(stamped, contains('source: file'));
       expect(stamped, isNot(contains('source: manual')));
-      expect(SkillParser.parseMetadataBlock(stamped)['installedAt'],
-          isNot('old'));
+      expect(
+        SkillParser.parseMetadataBlock(stamped)['installedAt'],
+        isNot('old'),
+      );
     });
 
     test('never throws on malformed input', () {
@@ -681,7 +684,8 @@ void main() {
         reason: 'a real folder pick preserves the skill structure',
       );
       expect(
-        File('${globalRoot.path}/picked-skill/assets/logo.png').readAsBytesSync(),
+        File('${globalRoot.path}/picked-skill/assets/logo.png')
+            .readAsBytesSync(),
         png.readAsBytesSync(),
       );
       expect(result.skill!.fileCount, 3);
@@ -690,9 +694,8 @@ void main() {
     test('descends a single wrapper level (unzipped release)', () async {
       final wrapper = Directory('${projectRoot.path}/my-skill-main')
         ..createSync(recursive: true);
-      File('${wrapper.path}/SKILL.md').writeAsStringSync(
-        '---\nname: my-skill\ndescription: d\n---\n',
-      );
+      File('${wrapper.path}/SKILL.md')
+          .writeAsStringSync('---\nname: my-skill\ndescription: d\n---\n');
       File('${wrapper.path}/scripts/run.sh')
         ..parent.createSync(recursive: true)
         ..writeAsStringSync('echo hi');
@@ -723,8 +726,11 @@ void main() {
       );
       expect(result.ok, isFalse);
       expect(result.error, 'multiple_skills');
-      expect(globalRoot.listSync(), isEmpty,
-          reason: 'picking the skills root must sweep nothing in');
+      expect(
+        globalRoot.listSync(),
+        isEmpty,
+        reason: 'picking the skills root must sweep nothing in',
+      );
     });
 
     test('reports a folder without any SKILL.md', () async {
@@ -743,9 +749,8 @@ void main() {
     test('a lower-case skill.md still becomes SKILL.md', () async {
       final picked = Directory('${projectRoot.path}/case-skill')
         ..createSync(recursive: true);
-      File('${picked.path}/skill.md').writeAsStringSync(
-        '---\nname: case-skill\ndescription: d\n---\n',
-      );
+      File('${picked.path}/skill.md')
+          .writeAsStringSync('---\nname: case-skill\ndescription: d\n---\n');
       File('${picked.path}/notes.md').writeAsStringSync('notes');
 
       final result = await SkillService.importSkillFolder(
@@ -801,7 +806,8 @@ void main() {
       expect(
         installed,
         hasLength(1),
-        reason: 'a shadowed variant must never be installed alongside — the '
+        reason:
+            'a shadowed variant must never be installed alongside — the '
             'loader would read whichever it lists first',
       );
     });
@@ -809,9 +815,11 @@ void main() {
     test('pickSkillDocument: exact name wins, variants are shadowed', () {
       // Pure rule, so it is asserted on every host — the on-disk duplicate
       // below only exists where the filesystem keeps the two spellings apart.
-      final picked = SkillService.pickSkillDocument(
-        ['references/a.md', 'skill.md', 'SKILL.md'],
-      );
+      final picked = SkillService.pickSkillDocument([
+        'references/a.md',
+        'skill.md',
+        'SKILL.md',
+      ]);
       expect(picked!.key, 'SKILL.md');
       expect(picked.shadowed, {'skill.md'});
 
@@ -851,9 +859,8 @@ void main() {
       // prompt can only come from the parsed document.
       final picked = Directory('${projectRoot.path}/dupe-skill-main')
         ..createSync(recursive: true);
-      File('${picked.path}/SKILL.md').writeAsStringSync(
-        '---\nname: dupe-skill\ndescription: new\n---\n',
-      );
+      File('${picked.path}/SKILL.md')
+          .writeAsStringSync('---\nname: dupe-skill\ndescription: new\n---\n');
 
       final first = await SkillService.importSkillFolder(
         folderPath: picked.path,
@@ -875,7 +882,6 @@ void main() {
       expect(second.ok, isTrue, reason: second.error);
       expect(second.skill!.description, 'new');
     });
-
   });
 
   group('importSkillFile on Android (original document URI)', () {
@@ -984,9 +990,7 @@ void main() {
       );
       // MediaStore-backed ids (`msf:`/`msd:`) encode no path at all.
       expect(
-        SkillService.androidFolderPathFromDocumentUri(
-          '${base}msd%3A12345',
-        ),
+        SkillService.androidFolderPathFromDocumentUri('${base}msd%3A12345'),
         isNull,
       );
     });
@@ -1013,16 +1017,23 @@ void main() {
         isNull,
       );
       expect(
-        SkillService.androidFolderPathFromDocumentUri('${base}raw%3A%2Fsystem%2Fetc'),
+        SkillService.androidFolderPathFromDocumentUri(
+          '${base}raw%3A%2Fsystem%2Fetc',
+        ),
         isNull,
       );
       expect(
         SkillService.androidFolderPathFromDocumentUri('${base}primary%3A'),
         isNull,
       );
-      expect(SkillService.androidFolderPathFromDocumentUri('not a uri'), isNull);
       expect(
-        SkillService.androidFolderPathFromDocumentUri('file:///storage/x/SKILL.md'),
+        SkillService.androidFolderPathFromDocumentUri('not a uri'),
+        isNull,
+      );
+      expect(
+        SkillService.androidFolderPathFromDocumentUri(
+          'file:///storage/x/SKILL.md',
+        ),
         isNull,
       );
     });
@@ -1038,10 +1049,13 @@ void main() {
           '${base}primary%3ADownload%2F..%2F..%2Fetc%2FSKILL.md',
         ),
         isNull,
-        reason: 'a provider-supplied docId must not steer the scan by traversal',
+        reason:
+            'a provider-supplied docId must not steer the scan by traversal',
       );
       expect(
-        SkillService.androidFolderPathFromDocumentUri('${base}primary%3ASKILL.md'),
+        SkillService.androidFolderPathFromDocumentUri(
+          '${base}primary%3ASKILL.md',
+        ),
         isNull,
         reason: 'the volume root is a container, never a skill folder',
       );
@@ -1052,14 +1066,12 @@ void main() {
       addTearDown(() => SkillService.debugAndroidExternalStorageRoot = null);
       final root = Directory('${projectRoot.path}/.agents/skills')
         ..createSync(recursive: true);
-      File('${root.path}/SKILL.md').writeAsStringSync(
-        '---\nname: loose-skill\ndescription: d\n---\n',
-      );
+      File('${root.path}/SKILL.md')
+          .writeAsStringSync('---\nname: loose-skill\ndescription: d\n---\n');
       final other = Directory('${root.path}/other-skill')
         ..createSync(recursive: true);
-      File('${other.path}/SKILL.md').writeAsStringSync(
-        '---\nname: other-skill\ndescription: d\n---\n',
-      );
+      File('${other.path}/SKILL.md')
+          .writeAsStringSync('---\nname: other-skill\ndescription: d\n---\n');
       File('${other.path}/notes.md').writeAsStringSync('other notes');
 
       final cache = Directory('${projectRoot.path}/cache/file_picker/456')
@@ -1072,8 +1084,7 @@ void main() {
 
       final result = await SkillService.importSkillFile(
         sourcePath: cachedCopy.path,
-        sourceIdentifier:
-            'content://com.android.externalstorage.documents/document/primary%3A.agents%2Fskills%2FSKILL.md',
+        sourceIdentifier: 'content://com.android.externalstorage.documents/document/primary%3A.agents%2Fskills%2FSKILL.md',
         globalRoot: globalRoot.path,
       );
       expect(
@@ -1098,72 +1109,77 @@ void main() {
       );
     });
 
-    test('the real folder rides along while the cache sibling does not', () async {
-      // The original folder, as Android exposes it through all-files access
-      // (the seam stands in for /storage/emulated/0).
-      SkillService.debugAndroidExternalStorageRoot = projectRoot.path;
-      addTearDown(() => SkillService.debugAndroidExternalStorageRoot = null);
-      final real = Directory('${projectRoot.path}/Download/my-skill')
-        ..createSync(recursive: true);
-      File('${real.path}/SKILL.md').writeAsStringSync(
-        '---\nname: my-skill\ndescription: d\n---\n\nbody\n',
-      );
-      File('${real.path}/references/a.md')
-        ..parent.createSync(recursive: true)
-        ..writeAsStringSync('reference');
-
-      // The picker's flat cache copy of that same document, sitting beside
-      // another pick — the shape that made mobile import single-file only.
-      final cache = Directory('${projectRoot.path}/cache/file_picker/123')
-        ..createSync(recursive: true);
-      final cachedCopy = File('${cache.path}/SKILL.md')
-        ..writeAsStringSync(
+    test(
+      'the real folder rides along while the cache sibling does not',
+      () async {
+        // The original folder, as Android exposes it through all-files access
+        // (the seam stands in for /storage/emulated/0).
+        SkillService.debugAndroidExternalStorageRoot = projectRoot.path;
+        addTearDown(() => SkillService.debugAndroidExternalStorageRoot = null);
+        final real = Directory('${projectRoot.path}/Download/my-skill')
+          ..createSync(recursive: true);
+        File('${real.path}/SKILL.md').writeAsStringSync(
           '---\nname: my-skill\ndescription: d\n---\n\nbody\n',
         );
-      File('${cache.path}/other-skill.md').writeAsStringSync(
-        '---\nname: other-skill\ndescription: d\n---\n',
-      );
+        File('${real.path}/references/a.md')
+          ..parent.createSync(recursive: true)
+          ..writeAsStringSync('reference');
 
-      SkillService.debugFolderImportOverride = false; // simulate Android
-      addTearDown(() => SkillService.debugFolderImportOverride = null);
-      const identifier = 'content://com.android.externalstorage.documents/'
-          'document/primary%3ADownload%2Fmy-skill%2FSKILL.md';
+        // The picker's flat cache copy of that same document, sitting beside
+        // another pick — the shape that made mobile import single-file only.
+        final cache = Directory('${projectRoot.path}/cache/file_picker/123')
+          ..createSync(recursive: true);
+        final cachedCopy = File('${cache.path}/SKILL.md')
+          ..writeAsStringSync(
+            '---\nname: my-skill\ndescription: d\n---\n\nbody\n',
+          );
+        File('${cache.path}/other-skill.md')
+            .writeAsStringSync('---\nname: other-skill\ndescription: d\n---\n');
 
-      final preview = await SkillService.importSkillFile(
-        sourcePath: cachedCopy.path,
-        sourceIdentifier: identifier,
-        globalRoot: globalRoot.path,
-      );
-      expect(
-        SkillService.pickCarriesItsFolder(cachedCopy.path, identifier),
-        isTrue,
-        reason: 'the real folder is exactly what the UI reports as resolvable',
-      );
-      expect(
-        preview.folderConfirm,
-        isTrue,
-        reason: 'the real folder takes the same two-step path as desktop',
-      );
-      expect(preview.folderFiles, contains('references/a.md'));
+        SkillService.debugFolderImportOverride = false; // simulate Android
+        addTearDown(() => SkillService.debugFolderImportOverride = null);
+        const identifier =
+            'content://com.android.externalstorage.documents/'
+            'document/primary%3ADownload%2Fmy-skill%2FSKILL.md';
 
-      final result = await SkillService.importSkillFile(
-        sourcePath: cachedCopy.path,
-        sourceIdentifier: identifier,
-        confirmFolder: true,
-        globalRoot: globalRoot.path,
-      );
-      expect(result.ok, isTrue, reason: result.error);
-      expect(
-        File('${globalRoot.path}/my-skill/references/a.md').readAsStringSync(),
-        'reference',
-      );
-      expect(
-        File('${globalRoot.path}/my-skill/other-skill.md').existsSync(),
-        isFalse,
-        reason: 'a picker cache sibling must never travel with this skill',
-      );
-      expect(result.skill!.fileCount, 2);
-    });
+        final preview = await SkillService.importSkillFile(
+          sourcePath: cachedCopy.path,
+          sourceIdentifier: identifier,
+          globalRoot: globalRoot.path,
+        );
+        expect(
+          SkillService.pickCarriesItsFolder(cachedCopy.path, identifier),
+          isTrue,
+          reason:
+              'the real folder is exactly what the UI reports as resolvable',
+        );
+        expect(
+          preview.folderConfirm,
+          isTrue,
+          reason: 'the real folder takes the same two-step path as desktop',
+        );
+        expect(preview.folderFiles, contains('references/a.md'));
+
+        final result = await SkillService.importSkillFile(
+          sourcePath: cachedCopy.path,
+          sourceIdentifier: identifier,
+          confirmFolder: true,
+          globalRoot: globalRoot.path,
+        );
+        expect(result.ok, isTrue, reason: result.error);
+        expect(
+          File('${globalRoot.path}/my-skill/references/a.md')
+              .readAsStringSync(),
+          'reference',
+        );
+        expect(
+          File('${globalRoot.path}/my-skill/other-skill.md').existsSync(),
+          isFalse,
+          reason: 'a picker cache sibling must never travel with this skill',
+        );
+        expect(result.skill!.fileCount, 2);
+      },
+    );
   });
 
   group('containment', () {

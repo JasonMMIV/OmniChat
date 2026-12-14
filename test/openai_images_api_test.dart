@@ -78,10 +78,7 @@ void main() {
 
     test('does not route plain chat models', () {
       final cfg = _openAiConfig('http://127.0.0.1:9/v1');
-      expect(
-        ChatApiService.shouldUseOpenAIImagesApi(cfg, 'gpt-4o'),
-        isFalse,
-      );
+      expect(ChatApiService.shouldUseOpenAIImagesApi(cfg, 'gpt-4o'), isFalse);
     });
 
     test('output-modality override routes non-whitelist models', () {
@@ -89,24 +86,22 @@ void main() {
       final cfg = _openAiConfig(
         'http://127.0.0.1:9/v1',
         modelOverrides: const {
-          'flux-1': {'output': ['image']},
+          'flux-1': {
+            'output': ['image'],
+          },
         },
       );
-      expect(
-        ChatApiService.shouldUseOpenAIImagesApi(cfg, 'flux-1'),
-        isTrue,
-      );
+      expect(ChatApiService.shouldUseOpenAIImagesApi(cfg, 'flux-1'), isTrue);
       // A model whose output is text-only stays off.
       final cfg2 = _openAiConfig(
         'http://127.0.0.1:9/v1',
         modelOverrides: const {
-          'flux-1': {'output': ['text']},
+          'flux-1': {
+            'output': ['text'],
+          },
         },
       );
-      expect(
-        ChatApiService.shouldUseOpenAIImagesApi(cfg2, 'flux-1'),
-        isFalse,
-      );
+      expect(ChatApiService.shouldUseOpenAIImagesApi(cfg2, 'flux-1'), isFalse);
     });
 
     test('useImagesApi: false turns off routing for an image-output model', () {
@@ -128,7 +123,9 @@ void main() {
       final cfg = _openAiConfig(
         'http://127.0.0.1:9/v1',
         modelOverrides: const {
-          'gpt-image-1': {'output': ['image']},
+          'gpt-image-1': {
+            'output': ['image'],
+          },
         },
       );
       expect(
@@ -145,10 +142,7 @@ void main() {
           'gpt-4o': {'useImagesApi': true},
         },
       );
-      expect(
-        ChatApiService.shouldUseOpenAIImagesApi(cfg, 'gpt-4o'),
-        isFalse,
-      );
+      expect(ChatApiService.shouldUseOpenAIImagesApi(cfg, 'gpt-4o'), isFalse);
     });
 
     test('non-OpenAI providers never route via Images API', () {
@@ -160,7 +154,9 @@ void main() {
         baseUrl: 'http://127.0.0.1:9/v1',
         providerType: ProviderKind.google,
         modelOverrides: const {
-          'gemini-3-pro-image-preview': {'output': ['image']},
+          'gemini-3-pro-image-preview': {
+            'output': ['image'],
+          },
         },
       );
       expect(
@@ -187,10 +183,7 @@ void main() {
 
     test('plain chat models are not image models', () {
       final cfg = _openAiConfig('http://127.0.0.1:9/v1');
-      expect(
-        ChatApiService.isOpenAIImageOutputModel(cfg, 'gpt-4o'),
-        isFalse,
-      );
+      expect(ChatApiService.isOpenAIImageOutputModel(cfg, 'gpt-4o'), isFalse);
     });
 
     test('independent of the useImagesApi toggle', () {
@@ -235,10 +228,7 @@ void main() {
 
     test('plain chat models are not edit-capable', () {
       final cfg = _openAiConfig('http://127.0.0.1:9/v1');
-      expect(
-        ChatApiService.isOpenAIImageEditModel(cfg, 'gpt-4o'),
-        isFalse,
-      );
+      expect(ChatApiService.isOpenAIImageEditModel(cfg, 'gpt-4o'), isFalse);
     });
 
     test('user-configured image input overrides inference', () {
@@ -246,13 +236,12 @@ void main() {
       final cfg = _openAiConfig(
         'http://127.0.0.1:9/v1',
         modelOverrides: const {
-          'dall-e-3': {'input': ['image']},
+          'dall-e-3': {
+            'input': ['image'],
+          },
         },
       );
-      expect(
-        ChatApiService.isOpenAIImageEditModel(cfg, 'dall-e-3'),
-        isTrue,
-      );
+      expect(ChatApiService.isOpenAIImageEditModel(cfg, 'dall-e-3'), isTrue);
     });
 
     test('non-OpenAI providers are never edit-capable', () {
@@ -293,9 +282,9 @@ void main() {
       server.listen((request) async {
         requestUri = request.uri;
         authorization = request.headers.value(HttpHeaders.authorizationHeader);
-        requestBody =
-            jsonDecode(await utf8.decoder.bind(request).join())
-                as Map<String, dynamic>;
+        requestBody = jsonDecode(
+          await utf8.decoder.bind(request).join(),
+        ) as Map<String, dynamic>;
         request.response.statusCode = HttpStatus.ok;
         request.response.headers.contentType = ContentType.json;
         request.response.write(
@@ -341,9 +330,9 @@ void main() {
 
         server.listen((request) async {
           requestUri = request.uri;
-          requestBody =
-              jsonDecode(await utf8.decoder.bind(request).join())
-                  as Map<String, dynamic>;
+          requestBody = jsonDecode(
+            await utf8.decoder.bind(request).join(),
+          ) as Map<String, dynamic>;
           request.response.statusCode = HttpStatus.ok;
           request.response.headers.contentType = ContentType.json;
           request.response.write(
@@ -381,9 +370,9 @@ void main() {
 
       server.listen((request) async {
         requestUri = request.uri;
-        requestBody =
-            jsonDecode(await utf8.decoder.bind(request).join())
-                as Map<String, dynamic>;
+        requestBody = jsonDecode(
+          await utf8.decoder.bind(request).join(),
+        ) as Map<String, dynamic>;
         request.response.statusCode = HttpStatus.ok;
         request.response.headers.contentType = ContentType.json;
         request.response.write(
@@ -400,7 +389,9 @@ void main() {
         config: _openAiConfig(
           _baseUrl(server),
           modelOverrides: const {
-            'flux-1': {'output': ['image']},
+            'flux-1': {
+              'output': ['image'],
+            },
           },
         ),
         modelId: 'flux-1',
@@ -422,9 +413,9 @@ void main() {
       });
 
       server.listen((request) async {
-        requestBody =
-            jsonDecode(await utf8.decoder.bind(request).join())
-                as Map<String, dynamic>;
+        requestBody = jsonDecode(
+          await utf8.decoder.bind(request).join(),
+        ) as Map<String, dynamic>;
         request.response.statusCode = HttpStatus.ok;
         request.response.headers.contentType = ContentType.json;
         request.response.write(
@@ -457,9 +448,9 @@ void main() {
       });
 
       server.listen((request) async {
-        requestBody =
-            jsonDecode(await utf8.decoder.bind(request).join())
-                as Map<String, dynamic>;
+        requestBody = jsonDecode(
+          await utf8.decoder.bind(request).join(),
+        ) as Map<String, dynamic>;
         request.response.statusCode = HttpStatus.ok;
         request.response.headers.contentType = ContentType.json;
         request.response.write(
@@ -485,8 +476,7 @@ void main() {
       expect(requestBody['size'], '640x480');
     });
 
-    test('dall-e-3 falls back 3:4 to 1024x1792 and notes the reply',
-        () async {
+    test('dall-e-3 falls back 3:4 to 1024x1792 and notes the reply', () async {
       late Map<String, dynamic> requestBody;
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() async {
@@ -494,9 +484,9 @@ void main() {
       });
 
       server.listen((request) async {
-        requestBody =
-            jsonDecode(await utf8.decoder.bind(request).join())
-                as Map<String, dynamic>;
+        requestBody = jsonDecode(
+          await utf8.decoder.bind(request).join(),
+        ) as Map<String, dynamic>;
         request.response.statusCode = HttpStatus.ok;
         request.response.headers.contentType = ContentType.json;
         request.response.write(
@@ -522,8 +512,7 @@ void main() {
       expect(chunks.single.content, contains('dall-e-3 does not support 3:4'));
     });
 
-    test('dall-e-3 falls back 2:3 to 1024x1792 and notes the reply',
-        () async {
+    test('dall-e-3 falls back 2:3 to 1024x1792 and notes the reply', () async {
       late Map<String, dynamic> requestBody;
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() async {
@@ -531,9 +520,9 @@ void main() {
       });
 
       server.listen((request) async {
-        requestBody =
-            jsonDecode(await utf8.decoder.bind(request).join())
-                as Map<String, dynamic>;
+        requestBody = jsonDecode(
+          await utf8.decoder.bind(request).join(),
+        ) as Map<String, dynamic>;
         request.response.statusCode = HttpStatus.ok;
         request.response.headers.contentType = ContentType.json;
         request.response.write(
@@ -568,8 +557,10 @@ void main() {
       });
 
       server.listen((request) async {
-        bodies.add(jsonDecode(await utf8.decoder.bind(request).join())
-            as Map<String, dynamic>);
+        bodies.add(
+          jsonDecode(await utf8.decoder.bind(request).join())
+              as Map<String, dynamic>,
+        );
         request.response.statusCode = HttpStatus.ok;
         request.response.headers.contentType = ContentType.json;
         request.response.write(
@@ -612,9 +603,9 @@ void main() {
       });
 
       server.listen((request) async {
-        requestBody =
-            jsonDecode(await utf8.decoder.bind(request).join())
-                as Map<String, dynamic>;
+        requestBody = jsonDecode(
+          await utf8.decoder.bind(request).join(),
+        ) as Map<String, dynamic>;
         request.response.statusCode = HttpStatus.ok;
         request.response.headers.contentType = ContentType.json;
         request.response.write(
@@ -653,9 +644,9 @@ void main() {
       });
 
       server.listen((request) async {
-        requestBody =
-            jsonDecode(await utf8.decoder.bind(request).join())
-                as Map<String, dynamic>;
+        requestBody = jsonDecode(
+          await utf8.decoder.bind(request).join(),
+        ) as Map<String, dynamic>;
         request.response.statusCode = HttpStatus.ok;
         request.response.headers.contentType = ContentType.json;
         request.response.write(
@@ -694,9 +685,9 @@ void main() {
       });
 
       server.listen((request) async {
-        requestBody =
-            jsonDecode(await utf8.decoder.bind(request).join())
-                as Map<String, dynamic>;
+        requestBody = jsonDecode(
+          await utf8.decoder.bind(request).join(),
+        ) as Map<String, dynamic>;
         request.response.statusCode = HttpStatus.ok;
         request.response.headers.contentType = ContentType.json;
         request.response.write(
@@ -730,58 +721,57 @@ void main() {
       expect(requestBody.containsKey('size'), isFalse);
     });
 
-    test('toggle off routes image model to chat completions with size',
-        () async {
-      // "Use Images API" turned off: the model still outputs images via chat
-      // completions, so the selected ratio is injected as `size` there too.
-      late Uri requestUri;
-      late Map<String, dynamic> requestBody;
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(() async {
-        await server.close(force: true);
-      });
+    test(
+      'toggle off routes image model to chat completions with size',
+      () async {
+        // "Use Images API" turned off: the model still outputs images via chat
+        // completions, so the selected ratio is injected as `size` there too.
+        late Uri requestUri;
+        late Map<String, dynamic> requestBody;
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() async {
+          await server.close(force: true);
+        });
 
-      server.listen((request) async {
-        requestUri = request.uri;
-        requestBody =
-            jsonDecode(await utf8.decoder.bind(request).join())
-                as Map<String, dynamic>;
-        request.response.statusCode = HttpStatus.ok;
-        request.response.headers.contentType = ContentType.json;
-        request.response.write(
-          jsonEncode({
-            'choices': [
-              {
-                'message': {
-                  'role': 'assistant',
-                  'content': 'text reply',
+        server.listen((request) async {
+          requestUri = request.uri;
+          requestBody = jsonDecode(
+            await utf8.decoder.bind(request).join(),
+          ) as Map<String, dynamic>;
+          request.response.statusCode = HttpStatus.ok;
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {'role': 'assistant', 'content': 'text reply'},
                 },
-              },
-            ],
-          }),
-        );
-        await request.response.close();
-      });
+              ],
+            }),
+          );
+          await request.response.close();
+        });
 
-      final chunks = await ChatApiService.sendMessageStream(
-        config: _openAiConfig(
-          _baseUrl(server),
-          modelOverrides: const {
-            'gpt-image-1': {'useImagesApi': false},
-          },
-        ),
-        modelId: 'gpt-image-1',
-        messages: const [
-          {'role': 'user', 'content': 'hi'},
-        ],
-        stream: false,
-        imageAspectRatio: '16:9',
-      ).toList();
+        final chunks = await ChatApiService.sendMessageStream(
+          config: _openAiConfig(
+            _baseUrl(server),
+            modelOverrides: const {
+              'gpt-image-1': {'useImagesApi': false},
+            },
+          ),
+          modelId: 'gpt-image-1',
+          messages: const [
+            {'role': 'user', 'content': 'hi'},
+          ],
+          stream: false,
+          imageAspectRatio: '16:9',
+        ).toList();
 
-      expect(requestUri.path, '/v1/chat/completions');
-      expect(requestBody['size'], '1792x1024');
-      expect(chunks.map((c) => c.content).join(), contains('text reply'));
-    });
+        expect(requestUri.path, '/v1/chat/completions');
+        expect(requestBody['size'], '1792x1024');
+        expect(chunks.map((c) => c.content).join(), contains('text reply'));
+      },
+    );
 
     test('routes image model with input image to edits multipart', () async {
       late Uri requestUri;
@@ -840,70 +830,68 @@ void main() {
       expect(chunks.single.content, '![image](https://example.com/edited.png)');
     });
 
-    test('routes Agnes host image input to generations with extra_body.image',
-        () async {
-      late Uri requestUri;
-      late String contentType;
-      late Map<String, dynamic> requestBody;
-      final tempDir = await Directory.systemTemp.createTemp(
-        'kelivo_agnes_edit_',
-      );
-      addTearDown(() async {
-        if (await tempDir.exists()) {
-          await tempDir.delete(recursive: true);
-        }
-      });
-      final inputImage = File('${tempDir.path}/source.png');
-      await inputImage.writeAsBytes(const [1, 2, 3, 4]);
-
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(() async {
-        await server.close(force: true);
-      });
-
-      server.listen((request) async {
-        requestUri = request.uri;
-        contentType = request.headers.contentType?.mimeType ?? '';
-        requestBody = jsonDecode(await utf8.decoder.bind(request).join())
-            as Map<String, dynamic>;
-        request.response.statusCode = HttpStatus.ok;
-        request.response.headers.contentType = ContentType.json;
-        request.response.write(
-          jsonEncode({
-            'data': [
-              {'url': 'https://example.com/agnes-edited.png'},
-            ],
-          }),
+    test(
+      'routes Agnes host image input to generations with extra_body.image',
+      () async {
+        late Uri requestUri;
+        late String contentType;
+        late Map<String, dynamic> requestBody;
+        final tempDir = await Directory.systemTemp.createTemp(
+          'kelivo_agnes_edit_',
         );
-        await request.response.close();
-      });
+        addTearDown(() async {
+          if (await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        });
+        final inputImage = File('${tempDir.path}/source.png');
+        await inputImage.writeAsBytes(const [1, 2, 3, 4]);
 
-      final chunks = await ChatApiService.sendMessageStream(
-        config: _openAiConfig(
-          'http://127.0.0.1:${server.port}/agnes/v1',
-        ),
-        modelId: 'gpt-image-2',
-        messages: const [
-          {'role': 'user', 'content': 'make the background blue'},
-        ],
-        userImagePaths: [inputImage.path],
-      ).toList();
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() async {
+          await server.close(force: true);
+        });
 
-      expect(requestUri.path, '/agnes/v1/images/generations');
-      expect(contentType, 'application/json');
-      expect(requestBody['model'], 'gpt-image-2');
-      expect(requestBody['prompt'], 'make the background blue');
-      expect(
-        requestBody['extra_body'],
-        {
+        server.listen((request) async {
+          requestUri = request.uri;
+          contentType = request.headers.contentType?.mimeType ?? '';
+          requestBody = jsonDecode(
+            await utf8.decoder.bind(request).join(),
+          ) as Map<String, dynamic>;
+          request.response.statusCode = HttpStatus.ok;
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(
+            jsonEncode({
+              'data': [
+                {'url': 'https://example.com/agnes-edited.png'},
+              ],
+            }),
+          );
+          await request.response.close();
+        });
+
+        final chunks = await ChatApiService.sendMessageStream(
+          config: _openAiConfig('http://127.0.0.1:${server.port}/agnes/v1'),
+          modelId: 'gpt-image-2',
+          messages: const [
+            {'role': 'user', 'content': 'make the background blue'},
+          ],
+          userImagePaths: [inputImage.path],
+        ).toList();
+
+        expect(requestUri.path, '/agnes/v1/images/generations');
+        expect(contentType, 'application/json');
+        expect(requestBody['model'], 'gpt-image-2');
+        expect(requestBody['prompt'], 'make the background blue');
+        expect(requestBody['extra_body'], {
           'image': ['data:image/png;base64,AQIDBA=='],
-        },
-      );
-      expect(
-        chunks.single.content,
-        '![image](https://example.com/agnes-edited.png)',
-      );
-    });
+        });
+        expect(
+          chunks.single.content,
+          '![image](https://example.com/agnes-edited.png)',
+        );
+      },
+    );
 
     test('passes remote URL images through Agnes extra_body.image', () async {
       late Map<String, dynamic> requestBody;
@@ -913,8 +901,9 @@ void main() {
       });
 
       server.listen((request) async {
-        requestBody = jsonDecode(await utf8.decoder.bind(request).join())
-            as Map<String, dynamic>;
+        requestBody = jsonDecode(
+          await utf8.decoder.bind(request).join(),
+        ) as Map<String, dynamic>;
         request.response.statusCode = HttpStatus.ok;
         request.response.headers.contentType = ContentType.json;
         request.response.write(
@@ -928,9 +917,7 @@ void main() {
       });
 
       await ChatApiService.sendMessageStream(
-        config: _openAiConfig(
-          'http://127.0.0.1:${server.port}/agnes/v1',
-        ),
+        config: _openAiConfig('http://127.0.0.1:${server.port}/agnes/v1'),
         modelId: 'gpt-image-2',
         messages: const [
           {
@@ -939,21 +926,16 @@ void main() {
               {'type': 'input_text', 'text': 'restyle this'},
               {
                 'type': 'image_url',
-                'image_url': {
-                  'url': 'https://example.com/source.png',
-                },
+                'image_url': {'url': 'https://example.com/source.png'},
               },
             ],
           },
         ],
       ).toList();
 
-      expect(
-        requestBody['extra_body'],
-        {
-          'image': ['https://example.com/source.png'],
-        },
-      );
+      expect(requestBody['extra_body'], {
+        'image': ['https://example.com/source.png'],
+      });
     });
 
     test('sets jpeg content type for jpg image edit uploads', () async {
@@ -1095,9 +1077,9 @@ void main() {
       });
 
       server.listen((request) async {
-        requestBody =
-            jsonDecode(await utf8.decoder.bind(request).join())
-                as Map<String, dynamic>;
+        requestBody = jsonDecode(
+          await utf8.decoder.bind(request).join(),
+        ) as Map<String, dynamic>;
         request.response.statusCode = HttpStatus.ok;
         request.response.headers.contentType = ContentType.json;
         request.response.write(
@@ -1121,9 +1103,9 @@ void main() {
         extraBody: const {'output_format': 'webp'},
       ).toList();
 
-      final imagePath = RegExp(
-        r'!\[image\]\(([^)]+)\)',
-      ).firstMatch(chunks.single.content)!.group(1)!;
+      final imagePath = RegExp(r'!\[image\]\(([^)]+)\)')
+          .firstMatch(chunks.single.content)!
+          .group(1)!;
       expect(requestBody['output_format'], 'webp');
       expect(imagePath.endsWith('.webp'), isTrue);
       expect(await File(imagePath).readAsBytes(), const [1, 2, 3, 4]);

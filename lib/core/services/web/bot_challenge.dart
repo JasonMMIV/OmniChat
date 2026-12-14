@@ -125,8 +125,7 @@ class BotChallengeDetector {
         return BotChallenge(kind: BotChallengeKind.hashcash, marker: marker);
       }
     }
-    if (lower.contains('hashcash') &&
-        lower.contains('checking your browser')) {
+    if (lower.contains('hashcash') && lower.contains('checking your browser')) {
       return const BotChallenge(
         kind: BotChallengeKind.hashcash,
         marker: 'hashcash',

@@ -14,9 +14,13 @@ class DropboxAuthService {
   static const String defaultClientId = 'm02i0u20zupvshq';
 
   static String _generateRandomString(int length) {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
+    const chars =
+        'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
     final rand = Random.secure();
-    return List.generate(length, (_) => chars[rand.nextInt(chars.length)]).join();
+    return List.generate(
+      length,
+      (_) => chars[rand.nextInt(chars.length)],
+    ).join();
   }
 
   static String _base64UrlEncode(List<int> bytes) {
@@ -30,17 +34,22 @@ class DropboxAuthService {
     String? customClientId,
     int port = 8976,
   }) async {
-    final clientId = (customClientId != null && customClientId.trim().isNotEmpty)
+    final clientId =
+        (customClientId != null && customClientId.trim().isNotEmpty)
         ? customClientId.trim()
         : defaultClientId;
 
     if (clientId.isEmpty) {
-      throw Exception('請先輸入 Dropbox App Key (Client ID)。您可在 https://www.dropbox.com/developers/apps 建立 App，並將 Redirect URI 設定為 http://localhost:8976/callback');
+      throw Exception(
+        '請先輸入 Dropbox App Key (Client ID)。您可在 https://www.dropbox.com/developers/apps 建立 App，並將 Redirect URI 設定為 http://localhost:8976/callback',
+      );
     }
 
     final redirectUri = 'http://localhost:$port/callback';
     final codeVerifier = _generateRandomString(64);
-    final codeChallenge = _base64UrlEncode(sha256.convert(utf8.encode(codeVerifier)).bytes);
+    final codeChallenge = _base64UrlEncode(
+      sha256.convert(utf8.encode(codeVerifier)).bytes,
+    );
 
     final authorizeUrl = Uri.https('www.dropbox.com', '/oauth2/authorize', {
       'response_type': 'code',
@@ -53,7 +62,11 @@ class DropboxAuthService {
 
     HttpServer server;
     try {
-      server = await HttpServer.bind(InternetAddress.loopbackIPv4, port, shared: true);
+      server = await HttpServer.bind(
+        InternetAddress.loopbackIPv4,
+        port,
+        shared: true,
+      );
     } catch (e) {
       throw Exception('無法建立本地監聽伺服器 (Port $port 被佔用或尚未釋放): $e');
     }
@@ -83,7 +96,8 @@ class DropboxAuthService {
         if (code != null) {
           if (!completer.isCompleted) completer.complete(code);
         } else {
-          if (!completer.isCompleted) completer.completeError(Exception('Authorization failed: $error'));
+          if (!completer.isCompleted)
+            completer.completeError(Exception('Authorization failed: $error'));
         }
       } else {
         request.response.statusCode = HttpStatus.notFound;
@@ -100,7 +114,8 @@ class DropboxAuthService {
 
       final authCode = await completer.future.timeout(
         const Duration(minutes: 3),
-        onTimeout: () => throw TimeoutException('Dropbox authorization timed out.'),
+        onTimeout: () =>
+            throw TimeoutException('Dropbox authorization timed out.'),
       );
 
       final tokenUri = Uri.https('api.dropboxapi.com', '/oauth2/token');
@@ -117,7 +132,9 @@ class DropboxAuthService {
       );
 
       if (res.statusCode != 200) {
-        throw Exception('Failed to obtain token from Dropbox (${res.statusCode}): ${res.body}');
+        throw Exception(
+          'Failed to obtain token from Dropbox (${res.statusCode}): ${res.body}',
+        );
       }
 
       final json = jsonDecode(res.body) as Map<String, dynamic>;
@@ -167,7 +184,9 @@ class DropboxAuthService {
     );
 
     if (res.statusCode != 200) {
-      throw Exception('Failed to refresh Dropbox token (${res.statusCode}): ${res.body}');
+      throw Exception(
+        'Failed to refresh Dropbox token (${res.statusCode}): ${res.body}',
+      );
     }
 
     final json = jsonDecode(res.body) as Map<String, dynamic>;
@@ -175,23 +194,22 @@ class DropboxAuthService {
     final expiresIn = (json['expires_in'] as int?) ?? 14400;
     final expiresAt = DateTime.now().add(Duration(seconds: expiresIn - 60));
 
-    return cfg.copyWith(
-      accessToken: newAccessToken,
-      expiresAt: expiresAt,
-    );
+    return cfg.copyWith(accessToken: newAccessToken, expiresAt: expiresAt);
   }
 
   /// Fetches account info for the current token.
   static Future<Map<String, String>> getAccountInfo(String accessToken) async {
     final uri = Uri.https('api.dropboxapi.com', '/2/users/get_current_account');
-    final res = await http.post(
-      uri,
-      headers: {
-        'Authorization': 'Bearer $accessToken',
-        'Content-Type': 'application/json',
-      },
-      body: 'null',
-    ).timeout(const Duration(seconds: 30));
+    final res = await http
+        .post(
+          uri,
+          headers: {
+            'Authorization': 'Bearer $accessToken',
+            'Content-Type': 'application/json',
+          },
+          body: 'null',
+        )
+        .timeout(const Duration(seconds: 30));
 
     if (res.statusCode == 200) {
       final json = jsonDecode(res.body) as Map<String, dynamic>;
@@ -200,6 +218,8 @@ class DropboxAuthService {
       final displayName = (nameObj?['display_name'] as String?) ?? '';
       return {'email': email, 'name': displayName};
     }
-    throw Exception('Failed to get account info (${res.statusCode}): ${res.body}');
+    throw Exception(
+      'Failed to get account info (${res.statusCode}): ${res.body}',
+    );
   }
 }

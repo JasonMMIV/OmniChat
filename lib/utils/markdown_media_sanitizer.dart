@@ -1,20 +1,23 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
+
 import './app_directories.dart';
 
 class MarkdownMediaSanitizer {
   static final Uuid _uuid = const Uuid();
-  static final RegExp _windowsDrivePathRe =
-      RegExp(r'^[A-Za-z]:[\\/]');
+  static final RegExp _windowsDrivePathRe = RegExp(r'^[A-Za-z]:[\\/]');
   static final RegExp _imgRe = RegExp(
     r'!\[[^\]]*\]\((data:image\/[a-zA-Z0-9.+-]+;base64,[a-zA-Z0-9+/=\r\n]+)\)',
     multiLine: true,
   );
 
-  static final RegExp _angleBracketImageRe =
-      RegExp(r'!\[([^\]]*)\]\(\s*<([^>]*)>\s*\)', multiLine: true);
+  static final RegExp _angleBracketImageRe = RegExp(
+    r'!\[([^\]]*)\]\(\s*<([^>]*)>\s*\)',
+    multiLine: true,
+  );
 
   /// gpt_markdown 1.3.0 does not strip CommonMark angle brackets around image
   /// destinations (`![alt](<https://...>)`) and hands `<https://...>` to
@@ -90,7 +93,9 @@ class MarkdownMediaSanitizer {
       }
 
       // Replace only the URL part inside the parentheses
-      final replaced = markdown.substring(m.start, m.end).replaceFirst(dataUrl, file.path);
+      final replaced = markdown
+          .substring(m.start, m.end)
+          .replaceFirst(dataUrl, file.path);
       sb.write(replaced);
       last = m.end;
     }
@@ -198,7 +203,9 @@ class MarkdownMediaSanitizer {
         final b64 = base64Encode(bytes);
         final mime = _guessMimeFromPath(fixed);
         final dataUrl = 'data:$mime;base64,$b64';
-        final replaced = markdown.substring(m.start, m.end).replaceFirst(url, dataUrl);
+        final replaced = markdown
+            .substring(m.start, m.end)
+            .replaceFirst(url, dataUrl);
         sb.write(replaced);
       } catch (_) {
         // On failure, keep original
@@ -219,7 +226,8 @@ class MarkdownMediaSanitizer {
     return 'image/png';
   }
 
-  static List<int> _decodeBase64(String b64) => base64Decode(b64.replaceAll('\n', ''));
+  static List<int> _decodeBase64(String b64) =>
+      base64Decode(b64.replaceAll('\n', ''));
 
   static String _mimeOf(String dataUrl) {
     try {

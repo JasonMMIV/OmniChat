@@ -26,7 +26,8 @@ const double _reserveFraction = 0.12;
 const double _reserveCapFraction = 0.5;
 const double _triggerFraction = 0.7;
 
-int _clampInt(int value, int lo, int hi) => value < lo ? lo : (value > hi ? hi : value);
+int _clampInt(int value, int lo, int hi) =>
+    value < lo ? lo : (value > hi ? hi : value);
 
 /// Headroom reserved inside a context window before compaction/trim
 /// triggers, so in-flight output (and tokenizer variance) never push a
@@ -39,7 +40,10 @@ int reserveTokens(int contextWindowTokens, int? outputTokens) {
   final outputReserve = outputTokens == null
       ? 0
       : _clampInt(outputTokens, 0, _outputReserveCap);
-  final lo = math.min(contextReserveMinTokens, (_reserveCapFraction * window).floor());
+  final lo = math.min(
+    contextReserveMinTokens,
+    (_reserveCapFraction * window).floor(),
+  );
   final hi = (_reserveCapFraction * window).floor();
   final raw = math.max((_reserveFraction * window).floor(), outputReserve);
   return _clampInt(raw, lo, hi);

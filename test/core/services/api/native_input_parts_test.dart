@@ -82,10 +82,7 @@ void main() {
       expect(result.errors, isEmpty);
       final audio = result.parts.single['input_audio'] as Map;
       expect(audio['format'], 'wav');
-      expect(
-        audio['data'],
-        base64Encode(List<int>.filled(16, 1)),
-      );
+      expect(audio['data'], base64Encode(List<int>.filled(16, 1)));
     });
 
     test('api.openai.com rejects non wav/mp3 audio', () async {
@@ -124,7 +121,8 @@ void main() {
         attachments: [_attachment(wavPath, 'voice.wav', 'audio/wav')],
         baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
       );
-      final data = (result.parts.single['input_audio'] as Map)['data'] as String;
+      final data =
+          (result.parts.single['input_audio'] as Map)['data'] as String;
       expect(data, startsWith('data:audio/wav;base64,'));
     });
   });
@@ -154,10 +152,7 @@ void main() {
         baseUrl: 'https://api.openai.com/v1',
       );
       expect(result.parts, isEmpty);
-      expect(
-        result.errors.single.code,
-        NativeInputError.unsupportedProvider,
-      );
+      expect(result.errors.single.code, NativeInputError.unsupportedProvider);
     }
   });
 

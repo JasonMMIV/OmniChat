@@ -40,8 +40,7 @@ void main() {
   group('LiveApiSession.buildWebSocketUri', () {
     test('appends key query to official endpoint', () {
       final uri = LiveApiSession.buildWebSocketUri(
-        baseUrl:
-            'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent',
+        baseUrl: 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent',
         apiKey: 'AIza-xyz',
       );
       expect(uri.scheme, 'wss');
@@ -72,10 +71,10 @@ void main() {
       final gen = setup['generation_config'] as Map<String, dynamic>;
       expect(gen['response_modalities'], ['AUDIO']);
       final speech = gen['speech_config'] as Map<String, dynamic>;
-      final voiceConfig =
-          speech['voice_config'] as Map<String, dynamic>;
+      final voiceConfig = speech['voice_config'] as Map<String, dynamic>;
       expect(
-        (voiceConfig['prebuilt_voice_config'] as Map<String, dynamic>)['voice_name'],
+        (voiceConfig['prebuilt_voice_config']
+            as Map<String, dynamic>)['voice_name'],
         'Kore',
       );
       // v1beta BidiGenerateContentSetup 無 output_audio_format/audio_input_config
@@ -137,7 +136,9 @@ void main() {
     test('goAway and error detection', () {
       expect(LiveApiSession.isGoAway(const {'goAway': {}}), isTrue);
       expect(
-        LiveApiSession.isServerError(const {'error': {'status': 'ERROR'}}),
+        LiveApiSession.isServerError(const {
+          'error': {'status': 'ERROR'},
+        }),
         isTrue,
       );
     });
@@ -149,7 +150,9 @@ void main() {
             'parts': [
               {'text': 'Hello'},
               {'text': ' world'},
-              {'inlineData': {'data': 'AQID'}},
+              {
+                'inlineData': {'data': 'AQID'},
+              },
             ],
           },
         },
@@ -163,9 +166,15 @@ void main() {
           'modelTurn': {
             'parts': [
               {'text': 'x'},
-              {'inlineData': {'data': 'AQID'}},
-              {'inlineData': {'data': 'BAUG'}},
-              {'inlineData': {'data': '!!!not-base64!!!'}},
+              {
+                'inlineData': {'data': 'AQID'},
+              },
+              {
+                'inlineData': {'data': 'BAUG'},
+              },
+              {
+                'inlineData': {'data': '!!!not-base64!!!'},
+              },
             ],
           },
         },
@@ -178,21 +187,29 @@ void main() {
 
     test('interrupted and turnComplete detection', () {
       expect(
-        LiveApiSession.isInterrupted(const {'serverContent': {'interrupted': true}}),
+        LiveApiSession.isInterrupted(const {
+          'serverContent': {'interrupted': true},
+        }),
         isTrue,
       );
       expect(
-        LiveApiSession.isTurnComplete(const {'serverContent': {'turnComplete': true}}),
+        LiveApiSession.isTurnComplete(const {
+          'serverContent': {'turnComplete': true},
+        }),
         isTrue,
       );
       expect(
-        LiveApiSession.isInterrupted(const {'serverContent': {'interrupted': false}}),
+        LiveApiSession.isInterrupted(const {
+          'serverContent': {'interrupted': false},
+        }),
         isFalse,
       );
     });
 
     test('extractErrorMessage formats status and message', () {
-      const msg = {'error': {'status': 'FAILED_PRECONDITION', 'message': 'bad key'}};
+      const msg = {
+        'error': {'status': 'FAILED_PRECONDITION', 'message': 'bad key'},
+      };
       expect(
         LiveApiSession.extractErrorMessage(msg),
         'FAILED_PRECONDITION: bad key',

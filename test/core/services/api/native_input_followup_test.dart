@@ -65,10 +65,7 @@ class _Server {
                       'index': 0,
                       'id': 'call_1',
                       'type': 'function',
-                      'function': {
-                        'name': 'file_read',
-                        'arguments': '{"path":"a.txt"}',
-                      },
+                      'function': {'name': 'file_read', 'arguments': '{"path":"a.txt"}'},
                     },
                   ],
                 },

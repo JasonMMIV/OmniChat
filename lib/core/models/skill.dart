@@ -15,11 +15,11 @@ enum SkillInstallSource { manual, file, github, external }
 
 extension SkillInstallSourceCodec on SkillInstallSource {
   String get value => switch (this) {
-        SkillInstallSource.manual => 'manual',
-        SkillInstallSource.file => 'file',
-        SkillInstallSource.github => 'github',
-        SkillInstallSource.external => 'external',
-      };
+    SkillInstallSource.manual => 'manual',
+    SkillInstallSource.file => 'file',
+    SkillInstallSource.github => 'github',
+    SkillInstallSource.external => 'external',
+  };
 
   static SkillInstallSource fromValue(String? value) {
     switch (value) {

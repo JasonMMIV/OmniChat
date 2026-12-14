@@ -83,51 +83,28 @@ void main() {
           'data: ${jsonEncode({
             'type': 'response.output_item.added',
             'output_index': 0,
-            'item': {
-              'type': 'function_call',
-              'call_id': 'call_r1',
-              'name': 'file_read',
-              'arguments': '',
-            },
+            'item': {'type': 'function_call', 'call_id': 'call_r1', 'name': 'file_read', 'arguments': ''},
           })}',
-          'data: ${jsonEncode({
-            'type': 'response.function_call_arguments.delta',
-            'output_index': 0,
-            'delta': '{"path":"r.txt"}',
-          })}',
+          'data: ${jsonEncode({'type': 'response.function_call_arguments.delta', 'output_index': 0, 'delta': '{"path":"r.txt"}'})}',
           'data: ${jsonEncode({
             'type': 'response.output_item.done',
             'output_index': 0,
-            'item': {
-              'type': 'function_call',
-              'call_id': 'call_r1',
-              'name': 'file_read',
-              'arguments': '{"path":"r.txt"}',
-            },
+            'item': {'type': 'function_call', 'call_id': 'call_r1', 'name': 'file_read', 'arguments': '{"path":"r.txt"}'},
           })}',
           'data: ${jsonEncode({
             'type': 'response.completed',
             'response': {
-              'usage': {
-                'input_tokens': 5,
-                'output_tokens': 5,
-              },
+              'usage': {'input_tokens': 5, 'output_tokens': 5},
             },
           })}',
           '',
         ].join('\n'),
         textResponse: [
-          'data: ${jsonEncode({
-            'type': 'response.output_text.delta',
-            'delta': 'done',
-          })}',
+          'data: ${jsonEncode({'type': 'response.output_text.delta', 'delta': 'done'})}',
           'data: ${jsonEncode({
             'type': 'response.completed',
             'response': {
-              'usage': {
-                'input_tokens': 5,
-                'output_tokens': 5,
-              },
+              'usage': {'input_tokens': 5, 'output_tokens': 5},
             },
           })}',
           '',
@@ -189,9 +166,8 @@ void main() {
         final hasFile = input.any((item) {
           final content = item['content'];
           if (content is! List) return false;
-          return _contentBlocks(content).any(
-            (block) => block['type'] == 'input_file',
-          );
+          return _contentBlocks(content)
+              .any((block) => block['type'] == 'input_file');
         });
         expect(hasFile, isTrue, reason: 'input_file must survive follow-up');
       }
@@ -288,9 +264,8 @@ void main() {
         final hasDocument = messages.any((message) {
           final content = message['content'];
           if (content is! List) return false;
-          return _contentBlocks(content).any(
-            (block) => block['type'] == 'document',
-          );
+          return _contentBlocks(content)
+              .any((block) => block['type'] == 'document');
         });
         expect(hasDocument, isTrue, reason: 'document must survive follow-up');
       }
@@ -398,7 +373,8 @@ void main() {
         final hasInline = contents.any((content) {
           final parts = content['parts'];
           if (parts is! List) return false;
-          return _contentBlocks(parts).any((part) => part['inline_data'] != null);
+          return _contentBlocks(parts)
+              .any((part) => part['inline_data'] != null);
         });
         expect(hasInline, isTrue, reason: 'inline_data must survive follow-up');
       }

@@ -597,7 +597,8 @@ List<ToolEvidenceEntry> extractParentToolEvidence(
           final key = readDedupKey[rec.seq];
           final latestRead = key == null ? 0 : (latestReadSeq[key] ?? 0);
           if (latestRead > rec.seq) {
-            supersededNotice = '(superseded by later read at call #$latestRead)';
+            supersededNotice =
+                '(superseded by later read at call #$latestRead)';
           }
         }
       }
@@ -732,8 +733,8 @@ String buildSubagentParentContextBlock({
       : '';
 
   // Reclaim unused evidence slack for conversation prose if needed.
-  final remainingForNarrative = totalBudget -
-      (evidence.isEmpty ? 0 : evidence.length + 2);
+  final remainingForNarrative =
+      totalBudget - (evidence.isEmpty ? 0 : evidence.length + 2);
   if (remainingForNarrative > initialNarrativeBudget) {
     narrative = _buildConversationNarrativeBlock(
       proseTurns,
@@ -988,10 +989,7 @@ buildSubagentFullForkMessages({
   int? childContextWindowTokens,
 }) {
   if (parentPrefix.isEmpty) {
-    return const (
-      messages: <Map<String, dynamic>>[],
-      cachePrefixLength: 0,
-    );
+    return const (messages: <Map<String, dynamic>>[], cachePrefixLength: 0);
   }
 
   final messages = _cloneMessageList(parentPrefix);

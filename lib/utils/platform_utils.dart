@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
 
 abstract final class PlatformUtils {
   PlatformUtils._();
@@ -18,7 +19,6 @@ abstract final class PlatformUtils {
   static bool get isMobileTarget =>
       defaultTargetPlatform == TargetPlatform.android ||
       defaultTargetPlatform == TargetPlatform.iOS;
-
 
   static bool get isMacOS => Platform.isMacOS;
 

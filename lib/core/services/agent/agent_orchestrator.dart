@@ -709,7 +709,8 @@ class AgentOrchestrator {
             await for (final event in revisionEvents) {
               switch (event) {
                 case AgentStreamEvent(:final chunk):
-                  for (final call in chunk.toolCalls ?? const <ToolCallInfo>[]) {
+                  for (final call
+                      in chunk.toolCalls ?? const <ToolCallInfo>[]) {
                     if (!call.execute) continue;
                     final error = call.argumentsError;
                     if (error != null) {

@@ -205,130 +205,127 @@ void main() {
       );
     },
   );
-  test(
-    'summaries keep bodies lazy and eager only for cards/approvals',
-    () async {
-      await storage.putConversation(
-        Conversation(id: 'c1', title: 'Chat', createdAt: DateTime(2026)),
-      );
-      await storage.appendMessage(_message('m1', 'assistant', '', 'c1'));
-      await storage.upsertToolEvent(
-        'm1',
-        id: 'read',
-        name: 'file_read',
-        arguments: const {'path': 'a.txt'},
-        content: 'body',
-        extras: const {'webFetchSource': 'Local'},
-      );
-      await storage.upsertToolEvent(
-        'm1',
-        id: 'write',
-        name: 'file_write',
-        arguments: const {'path': 'b.txt'},
-        content: '{"type":"approval_required","tool":"file_write"}',
-        approvalState: kApprovalPending,
-      );
-      await storage.upsertToolEvent(
-        'm1',
-        id: 'ask',
-        name: 'ask_user',
-        arguments: const {
-          'questions': [
-            {
-              'id': 'q1',
-              'question': 'Pick one',
-              'options': ['A', 'B'],
-            },
-          ],
-        },
-        content: '{"type":"ask_user_answer","answers":[]}',
-      );
-      await storage.upsertToolEvent(
-        'm1',
-        id: 'todo',
-        name: 'write_todos',
-        arguments: const {
-          'todos': [
-            {'content': 'step', 'status': 'pending'},
-          ],
-        },
-        content: 'ok',
-      );
-      await storage.upsertToolEvent(
-        'm1',
-        id: 'search',
-        name: 'search_web',
-        arguments: const {'query': 'flutter'},
-        content:
-            '{"items":[{"id":"1","title":"A","url":"https://a"},'
-            '{"id":"2","title":"B","url":"https://b"}]}',
-        extras: const {'searchProvider': 'tavily'},
-      );
+  test('summaries keep bodies lazy and eager only for cards/approvals', () async {
+    await storage.putConversation(
+      Conversation(id: 'c1', title: 'Chat', createdAt: DateTime(2026)),
+    );
+    await storage.appendMessage(_message('m1', 'assistant', '', 'c1'));
+    await storage.upsertToolEvent(
+      'm1',
+      id: 'read',
+      name: 'file_read',
+      arguments: const {'path': 'a.txt'},
+      content: 'body',
+      extras: const {'webFetchSource': 'Local'},
+    );
+    await storage.upsertToolEvent(
+      'm1',
+      id: 'write',
+      name: 'file_write',
+      arguments: const {'path': 'b.txt'},
+      content: '{"type":"approval_required","tool":"file_write"}',
+      approvalState: kApprovalPending,
+    );
+    await storage.upsertToolEvent(
+      'm1',
+      id: 'ask',
+      name: 'ask_user',
+      arguments: const {
+        'questions': [
+          {
+            'id': 'q1',
+            'question': 'Pick one',
+            'options': ['A', 'B'],
+          },
+        ],
+      },
+      content: '{"type":"ask_user_answer","answers":[]}',
+    );
+    await storage.upsertToolEvent(
+      'm1',
+      id: 'todo',
+      name: 'write_todos',
+      arguments: const {
+        'todos': [
+          {'content': 'step', 'status': 'pending'},
+        ],
+      },
+      content: 'ok',
+    );
+    await storage.upsertToolEvent(
+      'm1',
+      id: 'search',
+      name: 'search_web',
+      arguments: const {'query': 'flutter'},
+      content:
+          '{"items":[{"id":"1","title":"A","url":"https://a"},'
+          '{"id":"2","title":"B","url":"https://b"}]}',
+      extras: const {'searchProvider': 'tavily'},
+    );
 
-      // Reopen so summaries come from the summary SQL path, not the write cache.
-      await storage.dispose();
-      storage = SqliteChatStorage(
-        directory: directory,
-        appVersion: 'test',
-        background: false,
-      );
-      await storage.initialize();
-      expect(
-        () => storage.getToolPartSummaries('m1'),
-        throwsA(isA<ChatStorageNotLoadedException>()),
-      );
-      await storage.ensureConversationLoaded('c1');
+    // Reopen so summaries come from the summary SQL path, not the write cache.
+    await storage.dispose();
+    storage = SqliteChatStorage(
+      directory: directory,
+      appVersion: 'test',
+      background: false,
+    );
+    await storage.initialize();
+    expect(
+      () => storage.getToolPartSummaries('m1'),
+      throwsA(isA<ChatStorageNotLoadedException>()),
+    );
+    await storage.ensureConversationLoaded('c1');
 
-      final summaries = storage.getToolPartSummaries('m1');
-      expect(summaries, hasLength(5));
-      final read = summaries.firstWhere((s) => s.toolCallId == 'read');
-      expect(read.contentLoaded, isFalse);
-      expect(read.contentLengthChars, 4);
-      expect(read.eagerArgumentsJson, isNull);
-      expect(read.webFetchSource, 'Local');
+    final summaries = storage.getToolPartSummaries('m1');
+    expect(summaries, hasLength(5));
+    final read = summaries.firstWhere((s) => s.toolCallId == 'read');
+    expect(read.contentLoaded, isFalse);
+    expect(read.contentLengthChars, 4);
+    expect(read.eagerArgumentsJson, isNull);
+    expect(read.webFetchSource, 'Local');
 
-      final write = summaries.firstWhere((s) => s.toolCallId == 'write');
-      expect(write.status, kPartStatusPending);
-      expect(write.contentLoaded, isTrue);
-      expect(write.eagerArgumentsJson, contains('b.txt'));
+    final write = summaries.firstWhere((s) => s.toolCallId == 'write');
+    expect(write.status, kPartStatusPending);
+    expect(write.contentLoaded, isTrue);
+    expect(write.eagerArgumentsJson, contains('b.txt'));
 
-      final ask = summaries.firstWhere((s) => s.toolCallId == 'ask');
-      expect(ask.status, kPartStatusCompleted);
-      expect(ask.contentLoaded, isTrue);
-      expect(ask.eagerArgumentsJson, contains('Pick one'));
+    final ask = summaries.firstWhere((s) => s.toolCallId == 'ask');
+    expect(ask.status, kPartStatusCompleted);
+    expect(ask.contentLoaded, isTrue);
+    expect(ask.eagerArgumentsJson, contains('Pick one'));
 
-      final todo = summaries.firstWhere((s) => s.toolCallId == 'todo');
-      // write_todos is eager since the todo event projection landed
-      // (docs/write_todos_improvement_plan.md §2.4.4): restored completed
-      // cards render their snapshot instead of spinning forever.
-      expect(todo.contentLoaded, isTrue);
-      expect(todo.eagerArgumentsJson, contains('step'));
+    final todo = summaries.firstWhere((s) => s.toolCallId == 'todo');
+    // write_todos is eager since the todo event projection landed
+    // (docs/write_todos_improvement_plan.md §2.4.4): restored completed
+    // cards render their snapshot instead of spinning forever.
+    expect(todo.contentLoaded, isTrue);
+    expect(todo.eagerArgumentsJson, contains('step'));
 
-      final search = summaries.firstWhere((s) => s.toolCallId == 'search');
-      expect(search.searchProvider, 'tavily');
-      expect(search.contentLoaded, isFalse);
+    final search = summaries.firstWhere((s) => s.toolCallId == 'search');
+    expect(search.searchProvider, 'tavily');
+    expect(search.contentLoaded, isFalse);
 
-      // Loading one detail does not mark the whole event list loaded.
-      expect(
-        () => storage.getToolEvents('m1'),
-        throwsA(isA<ChatStorageNotLoadedException>()),
-      );
-      final detail = await storage.loadToolEventDetail(
-        assistantMessageId: 'm1',
-        toolCallId: 'read',
-      );
-      expect(detail!['content'], 'body');
-      expect(detail['arguments'], const {'path': 'a.txt'});
-      expect(
-        () => storage.getToolEvents('m1'),
-        throwsA(isA<ChatStorageNotLoadedException>()),
-      );
+    // Loading one detail does not mark the whole event list loaded.
+    expect(
+      () => storage.getToolEvents('m1'),
+      throwsA(isA<ChatStorageNotLoadedException>()),
+    );
+    final detail = await storage.loadToolEventDetail(
+      assistantMessageId: 'm1',
+      toolCallId: 'read',
+    );
+    expect(detail!['content'], 'body');
+    expect(detail['arguments'], const {'path': 'a.txt'});
+    expect(
+      () => storage.getToolEvents('m1'),
+      throwsA(isA<ChatStorageNotLoadedException>()),
+    );
 
-      final citations = await storage.getSearchCitations('m1');
-      expect(citations, hasLength(2));
-      expect(citations.first['url'], 'https://a');
-    },
-  );
+    final citations = await storage.getSearchCitations('m1');
+    expect(citations, hasLength(2));
+    expect(citations.first['url'], 'https://a');
+  });
 
   test(
     'setToolEvents keeps part ids stable across streaming updates',
@@ -474,20 +471,23 @@ void main() {
     expect(unclean.integrityCheckDelay, const Duration(seconds: 20));
   });
 
-  test('the integrity patrol records its result and releases its handle', () async {
-    await storage.debugRunIntegrityCheckNow();
+  test(
+    'the integrity patrol records its result and releases its handle',
+    () async {
+      await storage.debugRunIntegrityCheckNow();
 
-    final meta = await storage.repository.readMigrationMeta();
-    expect(meta['last_integrity_check_at_utc'], isNotNull);
-    expect(meta['last_integrity_error'], '');
+      final meta = await storage.repository.readMigrationMeta();
+      expect(meta['last_integrity_check_at_utc'], isNotNull);
+      expect(meta['last_integrity_error'], '');
 
-    await storage.dispose();
-    // On Windows a surviving read-only handle would fail this delete with
-    // ERROR_SHARING_VIOLATION.
-    if (await directory.exists()) {
-      await directory.delete(recursive: true);
-    }
-  });
+      await storage.dispose();
+      // On Windows a surviving read-only handle would fail this delete with
+      // ERROR_SHARING_VIOLATION.
+      if (await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+    },
+  );
 
   test('a suspend during the metadata read aborts the patrol before it scans', () async {
     final scansBefore = storage.debugIntegrityScanCount;

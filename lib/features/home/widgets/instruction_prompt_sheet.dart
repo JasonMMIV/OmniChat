@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/providers/instruction_injection_provider.dart';
 import '../../../core/models/instruction_injection.dart';
 import '../../../l10n/app_localizations.dart';
@@ -9,10 +10,7 @@ import '../../../l10n/app_localizations.dart';
 /// This widget allows users to edit the prompt text of an instruction
 /// injection item directly.
 class InstructionPromptSheet extends StatefulWidget {
-  const InstructionPromptSheet({
-    super.key,
-    required this.target,
-  });
+  const InstructionPromptSheet({super.key, required this.target});
 
   /// The instruction injection item to edit.
   final InstructionInjection target;
@@ -81,11 +79,15 @@ class _InstructionPromptSheetState extends State<InstructionPromptSheet> {
                     : const Color(0xFFF2F3F5),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: cs.outlineVariant.withOpacity(0.4)),
+                  borderSide: BorderSide(
+                    color: cs.outlineVariant.withOpacity(0.4),
+                  ),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: cs.outlineVariant.withOpacity(0.4)),
+                  borderSide: BorderSide(
+                    color: cs.outlineVariant.withOpacity(0.4),
+                  ),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -102,7 +104,9 @@ class _InstructionPromptSheetState extends State<InstructionPromptSheet> {
                     final updated = widget.target.copyWith(
                       prompt: _controller.text.trim(),
                     );
-                    await context.read<InstructionInjectionProvider>().update(updated);
+                    await context.read<InstructionInjectionProvider>().update(
+                      updated,
+                    );
                     if (context.mounted) Navigator.of(context).pop();
                   },
                   child: Text(l10n.bottomToolsSheetSave),

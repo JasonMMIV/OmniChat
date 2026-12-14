@@ -402,7 +402,10 @@ class HomeViewModel extends ChangeNotifier {
 
   /// Cancel the active streaming.
   Future<void> cancelStreaming() async {
-    await _chatActions.cancelStreaming(currentConversation, scheduleTitle: true);
+    await _chatActions.cancelStreaming(
+      currentConversation,
+      scheduleTitle: true,
+    );
   }
 
   // ============================================================================

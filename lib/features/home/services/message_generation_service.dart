@@ -314,11 +314,12 @@ class MessageGenerationService {
         // Ids frozen at send time win over re-reading the title: a rename
         // afterwards must not drop the reference (or leave the token in the
         // prompt). Messages without a record fall back to live resolution.
-        final frozenMentions = await ConversationMentionStore.instance
-            .loadMany(<String>[
-              for (final message in messages)
-                if (message.role == 'user') message.id,
-            ]);
+        final frozenMentions = await ConversationMentionStore.instance.loadMany(
+          <String>[
+            for (final message in messages)
+              if (message.role == 'user') message.id,
+          ],
+        );
         final resolution = resolveConversationMentionRefs(
           messages: messages,
           conversations: chatService.getAllConversations(),
@@ -844,11 +845,13 @@ class MessageGenerationService {
       if (known.isEmpty) return;
       final hits = extractConversationMentionHits(text, known);
       if (hits.isEmpty) return;
-      await ConversationMentionStore.instance.save(message.id, <
-          FrozenConversationMention>[
-        for (final hit in hits)
-          FrozenConversationMention(id: hit.conversationId, label: hit.label),
-      ]);
+      await ConversationMentionStore.instance.save(
+        message.id,
+        <FrozenConversationMention>[
+          for (final hit in hits)
+            FrozenConversationMention(id: hit.conversationId, label: hit.label),
+        ],
+      );
     } catch (e) {
       FlutterLogger.log(
         'conversation mention freeze failed: $e',

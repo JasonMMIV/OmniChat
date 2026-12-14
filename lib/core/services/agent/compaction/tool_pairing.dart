@@ -8,8 +8,7 @@
 // through it. Pure Dart.
 library;
 
-bool _isToolResult(Map<String, dynamic> message) =>
-    message['role'] == 'tool';
+bool _isToolResult(Map<String, dynamic> message) => message['role'] == 'tool';
 
 /// True when a tail starting at [index] keeps every `role:'tool'` result
 /// together with the assistant `tool_calls` message that precedes it. A tail

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+
 import 'dart:io' show Platform;
 
 import '../../../core/providers/settings_provider.dart';

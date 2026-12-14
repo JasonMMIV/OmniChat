@@ -35,7 +35,8 @@ class DesktopTrayController with TrayListener, WindowListener {
     required bool minimizeToTrayOnClose,
   }) async {
     if (kIsWeb) return;
-    final isDesktop = defaultTargetPlatform == TargetPlatform.windows ||
+    final isDesktop =
+        defaultTargetPlatform == TargetPlatform.windows ||
         defaultTargetPlatform == TargetPlatform.macOS ||
         defaultTargetPlatform == TargetPlatform.linux;
     if (!isDesktop) return;

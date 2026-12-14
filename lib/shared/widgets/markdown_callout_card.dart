@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
-import 'package:gpt_markdown/custom_widgets/markdown_config.dart' show GptMarkdownConfig;
+import 'package:gpt_markdown/custom_widgets/markdown_config.dart'
+    show GptMarkdownConfig;
 
 import '../../icons/lucide_adapter.dart';
 import '../../l10n/app_localizations.dart';
@@ -15,7 +16,13 @@ import 'markdown_block_renderer.dart';
 /// message body. The body keeps the normal markdown pipeline, including
 /// lists, links, code and math.
 class MarkdownCalloutCard extends StatelessWidget {
-  const MarkdownCalloutCard({super.key, required this.kind, required this.body, required this.config, this.title});
+  const MarkdownCalloutCard({
+    super.key,
+    required this.kind,
+    required this.body,
+    required this.config,
+    this.title,
+  });
 
   final MarkdownAlertKind kind;
   final String? title;
@@ -38,12 +45,18 @@ class MarkdownCalloutCard extends StatelessWidget {
     final fallbackTitle = switch (kind) {
       MarkdownAlertKind.note => l10n?.markdownAlertNoteTitle ?? 'Note',
       MarkdownAlertKind.tip => l10n?.markdownAlertTipTitle ?? 'Tip',
-      MarkdownAlertKind.important => l10n?.markdownAlertImportantTitle ?? 'Important',
+      MarkdownAlertKind.important =>
+        l10n?.markdownAlertImportantTitle ?? 'Important',
       MarkdownAlertKind.warning => l10n?.markdownAlertWarningTitle ?? 'Warning',
       MarkdownAlertKind.caution => l10n?.markdownAlertCautionTitle ?? 'Caution',
     };
-    final resolvedTitle = (title == null || title!.trim().isEmpty) ? fallbackTitle : title!.trim();
-    final baseStyle = config.style ?? Theme.of(context).textTheme.bodyMedium ?? const TextStyle();
+    final resolvedTitle = (title == null || title!.trim().isEmpty)
+        ? fallbackTitle
+        : title!.trim();
+    final baseStyle =
+        config.style ??
+        Theme.of(context).textTheme.bodyMedium ??
+        const TextStyle();
     final bodyWidget = body.trim().isEmpty
         ? null
         : buildMarkdownBlockColumn(context, body, config, includeGlobal: true);
@@ -82,7 +95,10 @@ class MarkdownCalloutCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (bodyWidget != null) ...[const SizedBox(height: 6), bodyWidget],
+              if (bodyWidget != null) ...[
+                const SizedBox(height: 6),
+                bodyWidget,
+              ],
             ],
           ),
         ),

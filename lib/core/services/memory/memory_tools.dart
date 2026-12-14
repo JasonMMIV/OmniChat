@@ -31,8 +31,12 @@ class MemoryTools {
       'Never store sensitive attributes: ethnicity, religion, sexual '
       'orientation, political stance, sexual life, criminal record.';
 
-  static List<String> typeNames() =>
-      const <String>['identity', 'workflow', 'voice', 'instruction'];
+  static List<String> typeNames() => const <String>[
+    'identity',
+    'workflow',
+    'voice',
+    'instruction',
+  ];
 
   /// [allowScopeParameter] is true when the assistant write policy is one of
   /// the `toolDefault*` modes (M2-4); otherwise the model must not choose.

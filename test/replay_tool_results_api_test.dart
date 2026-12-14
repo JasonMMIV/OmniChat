@@ -64,8 +64,7 @@ class _CaptureServer {
       bodies.add({'__raw': raw});
     }
     // All tests use stream:false, so respond with complete JSON bodies.
-    req.response.headers.contentType =
-        ContentType.parse('application/json');
+    req.response.headers.contentType = ContentType.parse('application/json');
     if (req.uri.path.contains('/messages')) {
       // Claude non-streaming response.
       req.response.write(
@@ -85,7 +84,9 @@ class _CaptureServer {
             {
               'content': {
                 'role': 'model',
-                'parts': [{'text': 'ok'}],
+                'parts': [
+                  {'text': 'ok'},
+                ],
               },
               'finishReason': 'STOP',
             },
@@ -110,9 +111,16 @@ class _CaptureServer {
           'id': '1',
           'object': 'chat.completion',
           'choices': [
-            {'message': {'role': 'assistant', 'content': 'ok'}, 'finish_reason': 'stop'},
+            {
+              'message': {'role': 'assistant', 'content': 'ok'},
+              'finish_reason': 'stop',
+            },
           ],
-          'usage': {'prompt_tokens': 5, 'completion_tokens': 5, 'total_tokens': 10},
+          'usage': {
+            'prompt_tokens': 5,
+            'completion_tokens': 5,
+            'total_tokens': 10,
+          },
         }),
       );
     }
@@ -163,58 +171,57 @@ void main() {
       final assistantMsg = msgs[1] as Map;
       expect(assistantMsg['role'], 'assistant');
       expect(assistantMsg['tool_calls'], isA<List>());
-      expect(
-        (assistantMsg['tool_calls'] as List).single['id'],
-        'call_1',
-      );
+      expect((assistantMsg['tool_calls'] as List).single['id'], 'call_1');
       final toolMsg = msgs[2] as Map;
       expect(toolMsg['role'], 'tool');
       expect(toolMsg['tool_call_id'], 'call_1');
       expect(toolMsg['content'], 'file contents');
     });
 
-    test('Claude: converts tool messages to tool_use + tool_result blocks',
-        () async {
-      final config = ProviderConfig(
-        id: 'claude-test',
-        enabled: true,
-        name: 'claude-test',
-        apiKey: 'key',
-        baseUrl: server.baseUrl,
-        providerType: ProviderKind.claude,
-        models: const ['claude-test-model'],
-      );
-      await ChatApiService.sendMessageStream(
-        config: config,
-        modelId: 'claude-test-model',
-        messages: [
-          const {'role': 'user', 'content': 'read the file'},
-          ..._replayedToolMessages,
-          const {'role': 'user', 'content': 'what did you find?'},
-        ],
-        requestId: 'req-claude',
-        stream: false,
-      ).toList();
+    test(
+      'Claude: converts tool messages to tool_use + tool_result blocks',
+      () async {
+        final config = ProviderConfig(
+          id: 'claude-test',
+          enabled: true,
+          name: 'claude-test',
+          apiKey: 'key',
+          baseUrl: server.baseUrl,
+          providerType: ProviderKind.claude,
+          models: const ['claude-test-model'],
+        );
+        await ChatApiService.sendMessageStream(
+          config: config,
+          modelId: 'claude-test-model',
+          messages: [
+            const {'role': 'user', 'content': 'read the file'},
+            ..._replayedToolMessages,
+            const {'role': 'user', 'content': 'what did you find?'},
+          ],
+          requestId: 'req-claude',
+          stream: false,
+        ).toList();
 
-      expect(server.bodies, isNotEmpty);
-      final body = server.bodies.first;
-      final msgs = body['messages'] as List;
-      // user / assistant(tool_use blocks) / user(tool_result) / user
-      expect(msgs, hasLength(4));
-      final assistantMsg = msgs[1] as Map;
-      expect(assistantMsg['role'], 'assistant');
-      final blocks = assistantMsg['content'] as List;
-      expect(blocks.single['type'], 'tool_use');
-      expect(blocks.single['id'], 'call_1');
-      expect(blocks.single['name'], 'file_read');
-      expect((blocks.single['input'] as Map)['path'], 'main.dart');
-      final resultMsg = msgs[2] as Map;
-      expect(resultMsg['role'], 'user');
-      final resultBlocks = resultMsg['content'] as List;
-      expect(resultBlocks.single['type'], 'tool_result');
-      expect(resultBlocks.single['tool_use_id'], 'call_1');
-      expect(resultBlocks.single['content'], 'file contents');
-    });
+        expect(server.bodies, isNotEmpty);
+        final body = server.bodies.first;
+        final msgs = body['messages'] as List;
+        // user / assistant(tool_use blocks) / user(tool_result) / user
+        expect(msgs, hasLength(4));
+        final assistantMsg = msgs[1] as Map;
+        expect(assistantMsg['role'], 'assistant');
+        final blocks = assistantMsg['content'] as List;
+        expect(blocks.single['type'], 'tool_use');
+        expect(blocks.single['id'], 'call_1');
+        expect(blocks.single['name'], 'file_read');
+        expect((blocks.single['input'] as Map)['path'], 'main.dart');
+        final resultMsg = msgs[2] as Map;
+        expect(resultMsg['role'], 'user');
+        final resultBlocks = resultMsg['content'] as List;
+        expect(resultBlocks.single['type'], 'tool_result');
+        expect(resultBlocks.single['tool_use_id'], 'call_1');
+        expect(resultBlocks.single['content'], 'file contents');
+      },
+    );
 
     test('Claude: empty tool result becomes (no output)', () async {
       final emptyResultMessages = [
@@ -225,10 +232,7 @@ void main() {
             {
               'id': 'call_x',
               'type': 'function',
-              'function': {
-                'name': 'web_search',
-                'arguments': '{"q": "x"}',
-              },
+              'function': {'name': 'web_search', 'arguments': '{"q": "x"}'},
             },
           ],
         },
@@ -266,58 +270,56 @@ void main() {
       expect(resultBlocks.single['content'], '(no output)');
     });
 
-    test('Gemini: converts tool messages to functionCall + functionResponse',
-        () async {
-      final config = ProviderConfig(
-        id: 'gemini-test',
-        enabled: true,
-        name: 'gemini-test',
-        apiKey: 'key',
-        baseUrl: server.baseUrl,
-        providerType: ProviderKind.google,
-        models: const ['gemini-test-model'],
-      );
-      await ChatApiService.sendMessageStream(
-        config: config,
-        modelId: 'gemini-test-model',
-        messages: [
-          const {'role': 'user', 'content': 'read the file'},
-          ..._replayedToolMessages,
-          const {'role': 'user', 'content': 'what did you find?'},
-        ],
-        requestId: 'req-gemini',
-        stream: false,
-      ).toList();
-
-      expect(server.bodies, isNotEmpty);
-      final body = server.bodies.first;
-      final contents = body['contents'] as List;
-      // user / model(functionCall) / user(functionResponse) / user
-      expect(contents, hasLength(4));
-      final modelMsg = contents[1] as Map;
-      expect(modelMsg['role'], 'model');
-      final modelParts = modelMsg['parts'] as List;
-      expect(modelParts.single['functionCall'], isA<Map>());
-      expect(
-        (modelParts.single['functionCall'] as Map)['name'],
-        'file_read',
-      );
-      expect(
-        ((modelParts.single['functionCall'] as Map)['args'] as Map)['path'],
-        'main.dart',
-      );
-      final resultMsg = contents[2] as Map;
-      expect(resultMsg['role'], 'user');
-      final resultParts = resultMsg['parts'] as List;
-      expect(resultParts.single['functionResponse'], isA<Map>());
-      expect(
-        (resultParts.single['functionResponse'] as Map)['name'],
-        'file_read',
-      );
-    });
-
     test(
-        'P1-3 fix: DeepSeek thinking model keeps reasoning_content echoed on '
+      'Gemini: converts tool messages to functionCall + functionResponse',
+      () async {
+        final config = ProviderConfig(
+          id: 'gemini-test',
+          enabled: true,
+          name: 'gemini-test',
+          apiKey: 'key',
+          baseUrl: server.baseUrl,
+          providerType: ProviderKind.google,
+          models: const ['gemini-test-model'],
+        );
+        await ChatApiService.sendMessageStream(
+          config: config,
+          modelId: 'gemini-test-model',
+          messages: [
+            const {'role': 'user', 'content': 'read the file'},
+            ..._replayedToolMessages,
+            const {'role': 'user', 'content': 'what did you find?'},
+          ],
+          requestId: 'req-gemini',
+          stream: false,
+        ).toList();
+
+        expect(server.bodies, isNotEmpty);
+        final body = server.bodies.first;
+        final contents = body['contents'] as List;
+        // user / model(functionCall) / user(functionResponse) / user
+        expect(contents, hasLength(4));
+        final modelMsg = contents[1] as Map;
+        expect(modelMsg['role'], 'model');
+        final modelParts = modelMsg['parts'] as List;
+        expect(modelParts.single['functionCall'], isA<Map>());
+        expect((modelParts.single['functionCall'] as Map)['name'], 'file_read');
+        expect(
+          ((modelParts.single['functionCall'] as Map)['args'] as Map)['path'],
+          'main.dart',
+        );
+        final resultMsg = contents[2] as Map;
+        expect(resultMsg['role'], 'user');
+        final resultParts = resultMsg['parts'] as List;
+        expect(resultParts.single['functionResponse'], isA<Map>());
+        expect(
+          (resultParts.single['functionResponse'] as Map)['name'],
+          'file_read',
+        );
+      },
+    );
+
+    test('P1-3 fix: DeepSeek thinking model keeps reasoning_content echoed on '
         'the replayed assistant tool_calls message', () async {
       final config = ProviderConfig(
         id: 'deepseek-test',
@@ -373,8 +375,7 @@ void main() {
       );
     });
 
-    test(
-        'P1-3 fix (2026-09-11): DeepSeek thinking mode never 400s on a '
+    test('P1-3 fix (2026-09-11): DeepSeek thinking mode never 400s on a '
         'pending-tool replay without a persisted echo — the transport '
         'backfills reasoning_content when the builder could not', () async {
       // The real-world ask_user failure: the round that called ask_user
@@ -434,8 +435,7 @@ void main() {
       expect(assistantMsg['reasoning_content'], '(no reasoning content)');
     });
 
-    test(
-        'P1-3 fix (2026-09-12 02:00): empty-string echo is replaced with a '
+    test('P1-3 fix (2026-09-12 02:00): empty-string echo is replaced with a '
         'non-empty sentinel on every assistant message', () async {
       // Exact live-400 shape: the tool_calls message carried
       // reasoning_content:"" (backfilled) and the trailing text-only
@@ -474,7 +474,11 @@ void main() {
             'tool_call_id': 'call_ask',
             'content': '{"type":"ask_user_answer"}',
           },
-          {'role': 'assistant', 'content': '我來問問你想聽什麼 🙂', 'reasoning_content': ''},
+          {
+            'role': 'assistant',
+            'content': '我來問問你想聽什麼 🙂',
+            'reasoning_content': '',
+          },
         ],
         requestId: 'req-deepseek-empty-echo',
         stream: false,
@@ -493,8 +497,7 @@ void main() {
       }
     });
 
-    test(
-        'P1-3 fix (2026-09-12): DeepSeek thinking mode requires '
+    test('P1-3 fix (2026-09-12): DeepSeek thinking mode requires '
         'reasoning_content on EVERY assistant message — a trailing '
         'text-only assistant message must be backfilled too', () async {
       // Exact wire shape captured from the live 400 (wire_errors.log,
@@ -536,10 +539,7 @@ void main() {
             'tool_call_id': 'call_ask',
             'content': '{"type":"ask_user_answer"}',
           },
-          {
-            'role': 'assistant',
-            'content': '我樂意幫你寫！先確認一下方向，這樣才能寫得符合你的期待。',
-          },
+          {'role': 'assistant', 'content': '我樂意幫你寫！先確認一下方向，這樣才能寫得符合你的期待。'},
         ],
         requestId: 'req-deepseek-trailing',
         stream: false,
@@ -561,8 +561,7 @@ void main() {
       expect(trailing['reasoning_content'], '(no reasoning content)');
     });
 
-    test(
-        'P1-3 fix: Claude conversion never forwards the replayed '
+    test('P1-3 fix: Claude conversion never forwards the replayed '
         'reasoning_content field (allow-list blocks it)', () async {
       final config = ProviderConfig(
         id: 'claude-test',
@@ -621,8 +620,7 @@ void main() {
       expect(blocks.single['type'], 'tool_use');
     });
 
-    test(
-        'P1-3 fix: non-echo models (OpenAI) strip the replayed '
+    test('P1-3 fix: non-echo models (OpenAI) strip the replayed '
         'reasoning_content field', () async {
       final config = ProviderConfig(
         id: 'openai-test',
@@ -672,46 +670,48 @@ void main() {
       expect(assistantMsg.containsKey('reasoning_content'), isFalse);
     });
 
-    test('OpenAI Responses API: converts tool messages to function_call items',
-        () async {
-      final config = ProviderConfig(
-        id: 'responses-test',
-        enabled: true,
-        name: 'responses-test',
-        apiKey: 'key',
-        baseUrl: server.baseUrl,
-        providerType: ProviderKind.openai,
-        models: const ['gpt-5'],
-        useResponseApi: true,
-      );
-      await ChatApiService.sendMessageStream(
-        config: config,
-        modelId: 'gpt-5',
-        messages: [
-          const {'role': 'user', 'content': 'read the file'},
-          ..._replayedToolMessages,
-          const {'role': 'user', 'content': 'what did you find?'},
-        ],
-        requestId: 'req-responses',
-        stream: false,
-      ).toList();
+    test(
+      'OpenAI Responses API: converts tool messages to function_call items',
+      () async {
+        final config = ProviderConfig(
+          id: 'responses-test',
+          enabled: true,
+          name: 'responses-test',
+          apiKey: 'key',
+          baseUrl: server.baseUrl,
+          providerType: ProviderKind.openai,
+          models: const ['gpt-5'],
+          useResponseApi: true,
+        );
+        await ChatApiService.sendMessageStream(
+          config: config,
+          modelId: 'gpt-5',
+          messages: [
+            const {'role': 'user', 'content': 'read the file'},
+            ..._replayedToolMessages,
+            const {'role': 'user', 'content': 'what did you find?'},
+          ],
+          requestId: 'req-responses',
+          stream: false,
+        ).toList();
 
-      expect(server.bodies, isNotEmpty);
-      final body = server.bodies.first;
-      expect(body['input'], isA<List>());
-      final input = body['input'] as List;
-      // user / function_call / function_call_output / user
-      expect(input, hasLength(4));
-      expect(input[0]['role'], 'user');
-      final fc = input[1] as Map;
-      expect(fc['type'], 'function_call');
-      expect(fc['call_id'], 'call_1');
-      expect(fc['name'], 'file_read');
-      final fco = input[2] as Map;
-      expect(fco['type'], 'function_call_output');
-      expect(fco['call_id'], 'call_1');
-      expect(fco['output'], 'file contents');
-      expect(input[3]['role'], 'user');
-    });
+        expect(server.bodies, isNotEmpty);
+        final body = server.bodies.first;
+        expect(body['input'], isA<List>());
+        final input = body['input'] as List;
+        // user / function_call / function_call_output / user
+        expect(input, hasLength(4));
+        expect(input[0]['role'], 'user');
+        final fc = input[1] as Map;
+        expect(fc['type'], 'function_call');
+        expect(fc['call_id'], 'call_1');
+        expect(fc['name'], 'file_read');
+        final fco = input[2] as Map;
+        expect(fco['type'], 'function_call_output');
+        expect(fco['call_id'], 'call_1');
+        expect(fco['output'], 'file contents');
+        expect(input[3]['role'], 'user');
+      },
+    );
   });
 }

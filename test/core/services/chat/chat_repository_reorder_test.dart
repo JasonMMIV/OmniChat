@@ -55,10 +55,11 @@ void main() {
     final echo = await addMessage(conversation.id, 'steer');
 
     // Initial order: user → assistant → echo (push-time position).
-    expect(
-      (await repo.getMessages(conversation.id)).map((m) => m.id),
-      [user.id, assistant.id, echo.id],
-    );
+    expect((await repo.getMessages(conversation.id)).map((m) => m.id), [
+      user.id,
+      assistant.id,
+      echo.id,
+    ]);
 
     final moved = await repo.moveMessageBefore(
       conversationId: conversation.id,
@@ -68,10 +69,11 @@ void main() {
     expect(moved, isTrue);
 
     // Drain-time order: user → echo → assistant (replay-consistent).
-    expect(
-      (await repo.getMessages(conversation.id)).map((m) => m.id),
-      [user.id, echo.id, assistant.id],
-    );
+    expect((await repo.getMessages(conversation.id)).map((m) => m.id), [
+      user.id,
+      echo.id,
+      assistant.id,
+    ]);
   });
 
   test('is idempotent: an already-before echo keeps its place', () async {
@@ -97,10 +99,11 @@ void main() {
       ),
       isTrue,
     );
-    expect(
-      (await repo.getMessages(conversation.id)).map((m) => m.id),
-      [user.id, echo.id, assistant.id],
-    );
+    expect((await repo.getMessages(conversation.id)).map((m) => m.id), [
+      user.id,
+      echo.id,
+      assistant.id,
+    ]);
   });
 
   test('no-op when both ids are the same', () async {
@@ -162,13 +165,11 @@ void main() {
       beforeMessageId: aAssistant.id,
     );
 
-    expect(
-      (await repo.getMessages(a.id)).map((m) => m.id),
-      [aUser.id, aEcho.id, aAssistant.id],
-    );
-    expect(
-      (await repo.getMessages(b.id)).map((m) => m.id),
-      [bUser.id],
-    );
+    expect((await repo.getMessages(a.id)).map((m) => m.id), [
+      aUser.id,
+      aEcho.id,
+      aAssistant.id,
+    ]);
+    expect((await repo.getMessages(b.id)).map((m) => m.id), [bUser.id]);
   });
 }

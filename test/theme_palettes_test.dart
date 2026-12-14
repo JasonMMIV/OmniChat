@@ -7,14 +7,17 @@ void main() {
     test('contains exactly 6 curated palettes', () {
       expect(ThemePalettes.all.length, 6);
       final ids = ThemePalettes.all.map((p) => p.id).toList();
-      expect(ids, containsAll([
-        ThemePalettes.blueId,
-        ThemePalettes.monochromeId,
-        ThemePalettes.minimalId,
-        ThemePalettes.vermillionId,
-        ThemePalettes.amberId,
-        ThemePalettes.greenId,
-      ]));
+      expect(
+        ids,
+        containsAll([
+          ThemePalettes.blueId,
+          ThemePalettes.monochromeId,
+          ThemePalettes.minimalId,
+          ThemePalettes.vermillionId,
+          ThemePalettes.amberId,
+          ThemePalettes.greenId,
+        ]),
+      );
     });
 
     test('byId resolves existing palettes and falls back gracefully', () {
@@ -43,7 +46,10 @@ void main() {
       final minimal = ThemePalettes.minimal;
       expect(minimal.displayNameZh, '极简蓝');
       expect(minimal.displayNameZhHant, '極簡藍');
-      expect(minimal.light.primary, const Color(0xFF2563EB)); // RikkaHub Minimal Blue
+      expect(
+        minimal.light.primary,
+        const Color(0xFF2563EB),
+      ); // RikkaHub Minimal Blue
 
       final vermillion = ThemePalettes.vermillion;
       expect(vermillion.displayNameZh, '朱砂红');
@@ -98,9 +104,18 @@ void main() {
           child: Builder(
             builder: (context) {
               expect(ThemePalettes.blue.localizedName(context), 'Aether Blue');
-              expect(ThemePalettes.monochrome.localizedName(context), 'Frost Gray');
-              expect(ThemePalettes.minimal.localizedName(context), 'Minimal Blue');
-              expect(ThemePalettes.vermillion.localizedName(context), 'Vermillion');
+              expect(
+                ThemePalettes.monochrome.localizedName(context),
+                'Frost Gray',
+              );
+              expect(
+                ThemePalettes.minimal.localizedName(context),
+                'Minimal Blue',
+              );
+              expect(
+                ThemePalettes.vermillion.localizedName(context),
+                'Vermillion',
+              );
               return const SizedBox();
             },
           ),

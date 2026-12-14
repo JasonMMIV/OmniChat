@@ -38,10 +38,7 @@ void main() {
 
     test('prefers the Kimi total quota over the weekly window', () {
       final usage = OAuthUsage(
-        windows: <OAuthUsageWindow>[
-          _window('weekly', 40),
-          _window('total', 5),
-        ],
+        windows: <OAuthUsageWindow>[_window('weekly', 40), _window('total', 5)],
       );
       expect(usage.summaryWindow?.kind, 'total');
     });

@@ -28,10 +28,8 @@ class RestoreRecoveryResult {
 /// Must run before the installation gate: the gate deletes `.previous` and
 /// `.replaced-*` recovery material during a clean admission.
 class RestoreJournalRecovery {
-  RestoreJournalRecovery({
-    required this.directory,
-    required this.appVersion,
-  }) : files = ChatDatabaseFiles(directory);
+  RestoreJournalRecovery({required this.directory, required this.appVersion})
+    : files = ChatDatabaseFiles(directory);
 
   final Directory directory;
   final String appVersion;
@@ -123,7 +121,8 @@ class RestoreJournalRecovery {
     if (!target.exists) {
       // Nothing has ever been published (fresh install) or the restore never
       // reached the commit point; abandoning the staging copy is safe.
-      final wasGoingToPublish = journal.stage == RestoreJournal.stageDbPublished ||
+      final wasGoingToPublish =
+          journal.stage == RestoreJournal.stageDbPublished ||
           journal.stage == RestoreJournal.stageLiveVerified ||
           journal.stage == RestoreJournal.stageSettingsApplied ||
           journal.stage == RestoreJournal.stageDone;
@@ -139,7 +138,9 @@ class RestoreJournalRecovery {
   }
 
   /// In-process rollback after a failed pre-live or live verification.
-  Future<RestoreRecoveryResult> rollbackCommitted(RestoreJournal journal) async {
+  Future<RestoreRecoveryResult> rollbackCommitted(
+    RestoreJournal journal,
+  ) async {
     final target = await probeDatabase(files.database);
     if (target.publishId == journal.publishId || !target.readable) {
       return _rollback(journal, target);
@@ -288,7 +289,8 @@ class RestoreJournalRecovery {
         final isQuarantine = preservedPath.contains('.corrupt-');
         final expectedId = journal.preservedDatabaseId;
         final probe = await probeDatabase(preserved);
-        final identityMatches = expectedId != null &&
+        final identityMatches =
+            expectedId != null &&
             probe.readable &&
             probe.databaseId == expectedId;
         if (identityMatches && !isQuarantine) {

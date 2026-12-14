@@ -84,40 +84,43 @@ void main() {
       expect(ordered.map((c) => c.id).toList(), <String>['a', 'b', 'c']);
     });
 
-    test('round-robin rotates the starting provider after each search', () async {
-      final dispatcher = SearchDispatcher();
-      expect(
-        dispatcher
-            .orderCandidates(candidates, SearchDispatchMode.roundRobin)
-            .map((c) => c.id)
-            .toList(),
-        <String>['a', 'b', 'c'],
-      );
-      await dispatcher.dispatch<String>(
-        candidates: candidates,
-        mode: SearchDispatchMode.roundRobin,
-        attempt: (c) async => 'ok:${c.id}',
-      );
-      expect(
-        dispatcher
-            .orderCandidates(candidates, SearchDispatchMode.roundRobin)
-            .map((c) => c.id)
-            .toList(),
-        <String>['b', 'c', 'a'],
-      );
-      await dispatcher.dispatch<String>(
-        candidates: candidates,
-        mode: SearchDispatchMode.roundRobin,
-        attempt: (c) async => 'ok:${c.id}',
-      );
-      expect(
-        dispatcher
-            .orderCandidates(candidates, SearchDispatchMode.roundRobin)
-            .map((c) => c.id)
-            .toList(),
-        <String>['c', 'a', 'b'],
-      );
-    });
+    test(
+      'round-robin rotates the starting provider after each search',
+      () async {
+        final dispatcher = SearchDispatcher();
+        expect(
+          dispatcher
+              .orderCandidates(candidates, SearchDispatchMode.roundRobin)
+              .map((c) => c.id)
+              .toList(),
+          <String>['a', 'b', 'c'],
+        );
+        await dispatcher.dispatch<String>(
+          candidates: candidates,
+          mode: SearchDispatchMode.roundRobin,
+          attempt: (c) async => 'ok:${c.id}',
+        );
+        expect(
+          dispatcher
+              .orderCandidates(candidates, SearchDispatchMode.roundRobin)
+              .map((c) => c.id)
+              .toList(),
+          <String>['b', 'c', 'a'],
+        );
+        await dispatcher.dispatch<String>(
+          candidates: candidates,
+          mode: SearchDispatchMode.roundRobin,
+          attempt: (c) async => 'ok:${c.id}',
+        );
+        expect(
+          dispatcher
+              .orderCandidates(candidates, SearchDispatchMode.roundRobin)
+              .map((c) => c.id)
+              .toList(),
+          <String>['c', 'a', 'b'],
+        );
+      },
+    );
 
     test('429 cooldown skips the cooling provider until it expires', () async {
       var now = DateTime(2026, 1, 1, 12, 0, 0);
@@ -212,26 +215,29 @@ void main() {
       expect(out.failures, isEmpty);
     });
 
-    test('failure switches to the next provider and records the origin', () async {
-      final dispatcher = SearchDispatcher();
-      final calls = <String>[];
-      final out = await dispatcher.dispatch<String>(
-        candidates: candidates,
-        mode: SearchDispatchMode.fallback,
-        attempt: (c) async {
-          calls.add(c.id);
-          if (c.id == 'a') throw Exception('boom');
-          return 'ok:${c.id}';
-        },
-      );
-      expect(calls, <String>['a', 'b']);
-      expect(out.succeeded, isTrue);
-      expect(out.value, 'ok:b');
-      expect(out.provider?.id, 'b');
-      expect(out.fallbackFrom?.id, 'a');
-      expect(out.failures.single.candidate.id, 'a');
-      expect(out.failures.single.kind, SearchFailureKind.generic);
-    });
+    test(
+      'failure switches to the next provider and records the origin',
+      () async {
+        final dispatcher = SearchDispatcher();
+        final calls = <String>[];
+        final out = await dispatcher.dispatch<String>(
+          candidates: candidates,
+          mode: SearchDispatchMode.fallback,
+          attempt: (c) async {
+            calls.add(c.id);
+            if (c.id == 'a') throw Exception('boom');
+            return 'ok:${c.id}';
+          },
+        );
+        expect(calls, <String>['a', 'b']);
+        expect(out.succeeded, isTrue);
+        expect(out.value, 'ok:b');
+        expect(out.provider?.id, 'b');
+        expect(out.fallbackFrom?.id, 'a');
+        expect(out.failures.single.candidate.id, 'a');
+        expect(out.failures.single.kind, SearchFailureKind.generic);
+      },
+    );
 
     test('all providers failing builds the aggregated error JSON', () async {
       final dispatcher = SearchDispatcher();
@@ -247,9 +253,9 @@ void main() {
       expect(out.succeeded, isFalse);
       expect(out.failures.length, 3);
 
-      final decoded =
-          jsonDecode(SearchDispatcher.buildAggregateErrorJson(out.failures))
-              as Map<String, dynamic>;
+      final decoded = jsonDecode(
+        SearchDispatcher.buildAggregateErrorJson(out.failures),
+      ) as Map<String, dynamic>;
       expect(decoded['error'], isA<String>());
       expect(decoded['error'], contains('Alpha'));
       expect(decoded['error'], contains('Beta'));
@@ -265,47 +271,51 @@ void main() {
       expect((attempts[2] as Map).containsKey('type'), isFalse);
     });
 
-    test('empty candidate set yields an empty outcome and error JSON', () async {
-      final dispatcher = SearchDispatcher();
-      final out = await dispatcher.dispatch<String>(
-        candidates: const <SearchDispatchCandidate>[],
-        mode: SearchDispatchMode.fallback,
-        attempt: (c) async => 'never',
-      );
-      expect(out.succeeded, isFalse);
-      expect(out.failures, isEmpty);
-      final decoded =
-          jsonDecode(SearchDispatcher.buildAggregateErrorJson(out.failures))
-              as Map<String, dynamic>;
-      expect(decoded['error'], 'No search services configured');
-    });
+    test(
+      'empty candidate set yields an empty outcome and error JSON',
+      () async {
+        final dispatcher = SearchDispatcher();
+        final out = await dispatcher.dispatch<String>(
+          candidates: const <SearchDispatchCandidate>[],
+          mode: SearchDispatchMode.fallback,
+          attempt: (c) async => 'never',
+        );
+        expect(out.succeeded, isFalse);
+        expect(out.failures, isEmpty);
+        final decoded = jsonDecode(
+          SearchDispatcher.buildAggregateErrorJson(out.failures),
+        ) as Map<String, dynamic>;
+        expect(decoded['error'], 'No search services configured');
+      },
+    );
   });
 
   group('parallel dispatch (PR 2)', () {
-    test('concurrent dispatches claim different round-robin providers', () async {
-      final dispatcher = SearchDispatcher();
-      final seen = <String>[];
-      Future<SearchDispatchOutcome<String>> run() =>
-          dispatcher.dispatch<String>(
-            candidates: candidates,
-            mode: SearchDispatchMode.roundRobin,
-            attempt: (c) async {
-              seen.add(c.id);
-              await Future<void>.delayed(const Duration(milliseconds: 20));
-              return 'ok:${c.id}';
-            },
-          );
-      final results = await Future.wait(<Future<SearchDispatchOutcome<String>>>[
-        run(),
-        run(),
-        run(),
-      ]);
-      // The cursor is claimed before the async attempt, so three simultaneous
-      // dispatches fan out over three different providers.
-      expect(seen.toSet(), <String>{'a', 'b', 'c'});
-      expect(seen, hasLength(3));
-      expect(results.every((r) => r.succeeded), isTrue);
-    });
+    test(
+      'concurrent dispatches claim different round-robin providers',
+      () async {
+        final dispatcher = SearchDispatcher();
+        final seen = <String>[];
+        Future<SearchDispatchOutcome<String>> run() =>
+            dispatcher.dispatch<String>(
+              candidates: candidates,
+              mode: SearchDispatchMode.roundRobin,
+              attempt: (c) async {
+                seen.add(c.id);
+                await Future<void>.delayed(const Duration(milliseconds: 20));
+                return 'ok:${c.id}';
+              },
+            );
+        final results = await Future.wait(
+          <Future<SearchDispatchOutcome<String>>>[run(), run(), run()],
+        );
+        // The cursor is claimed before the async attempt, so three simultaneous
+        // dispatches fan out over three different providers.
+        expect(seen.toSet(), <String>{'a', 'b', 'c'});
+        expect(seen, hasLength(3));
+        expect(results.every((r) => r.succeeded), isTrue);
+      },
+    );
 
     test('one provider never runs two attempts at the same time', () async {
       final dispatcher = SearchDispatcher();
@@ -389,27 +399,30 @@ void main() {
       now = now.add(const Duration(seconds: 61));
     });
 
-    test('minProviderInterval spaces two requests to the same vendor', () async {
-      final dispatcher = SearchDispatcher(
-        minProviderInterval: const Duration(milliseconds: 60),
-      );
-      const single = <SearchDispatchCandidate>[
-        SearchDispatchCandidate(id: 'a', name: 'Alpha'),
-      ];
-      await dispatcher.dispatch<String>(
-        candidates: single,
-        mode: SearchDispatchMode.fallback,
-        attempt: (c) async => 'ok',
-      );
-      final stopwatch = Stopwatch()..start();
-      await dispatcher.dispatch<String>(
-        candidates: single,
-        mode: SearchDispatchMode.fallback,
-        attempt: (c) async => 'ok',
-      );
-      stopwatch.stop();
-      expect(stopwatch.elapsedMilliseconds, greaterThanOrEqualTo(40));
-    });
+    test(
+      'minProviderInterval spaces two requests to the same vendor',
+      () async {
+        final dispatcher = SearchDispatcher(
+          minProviderInterval: const Duration(milliseconds: 60),
+        );
+        const single = <SearchDispatchCandidate>[
+          SearchDispatchCandidate(id: 'a', name: 'Alpha'),
+        ];
+        await dispatcher.dispatch<String>(
+          candidates: single,
+          mode: SearchDispatchMode.fallback,
+          attempt: (c) async => 'ok',
+        );
+        final stopwatch = Stopwatch()..start();
+        await dispatcher.dispatch<String>(
+          candidates: single,
+          mode: SearchDispatchMode.fallback,
+          attempt: (c) async => 'ok',
+        );
+        stopwatch.stop();
+        expect(stopwatch.elapsedMilliseconds, greaterThanOrEqualTo(40));
+      },
+    );
 
     test('delegates to an injected shared cooldown table', () async {
       final shared = ProviderCooldown(duration: const Duration(seconds: 60));

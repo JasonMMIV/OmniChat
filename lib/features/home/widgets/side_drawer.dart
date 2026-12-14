@@ -4,8 +4,11 @@ import 'package:flutter/foundation.dart'
 import 'package:characters/characters.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
+
 import '../../../icons/lucide_adapter.dart';
+
 import 'package:provider/provider.dart';
+
 import '../../../core/services/chat/chat_service.dart';
 import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/providers/settings_provider.dart';
@@ -20,20 +23,28 @@ import '../../../core/models/assistant.dart';
 import '../../assistant/pages/assistant_settings_edit_page.dart';
 import '../../chat/pages/chat_history_page.dart';
 import '../../../desktop/chat_history_dialog.dart';
+
 import 'package:flutter/services.dart';
+
 import 'dart:io' show File;
 import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:intl/intl.dart';
+
 import '../../../core/services/logging/flutter_logger.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/snackbar.dart';
+
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:animations/animations.dart';
+
 import '../../../utils/sandbox_path_resolver.dart';
 import '../../../utils/avatar_cache.dart';
+
 import 'dart:ui' as ui;
+
 import '../../../shared/widgets/ios_tactile.dart';
 import '../../../core/services/haptics.dart';
 import '../../../desktop/desktop_context_menu.dart';
@@ -44,6 +55,7 @@ import '../../assistant/pages/tags_manager_page.dart';
 import '../../assistant/widgets/tags_manager_dialog.dart';
 import '../../assistant/widgets/assistant_select_sheet.dart';
 import '../../../desktop/hotkeys/sidebar_tab_bus.dart';
+
 import 'dart:async';
 
 class SideDrawer extends StatefulWidget {
@@ -67,7 +79,7 @@ class SideDrawer extends StatefulWidget {
   onSelectConversation;
   final FutureOr<void> Function({bool closeDrawer})? onNewConversation;
   final FutureOr<void> Function(List<String> conversationIds)?
-      onExportConversations;
+  onExportConversations;
   final ValueNotifier<int>? closePickerTicker;
   final Set<String> loadingConversationIds;
   final bool
@@ -996,8 +1008,7 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
       primary = SizedBox(
         width: double.infinity,
         child: FilledButton.tonalIcon(
-          onPressed: () =>
-              context.read<UpdateProvider>().downloadUpdate(),
+          onPressed: () => context.read<UpdateProvider>().downloadUpdate(),
           icon: const Icon(Lucide.Download, size: 16),
           label: Text(l10n.sideDrawerUpdateActionDownload),
         ),
@@ -1286,18 +1297,16 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
                               FadeTransition(opacity: anim, child: child),
                           child: Row(
                             key: ValueKey<String>(
-                              AppLocalizations.of(
-                                context,
-                              )!.sideDrawerSearchHint,
+                              AppLocalizations.of(context)!
+                                  .sideDrawerSearchHint,
                             ),
                             children: [
                               Expanded(
                                 child: TextField(
                                   controller: _searchController,
                                   decoration: InputDecoration(
-                                    hintText: AppLocalizations.of(
-                                      context,
-                                    )!.sideDrawerSearchHint,
+                                    hintText: AppLocalizations.of(context)!
+                                        .sideDrawerSearchHint,
                                     filled: true,
                                     fillColor: isDark
                                         ? Colors.white10
@@ -1391,9 +1400,8 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
                             child: TextField(
                               controller: _searchController,
                               decoration: InputDecoration(
-                                hintText: AppLocalizations.of(
-                                  context,
-                                )!.sideDrawerSearchHint,
+                                hintText: AppLocalizations.of(context)!
+                                    .sideDrawerSearchHint,
                                 filled: true,
                                 fillColor: isDark
                                     ? Colors.white10
@@ -2363,8 +2371,7 @@ extension on _SideDrawerState {
                             : value.characters.take(1).toString(),
                         fontSize: 40,
                         optimizeEmojiAlign: true,
-                        nudge: Offset
-                            .zero, // mobile/desktop picker preview: no extra nudge
+                        nudge: Offset.zero, // mobile/desktop picker preview: no extra nudge
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -2374,9 +2381,8 @@ extension on _SideDrawerState {
                       onChanged: (v) => setLocal(() => value = v),
                       onSubmitted: (_) {
                         if (validGrapheme(value))
-                          Navigator.of(
-                            ctx,
-                          ).pop(value.characters.take(1).toString());
+                          Navigator.of(ctx)
+                              .pop(value.characters.take(1).toString());
                       },
                       decoration: InputDecoration(
                         hintText: l10n.sideDrawerEmojiDialogHint,
@@ -2446,9 +2452,9 @@ extension on _SideDrawerState {
                 ),
                 TextButton(
                   onPressed: validGrapheme(value)
-                      ? () => Navigator.of(
-                          ctx,
-                        ).pop(value.characters.take(1).toString())
+                      ? () =>
+                            Navigator.of(ctx)
+                                .pop(value.characters.take(1).toString())
                       : null,
                   child: Text(
                     l10n.sideDrawerSave,

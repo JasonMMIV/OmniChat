@@ -145,21 +145,24 @@ void main() {
       expect(service.sharedFileName('..'), 'shared_file');
     });
 
-    test('mimeForSharedFile keeps office types and never guesses text/plain', () {
-      final service = createService();
+    test(
+      'mimeForSharedFile keeps office types and never guesses text/plain',
+      () {
+        final service = createService();
 
-      expect(service.mimeForSharedFile('photo.png'), 'image/png');
-      expect(
-        service.mimeForSharedFile('deck.pptx'),
-        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      );
-      expect(service.mimeForSharedFile('brief.doc'), 'application/msword');
-      expect(
-        service.mimeForSharedFile('archive.zip'),
-        'application/octet-stream',
-      );
-      expect(service.mimeForSharedFile('notes.md'), 'text/plain');
-    });
+        expect(service.mimeForSharedFile('photo.png'), 'image/png');
+        expect(
+          service.mimeForSharedFile('deck.pptx'),
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+        );
+        expect(service.mimeForSharedFile('brief.doc'), 'application/msword');
+        expect(
+          service.mimeForSharedFile('archive.zip'),
+          'application/octet-stream',
+        );
+        expect(service.mimeForSharedFile('notes.md'), 'text/plain');
+      },
+    );
   });
 
   group('AndroidIncomingShare.mergeShareText', () {

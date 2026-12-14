@@ -52,8 +52,9 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('streaming code blocks render plain text without parsing',
-      (tester) async {
+  testWidgets('streaming code blocks render plain text without parsing', (
+    tester,
+  ) async {
     final sp = await _loadedProvider();
     await _pump(tester, sp, streaming: true);
 

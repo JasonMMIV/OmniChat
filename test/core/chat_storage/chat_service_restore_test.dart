@@ -67,9 +67,7 @@ void main() {
     SettingsSnapshot.debugFailOnApply = false;
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await Hive.close();
-    directory = await Directory.systemTemp.createTemp(
-      'omnichat_chat_restore_',
-    );
+    directory = await Directory.systemTemp.createTemp('omnichat_chat_restore_');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(pathProviderChannel, (call) async {
           if (call.method == 'getApplicationSupportDirectory' ||
@@ -123,65 +121,67 @@ void main() {
     );
   }
 
-  test('restore publishes a staging database and keeps the receipt identity',
-      () async {
-    final service = await readyService();
-    await seed(service);
-    final files = ChatDatabaseFiles(directory);
-    final receiptBefore = await files.readJson(files.installationReceipt);
-    expect(receiptBefore, isNotNull);
+  test(
+    'restore publishes a staging database and keeps the receipt identity',
+    () async {
+      final service = await readyService();
+      await seed(service);
+      final files = ChatDatabaseFiles(directory);
+      final receiptBefore = await files.readJson(files.installationReceipt);
+      expect(receiptBefore, isNotNull);
 
-    final archive = await writeArchive(
-      directory,
-      <Conversation>[
-        Conversation(id: 'c1', title: 'One'),
-        Conversation(id: 'c2', title: 'Two'),
-      ],
-      <ChatMessage>[
-        ChatMessage(
-          id: 'm1',
-          role: 'user',
-          content: 'hello',
-          conversationId: 'c1',
-        ),
-        ChatMessage(
-          id: 'm2',
-          role: 'assistant',
-          content: 'world',
-          conversationId: 'c2',
-        ),
-      ],
-    );
+      final archive = await writeArchive(
+        directory,
+        <Conversation>[
+          Conversation(id: 'c1', title: 'One'),
+          Conversation(id: 'c2', title: 'Two'),
+        ],
+        <ChatMessage>[
+          ChatMessage(
+            id: 'm1',
+            role: 'user',
+            content: 'hello',
+            conversationId: 'c1',
+          ),
+          ChatMessage(
+            id: 'm2',
+            role: 'assistant',
+            content: 'world',
+            conversationId: 'c2',
+          ),
+        ],
+      );
 
-    final result = await service.restoreChatBackup(archive);
+      final result = await service.restoreChatBackup(archive);
 
-    expect(result.restoredConversations, 2);
-    expect(result.restoredMessages, 2);
-    expect(result.filesRestored, isFalse);
-    expect(result.settingsApplied, isTrue);
-    expect(service.storageInitStatus.phase, ChatStorageInitPhase.ready);
-    expect(service.backend, isNotNull);
-    expect(
-      service.getAllConversations().map((conversation) => conversation.id),
-      containsAll(<String>['c1', 'c2']),
-    );
-    expect(
-      service.getAllConversations().map((conversation) => conversation.id),
-      isNot(contains('keep')),
-    );
-    await service.ensureConversationLoaded('c1');
-    expect(service.getMessages('c1').single.content, 'hello');
+      expect(result.restoredConversations, 2);
+      expect(result.restoredMessages, 2);
+      expect(result.filesRestored, isFalse);
+      expect(result.settingsApplied, isTrue);
+      expect(service.storageInitStatus.phase, ChatStorageInitPhase.ready);
+      expect(service.backend, isNotNull);
+      expect(
+        service.getAllConversations().map((conversation) => conversation.id),
+        containsAll(<String>['c1', 'c2']),
+      );
+      expect(
+        service.getAllConversations().map((conversation) => conversation.id),
+        isNot(contains('keep')),
+      );
+      await service.ensureConversationLoaded('c1');
+      expect(service.getMessages('c1').single.content, 'hello');
 
-    final receiptAfter = await files.readJson(files.installationReceipt);
-    expect(
-      receiptAfter!['databaseId'],
-      receiptBefore!['databaseId'],
-      reason: 'the installation receipt and database identity must agree',
-    );
-    expect(await files.restoreJournal.exists(), isFalse);
-    expect(await files.restoring.exists(), isFalse);
-    expect(await files.previous.exists(), isFalse);
-  });
+      final receiptAfter = await files.readJson(files.installationReceipt);
+      expect(
+        receiptAfter!['databaseId'],
+        receiptBefore!['databaseId'],
+        reason: 'the installation receipt and database identity must agree',
+      );
+      expect(await files.restoreJournal.exists(), isFalse);
+      expect(await files.restoring.exists(), isFalse);
+      expect(await files.previous.exists(), isFalse);
+    },
+  );
 
   test('a failed staging import leaves the live chats untouched', () async {
     final service = await readyService();
@@ -230,42 +230,44 @@ void main() {
     expect(after.publishId, before.publishId);
   });
 
-  test('an unresolved publish keeps the journal and every recovery file',
-      () async {
-    final service = await readyService();
-    await seed(service);
-    final files = ChatDatabaseFiles(directory);
-    final archive = await writeArchive(
-      directory,
-      <Conversation>[Conversation(id: 'c1', title: 'One')],
-      <ChatMessage>[
-        ChatMessage(
-          id: 'm1',
-          role: 'user',
-          content: 'hello',
-          conversationId: 'c1',
-        ),
-      ],
-    );
-    DatabaseFamilyPublisher.debugFailOnPublish = true;
-    ChatBackupRestorer.debugAfterPublishFailure = () {
-      DatabaseFamilyPublisher.debugForceFailClosedRecovery = true;
-    };
+  test(
+    'an unresolved publish keeps the journal and every recovery file',
+    () async {
+      final service = await readyService();
+      await seed(service);
+      final files = ChatDatabaseFiles(directory);
+      final archive = await writeArchive(
+        directory,
+        <Conversation>[Conversation(id: 'c1', title: 'One')],
+        <ChatMessage>[
+          ChatMessage(
+            id: 'm1',
+            role: 'user',
+            content: 'hello',
+            conversationId: 'c1',
+          ),
+        ],
+      );
+      DatabaseFamilyPublisher.debugFailOnPublish = true;
+      ChatBackupRestorer.debugAfterPublishFailure = () {
+        DatabaseFamilyPublisher.debugForceFailClosedRecovery = true;
+      };
 
-    await expectLater(
-      service.restoreChatBackup(archive),
-      throwsA(isA<ChatRestoreException>()),
-    );
+      await expectLater(
+        service.restoreChatBackup(archive),
+        throwsA(isA<ChatRestoreException>()),
+      );
 
-    expect(await files.restoreJournal.exists(), isTrue);
-    expect(await files.publishIntent.exists(), isTrue);
-    expect(await files.restoring.exists(), isTrue);
-    expect(await files.previous.exists(), isTrue);
-    final journal = (await RestoreJournal.read(files))!;
-    expect(journal.stage, RestoreJournal.stagePublishUnresolved);
-    expect(service.storageInitStatus.phase, ChatStorageInitPhase.failed);
-    expect(service.initialized, isFalse);
-  });
+      expect(await files.restoreJournal.exists(), isTrue);
+      expect(await files.publishIntent.exists(), isTrue);
+      expect(await files.restoring.exists(), isTrue);
+      expect(await files.previous.exists(), isTrue);
+      final journal = (await RestoreJournal.read(files))!;
+      expect(journal.stage, RestoreJournal.stagePublishUnresolved);
+      expect(service.storageInitStatus.phase, ChatStorageInitPhase.failed);
+      expect(service.initialized, isFalse);
+    },
+  );
 
   test('a file copy failure keeps the live uploads and database', () async {
     final service = await readyService();
@@ -297,10 +299,7 @@ void main() {
     );
 
     expect(await localUpload.readAsString(), 'local-only');
-    expect(
-      await File('${liveUpload.path}/from-backup.txt').exists(),
-      isFalse,
-    );
+    expect(await File('${liveUpload.path}/from-backup.txt').exists(), isFalse);
     expect(await files.restoreJournal.exists(), isFalse);
     expect(await files.restoring.exists(), isFalse);
     final after = await probeDatabase(files.database);
@@ -308,38 +307,40 @@ void main() {
     expect(service.getAllConversations().single.id, 'keep');
   });
 
-  test('a settings failure is partial success without rolling back chats',
-      () async {
-    final service = await readyService();
-    await seed(service);
-    final files = ChatDatabaseFiles(directory);
-    final archive = await writeArchive(
-      directory,
-      <Conversation>[Conversation(id: 'c1', title: 'One')],
-      <ChatMessage>[
-        ChatMessage(
-          id: 'm1',
-          role: 'user',
-          content: 'hello',
-          conversationId: 'c1',
-        ),
-      ],
-      settings: <String, dynamic>{'restored_key': 'restored_value'},
-    );
-    SettingsSnapshot.debugFailOnApply = true;
+  test(
+    'a settings failure is partial success without rolling back chats',
+    () async {
+      final service = await readyService();
+      await seed(service);
+      final files = ChatDatabaseFiles(directory);
+      final archive = await writeArchive(
+        directory,
+        <Conversation>[Conversation(id: 'c1', title: 'One')],
+        <ChatMessage>[
+          ChatMessage(
+            id: 'm1',
+            role: 'user',
+            content: 'hello',
+            conversationId: 'c1',
+          ),
+        ],
+        settings: <String, dynamic>{'restored_key': 'restored_value'},
+      );
+      SettingsSnapshot.debugFailOnApply = true;
 
-    final result = await service.restoreChatBackup(
-      archive,
-      restoreSettings: true,
-    );
+      final result = await service.restoreChatBackup(
+        archive,
+        restoreSettings: true,
+      );
 
-    expect(result.settingsApplied, isFalse);
-    expect(result.settingsError, contains('settings'));
-    expect(service.getAllConversations().single.id, 'c1');
-    expect(await files.restoreSettingsPending.exists(), isTrue);
-    expect(await files.restoreSettingsSnapshot.exists(), isFalse);
-    expect(await files.restoreJournal.exists(), isFalse);
-  });
+      expect(result.settingsApplied, isFalse);
+      expect(result.settingsError, contains('settings'));
+      expect(service.getAllConversations().single.id, 'c1');
+      expect(await files.restoreSettingsPending.exists(), isTrue);
+      expect(await files.restoreSettingsSnapshot.exists(), isFalse);
+      expect(await files.restoreJournal.exists(), isFalse);
+    },
+  );
 
   test('a corrupt archive never touches the live database', () async {
     final service = await readyService();

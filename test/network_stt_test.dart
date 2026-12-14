@@ -115,7 +115,10 @@ void main() {
       expect(qwen.mode, QwenSttMode.recorded);
       expect(qwen.region, kDefaultQwenSttRegion);
       expect(qwen.endpoint, isEmpty);
-      expect(qwen.configuredEndpoint, defaultSttEndpoint(NetworkSttKind.qwenAudio));
+      expect(
+        qwen.configuredEndpoint,
+        defaultSttEndpoint(NetworkSttKind.qwenAudio),
+      );
     });
 
     test('Qwen realtime mode survives round-trip and stays unavailable', () {
@@ -222,10 +225,22 @@ void main() {
 
   group('shared getters and helpers', () {
     test('display names are stable', () {
-      expect(networkSttKindDisplayName(NetworkSttKind.openaiWhisper), 'OpenAI Whisper');
-      expect(networkSttKindDisplayName(NetworkSttKind.groqWhisper), 'Groq Whisper');
-      expect(networkSttKindDisplayName(NetworkSttKind.mistral), 'Mistral Voxtral');
-      expect(networkSttKindDisplayName(NetworkSttKind.elevenLabs), 'ElevenLabs Scribe');
+      expect(
+        networkSttKindDisplayName(NetworkSttKind.openaiWhisper),
+        'OpenAI Whisper',
+      );
+      expect(
+        networkSttKindDisplayName(NetworkSttKind.groqWhisper),
+        'Groq Whisper',
+      );
+      expect(
+        networkSttKindDisplayName(NetworkSttKind.mistral),
+        'Mistral Voxtral',
+      );
+      expect(
+        networkSttKindDisplayName(NetworkSttKind.elevenLabs),
+        'ElevenLabs Scribe',
+      );
       expect(networkSttKindDisplayName(NetworkSttKind.qwenAudio), 'Qwen Audio');
     });
 
@@ -234,8 +249,14 @@ void main() {
       expect(defaultSttModel(NetworkSttKind.groqWhisper), 'whisper-large-v3');
       expect(defaultSttModel(NetworkSttKind.mistral), 'voxtral-mini-latest');
       expect(defaultSttModel(NetworkSttKind.elevenLabs), 'scribe_v2');
-      expect(defaultSttModel(NetworkSttKind.qwenAudio), 'qwen-audio-3.0-asr-flash');
-      expect(defaultSttEndpoint(NetworkSttKind.elevenLabs), kDefaultElevenLabsSttEndpoint);
+      expect(
+        defaultSttModel(NetworkSttKind.qwenAudio),
+        'qwen-audio-3.0-asr-flash',
+      );
+      expect(
+        defaultSttEndpoint(NetworkSttKind.elevenLabs),
+        kDefaultElevenLabsSttEndpoint,
+      );
     });
 
     test('resolvedLanguage treats auto/empty as null', () {

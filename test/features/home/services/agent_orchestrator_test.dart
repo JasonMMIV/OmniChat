@@ -138,38 +138,40 @@ void main() {
     expect(chunks.last.softStopReason, 'max_steps');
   });
 
-  test('early stop (token budget): terminal chunk carries token_budget',
-      () async {
-    final chunks = await AgentOrchestrator()
-        .run(
-          config: _config(),
-          modelId: 'm',
-          requestId: 't3b',
-          streamOutput: true,
-          messages: const [
-            {'role': 'user', 'content': 'read'},
-          ],
-          onToolCall: (name, args, {String? toolCallId}) async => 'BODY',
-          // maxSteps must not bind first (the kernel checks it before the
-          // budget gate), so give the run room and trip the budget only.
-          options: const AgentLoopOptions(maxSteps: 5, tokenBudget: 1),
-          sendRound: (msgs) async =>
-              Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
-                // Usage-carrying tool round: tokensUsed(5) >= budget(1)
-                // stops the run before round 2 is dispatched.
-                ChatStreamChunk(
-                  content: '',
-                  isDone: false,
-                  totalTokens: 5,
-                  toolCalls: _tools().toolCalls,
-                ),
-              ]),
-        )
-        .toList();
+  test(
+    'early stop (token budget): terminal chunk carries token_budget',
+    () async {
+      final chunks = await AgentOrchestrator()
+          .run(
+            config: _config(),
+            modelId: 'm',
+            requestId: 't3b',
+            streamOutput: true,
+            messages: const [
+              {'role': 'user', 'content': 'read'},
+            ],
+            onToolCall: (name, args, {String? toolCallId}) async => 'BODY',
+            // maxSteps must not bind first (the kernel checks it before the
+            // budget gate), so give the run room and trip the budget only.
+            options: const AgentLoopOptions(maxSteps: 5, tokenBudget: 1),
+            sendRound: (msgs) async =>
+                Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
+                  // Usage-carrying tool round: tokensUsed(5) >= budget(1)
+                  // stops the run before round 2 is dispatched.
+                  ChatStreamChunk(
+                    content: '',
+                    isDone: false,
+                    totalTokens: 5,
+                    toolCalls: _tools().toolCalls,
+                  ),
+                ]),
+          )
+          .toList();
 
-    expect(chunks.last.isDone, isTrue);
-    expect(chunks.last.softStopReason, 'token_budget');
-  });
+      expect(chunks.last.isDone, isTrue);
+      expect(chunks.last.softStopReason, 'token_budget');
+    },
+  );
 
   test(
     'hook veto: terminal isDone chunk synthesized, no request sent',
@@ -205,50 +207,47 @@ void main() {
     },
   );
 
-  test(
-    'a failing follow-up round never re-executes the previous round\'s tool '
-    '(C2 regression)',
-    () async {
-      // P0-3: the transport owns only ONE request per round, so its L1 retry
-      // can never replay a tool side effect. The kernel executes the tool
-      // exactly once; a later round error aborts the run instead of re-running
-      // the tool chain (legacy loop replayed `file_append`/search twice).
-      var executions = 0;
-      var round = 0;
-      final stream = AgentOrchestrator().run(
-        config: _config(),
-        modelId: 'm',
-        requestId: 't-side-effect',
-        streamOutput: true,
-        messages: const [
-          {'role': 'user', 'content': 'append once'},
-        ],
-        onToolCall: (name, args, {String? toolCallId}) async {
-          executions++;
-          return 'OK';
-        },
-        sendRound: (msgs) async {
-          round++;
-          if (round == 1) {
-            return Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
-              _tools(),
-            ]);
-          }
-          throw Exception('HTTP 503');
-        },
-      );
+  test('a failing follow-up round never re-executes the previous round\'s tool '
+      '(C2 regression)', () async {
+    // P0-3: the transport owns only ONE request per round, so its L1 retry
+    // can never replay a tool side effect. The kernel executes the tool
+    // exactly once; a later round error aborts the run instead of re-running
+    // the tool chain (legacy loop replayed `file_append`/search twice).
+    var executions = 0;
+    var round = 0;
+    final stream = AgentOrchestrator().run(
+      config: _config(),
+      modelId: 'm',
+      requestId: 't-side-effect',
+      streamOutput: true,
+      messages: const [
+        {'role': 'user', 'content': 'append once'},
+      ],
+      onToolCall: (name, args, {String? toolCallId}) async {
+        executions++;
+        return 'OK';
+      },
+      sendRound: (msgs) async {
+        round++;
+        if (round == 1) {
+          return Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
+            _tools(),
+          ]);
+        }
+        throw Exception('HTTP 503');
+      },
+    );
 
-      Object? error;
-      try {
-        await for (final _ in stream) {}
-      } catch (e) {
-        error = e;
-      }
-      expect(error, isA<Exception>());
-      expect(round, 2, reason: 'the follow-up round was attempted once');
-      expect(executions, 1, reason: 'the tool side effect ran exactly once');
-    },
-  );
+    Object? error;
+    try {
+      await for (final _ in stream) {}
+    } catch (e) {
+      error = e;
+    }
+    expect(error, isA<Exception>());
+    expect(round, 2, reason: 'the follow-up round was attempted once');
+    expect(executions, 1, reason: 'the tool side effect ran exactly once');
+  });
 
   test('P1-4: handler receives the provider tool-call id', () async {
     String? seenId;
@@ -272,25 +271,28 @@ void main() {
     expect(seenId, 'c1');
   });
 
-  test('tools without a handler fail fast instead of feeding empty results', () {
-    final stream = AgentOrchestrator().run(
-      config: _config(),
-      modelId: 'm',
-      requestId: 't-assert',
-      streamOutput: true,
-      messages: const [
-        {'role': 'user', 'content': 'hi'},
-      ],
-      tools: const <Map<String, dynamic>>[
-        {
-          'type': 'function',
-          'function': {'name': 'file_read'},
-        },
-      ],
-      sendRound: (msgs) async => const Stream<ChatStreamChunk>.empty(),
-    );
-    expect(stream, emitsError(isA<AssertionError>()));
-  });
+  test(
+    'tools without a handler fail fast instead of feeding empty results',
+    () {
+      final stream = AgentOrchestrator().run(
+        config: _config(),
+        modelId: 'm',
+        requestId: 't-assert',
+        streamOutput: true,
+        messages: const [
+          {'role': 'user', 'content': 'hi'},
+        ],
+        tools: const <Map<String, dynamic>>[
+          {
+            'type': 'function',
+            'function': {'name': 'file_read'},
+          },
+        ],
+        sendRound: (msgs) async => const Stream<ChatStreamChunk>.empty(),
+      );
+      expect(stream, emitsError(isA<AssertionError>()));
+    },
+  );
 
   test('a tool call with undecodable arguments is not executed and returns a '
       'structured tool_error', () async {

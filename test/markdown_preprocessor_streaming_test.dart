@@ -23,8 +23,10 @@ String _cached(String input, {required bool streaming}) {
 void main() {
   group('streaming fast path', () {
     test('keeps inline dollar math conversion', () {
-      expect(_pre(r'Price is $5 and total is $10', streaming: true),
-          contains(r'$5'));
+      expect(
+        _pre(r'Price is $5 and total is $10', streaming: true),
+        contains(r'$5'),
+      );
       expect(_pre(r'$x$', streaming: true), contains(r'\(x\)'));
     });
 

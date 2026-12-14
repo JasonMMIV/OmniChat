@@ -1,7 +1,9 @@
 import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:io' show HttpException;
+
 import 'package:http/http.dart' as http;
+
 import 'settings_provider.dart';
 import '../models/provider_oauth.dart';
 import '../services/auth/oauth_http_client.dart';
@@ -11,7 +13,9 @@ import '../services/api_key_manager.dart';
 import '../services/model_catalog/model_catalog.dart';
 import '../services/model_catalog/model_catalog_service.dart';
 import '../services/api/opencode.dart';
+
 import 'package:OmniChat/secrets/fallback.dart';
+
 import '../services/api/google_service_account_auth.dart';
 import '../services/auth/provider_oauth_service.dart';
 import '../utils/reasoning_overrides.dart';
@@ -219,8 +223,7 @@ class ModelRegistry {
     if (input != null) {
       effectiveInput = List<Modality>.of(input);
       final version = override['inputV'];
-      final legacy =
-          version is! num || version.toInt() < inputOverrideVersion;
+      final legacy = version is! num || version.toInt() < inputOverrideVersion;
       if (legacy) {
         for (final modality in base.input) {
           final isNewDimension =

@@ -390,38 +390,35 @@ void main() {
       },
     );
 
-    test(
-      'L1 retry resets the current round usage tally',
-      () async {
-        final transport = _FakeRoundTransport(<List<ChatStreamChunk>>[
-          <ChatStreamChunk>[
-            _usage(const TokenUsage(totalTokens: 9500)),
-            ChatStreamChunk(
-              content: '',
-              isDone: false,
-              totalTokens: 0,
-              errorKind: 'transient_retry',
-            ),
-            _usage(const TokenUsage(totalTokens: 4000)),
-            _text('recovered'),
-            _done(),
-          ],
-        ]);
+    test('L1 retry resets the current round usage tally', () async {
+      final transport = _FakeRoundTransport(<List<ChatStreamChunk>>[
+        <ChatStreamChunk>[
+          _usage(const TokenUsage(totalTokens: 9500)),
+          ChatStreamChunk(
+            content: '',
+            isDone: false,
+            totalTokens: 0,
+            errorKind: 'transient_retry',
+          ),
+          _usage(const TokenUsage(totalTokens: 4000)),
+          _text('recovered'),
+          _done(),
+        ],
+      ]);
 
-        final events = await runAgentLoop(
-          messages: <Map<String, dynamic>>[
-            <String, dynamic>{'role': 'user', 'content': 'go'},
-          ],
-          sendRound: transport.send,
-          onToolCall: (_) async => 'ok',
-          options: const AgentLoopOptions(tokenBudget: 10000),
-        ).toList();
+      final events = await runAgentLoop(
+        messages: <Map<String, dynamic>>[
+          <String, dynamic>{'role': 'user', 'content': 'go'},
+        ],
+        sendRound: transport.send,
+        onToolCall: (_) async => 'ok',
+        options: const AgentLoopOptions(tokenBudget: 10000),
+      ).toList();
 
-        final end = events.whereType<AgentRunFinishedEvent>().single;
-        expect(end.reason, AgentRunStopReason.finished);
-        expect(end.tokensUsed, 4000);
-      },
-    );
+      final end = events.whereType<AgentRunFinishedEvent>().single;
+      expect(end.reason, AgentRunStopReason.finished);
+      expect(end.tokensUsed, 4000);
+    });
 
     test(
       'zero usage chunk does not mask subsequent non-zero totalTokens',

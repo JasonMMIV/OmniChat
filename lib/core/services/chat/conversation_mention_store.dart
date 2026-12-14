@@ -116,9 +116,7 @@ class ConversationMentionStore {
     if (box == null) return;
     await box.put(
       _key(messageId),
-      jsonEncode(<Map<String, dynamic>>[
-        for (final ref in refs) ref.toJson(),
-      ]),
+      jsonEncode(<Map<String, dynamic>>[for (final ref in refs) ref.toJson()]),
     );
   }
 

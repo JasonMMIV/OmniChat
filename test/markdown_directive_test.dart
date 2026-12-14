@@ -34,7 +34,9 @@ void main() {
   });
 
   test('unknown directives preserve children and expose a null kind', () {
-    final directive = parseMarkdownDirective(':::unknown\nkeep this **markdown**\n:::');
+    final directive = parseMarkdownDirective(
+      ':::unknown\nkeep this **markdown**\n:::',
+    );
     expect(directive, isNotNull);
     expect(directive!.kind, isNull);
     expect(directive.body, 'keep this **markdown**');
@@ -58,7 +60,9 @@ void main() {
   });
 
   test('normalizes CRLF and rejects malformed openings', () {
-    final directive = parseMarkdownDirective(':::note\r\nline1\r\nline2\r\n:::');
+    final directive = parseMarkdownDirective(
+      ':::note\r\nline1\r\nline2\r\n:::',
+    );
     expect(directive, isNotNull);
     expect(directive!.body, 'line1\nline2');
 

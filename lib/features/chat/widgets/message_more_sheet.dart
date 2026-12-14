@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, TargetPlatform;
 import 'package:intl/intl.dart';
+
 import '../../../icons/lucide_adapter.dart';
 import '../../../core/models/chat_message.dart';
+
 import 'package:provider/provider.dart';
+
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/model_provider.dart';
 // import '../pages/select_copy_page.dart';
@@ -20,6 +23,7 @@ import '../../../utils/markdown_preview_html.dart';
 import '../../../utils/markdown_media_sanitizer.dart';
 import '../../../shared/pages/webview_page.dart';
 import '../../../desktop/html_preview_dialog.dart';
+
 import 'dart:convert';
 
 enum MessageMoreAction { edit, fork, delete, share, usage }

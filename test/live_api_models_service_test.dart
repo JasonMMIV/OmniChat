@@ -32,7 +32,9 @@ void main() {
     });
 
     test('custom endpoint keeps non-ws path prefix', () {
-      final uri = LiveApiModelsService.modelsUri('wss://gw.example.com/v1/live');
+      final uri = LiveApiModelsService.modelsUri(
+        'wss://gw.example.com/v1/live',
+      );
       expect(uri.host, 'gw.example.com');
       expect(uri.path, '/v1/live/v1beta/models');
     });
@@ -43,7 +45,8 @@ void main() {
         'https://generativelanguage.googleapis.com/v1beta/models',
       );
       expect(
-        LiveApiModelsService.modelsUri('http://insecure.example.com/ws').toString(),
+        LiveApiModelsService.modelsUri('http://insecure.example.com/ws')
+            .toString(),
         'https://generativelanguage.googleapis.com/v1beta/models',
       );
     });
@@ -74,7 +77,10 @@ void main() {
         'models': [
           {
             'name': 'models/gemini-2.5-flash-native-audio-preview-12-2025',
-            'supportedGenerationMethods': ['countTokens', 'bidiGenerateContent'],
+            'supportedGenerationMethods': [
+              'countTokens',
+              'bidiGenerateContent',
+            ],
           },
           {
             'name': 'models/gemini-3.1-flash-live-preview',
@@ -82,7 +88,10 @@ void main() {
           },
           {
             'name': 'models/gemini-3.5-live-translate-preview',
-            'supportedGenerationMethods': ['countTokens', 'bidiGenerateContent'],
+            'supportedGenerationMethods': [
+              'countTokens',
+              'bidiGenerateContent',
+            ],
           },
           {
             'name': 'models/gemini-2.5-pro',
@@ -97,8 +106,7 @@ void main() {
       ]);
     });
 
-    test('keeps names containing live when methods unset or support generateContent',
-        () {
+    test('keeps names containing live when methods unset or support generateContent', () {
       final body = jsonEncode({
         'models': [
           {
@@ -120,10 +128,7 @@ void main() {
     test('rejects non-live models and sorts results', () {
       final body = jsonEncode({
         'models': [
-          {
-            'name': 'models/z-live-alpha',
-            'supportsLiveGeneration': true,
-          },
+          {'name': 'models/z-live-alpha', 'supportsLiveGeneration': true},
           {
             'name': 'models/gemini-2.5-pro',
             'supportedGenerationMethods': ['generateContent'],
@@ -209,22 +214,24 @@ void main() {
       LiveApiModelsService.invalidateCache();
     });
 
-    test('network error detail masks the api key from the request uri',
-        () async {
-      final client = MockClient((request) async {
-        throw http.ClientException(
-          'Connection failed',
-          request.url, // uri 含 `?key=...`
+    test(
+      'network error detail masks the api key from the request uri',
+      () async {
+        final client = MockClient((request) async {
+          throw http.ClientException(
+            'Connection failed',
+            request.url, // uri 含 `?key=...`
+          );
+        });
+        final result = await LiveApiModelsService.fetchLiveModels(
+          apiKey: 'AIza-leak-check',
+          client: client,
         );
-      });
-      final result = await LiveApiModelsService.fetchLiveModels(
-        apiKey: 'AIza-leak-check',
-        client: client,
-      );
-      expect(result.hasError, isTrue);
-      expect(result.error, LiveApiModelsError.network);
-      expect(result.detail, isNot(contains('AIza-leak-check')));
-    });
+        expect(result.hasError, isTrue);
+        expect(result.error, LiveApiModelsError.network);
+        expect(result.detail, isNot(contains('AIza-leak-check')));
+      },
+    );
 
     test('follows nextPageToken to collect all live models', () async {
       final client = MockClient((request) async {
@@ -281,8 +288,7 @@ void main() {
       });
       final result = await LiveApiModelsService.fetchLiveModels(
         apiKey: 'AIza-test',
-        baseUrl:
-            'wss://live.example.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent',
+        baseUrl: 'wss://live.example.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent',
         client: client,
       );
       expect(result.hasError, isFalse);
@@ -296,7 +302,9 @@ void main() {
         calls++;
         return http.Response(
           jsonEncode({
-            'models': [{'name': 'models/gemini-3.1-flash-live-preview'}],
+            'models': [
+              {'name': 'models/gemini-3.1-flash-live-preview'},
+            ],
           }),
           200,
         );
@@ -321,7 +329,9 @@ void main() {
         calls++;
         return http.Response(
           jsonEncode({
-            'models': [{'name': 'models/gemini-3.1-flash-live-preview'}],
+            'models': [
+              {'name': 'models/gemini-3.1-flash-live-preview'},
+            ],
           }),
           200,
         );
@@ -347,7 +357,9 @@ void main() {
         calls++;
         return http.Response(
           jsonEncode({
-            'models': [{'name': 'models/gemini-3.1-flash-live-preview'}],
+            'models': [
+              {'name': 'models/gemini-3.1-flash-live-preview'},
+            ],
           }),
           200,
         );
@@ -373,7 +385,9 @@ void main() {
         calls++;
         return http.Response(
           jsonEncode({
-            'models': [{'name': 'models/gemini-3.1-flash-live-preview'}],
+            'models': [
+              {'name': 'models/gemini-3.1-flash-live-preview'},
+            ],
           }),
           200,
         );

@@ -64,14 +64,18 @@ void main() {
   });
 
   test('rejects truncation', () {
-    expect(_validate(_generalSummary, finishReason: 'length').failureKey,
-        'truncated');
+    expect(
+      _validate(_generalSummary, finishReason: 'length').failureKey,
+      'truncated',
+    );
     expect(_validate(_generalSummary, finishReason: 'MAX_TOKENS').ok, isFalse);
   });
 
   test('rejects content filter and tool use', () {
-    expect(_validate(_generalSummary, finishReason: 'content_filter').ok,
-        isFalse);
+    expect(
+      _validate(_generalSummary, finishReason: 'content_filter').ok,
+      isFalse,
+    );
     expect(_validate(_generalSummary, finishReason: 'tool_use').ok, isFalse);
     expect(
       _validate(

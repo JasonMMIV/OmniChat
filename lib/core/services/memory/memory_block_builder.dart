@@ -40,7 +40,9 @@ class MemoryBlockBuilder {
     int byteCap = totalBytesCap,
   }) {
     final active = entries
-        .where((e) => e.status == MemoryStatus.active && e.content.trim().isNotEmpty)
+        .where(
+          (e) => e.status == MemoryStatus.active && e.content.trim().isNotEmpty,
+        )
         .toList();
     if (active.isEmpty) return '';
 
@@ -59,13 +61,12 @@ class MemoryBlockBuilder {
       final full = fullInjectionTypes.contains(type);
       final summarize = !full && total > cap;
       final selected = summarize
-          ? (ofType.toList()
-              ..sort((a, b) {
-                final byUpdated = b.updatedAt.compareTo(a.updatedAt);
-                return byUpdated != 0 ? byUpdated : a.id.compareTo(b.id);
-              }))
-              .take(cap)
-              .toList()
+          ? (ofType.toList()..sort((a, b) {
+                  final byUpdated = b.updatedAt.compareTo(a.updatedAt);
+                  return byUpdated != 0 ? byUpdated : a.id.compareTo(b.id);
+                }))
+                .take(cap)
+                .toList()
           : ofType;
       selected.sort(_compareForBlock);
       blocks[type] = _TypeBlock(
@@ -77,9 +78,7 @@ class MemoryBlockBuilder {
 
     // The 32 KB budget covers the whole injected block, including the fixed
     // tool rules appended after the memory body.
-    final rules = includeToolInstructions
-        ? '\n\n${MemoryPrompts.rulesEn}'
-        : '';
+    final rules = includeToolInstructions ? '\n\n${MemoryPrompts.rulesEn}' : '';
     final rulesBytes = utf8.encode(rules).length;
     final bodyCap = byteCap > rulesBytes ? byteCap - rulesBytes : 0;
 

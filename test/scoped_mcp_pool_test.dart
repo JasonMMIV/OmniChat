@@ -104,10 +104,7 @@ void main() {
 
     final future = pool.acquire(_spec(), cancelWhen: cancel.future);
     cancel.complete();
-    await expectLater(
-      future,
-      throwsA(isA<ScopedMcpCancelledException>()),
-    );
+    await expectLater(future, throwsA(isA<ScopedMcpCancelledException>()));
     await Future<void>.delayed(const Duration(milliseconds: 80));
     expect(pool.sessionCount, 0);
     expect(connector.closes, 1);
@@ -127,16 +124,23 @@ void main() {
     expect(out.images, isEmpty);
   });
 
-  test('isError results are preserved as text, not a transport failure', () async {
-    final connector = _FakeConnector();
-    final pool = ScopedMcpPool.createForTesting(connector);
-    addTearDown(pool.disposeAll);
+  test(
+    'isError results are preserved as text, not a transport failure',
+    () async {
+      final connector = _FakeConnector();
+      final pool = ScopedMcpPool.createForTesting(connector);
+      addTearDown(pool.disposeAll);
 
-    final session = await pool.acquire(_spec());
-    final out = await pool.callTool(session, 'fail', const <String, dynamic>{});
-    expect(out.text, 'bad');
-    expect(pool.sessionCount, 1);
-  });
+      final session = await pool.acquire(_spec());
+      final out = await pool.callTool(
+        session,
+        'fail',
+        const <String, dynamic>{},
+      );
+      expect(out.text, 'bad');
+      expect(pool.sessionCount, 1);
+    },
+  );
 
   test('a JSON-RPC error does not evict the session', () async {
     final connector = _ErrorConnector(
@@ -146,7 +150,11 @@ void main() {
     addTearDown(pool.disposeAll);
 
     final session = await pool.acquire(_spec());
-    final out = await pool.callTool(session, 'click', const <String, dynamic>{});
+    final out = await pool.callTool(
+      session,
+      'click',
+      const <String, dynamic>{},
+    );
     expect(out.text, contains('mcp_protocol_error'));
     expect(out.text, contains('-32602'));
     expect(pool.sessionCount, 1);

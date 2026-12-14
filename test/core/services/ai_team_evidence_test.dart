@@ -36,22 +36,20 @@ void main() {
   group('AiTeamStepAccumulator', () {
     test('captures single-round text and reasoning', () {
       final acc = AiTeamStepAccumulator();
-      acc.addChunk(ChatStreamChunk(
-        content: '',
-        reasoning: 'Thinking step 1',
-        isDone: false,
-        totalTokens: 0,
-      ));
-      acc.addChunk(ChatStreamChunk(
-        content: 'Final ',
-        isDone: false,
-        totalTokens: 0,
-      ));
-      acc.addChunk(ChatStreamChunk(
-        content: 'answer',
-        isDone: true,
-        totalTokens: 100,
-      ));
+      acc.addChunk(
+        ChatStreamChunk(
+          content: '',
+          reasoning: 'Thinking step 1',
+          isDone: false,
+          totalTokens: 0,
+        ),
+      );
+      acc.addChunk(
+        ChatStreamChunk(content: 'Final ', isDone: false, totalTokens: 0),
+      );
+      acc.addChunk(
+        ChatStreamChunk(content: 'answer', isDone: true, totalTokens: 100),
+      );
 
       final out = acc.buildOutput(
         providerKey: 'openai',
@@ -66,43 +64,49 @@ void main() {
 
     test('drops pre-tool preamble once client tool round completes', () {
       final acc = AiTeamStepAccumulator();
-      acc.addChunk(ChatStreamChunk(
-        content: 'Let me check that file first.',
-        reasoning: 'R1',
-        isDone: false,
-        totalTokens: 0,
-        toolCalls: [
-          ToolCallInfo(
-            id: 'call_1',
-            name: 'file_read',
-            arguments: {'path': 'README.md'},
-          ),
-        ],
-      ));
+      acc.addChunk(
+        ChatStreamChunk(
+          content: 'Let me check that file first.',
+          reasoning: 'R1',
+          isDone: false,
+          totalTokens: 0,
+          toolCalls: [
+            ToolCallInfo(
+              id: 'call_1',
+              name: 'file_read',
+              arguments: {'path': 'README.md'},
+            ),
+          ],
+        ),
+      );
       expect(acc.liveContent, 'Let me check that file first.');
 
-      acc.addChunk(ChatStreamChunk(
-        content: '',
-        isDone: false,
-        totalTokens: 0,
-        toolResults: [
-          ToolResultInfo(
-            id: 'call_1',
-            name: 'file_read',
-            arguments: {'path': 'README.md'},
-            content: 'Hello world',
-          ),
-        ],
-      ));
+      acc.addChunk(
+        ChatStreamChunk(
+          content: '',
+          isDone: false,
+          totalTokens: 0,
+          toolResults: [
+            ToolResultInfo(
+              id: 'call_1',
+              name: 'file_read',
+              arguments: {'path': 'README.md'},
+              content: 'Hello world',
+            ),
+          ],
+        ),
+      );
       // Buffer cleared cleanly after client tool round finishes.
       expect(acc.liveContent, '');
 
-      acc.addChunk(ChatStreamChunk(
-        content: 'The file says Hello world.',
-        reasoning: 'R2',
-        isDone: true,
-        totalTokens: 42,
-      ));
+      acc.addChunk(
+        ChatStreamChunk(
+          content: 'The file says Hello world.',
+          reasoning: 'R2',
+          isDone: true,
+          totalTokens: 42,
+        ),
+      );
 
       final out = acc.buildOutput(
         providerKey: 'anthropic',
@@ -115,73 +119,98 @@ void main() {
       expect(out.evidenceCalls.first.result, 'Hello world');
     });
 
-    test('waits for all client tool calls in a round before clearing preamble', () {
-      final acc = AiTeamStepAccumulator();
-      acc.addChunk(ChatStreamChunk(
-        content: 'Running two searches...',
-        isDone: false,
-        totalTokens: 0,
-        toolCalls: [
-          ToolCallInfo(id: 'c1', name: 'search_web', arguments: {'query': 'a'}),
-          ToolCallInfo(id: 'c2', name: 'search_web', arguments: {'query': 'b'}),
-        ],
-      ));
-
-      acc.addChunk(ChatStreamChunk(
-        content: '',
-        isDone: false,
-        totalTokens: 0,
-        toolResults: [
-          ToolResultInfo(
-            id: 'c1',
-            name: 'search_web',
-            arguments: {'query': 'a'},
-            content: 'res A',
+    test(
+      'waits for all client tool calls in a round before clearing preamble',
+      () {
+        final acc = AiTeamStepAccumulator();
+        acc.addChunk(
+          ChatStreamChunk(
+            content: 'Running two searches...',
+            isDone: false,
+            totalTokens: 0,
+            toolCalls: [
+              ToolCallInfo(
+                id: 'c1',
+                name: 'search_web',
+                arguments: {'query': 'a'},
+              ),
+              ToolCallInfo(
+                id: 'c2',
+                name: 'search_web',
+                arguments: {'query': 'b'},
+              ),
+            ],
           ),
-        ],
-      ));
-      // Still waiting on c2, so round has not flipped yet.
-      expect(acc.liveContent, 'Running two searches...');
+        );
 
-      acc.addChunk(ChatStreamChunk(
-        content: '',
-        isDone: false,
-        totalTokens: 0,
-        toolResults: [
-          ToolResultInfo(
-            id: 'c2',
-            name: 'search_web',
-            arguments: {'query': 'b'},
-            content: 'res B',
+        acc.addChunk(
+          ChatStreamChunk(
+            content: '',
+            isDone: false,
+            totalTokens: 0,
+            toolResults: [
+              ToolResultInfo(
+                id: 'c1',
+                name: 'search_web',
+                arguments: {'query': 'a'},
+                content: 'res A',
+              ),
+            ],
           ),
-        ],
-      ));
-      expect(acc.liveContent, '');
-    });
+        );
+        // Still waiting on c2, so round has not flipped yet.
+        expect(acc.liveContent, 'Running two searches...');
+
+        acc.addChunk(
+          ChatStreamChunk(
+            content: '',
+            isDone: false,
+            totalTokens: 0,
+            toolResults: [
+              ToolResultInfo(
+                id: 'c2',
+                name: 'search_web',
+                arguments: {'query': 'b'},
+                content: 'res B',
+              ),
+            ],
+          ),
+        );
+        expect(acc.liveContent, '');
+      },
+    );
 
     test('falls back to last non-empty preamble if final round is empty', () {
       final acc = AiTeamStepAccumulator();
-      acc.addChunk(ChatStreamChunk(
-        content: 'Substantive draft before tool call.',
-        isDone: false,
-        totalTokens: 0,
-        toolCalls: [
-          ToolCallInfo(id: 'c1', name: 'search_web', arguments: {'query': 'x'}),
-        ],
-      ));
-      acc.addChunk(ChatStreamChunk(
-        content: '',
-        isDone: false,
-        totalTokens: 0,
-        toolResults: [
-          ToolResultInfo(
-            id: 'c1',
-            name: 'search_web',
-            arguments: {'query': 'x'},
-            content: 'ok',
-          ),
-        ],
-      ));
+      acc.addChunk(
+        ChatStreamChunk(
+          content: 'Substantive draft before tool call.',
+          isDone: false,
+          totalTokens: 0,
+          toolCalls: [
+            ToolCallInfo(
+              id: 'c1',
+              name: 'search_web',
+              arguments: {'query': 'x'},
+            ),
+          ],
+        ),
+      );
+      acc.addChunk(
+        ChatStreamChunk(
+          content: '',
+          isDone: false,
+          totalTokens: 0,
+          toolResults: [
+            ToolResultInfo(
+              id: 'c1',
+              name: 'search_web',
+              arguments: {'query': 'x'},
+              content: 'ok',
+            ),
+          ],
+        ),
+      );
       // Final round emits nothing (e.g. maxStepsReached / empty done).
       acc.addChunk(ChatStreamChunk(content: '', isDone: true, totalTokens: 0));
 
@@ -196,52 +225,58 @@ void main() {
     test('captures server tools (execute:false) and result-only citations without wiping final text', () {
       final acc = AiTeamStepAccumulator();
       // Claude server tool call + progressive Gemini builtin_search results.
-      acc.addChunk(ChatStreamChunk(
-        content: 'Grounded ',
-        isDone: false,
-        totalTokens: 0,
-        toolCalls: [
-          ToolCallInfo(
-            id: 'srv_1',
-            name: 'search_web',
-            arguments: {'query': 'Dart 3'},
-            execute: false,
-          ),
-        ],
-      ));
-      acc.addChunk(ChatStreamChunk(
-        content: 'answer ',
-        isDone: false,
-        totalTokens: 0,
-        toolResults: [
-          ToolResultInfo(
-            id: 'srv_1',
-            name: 'search_web',
-            arguments: {'query': 'Dart 3'},
-            content: '{"items":[{"title":"Dart"}]}',
-          ),
-          ToolResultInfo(
-            id: 'builtin_search',
-            name: 'builtin_search',
-            arguments: const {},
-            content: '{"items":[{"url":"https://dart.dev"}]}',
-          ),
-        ],
-      ));
+      acc.addChunk(
+        ChatStreamChunk(
+          content: 'Grounded ',
+          isDone: false,
+          totalTokens: 0,
+          toolCalls: [
+            ToolCallInfo(
+              id: 'srv_1',
+              name: 'search_web',
+              arguments: {'query': 'Dart 3'},
+              execute: false,
+            ),
+          ],
+        ),
+      );
+      acc.addChunk(
+        ChatStreamChunk(
+          content: 'answer ',
+          isDone: false,
+          totalTokens: 0,
+          toolResults: [
+            ToolResultInfo(
+              id: 'srv_1',
+              name: 'search_web',
+              arguments: {'query': 'Dart 3'},
+              content: '{"items":[{"title":"Dart"}]}',
+            ),
+            ToolResultInfo(
+              id: 'builtin_search',
+              name: 'builtin_search',
+              arguments: const {},
+              content: '{"items":[{"url":"https://dart.dev"}]}',
+            ),
+          ],
+        ),
+      );
       // Progressive update to builtin_search updates in place rather than duplicating.
-      acc.addChunk(ChatStreamChunk(
-        content: 'with citations.',
-        isDone: true,
-        totalTokens: 50,
-        toolResults: [
-          ToolResultInfo(
-            id: 'builtin_search',
-            name: 'builtin_search',
-            arguments: const {},
-            content: '{"items":[{"url":"https://dart.dev"},{"url":"https://flutter.dev"}]}',
-          ),
-        ],
-      ));
+      acc.addChunk(
+        ChatStreamChunk(
+          content: 'with citations.',
+          isDone: true,
+          totalTokens: 50,
+          toolResults: [
+            ToolResultInfo(
+              id: 'builtin_search',
+              name: 'builtin_search',
+              arguments: const {},
+              content: '{"items":[{"url":"https://dart.dev"},{"url":"https://flutter.dev"}]}',
+            ),
+          ],
+        ),
+      );
 
       final out = acc.buildOutput(
         providerKey: 'google',
@@ -256,95 +291,126 @@ void main() {
       expect(out.uiToolCalls, hasLength(2));
     });
 
-    test('L1 retry resets current round only and preserves completed rounds', () {
-      final acc = AiTeamStepAccumulator();
-      // Round 0 succeeds with a client tool call.
-      acc.addChunk(ChatStreamChunk(
-        content: 'Preamble',
-        reasoning: 'R0',
-        isDone: false,
-        totalTokens: 0,
-        toolCalls: [
-          ToolCallInfo(id: 'c0', name: 'search_web', arguments: {'query': 'q0'}),
-        ],
-      ));
-      acc.addChunk(ChatStreamChunk(
-        content: '',
-        isDone: false,
-        totalTokens: 0,
-        toolResults: [
-          ToolResultInfo(
-            id: 'c0',
-            name: 'search_web',
-            arguments: {'query': 'q0'},
-            content: 'result 0',
+    test(
+      'L1 retry resets current round only and preserves completed rounds',
+      () {
+        final acc = AiTeamStepAccumulator();
+        // Round 0 succeeds with a client tool call.
+        acc.addChunk(
+          ChatStreamChunk(
+            content: 'Preamble',
+            reasoning: 'R0',
+            isDone: false,
+            totalTokens: 0,
+            toolCalls: [
+              ToolCallInfo(
+                id: 'c0',
+                name: 'search_web',
+                arguments: {'query': 'q0'},
+              ),
+            ],
           ),
-        ],
-      ));
+        );
+        acc.addChunk(
+          ChatStreamChunk(
+            content: '',
+            isDone: false,
+            totalTokens: 0,
+            toolResults: [
+              ToolResultInfo(
+                id: 'c0',
+                name: 'search_web',
+                arguments: {'query': 'q0'},
+                content: 'result 0',
+              ),
+            ],
+          ),
+        );
 
-      // Round 1 starts, fails with L1 transient_retry.
-      acc.addChunk(ChatStreamChunk(
-        content: 'Broken partial',
-        reasoning: 'Bad R1',
-        isDone: false,
-        totalTokens: 0,
-        toolCalls: [
-          ToolCallInfo(id: 'c_bad', name: 'web_fetch', arguments: {'url': 'x'}),
-        ],
-      ));
-      acc.addChunk(ChatStreamChunk(
-        content: '',
-        isDone: false,
-        totalTokens: 0,
-        errorKind: 'transient_retry',
-        attempt: 1,
-        maxAttempts: 4,
-      ));
+        // Round 1 starts, fails with L1 transient_retry.
+        acc.addChunk(
+          ChatStreamChunk(
+            content: 'Broken partial',
+            reasoning: 'Bad R1',
+            isDone: false,
+            totalTokens: 0,
+            toolCalls: [
+              ToolCallInfo(
+                id: 'c_bad',
+                name: 'web_fetch',
+                arguments: {'url': 'x'},
+              ),
+            ],
+          ),
+        );
+        acc.addChunk(
+          ChatStreamChunk(
+            content: '',
+            isDone: false,
+            totalTokens: 0,
+            errorKind: 'transient_retry',
+            attempt: 1,
+            maxAttempts: 4,
+          ),
+        );
 
-      // Round 1 retry succeeds cleanly.
-      acc.addChunk(ChatStreamChunk(
-        content: 'Recovered final text',
-        reasoning: 'Good R1',
-        isDone: true,
-        totalTokens: 80,
-      ));
+        // Round 1 retry succeeds cleanly.
+        acc.addChunk(
+          ChatStreamChunk(
+            content: 'Recovered final text',
+            reasoning: 'Good R1',
+            isDone: true,
+            totalTokens: 80,
+          ),
+        );
 
-      final out = acc.buildOutput(
-        providerKey: 'openai',
-        modelId: 'gpt-4o',
-        label: 'Proposal 1',
-      );
-      expect(out.content, 'Recovered final text');
-      expect(out.reasoning, 'R0\n\nGood R1');
-      expect(out.evidenceCalls.map((e) => e.id).toList(), ['c0']);
-    });
+        final out = acc.buildOutput(
+          providerKey: 'openai',
+          modelId: 'gpt-4o',
+          label: 'Proposal 1',
+        );
+        expect(out.content, 'Recovered final text');
+        expect(out.reasoning, 'R0\n\nGood R1');
+        expect(out.evidenceCalls.map((e) => e.id).toList(), ['c0']);
+      },
+    );
 
     test('caps UI toolCalls at 2000 chars (surrogate-safe) while keeping 32KB evidence', () {
       final acc = AiTeamStepAccumulator();
       // Build a string > 2500 chars ending around boundary with emoji pairs.
       final huge = '${'A' * 1998}😀${'B' * 5000}';
-      acc.addChunk(ChatStreamChunk(
-        content: '',
-        isDone: false,
-        totalTokens: 0,
-        toolCalls: [
-          ToolCallInfo(id: 'c1', name: 'file_read', arguments: {'path': 'a.txt'}),
-        ],
-      ));
-      acc.addChunk(ChatStreamChunk(
-        content: '',
-        isDone: false,
-        totalTokens: 0,
-        toolResults: [
-          ToolResultInfo(
-            id: 'c1',
-            name: 'file_read',
-            arguments: {'path': 'a.txt'},
-            content: huge,
-          ),
-        ],
-      ));
-      acc.addChunk(ChatStreamChunk(content: 'Done', isDone: true, totalTokens: 10));
+      acc.addChunk(
+        ChatStreamChunk(
+          content: '',
+          isDone: false,
+          totalTokens: 0,
+          toolCalls: [
+            ToolCallInfo(
+              id: 'c1',
+              name: 'file_read',
+              arguments: {'path': 'a.txt'},
+            ),
+          ],
+        ),
+      );
+      acc.addChunk(
+        ChatStreamChunk(
+          content: '',
+          isDone: false,
+          totalTokens: 0,
+          toolResults: [
+            ToolResultInfo(
+              id: 'c1',
+              name: 'file_read',
+              arguments: {'path': 'a.txt'},
+              content: huge,
+            ),
+          ],
+        ),
+      );
+      acc.addChunk(
+        ChatStreamChunk(content: 'Done', isDone: true, totalTokens: 10),
+      );
 
       final out = acc.buildOutput(
         providerKey: 'openai',
@@ -355,72 +421,81 @@ void main() {
       expect(uiRes.length, lessThanOrEqualTo(aiTeamUiToolResultMaxChars));
       expect(() => uiRes.runes.toList(), returnsNormally); // Valid UTF-16
       expect(out.evidenceCalls.first.result, huge);
-      expect(out.toPersistedProposalJson()['toolCalls'], equals(out.uiToolCalls));
+      expect(
+        out.toPersistedProposalJson()['toolCalls'],
+        equals(out.uiToolCalls),
+      );
     });
 
     test('preserves cross-round reused toolCall.id without overwriting prior results', () {
       final acc = AiTeamStepAccumulator();
       // Round 0 uses call_0 for search_web
-      acc.addChunk(ChatStreamChunk(
-        content: 'Searching first.',
-        isDone: false,
-        totalTokens: 0,
-        toolCalls: [
-          ToolCallInfo(
-            id: 'call_0',
-            name: 'search_web',
-            arguments: {'query': 'first'},
-          ),
-        ],
-      ));
-      acc.addChunk(ChatStreamChunk(
-        content: '',
-        isDone: false,
-        totalTokens: 0,
-        toolResults: [
-          ToolResultInfo(
-            id: 'call_0',
-            name: 'search_web',
-            arguments: {'query': 'first'},
-            content: 'search result 0',
-          ),
-        ],
-      ));
+      acc.addChunk(
+        ChatStreamChunk(
+          content: 'Searching first.',
+          isDone: false,
+          totalTokens: 0,
+          toolCalls: [
+            ToolCallInfo(
+              id: 'call_0',
+              name: 'search_web',
+              arguments: {'query': 'first'},
+            ),
+          ],
+        ),
+      );
+      acc.addChunk(
+        ChatStreamChunk(
+          content: '',
+          isDone: false,
+          totalTokens: 0,
+          toolResults: [
+            ToolResultInfo(
+              id: 'call_0',
+              name: 'search_web',
+              arguments: {'query': 'first'},
+              content: 'search result 0',
+            ),
+          ],
+        ),
+      );
       expect(acc.liveContent, '');
 
       // Round 1 reuses call_0 for web_fetch
-      acc.addChunk(ChatStreamChunk(
-        content: 'Fetching second.',
-        isDone: false,
-        totalTokens: 0,
-        toolCalls: [
-          ToolCallInfo(
-            id: 'call_0',
-            name: 'web_fetch',
-            arguments: {'url': 'https://example.com'},
-          ),
-        ],
-      ));
-      acc.addChunk(ChatStreamChunk(
-        content: '',
-        isDone: false,
-        totalTokens: 0,
-        toolResults: [
-          ToolResultInfo(
-            id: 'call_0',
-            name: 'web_fetch',
-            arguments: {'url': 'https://example.com'},
-            content: 'fetch result 1',
-          ),
-        ],
-      ));
+      acc.addChunk(
+        ChatStreamChunk(
+          content: 'Fetching second.',
+          isDone: false,
+          totalTokens: 0,
+          toolCalls: [
+            ToolCallInfo(
+              id: 'call_0',
+              name: 'web_fetch',
+              arguments: {'url': 'https://example.com'},
+            ),
+          ],
+        ),
+      );
+      acc.addChunk(
+        ChatStreamChunk(
+          content: '',
+          isDone: false,
+          totalTokens: 0,
+          toolResults: [
+            ToolResultInfo(
+              id: 'call_0',
+              name: 'web_fetch',
+              arguments: {'url': 'https://example.com'},
+              content: 'fetch result 1',
+            ),
+          ],
+        ),
+      );
       expect(acc.liveContent, '');
 
-      acc.addChunk(ChatStreamChunk(
-        content: 'Final answer',
-        isDone: true,
-        totalTokens: 40,
-      ));
+      acc.addChunk(
+        ChatStreamChunk(content: 'Final answer', isDone: true, totalTokens: 40),
+      );
 
       final out = acc.buildOutput(
         providerKey: 'openai',
@@ -437,48 +512,64 @@ void main() {
 
     test('handles same-round duplicate client toolCall.id and waits for both results', () {
       final acc = AiTeamStepAccumulator();
-      acc.addChunk(ChatStreamChunk(
-        content: 'Preamble before parallel duplicate ids.',
-        isDone: false,
-        totalTokens: 0,
-        toolCalls: [
-          ToolCallInfo(id: 'call_0', name: 'search_web', arguments: {'query': 'a'}),
-          ToolCallInfo(id: 'call_0', name: 'search_web', arguments: {'query': 'b'}),
-        ],
-      ));
+      acc.addChunk(
+        ChatStreamChunk(
+          content: 'Preamble before parallel duplicate ids.',
+          isDone: false,
+          totalTokens: 0,
+          toolCalls: [
+            ToolCallInfo(
+              id: 'call_0',
+              name: 'search_web',
+              arguments: {'query': 'a'},
+            ),
+            ToolCallInfo(
+              id: 'call_0',
+              name: 'search_web',
+              arguments: {'query': 'b'},
+            ),
+          ],
+        ),
+      );
 
-      acc.addChunk(ChatStreamChunk(
-        content: '',
-        isDone: false,
-        totalTokens: 0,
-        toolResults: [
-          ToolResultInfo(
-            id: 'call_0',
-            name: 'search_web',
-            arguments: {'query': 'a'},
-            content: 'res A',
-          ),
-        ],
-      ));
+      acc.addChunk(
+        ChatStreamChunk(
+          content: '',
+          isDone: false,
+          totalTokens: 0,
+          toolResults: [
+            ToolResultInfo(
+              id: 'call_0',
+              name: 'search_web',
+              arguments: {'query': 'a'},
+              content: 'res A',
+            ),
+          ],
+        ),
+      );
       // Must NOT clear preamble until the second call_0 also finishes.
       expect(acc.liveContent, 'Preamble before parallel duplicate ids.');
 
-      acc.addChunk(ChatStreamChunk(
-        content: '',
-        isDone: false,
-        totalTokens: 0,
-        toolResults: [
-          ToolResultInfo(
-            id: 'call_0',
-            name: 'search_web',
-            arguments: {'query': 'b'},
-            content: 'res B',
-          ),
-        ],
-      ));
+      acc.addChunk(
+        ChatStreamChunk(
+          content: '',
+          isDone: false,
+          totalTokens: 0,
+          toolResults: [
+            ToolResultInfo(
+              id: 'call_0',
+              name: 'search_web',
+              arguments: {'query': 'b'},
+              content: 'res B',
+            ),
+          ],
+        ),
+      );
       expect(acc.liveContent, '');
 
-      acc.addChunk(ChatStreamChunk(content: 'Done', isDone: true, totalTokens: 20));
+      acc.addChunk(
+        ChatStreamChunk(content: 'Done', isDone: true, totalTokens: 20),
+      );
       final out = acc.buildOutput(
         providerKey: 'openai',
         modelId: 'gpt-4o',
@@ -511,8 +602,10 @@ void main() {
         'offset': 10,
       });
       expect(formatted.length, lessThanOrEqualTo(aiTeamMaxArgumentsChars));
-      expect(formatted.indexOf('"path":"lib/main.dart"'),
-          lessThan(formatted.indexOf('"content"')));
+      expect(
+        formatted.indexOf('"path":"lib/main.dart"'),
+        lessThan(formatted.indexOf('"content"')),
+      );
     });
 
     test('escapes <tool_evidence> tags in untrusted output and arguments', () {
@@ -723,43 +816,46 @@ void main() {
       expect(zeroBlocks, ['']);
     });
 
-    test('extreme tiny budget across multiple steps keeps newest steps first', () {
-      final blocks = buildStepEvidenceBlocks(
-        steps: [
-          (
-            sourceLabel: 'Proposer',
-            calls: [
-              const AiTeamToolEvidence(
-                id: 'old_1',
-                name: 'search_web',
-                arguments: {'query': 'older step'},
-                result: 'old output',
-              ),
-            ],
-          ),
-          (
-            sourceLabel: 'Critic 1',
-            calls: [
-              const AiTeamToolEvidence(
-                id: 'new_1',
-                name: 'web_fetch',
-                arguments: {'url': 'https://newest.test'},
-                result: 'newest output',
-              ),
-            ],
-          ),
-        ],
-        totalBudgetChars: 350,
-      );
+    test(
+      'extreme tiny budget across multiple steps keeps newest steps first',
+      () {
+        final blocks = buildStepEvidenceBlocks(
+          steps: [
+            (
+              sourceLabel: 'Proposer',
+              calls: [
+                const AiTeamToolEvidence(
+                  id: 'old_1',
+                  name: 'search_web',
+                  arguments: {'query': 'older step'},
+                  result: 'old output',
+                ),
+              ],
+            ),
+            (
+              sourceLabel: 'Critic 1',
+              calls: [
+                const AiTeamToolEvidence(
+                  id: 'new_1',
+                  name: 'web_fetch',
+                  arguments: {'url': 'https://newest.test'},
+                  result: 'newest output',
+                ),
+              ],
+            ),
+          ],
+          totalBudgetChars: 350,
+        );
 
-      expect(
-        blocks.fold<int>(0, (s, b) => s + b.length),
-        lessThanOrEqualTo(350),
-      );
-      expect(blocks[0], isEmpty);
-      expect(blocks[1], contains('Critic 1'));
-      expect(blocks[1], contains('https://newest.test'));
-    });
+        expect(
+          blocks.fold<int>(0, (s, b) => s + b.length),
+          lessThanOrEqualTo(350),
+        );
+        expect(blocks[0], isEmpty);
+        expect(blocks[1], contains('Critic 1'));
+        expect(blocks[1], contains('https://newest.test'));
+      },
+    );
 
     test('non-JSON prose mentioning approval_denied does not beat real JSON tool_error', () {
       final calls = <AiTeamToolEvidence>[
@@ -844,159 +940,174 @@ void main() {
       );
     }
 
-    test('Parallel MoA shares evidence when enabled and omits when disabled', () {
-      final base = [
-        {'role': 'system', 'content': 'Base system'},
-        {'role': 'user', 'content': 'Compare A and B'},
-      ];
-      final proposals = [
-        makeStep(
+    test(
+      'Parallel MoA shares evidence when enabled and omits when disabled',
+      () {
+        final base = [
+          {'role': 'system', 'content': 'Base system'},
+          {'role': 'user', 'content': 'Compare A and B'},
+        ];
+        final proposals = [
+          makeStep(
+            provider: 'p1',
+            model: 'm1',
+            label: 'Proposal 1',
+            content: 'Draft 1',
+            evidence: const [
+              AiTeamToolEvidence(
+                id: 'c1',
+                name: 'search_web',
+                arguments: {'query': 'A'},
+                result: 'Evidence A',
+              ),
+            ],
+          ),
+          makeStep(
+            provider: 'p2',
+            model: 'm2',
+            label: 'Proposal 2',
+            content: '', // Failed proposer skipped
+          ),
+          makeStep(
+            provider: 'p3',
+            model: 'm3',
+            label: 'Proposal 3',
+            content: 'Draft 3',
+            evidence: const [
+              AiTeamToolEvidence(
+                id: 'c2',
+                name: 'web_fetch',
+                arguments: {'url': 'https://b.test'},
+                result: 'Evidence B',
+              ),
+            ],
+          ),
+        ];
+
+        final shared = AiTeamMessageBuilder.buildParallelAggregatorMessages(
+          baseApiMessages: base,
+          proposals: proposals,
+          aggregatorSystemPrompt: 'Agg sys',
+          aggregatorUserPrompt: 'Synthesize now',
+          shareToolResults: true,
+        );
+
+        expect(shared.first['content'], 'Base system\n\n=====\nAgg sys');
+        expect(shared.last, {'role': 'user', 'content': 'Synthesize now'});
+        expect(shared[2]['role'], 'assistant');
+        expect(shared[2]['content'], contains('=== Proposal 1 (p1/m1) ==='));
+        expect(
+          shared[2]['content'],
+          contains(
+            '<tool_evidence source="Proposal 1 (p1/m1)" untrusted="true">',
+          ),
+        );
+        expect(shared[2]['content'], contains('Evidence A'));
+        // Slot 2 was skipped, so slot 3 keeps Proposal 3 numbering.
+        expect(shared[3]['content'], contains('=== Proposal 3 (p3/m3) ==='));
+        expect(shared[3]['content'], contains('Evidence B'));
+
+        final unshared = AiTeamMessageBuilder.buildParallelAggregatorMessages(
+          baseApiMessages: base,
+          proposals: proposals,
+          aggregatorSystemPrompt: 'Agg sys',
+          aggregatorUserPrompt: 'Synthesize now',
+          shareToolResults: false,
+        );
+        expect(unshared[2]['content'], isNot(contains('<tool_evidence')));
+        expect(unshared[3]['content'], isNot(contains('<tool_evidence')));
+        expect(unshared.last['role'], 'user');
+      },
+    );
+
+    test(
+      'Chain CMoA shares evidence to critic and aggregator with role labels',
+      () {
+        final base = [
+          {'role': 'user', 'content': 'Analyze X'},
+        ];
+        final proposer = makeStep(
           provider: 'p1',
           model: 'm1',
-          label: 'Proposal 1',
-          content: 'Draft 1',
+          label: 'Proposer',
+          content: 'Initial analysis',
           evidence: const [
             AiTeamToolEvidence(
               id: 'c1',
-              name: 'search_web',
-              arguments: {'query': 'A'},
-              result: 'Evidence A',
+              name: 'file_read',
+              arguments: {'path': 'spec.md'},
+              result: 'Spec line 1: must be true',
             ),
           ],
-        ),
-        makeStep(
+        );
+        final critic1 = makeStep(
           provider: 'p2',
           model: 'm2',
-          label: 'Proposal 2',
-          content: '', // Failed proposer skipped
-        ),
-        makeStep(
-          provider: 'p3',
-          model: 'm3',
-          label: 'Proposal 3',
-          content: 'Draft 3',
+          label: 'Critic 1',
+          content: 'Audit findings',
           evidence: const [
             AiTeamToolEvidence(
               id: 'c2',
-              name: 'web_fetch',
-              arguments: {'url': 'https://b.test'},
-              result: 'Evidence B',
+              name: 'search_web',
+              arguments: {'query': 'verify X'},
+              result: 'Verified counterexample',
             ),
           ],
-        ),
-      ];
+        );
 
-      final shared = AiTeamMessageBuilder.buildParallelAggregatorMessages(
-        baseApiMessages: base,
-        proposals: proposals,
-        aggregatorSystemPrompt: 'Agg sys',
-        aggregatorUserPrompt: 'Synthesize now',
-        shareToolResults: true,
-      );
-
-      expect(shared.first['content'], 'Base system\n\n=====\nAgg sys');
-      expect(shared.last, {'role': 'user', 'content': 'Synthesize now'});
-      expect(shared[2]['role'], 'assistant');
-      expect(shared[2]['content'], contains('=== Proposal 1 (p1/m1) ==='));
-      expect(shared[2]['content'], contains('<tool_evidence source="Proposal 1 (p1/m1)" untrusted="true">'));
-      expect(shared[2]['content'], contains('Evidence A'));
-      // Slot 2 was skipped, so slot 3 keeps Proposal 3 numbering.
-      expect(shared[3]['content'], contains('=== Proposal 3 (p3/m3) ==='));
-      expect(shared[3]['content'], contains('Evidence B'));
-
-      final unshared = AiTeamMessageBuilder.buildParallelAggregatorMessages(
-        baseApiMessages: base,
-        proposals: proposals,
-        aggregatorSystemPrompt: 'Agg sys',
-        aggregatorUserPrompt: 'Synthesize now',
-        shareToolResults: false,
-      );
-      expect(unshared[2]['content'], isNot(contains('<tool_evidence')));
-      expect(unshared[3]['content'], isNot(contains('<tool_evidence')));
-      expect(unshared.last['role'], 'user');
-    });
-
-    test('Chain CMoA shares evidence to critic and aggregator with role labels', () {
-      final base = [
-        {'role': 'user', 'content': 'Analyze X'},
-      ];
-      final proposer = makeStep(
-        provider: 'p1',
-        model: 'm1',
-        label: 'Proposer',
-        content: 'Initial analysis',
-        evidence: const [
-          AiTeamToolEvidence(
-            id: 'c1',
-            name: 'file_read',
-            arguments: {'path': 'spec.md'},
-            result: 'Spec line 1: must be true',
+        final criticMsgs = AiTeamMessageBuilder.buildChainCriticMessages(
+          baseApiMessages: base,
+          steps: [proposer],
+          criticPrompt: 'Audit this',
+          shareToolResults: true,
+        );
+        expect(criticMsgs[1]['role'], 'assistant');
+        expect(
+          criticMsgs[1]['content'],
+          contains(
+            '<tool_evidence source="Proposer (p1/m1)" untrusted="true">',
           ),
-        ],
-      );
-      final critic1 = makeStep(
-        provider: 'p2',
-        model: 'm2',
-        label: 'Critic 1',
-        content: 'Audit findings',
-        evidence: const [
-          AiTeamToolEvidence(
-            id: 'c2',
-            name: 'search_web',
-            arguments: {'query': 'verify X'},
-            result: 'Verified counterexample',
+        );
+        expect(criticMsgs[1]['content'], contains('Spec line 1: must be true'));
+        expect(criticMsgs.last, {'role': 'user', 'content': 'Audit this'});
+
+        final aggMsgs = AiTeamMessageBuilder.buildChainAggregatorMessages(
+          baseApiMessages: base,
+          steps: [proposer, critic1],
+          criticPrompt: 'Audit this',
+          aggregatorPrompt: 'Final synthesis',
+          shareToolResults: true,
+        );
+        expect(aggMsgs[1]['content'], contains('Spec line 1: must be true'));
+        expect(aggMsgs[2], {'role': 'user', 'content': 'Audit this'});
+        expect(
+          aggMsgs[3]['content'],
+          contains(
+            '<tool_evidence source="Critic 1 (p2/m2)" untrusted="true">',
           ),
-        ],
-      );
+        );
+        expect(aggMsgs[3]['content'], contains('Verified counterexample'));
+        expect(aggMsgs.last, {'role': 'user', 'content': 'Final synthesis'});
 
-      final criticMsgs = AiTeamMessageBuilder.buildChainCriticMessages(
-        baseApiMessages: base,
-        steps: [proposer],
-        criticPrompt: 'Audit this',
-        shareToolResults: true,
-      );
-      expect(criticMsgs[1]['role'], 'assistant');
-      expect(
-        criticMsgs[1]['content'],
-        contains('<tool_evidence source="Proposer (p1/m1)" untrusted="true">'),
-      );
-      expect(criticMsgs[1]['content'], contains('Spec line 1: must be true'));
-      expect(criticMsgs.last, {'role': 'user', 'content': 'Audit this'});
+        final criticUnshared = AiTeamMessageBuilder.buildChainCriticMessages(
+          baseApiMessages: base,
+          steps: [proposer],
+          criticPrompt: 'Audit this',
+          shareToolResults: false,
+        );
+        expect(criticUnshared[1]['content'], isNot(contains('<tool_evidence')));
 
-      final aggMsgs = AiTeamMessageBuilder.buildChainAggregatorMessages(
-        baseApiMessages: base,
-        steps: [proposer, critic1],
-        criticPrompt: 'Audit this',
-        aggregatorPrompt: 'Final synthesis',
-        shareToolResults: true,
-      );
-      expect(aggMsgs[1]['content'], contains('Spec line 1: must be true'));
-      expect(aggMsgs[2], {'role': 'user', 'content': 'Audit this'});
-      expect(
-        aggMsgs[3]['content'],
-        contains('<tool_evidence source="Critic 1 (p2/m2)" untrusted="true">'),
-      );
-      expect(aggMsgs[3]['content'], contains('Verified counterexample'));
-      expect(aggMsgs.last, {'role': 'user', 'content': 'Final synthesis'});
-
-      final criticUnshared = AiTeamMessageBuilder.buildChainCriticMessages(
-        baseApiMessages: base,
-        steps: [proposer],
-        criticPrompt: 'Audit this',
-        shareToolResults: false,
-      );
-      expect(criticUnshared[1]['content'], isNot(contains('<tool_evidence')));
-
-      final aggUnshared = AiTeamMessageBuilder.buildChainAggregatorMessages(
-        baseApiMessages: base,
-        steps: [proposer, critic1],
-        criticPrompt: 'Audit this',
-        aggregatorPrompt: 'Final synthesis',
-        shareToolResults: false,
-      );
-      expect(aggUnshared[1]['content'], isNot(contains('<tool_evidence')));
-      expect(aggUnshared[3]['content'], isNot(contains('<tool_evidence')));
-    });
+        final aggUnshared = AiTeamMessageBuilder.buildChainAggregatorMessages(
+          baseApiMessages: base,
+          steps: [proposer, critic1],
+          criticPrompt: 'Audit this',
+          aggregatorPrompt: 'Final synthesis',
+          shareToolResults: false,
+        );
+        expect(aggUnshared[1]['content'], isNot(contains('<tool_evidence')));
+        expect(aggUnshared[3]['content'], isNot(contains('<tool_evidence')));
+      },
+    );
 
     test('base64 image in baseApiMessages does not zero out evidence budget for 128k window', () {
       final largeBase64Image = 'data:image/png;base64,${'A' * 600000}';

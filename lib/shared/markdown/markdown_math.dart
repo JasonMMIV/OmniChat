@@ -14,7 +14,11 @@ import 'package:flutter/material.dart';
 /// the future modern `blockLatexBuilder` both delegate here, so the clipping
 /// fix and its pixel test survive the pipeline migration.
 class ScrollableBlockMath extends StatelessWidget {
-  const ScrollableBlockMath({super.key, required this.child, this.verticalPadding = 6});
+  const ScrollableBlockMath({
+    super.key,
+    required this.child,
+    this.verticalPadding = 6,
+  });
 
   final Widget child;
   final double verticalPadding;

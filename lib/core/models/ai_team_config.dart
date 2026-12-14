@@ -2,15 +2,9 @@ class AiTeamModelSlot {
   final String providerKey;
   final String modelId;
 
-  const AiTeamModelSlot({
-    required this.providerKey,
-    required this.modelId,
-  });
+  const AiTeamModelSlot({required this.providerKey, required this.modelId});
 
-  AiTeamModelSlot copyWith({
-    String? providerKey,
-    String? modelId,
-  }) {
+  AiTeamModelSlot copyWith({String? providerKey, String? modelId}) {
     return AiTeamModelSlot(
       providerKey: providerKey ?? this.providerKey,
       modelId: modelId ?? this.modelId,
@@ -18,14 +12,14 @@ class AiTeamModelSlot {
   }
 
   Map<String, dynamic> toJson() => {
-        'providerKey': providerKey,
-        'modelId': modelId,
-      };
+    'providerKey': providerKey,
+    'modelId': modelId,
+  };
 
   static AiTeamModelSlot fromJson(Map<String, dynamic> json) => AiTeamModelSlot(
-        providerKey: (json['providerKey'] as String?) ?? '',
-        modelId: (json['modelId'] as String?) ?? '',
-      );
+    providerKey: (json['providerKey'] as String?) ?? '',
+    modelId: (json['modelId'] as String?) ?? '',
+  );
 
   @override
   bool operator ==(Object other) =>
@@ -74,9 +68,12 @@ class AiTeamConfig {
     this.aggregatorSystemPrompt = AiTeamConfigDefaults.defaultAggregatorPrompt,
     this.useDefaultProposalPrompt = true,
     this.useDefaultAggregatorPrompt = true,
-    this.chainProposerSystemPrompt = AiTeamConfigDefaults.defaultChainProposerPrompt,
-    this.chainCriticSystemPrompt = AiTeamConfigDefaults.defaultChainCriticPrompt,
-    this.chainAggregatorSystemPrompt = AiTeamConfigDefaults.defaultChainAggregatorPrompt,
+    this.chainProposerSystemPrompt =
+        AiTeamConfigDefaults.defaultChainProposerPrompt,
+    this.chainCriticSystemPrompt =
+        AiTeamConfigDefaults.defaultChainCriticPrompt,
+    this.chainAggregatorSystemPrompt =
+        AiTeamConfigDefaults.defaultChainAggregatorPrompt,
     this.useDefaultChainProposerPrompt = true,
     this.useDefaultChainCriticPrompt = true,
     this.useDefaultChainAggregatorPrompt = true,
@@ -110,40 +107,50 @@ class AiTeamConfig {
       proposers: proposers ?? this.proposers,
       aggregator: aggregator ?? this.aggregator,
       proposalSystemPrompt: proposalSystemPrompt ?? this.proposalSystemPrompt,
-      aggregatorSystemPrompt: aggregatorSystemPrompt ?? this.aggregatorSystemPrompt,
-      useDefaultProposalPrompt: useDefaultProposalPrompt ?? this.useDefaultProposalPrompt,
-      useDefaultAggregatorPrompt: useDefaultAggregatorPrompt ?? this.useDefaultAggregatorPrompt,
-      chainProposerSystemPrompt: chainProposerSystemPrompt ?? this.chainProposerSystemPrompt,
-      chainCriticSystemPrompt: chainCriticSystemPrompt ?? this.chainCriticSystemPrompt,
-      chainAggregatorSystemPrompt: chainAggregatorSystemPrompt ?? this.chainAggregatorSystemPrompt,
-      useDefaultChainProposerPrompt: useDefaultChainProposerPrompt ?? this.useDefaultChainProposerPrompt,
-      useDefaultChainCriticPrompt: useDefaultChainCriticPrompt ?? this.useDefaultChainCriticPrompt,
-      useDefaultChainAggregatorPrompt: useDefaultChainAggregatorPrompt ?? this.useDefaultChainAggregatorPrompt,
+      aggregatorSystemPrompt:
+          aggregatorSystemPrompt ?? this.aggregatorSystemPrompt,
+      useDefaultProposalPrompt:
+          useDefaultProposalPrompt ?? this.useDefaultProposalPrompt,
+      useDefaultAggregatorPrompt:
+          useDefaultAggregatorPrompt ?? this.useDefaultAggregatorPrompt,
+      chainProposerSystemPrompt:
+          chainProposerSystemPrompt ?? this.chainProposerSystemPrompt,
+      chainCriticSystemPrompt:
+          chainCriticSystemPrompt ?? this.chainCriticSystemPrompt,
+      chainAggregatorSystemPrompt:
+          chainAggregatorSystemPrompt ?? this.chainAggregatorSystemPrompt,
+      useDefaultChainProposerPrompt:
+          useDefaultChainProposerPrompt ?? this.useDefaultChainProposerPrompt,
+      useDefaultChainCriticPrompt:
+          useDefaultChainCriticPrompt ?? this.useDefaultChainCriticPrompt,
+      useDefaultChainAggregatorPrompt:
+          useDefaultChainAggregatorPrompt ??
+          this.useDefaultChainAggregatorPrompt,
       shareToolResults: shareToolResults ?? this.shareToolResults,
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'enabled': enabled,
-        'mode': mode.name,
-        'proposerCount': proposerCount,
-        'criticCount': criticCount,
-        'proposers': proposers
-            .map((e) => e == null ? null : e.toJson())
-            .toList(growable: false),
-        'aggregator': aggregator == null ? null : aggregator!.toJson(),
-        'proposalSystemPrompt': proposalSystemPrompt,
-        'aggregatorSystemPrompt': aggregatorSystemPrompt,
-        'useDefaultProposalPrompt': useDefaultProposalPrompt,
-        'useDefaultAggregatorPrompt': useDefaultAggregatorPrompt,
-        'chainProposerSystemPrompt': chainProposerSystemPrompt,
-        'chainCriticSystemPrompt': chainCriticSystemPrompt,
-        'chainAggregatorSystemPrompt': chainAggregatorSystemPrompt,
-        'useDefaultChainProposerPrompt': useDefaultChainProposerPrompt,
-        'useDefaultChainCriticPrompt': useDefaultChainCriticPrompt,
-        'useDefaultChainAggregatorPrompt': useDefaultChainAggregatorPrompt,
-        'shareToolResults': shareToolResults,
-      };
+    'enabled': enabled,
+    'mode': mode.name,
+    'proposerCount': proposerCount,
+    'criticCount': criticCount,
+    'proposers': proposers
+        .map((e) => e == null ? null : e.toJson())
+        .toList(growable: false),
+    'aggregator': aggregator == null ? null : aggregator!.toJson(),
+    'proposalSystemPrompt': proposalSystemPrompt,
+    'aggregatorSystemPrompt': aggregatorSystemPrompt,
+    'useDefaultProposalPrompt': useDefaultProposalPrompt,
+    'useDefaultAggregatorPrompt': useDefaultAggregatorPrompt,
+    'chainProposerSystemPrompt': chainProposerSystemPrompt,
+    'chainCriticSystemPrompt': chainCriticSystemPrompt,
+    'chainAggregatorSystemPrompt': chainAggregatorSystemPrompt,
+    'useDefaultChainProposerPrompt': useDefaultChainProposerPrompt,
+    'useDefaultChainCriticPrompt': useDefaultChainCriticPrompt,
+    'useDefaultChainAggregatorPrompt': useDefaultChainAggregatorPrompt,
+    'shareToolResults': shareToolResults,
+  };
 
   static AiTeamConfig fromJson(Map<String, dynamic> json) {
     final proposersRaw = (json['proposers'] as List?) ?? const [];
@@ -167,21 +174,31 @@ class AiTeamConfig {
       aggregator: (aggRaw != null && aggRaw is Map<String, dynamic>)
           ? AiTeamModelSlot.fromJson(aggRaw)
           : null,
-      proposalSystemPrompt: (json['proposalSystemPrompt'] as String?) ??
+      proposalSystemPrompt:
+          (json['proposalSystemPrompt'] as String?) ??
           AiTeamConfigDefaults.defaultProposalPrompt,
-      aggregatorSystemPrompt: (json['aggregatorSystemPrompt'] as String?) ??
+      aggregatorSystemPrompt:
+          (json['aggregatorSystemPrompt'] as String?) ??
           AiTeamConfigDefaults.defaultAggregatorPrompt,
-      useDefaultProposalPrompt: (json['useDefaultProposalPrompt'] as bool?) ?? true,
-      useDefaultAggregatorPrompt: (json['useDefaultAggregatorPrompt'] as bool?) ?? true,
-      chainProposerSystemPrompt: (json['chainProposerSystemPrompt'] as String?) ??
+      useDefaultProposalPrompt:
+          (json['useDefaultProposalPrompt'] as bool?) ?? true,
+      useDefaultAggregatorPrompt:
+          (json['useDefaultAggregatorPrompt'] as bool?) ?? true,
+      chainProposerSystemPrompt:
+          (json['chainProposerSystemPrompt'] as String?) ??
           AiTeamConfigDefaults.defaultChainProposerPrompt,
-      chainCriticSystemPrompt: (json['chainCriticSystemPrompt'] as String?) ??
+      chainCriticSystemPrompt:
+          (json['chainCriticSystemPrompt'] as String?) ??
           AiTeamConfigDefaults.defaultChainCriticPrompt,
-      chainAggregatorSystemPrompt: (json['chainAggregatorSystemPrompt'] as String?) ??
+      chainAggregatorSystemPrompt:
+          (json['chainAggregatorSystemPrompt'] as String?) ??
           AiTeamConfigDefaults.defaultChainAggregatorPrompt,
-      useDefaultChainProposerPrompt: (json['useDefaultChainProposerPrompt'] as bool?) ?? true,
-      useDefaultChainCriticPrompt: (json['useDefaultChainCriticPrompt'] as bool?) ?? true,
-      useDefaultChainAggregatorPrompt: (json['useDefaultChainAggregatorPrompt'] as bool?) ?? true,
+      useDefaultChainProposerPrompt:
+          (json['useDefaultChainProposerPrompt'] as bool?) ?? true,
+      useDefaultChainCriticPrompt:
+          (json['useDefaultChainCriticPrompt'] as bool?) ?? true,
+      useDefaultChainAggregatorPrompt:
+          (json['useDefaultChainAggregatorPrompt'] as bool?) ?? true,
       shareToolResults: (json['shareToolResults'] as bool?) ?? true,
     );
   }
@@ -230,9 +247,11 @@ class AiTeamConfig {
           chainProposerSystemPrompt == other.chainProposerSystemPrompt &&
           chainCriticSystemPrompt == other.chainCriticSystemPrompt &&
           chainAggregatorSystemPrompt == other.chainAggregatorSystemPrompt &&
-          useDefaultChainProposerPrompt == other.useDefaultChainProposerPrompt &&
+          useDefaultChainProposerPrompt ==
+              other.useDefaultChainProposerPrompt &&
           useDefaultChainCriticPrompt == other.useDefaultChainCriticPrompt &&
-          useDefaultChainAggregatorPrompt == other.useDefaultChainAggregatorPrompt &&
+          useDefaultChainAggregatorPrompt ==
+              other.useDefaultChainAggregatorPrompt &&
           shareToolResults == other.shareToolResults;
 
   @override
@@ -348,7 +367,8 @@ Then give your most complete, rigorous answer. Respond strictly in the same lang
 
 Question:''';
 
-  static const String defaultChainCriticPrompt = '''Perform a rigorous self-audit of your preceding analysis.
+  static const String defaultChainCriticPrompt =
+      '''Perform a rigorous self-audit of your preceding analysis.
 
 1. Challenge your current understanding by applying one or more of the most relevant of these 7 Analytical Lenses:
    - Adversarial: Step outside your framing. Steel-man the opposing view — construct it in its strongest form before rebutting. Where are the weakest links — cherry-picked evidence, survivorship bias, unstated assumptions?

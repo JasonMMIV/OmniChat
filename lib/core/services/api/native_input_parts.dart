@@ -48,7 +48,6 @@ class NativeAttachment {
     'mime': mime,
     'type': isAudio ? 'audio' : 'pdf',
   };
-
 }
 
 /// Structured, non-fatal attachment error. `toJson()` is the shape logged to
@@ -279,7 +278,7 @@ class NativeInputParts {
             NativeInputError.tooLarge,
             attachment.name,
             'encoded attachment budget exceeded '
-                '(${encodedTotal + encoded.length} > $maxEncodedBytes)',
+            '(${encodedTotal + encoded.length} > $maxEncodedBytes)',
           ),
         );
         continue;
@@ -431,9 +430,7 @@ class NativeInputParts {
       );
       return null;
     } catch (e) {
-      errors.add(
-        NativeInputError(NativeInputError.unreadable, fileName, '$e'),
-      );
+      errors.add(NativeInputError(NativeInputError.unreadable, fileName, '$e'));
       return null;
     }
   }

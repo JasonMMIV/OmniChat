@@ -64,10 +64,7 @@ final List<RegExp> _ceilingGlyphRes = <RegExp>[
     dotAll: true,
   ),
   // "the valid range of max_tokens is [1, 8192]".
-  RegExp(
-    r'max_tokens[^0-9]{0,60}?\[\s*\d+\s*,\s*(\d+)',
-    caseSensitive: false,
-  ),
+  RegExp(r'max_tokens[^0-9]{0,60}?\[\s*\d+\s*,\s*(\d+)', caseSensitive: false),
 ];
 
 /// Generic wordings that bound the *output* without naming `max_tokens`.
@@ -108,7 +105,8 @@ int? parseClaudeOutputCeiling(String errorBody) {
   // "at most N tokens" wording — that N is the context window, not an
   // output ceiling — so the generic patterns are skipped there.
   final lower = errorBody.toLowerCase();
-  final looksLikeOverflow = lower.contains('prompt is too long') ||
+  final looksLikeOverflow =
+      lower.contains('prompt is too long') ||
       lower.contains('input is too long') ||
       lower.contains('too many input tokens');
   if (!looksLikeOverflow) {

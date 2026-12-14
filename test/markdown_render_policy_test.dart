@@ -34,7 +34,10 @@ Widget _host(MarkdownRenderPolicy policy) {
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
         body: SingleChildScrollView(
-          child: MarkdownWithCodeHighlight(text: _richMarkdown, renderPolicy: policy),
+          child: MarkdownWithCodeHighlight(
+            text: _richMarkdown,
+            renderPolicy: policy,
+          ),
         ),
       ),
     ),
@@ -46,7 +49,9 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('standard policy keeps rich document syntax literal', (tester) async {
+  testWidgets('standard policy keeps rich document syntax literal', (
+    tester,
+  ) async {
     await tester.pumpWidget(_host(MarkdownRenderPolicy.standard));
     await tester.pumpAndSettle();
 
@@ -61,7 +66,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('full policy still renders alert and directive cards', (tester) async {
+  testWidgets('full policy still renders alert and directive cards', (
+    tester,
+  ) async {
     await tester.pumpWidget(_host(MarkdownRenderPolicy.full));
     await tester.pumpAndSettle();
 

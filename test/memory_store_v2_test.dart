@@ -159,13 +159,16 @@ void main() {
     expect(remaining.any((e) => e.scope == MemoryScope.global), isTrue);
   });
 
-  test('malformed payloads decode to an empty list instead of throwing', () async {
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      MemoryStore.v2Key: '{not json',
-    });
-    MemoryStore.resetForTest();
-    expect(await MemoryStore.getAll(), isEmpty);
-  });
+  test(
+    'malformed payloads decode to an empty list instead of throwing',
+    () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        MemoryStore.v2Key: '{not json',
+      });
+      MemoryStore.resetForTest();
+      expect(await MemoryStore.getAll(), isEmpty);
+    },
+  );
 
   test('getVisibleFor includes global and own entries only', () async {
     await MemoryStore.insert(

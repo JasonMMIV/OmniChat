@@ -135,9 +135,9 @@ void main() {
       expect(names, contains('chats.json'));
       expect(names, contains('manifest.json'));
 
-      final chatJson =
-          jsonDecode(utf8.decode(archive.find('chats.json')!.content))
-              as Map<String, dynamic>;
+      final chatJson = jsonDecode(
+        utf8.decode(archive.find('chats.json')!.content),
+      ) as Map<String, dynamic>;
       expect(chatJson['version'], 3);
       expect((chatJson['conversations'] as List), hasLength(1));
       expect((chatJson['messages'] as List), hasLength(2));
@@ -145,9 +145,9 @@ void main() {
       expect((chatJson['fileRecords'] as Map)['a'], hasLength(1));
       expect((chatJson['workspaces'] as Map)['chat-1'], '/tmp/workspace');
 
-      final manifest =
-          jsonDecode(utf8.decode(archive.find('manifest.json')!.content))
-              as Map<String, dynamic>;
+      final manifest = jsonDecode(
+        utf8.decode(archive.find('manifest.json')!.content),
+      ) as Map<String, dynamic>;
       final artifacts = (manifest['artifacts'] as List).cast<Map>();
       final messagesArtifact = artifacts.singleWhere(
         (artifact) => artifact['name'] == 'messages.hive',

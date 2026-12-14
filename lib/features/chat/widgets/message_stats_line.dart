@@ -39,9 +39,8 @@ class MessageStatsLine extends StatelessWidget {
           text,
           style: style.copyWith(
             decoration: TextDecoration.underline,
-            decorationColor: Theme.of(
-              context,
-            ).colorScheme.onSurface.withOpacity(0.25),
+            decorationColor: Theme.of(context).colorScheme.onSurface
+                .withOpacity(0.25),
           ),
         ),
       ),

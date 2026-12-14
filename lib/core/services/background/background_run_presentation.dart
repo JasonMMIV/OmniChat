@@ -61,10 +61,7 @@ class BackgroundRunPresentation {
     // concurrently, so updating `_lastPhase` after awaiting the tray plugin
     // could overwrite a newer phase with a stale one and duplicate or drop the
     // completion notification.
-    final justFinished = backgroundRunJustFinished(
-      _lastPhase,
-      snapshot.phase,
-    );
+    final justFinished = backgroundRunJustFinished(_lastPhase, snapshot.phase);
     _lastPhase = snapshot.phase;
 
     try {

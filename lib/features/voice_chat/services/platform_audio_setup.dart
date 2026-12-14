@@ -10,29 +10,32 @@ import 'package:flutter_background/flutter_background.dart';
 /// Android/iOS 音訊 session、Android 背景服務與 call mode channel 的集中設定
 /// （Platform 判斷集中）。自 voice_chat_screen 搬移（Phase 3 任務 3.3）。
 class PlatformAudioSetup {
-  static const MethodChannel _callModeChannel =
-      MethodChannel('omnichat/call_mode');
+  static const MethodChannel _callModeChannel = MethodChannel(
+    'omnichat/call_mode',
+  );
 
   /// Voice chat 專用音訊 session 設定（Bluetooth call simulation，Mobile only）。
   static Future<void> initAudioSessionForVoiceChat() async {
     try {
       final session = await AudioSession.instance;
-      await session.configure(AudioSessionConfiguration(
-        avAudioSessionCategory: AVAudioSessionCategory.playAndRecord,
-        avAudioSessionCategoryOptions:
-            AVAudioSessionCategoryOptions.allowBluetooth |
-                AVAudioSessionCategoryOptions.defaultToSpeaker,
-        avAudioSessionMode: AVAudioSessionMode.voiceChat,
-        avAudioSessionRouteSharingPolicy:
-            AVAudioSessionRouteSharingPolicy.defaultPolicy,
-        androidAudioAttributes: const AndroidAudioAttributes(
-          contentType: AndroidAudioContentType.speech,
-          flags: AndroidAudioFlags.none,
-          usage: AndroidAudioUsage.voiceCommunication,
+      await session.configure(
+        AudioSessionConfiguration(
+          avAudioSessionCategory: AVAudioSessionCategory.playAndRecord,
+          avAudioSessionCategoryOptions:
+              AVAudioSessionCategoryOptions.allowBluetooth |
+              AVAudioSessionCategoryOptions.defaultToSpeaker,
+          avAudioSessionMode: AVAudioSessionMode.voiceChat,
+          avAudioSessionRouteSharingPolicy:
+              AVAudioSessionRouteSharingPolicy.defaultPolicy,
+          androidAudioAttributes: const AndroidAudioAttributes(
+            contentType: AndroidAudioContentType.speech,
+            flags: AndroidAudioFlags.none,
+            usage: AndroidAudioUsage.voiceCommunication,
+          ),
+          androidAudioFocusGainType: AndroidAudioFocusGainType.gain,
+          androidWillPauseWhenDucked: true,
         ),
-        androidAudioFocusGainType: AndroidAudioFocusGainType.gain,
-        androidWillPauseWhenDucked: true,
-      ));
+      );
     } catch (_) {}
   }
 
@@ -60,7 +63,8 @@ class PlatformAudioSetup {
             flags: AndroidAudioFlags.none,
             usage: AndroidAudioUsage.voiceCommunication,
           ),
-          androidAudioFocusGainType: AndroidAudioFocusGainType.gainTransientMayDuck,
+          androidAudioFocusGainType:
+              AndroidAudioFocusGainType.gainTransientMayDuck,
           androidWillPauseWhenDucked: true,
         ),
       );
@@ -172,13 +176,13 @@ class PlatformAudioSetup {
   static Future<ap.AudioContext?> playbackAudioContext() async {
     if (!Platform.isAndroid) return null;
     try {
-      final result = await _callModeChannel
-          .invokeMethod<Map<dynamic, dynamic>>('getCallModeState');
+      final result = await _callModeChannel.invokeMethod<Map<dynamic, dynamic>>(
+        'getCallModeState',
+      );
       if (result == null) return null;
       final bluetooth = result['bluetoothConnected'] as bool? ?? false;
       final audioMode = (result['audioMode'] as num?)?.toInt() ?? 0;
-      final isSpeakerphoneOn =
-          result['isSpeakerphoneOn'] as bool? ?? false;
+      final isSpeakerphoneOn = result['isSpeakerphoneOn'] as bool? ?? false;
       return buildPlaybackAudioContext(
         bluetooth: bluetooth,
         audioMode: audioMode,

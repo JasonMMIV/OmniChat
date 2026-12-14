@@ -153,10 +153,7 @@ void main() {
           items: const [
             TodoItem(content: 'Pending first', status: todoStatusPending),
             TodoItem(content: 'Done second', status: todoStatusCompleted),
-            TodoItem(
-              content: 'Working third',
-              status: todoStatusInProgress,
-            ),
+            TodoItem(content: 'Working third', status: todoStatusInProgress),
             TodoItem(content: 'Done fourth', status: todoStatusCompleted),
           ],
         );
@@ -242,46 +239,44 @@ void main() {
       },
     );
 
-    testWidgets(
-      'centers row icons vertically against scaled first-line text',
-      (tester) async {
-        await tester.pumpWidget(
-          _wrap(
-            TodoPlanSheet(
-              loadPlan: () async => _state(
-                items: const [
-                  TodoItem(content: 'Short done', status: todoStatusCompleted),
-                  TodoItem(content: 'Short todo', status: todoStatusPending),
-                ],
-              ),
+    testWidgets('centers row icons vertically against scaled first-line text', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _wrap(
+          TodoPlanSheet(
+            loadPlan: () async => _state(
+              items: const [
+                TodoItem(content: 'Short done', status: todoStatusCompleted),
+                TodoItem(content: 'Short todo', status: todoStatusPending),
+              ],
             ),
-            textScaler: const TextScaler.linear(2.0),
           ),
+          textScaler: const TextScaler.linear(2.0),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      void expectAligned(String label, IconData expectedIcon) {
+        final textFinder = find.text(label);
+        final rowFinder = find.ancestor(
+          of: textFinder,
+          matching: find.byType(Row),
         );
-        await tester.pumpAndSettle();
+        final iconFinder = find.descendant(
+          of: rowFinder,
+          matching: find.byIcon(expectedIcon),
+        );
+        expect(
+          (tester.getCenter(iconFinder).dy - tester.getCenter(textFinder).dy)
+              .abs(),
+          lessThanOrEqualTo(2.0),
+        );
+      }
 
-        void expectAligned(String label, IconData expectedIcon) {
-          final textFinder = find.text(label);
-          final rowFinder = find.ancestor(
-            of: textFinder,
-            matching: find.byType(Row),
-          );
-          final iconFinder = find.descendant(
-            of: rowFinder,
-            matching: find.byIcon(expectedIcon),
-          );
-          expect(
-            (tester.getCenter(iconFinder).dy -
-                    tester.getCenter(textFinder).dy)
-                .abs(),
-            lessThanOrEqualTo(2.0),
-          );
-        }
-
-        expectAligned('Short done', Lucide.Check);
-        expectAligned('Short todo', Lucide.Circle);
-      },
-    );
+      expectAligned('Short done', Lucide.Check);
+      expectAligned('Short todo', Lucide.Circle);
+    });
 
     testWidgets('clear asks for confirmation and shows the cleared state', (
       tester,
@@ -888,7 +883,9 @@ void main() {
         await tester.pumpWidget(buildDock(isRunning: true));
         await tester.pumpAndSettle();
 
-        final clearFinder = find.byKey(const ValueKey('todo-dock-clear-button'));
+        final clearFinder = find.byKey(
+          const ValueKey('todo-dock-clear-button'),
+        );
         expect(clearFinder, findsOneWidget);
         expect(tester.widget<IconButton>(clearFinder).onPressed, isNull);
 
@@ -1128,8 +1125,7 @@ void main() {
             matching: find.byIcon(expectedIcon),
           );
           expect(
-            (tester.getCenter(iconFinder).dy -
-                    tester.getCenter(textFinder).dy)
+            (tester.getCenter(iconFinder).dy - tester.getCenter(textFinder).dy)
                 .abs(),
             lessThanOrEqualTo(2.0),
           );
@@ -1201,19 +1197,22 @@ void main() {
   });
 
   group('StreamingContentNotifier toolRevision', () {
-    test('bumps for tool updates without a per-message notifier and on clear', () {
-      final notifier = StreamingContentNotifier();
-      var revisions = 0;
-      notifier.toolRevision.addListener(() => revisions++);
+    test(
+      'bumps for tool updates without a per-message notifier and on clear',
+      () {
+        final notifier = StreamingContentNotifier();
+        var revisions = 0;
+        notifier.toolRevision.addListener(() => revisions++);
 
-      notifier.notifyToolPartsUpdated('not-streaming');
-      expect(revisions, 1);
+        notifier.notifyToolPartsUpdated('not-streaming');
+        expect(revisions, 1);
 
-      notifier.clear();
-      expect(revisions, 2);
+        notifier.clear();
+        expect(revisions, 2);
 
-      notifier.dispose();
-    });
+        notifier.dispose();
+      },
+    );
 
     test('ignores tool updates after dispose', () {
       final notifier = StreamingContentNotifier();

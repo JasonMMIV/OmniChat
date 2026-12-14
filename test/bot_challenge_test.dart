@@ -73,15 +73,18 @@ void main() {
   });
 
   group('false positives', () {
-    test('normal article mentioning Cloudflare and captcha is not a challenge', () {
-      final challenge = BotChallengeDetector.detect(
-        '<html><body><article><p>'
-        '${'Cloudflare Turnstile and captcha are discussed here. ' * 20}'
-        '</p></article></body></html>',
-        status: 200,
-      );
-      expect(challenge, isNull);
-    });
+    test(
+      'normal article mentioning Cloudflare and captcha is not a challenge',
+      () {
+        final challenge = BotChallengeDetector.detect(
+          '<html><body><article><p>'
+          '${'Cloudflare Turnstile and captcha are discussed here. ' * 20}'
+          '</p></article></body></html>',
+          status: 200,
+        );
+        expect(challenge, isNull);
+      },
+    );
 
     test('generic 403 page is not a challenge', () {
       final challenge = BotChallengeDetector.detect(

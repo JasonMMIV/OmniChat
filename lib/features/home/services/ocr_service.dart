@@ -60,14 +60,10 @@ class OcrService {
     if (ChatApiService.isOpenAIImageOutputModel(cfg, model)) return '';
 
     final messages = <Map<String, dynamic>>[
-      {
-        'role': 'system',
-        'content': settings.ocrPrompt,
-      },
+      {'role': 'system', 'content': settings.ocrPrompt},
       {
         'role': 'user',
-        'content':
-            'Please perform OCR on the attached image(s) and return only the extracted text and visual descriptions.',
+        'content': 'Please perform OCR on the attached image(s) and return only the extracted text and visual descriptions.',
       },
     ];
 
@@ -192,7 +188,8 @@ class OcrService {
   String wrapOcrBlock(String ocrText) {
     final buf = StringBuffer();
     buf.writeln(
-        "The image_file_ocr tag contains a description of an image that the user uploaded to you, not the user's prompt.");
+      "The image_file_ocr tag contains a description of an image that the user uploaded to you, not the user's prompt.",
+    );
     buf.writeln('<image_file_ocr>');
     buf.writeln(ocrText.trim());
     buf.writeln('</image_file_ocr>');

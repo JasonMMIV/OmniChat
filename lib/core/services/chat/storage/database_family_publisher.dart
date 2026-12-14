@@ -108,7 +108,8 @@ class DatabaseFamilyPublisher {
         success: false,
         publishId: publishId,
         targetProbe: tempProbe,
-        error: 'Temp database is not marked complete (state=${tempProbe.state}).',
+        error:
+            'Temp database is not marked complete (state=${tempProbe.state}).',
       );
     }
 
@@ -167,7 +168,9 @@ class DatabaseFamilyPublisher {
     // `.replaced-<publish_id>` for cleanup instead. A family counts as
     // existing when any of its sidecars exists, otherwise the rename would
     // silently replace recovery material.
-    if (await target.exists() || await files.wal.exists() || await files.shm.exists()) {
+    if (await target.exists() ||
+        await files.wal.exists() ||
+        await files.shm.exists()) {
       final preserveAsPrevious = !await _previousFamilyExists();
       final destination = preserveAsPrevious
           ? files.previous
@@ -260,7 +263,8 @@ class DatabaseFamilyPublisher {
     await files.deleteSidecars(temp);
 
     final preservedPath = previousUsed ?? replacedPath;
-    final resolvedPreservedId = preservedDatabaseId ??
+    final resolvedPreservedId =
+        preservedDatabaseId ??
         (preservedPath == null
             ? null
             : (await probeDatabase(File(preservedPath))).databaseId);
@@ -320,12 +324,15 @@ class DatabaseFamilyPublisher {
 
     final targetProbe = await probeDatabase(files.database, includeHash: false);
     final tempProbe = await probeDatabase(temp, includeHash: false);
-    final previousProbe =
-        await probeDatabase(files.previous, includeHash: false);
+    final previousProbe = await probeDatabase(
+      files.previous,
+      includeHash: false,
+    );
 
     final targetHasPublishId = targetProbe.publishId == publishId;
     final targetIsPrevious =
-        previousDatabaseId != null && targetProbe.databaseId == previousDatabaseId;
+        previousDatabaseId != null &&
+        targetProbe.databaseId == previousDatabaseId;
     final tempMatches = tempProbe.databaseId == tempDatabaseId;
 
     // 1. Target already carries the intent publish id: publication completed
@@ -346,7 +353,8 @@ class DatabaseFamilyPublisher {
           return const PublishRecovery(
             resolved: false,
             failClosed: true,
-            message: 'Split-brain: target is published but temp has a '
+            message:
+                'Split-brain: target is published but temp has a '
                 'different database id. Nothing was deleted.',
           );
         } else {
@@ -368,7 +376,8 @@ class DatabaseFamilyPublisher {
       return const PublishRecovery(
         resolved: false,
         failClosed: true,
-        message: 'Split-brain: temp database id does not match the intent. '
+        message:
+            'Split-brain: temp database id does not match the intent. '
             'Nothing was deleted.',
       );
     }
@@ -423,14 +432,16 @@ class DatabaseFamilyPublisher {
           resolved: true,
           failClosed: false,
           restartRequired: true,
-          message: 'Kept the intact target and discarded the invalid temp; '
+          message:
+              'Kept the intact target and discarded the invalid temp; '
               'the import/upgrade must be restarted.',
         );
       }
       return const PublishRecovery(
         resolved: false,
         failClosed: true,
-        message: 'Split-brain: target matches neither the publish id nor the '
+        message:
+            'Split-brain: target matches neither the publish id nor the '
             'recorded previous database. Nothing was deleted.',
       );
     }
@@ -468,7 +479,8 @@ class DatabaseFamilyPublisher {
       return PublishRecovery(
         resolved: false,
         failClosed: true,
-        message: 'Split-brain: publish reached $stage but the target does not '
+        message:
+            'Split-brain: publish reached $stage but the target does not '
             'carry the publish id. Nothing was deleted.',
       );
     }
@@ -485,14 +497,16 @@ class DatabaseFamilyPublisher {
         resolved: true,
         failClosed: false,
         restartRequired: true,
-        message: 'Restored the verified previous database; retry the operation.',
+        message:
+            'Restored the verified previous database; retry the operation.',
       );
     }
 
     return const PublishRecovery(
       resolved: false,
       failClosed: true,
-      message: 'No publishable copy remains. All files were kept for '
+      message:
+          'No publishable copy remains. All files were kept for '
           'diagnostics.',
     );
   }

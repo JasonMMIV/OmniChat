@@ -27,10 +27,7 @@ void main() {
     final b = MarkdownCodePalette.themeFor(cs, isDark: false);
 
     expect(identical(a, b), isTrue);
-    expect(
-      () => a['keyword'] = const TextStyle(),
-      throwsUnsupportedError,
-    );
+    expect(() => a['keyword'] = const TextStyle(), throwsUnsupportedError);
   });
 
   test('dark palette keeps transparent root and paired ink', () {

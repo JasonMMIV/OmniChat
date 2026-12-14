@@ -26,21 +26,23 @@ void main() {
       );
     });
 
-    test('resolveClaudePromptCachingTtl falls back to 5m for invalid values',
-        () {
-      expect(
-        ProviderConfig.resolveClaudePromptCachingTtl('99m'),
-        ProviderConfig.claudePromptCachingTtl5m,
-      );
-      expect(
-        ProviderConfig.resolveClaudePromptCachingTtl(''),
-        ProviderConfig.claudePromptCachingTtl5m,
-      );
-      expect(
-        ProviderConfig.resolveClaudePromptCachingTtl('forever'),
-        ProviderConfig.claudePromptCachingTtl5m,
-      );
-    });
+    test(
+      'resolveClaudePromptCachingTtl falls back to 5m for invalid values',
+      () {
+        expect(
+          ProviderConfig.resolveClaudePromptCachingTtl('99m'),
+          ProviderConfig.claudePromptCachingTtl5m,
+        );
+        expect(
+          ProviderConfig.resolveClaudePromptCachingTtl(''),
+          ProviderConfig.claudePromptCachingTtl5m,
+        );
+        expect(
+          ProviderConfig.resolveClaudePromptCachingTtl('forever'),
+          ProviderConfig.claudePromptCachingTtl5m,
+        );
+      },
+    );
 
     test('claudePromptCacheControl omits ttl for 5m', () {
       expect(
@@ -49,10 +51,9 @@ void main() {
         ),
         <String, dynamic>{'type': 'ephemeral'},
       );
-      expect(
-        ProviderConfig.claudePromptCacheControl(null),
-        <String, dynamic>{'type': 'ephemeral'},
-      );
+      expect(ProviderConfig.claudePromptCacheControl(null), <String, dynamic>{
+        'type': 'ephemeral',
+      });
     });
 
     test('claudePromptCacheControl includes ttl 1h', () {
@@ -62,10 +63,10 @@ void main() {
         ),
         <String, dynamic>{'type': 'ephemeral', 'ttl': '1h'},
       );
-      expect(
-        ProviderConfig.claudePromptCacheControl('1H'),
-        <String, dynamic>{'type': 'ephemeral', 'ttl': '1h'},
-      );
+      expect(ProviderConfig.claudePromptCacheControl('1H'), <String, dynamic>{
+        'type': 'ephemeral',
+        'ttl': '1h',
+      });
     });
   });
 

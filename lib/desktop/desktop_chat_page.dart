@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../features/home/pages/home_page.dart';
 
 /// Desktop chat page entry.
@@ -13,4 +14,3 @@ class DesktopChatPage extends StatelessWidget {
     return const HomePage();
   }
 }
-

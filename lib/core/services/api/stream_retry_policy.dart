@@ -24,15 +24,12 @@ export 'stream_cancellation.dart';
 /// `message` and `isTransientNetworkError` substring-matches it, so the
 /// existing classification (and every downstream UI string) must not change.
 class ApiHttpException implements HttpException {
-  ApiHttpException(
-    this.statusCode,
-    this.body, {
-    Map<String, String>? headers,
-  }) : headers = <String, String>{
-         if (headers != null)
-           for (final entry in headers.entries)
-             entry.key.toLowerCase(): entry.value,
-       };
+  ApiHttpException(this.statusCode, this.body, {Map<String, String>? headers})
+    : headers = <String, String>{
+        if (headers != null)
+          for (final entry in headers.entries)
+            entry.key.toLowerCase(): entry.value,
+      };
 
   final int statusCode;
   final String body;

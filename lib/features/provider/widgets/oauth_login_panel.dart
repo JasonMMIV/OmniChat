@@ -23,11 +23,10 @@ import '../../../shared/widgets/ios_tile_button.dart';
 import '../../../theme/app_font_weights.dart';
 import 'provider_avatar.dart';
 
-typedef OAuthLoginCompleted =
-    Future<void> Function(
-      ProviderOAuthCredentials credentials,
-      OAuthProvider provider,
-    );
+typedef OAuthLoginCompleted = Future<void> Function(
+  ProviderOAuthCredentials credentials,
+  OAuthProvider provider,
+);
 
 /// Localized "which step failed" text (plan O3). The raw server message stays
 /// authoritative; the stage label is prefixed so the user sees both.

@@ -26,7 +26,11 @@ Future<SettingsProvider> _loadedProvider() async {
   return sp;
 }
 
-Future<void> _pumpMd(WidgetTester tester, SettingsProvider sp, String text) async {
+Future<void> _pumpMd(
+  WidgetTester tester,
+  SettingsProvider sp,
+  String text,
+) async {
   await tester.pumpWidget(
     ChangeNotifierProvider.value(
       value: sp,
@@ -83,38 +87,46 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('renders download and copy actions below the table without a top bar', (tester) async {
-    final sp = await _loadedProvider();
-    await _pumpMd(tester, sp, _tableMd);
+  testWidgets(
+    'renders download and copy actions below the table without a top bar',
+    (tester) async {
+      final sp = await _loadedProvider();
+      await _pumpMd(tester, sp, _tableMd);
 
-    // Toolbar label is removed (empty).
-    expect(find.text('Table'), findsNothing);
-    // Copy and download actions (icon-only; localized labels in tooltips).
-    expect(find.byIcon(Lucide.Copy), findsOneWidget);
-    expect(find.byIcon(Lucide.Download), findsOneWidget);
+      // Toolbar label is removed (empty).
+      expect(find.text('Table'), findsNothing);
+      // Copy and download actions (icon-only; localized labels in tooltips).
+      expect(find.byIcon(Lucide.Copy), findsOneWidget);
+      expect(find.byIcon(Lucide.Download), findsOneWidget);
 
-    // Regression: the actions keep a 38px tappable box around an 18px glyph.
-    // A previous redesign shrank them to 26x26.
-    const actions = <String, IconData>{
-      'copy': Lucide.Copy,
-      'download': Lucide.Download,
-    };
-    actions.forEach((name, icon) {
-      expect(tester.getSize(find.byIcon(icon)), const Size(18, 18));
-      final button = tester
-          .getSize(find.ancestor(of: find.byIcon(icon), matching: find.byType(InkWell)).first);
-      expect(button, const Size(38, 38), reason: '$name must stay 38x38');
-    });
+      // Regression: the actions keep a 38px tappable box around an 18px glyph.
+      // A previous redesign shrank them to 26x26.
+      const actions = <String, IconData>{
+        'copy': Lucide.Copy,
+        'download': Lucide.Download,
+      };
+      actions.forEach((name, icon) {
+        expect(tester.getSize(find.byIcon(icon)), const Size(18, 18));
+        final button = tester.getSize(
+          find
+              .ancestor(of: find.byIcon(icon), matching: find.byType(InkWell))
+              .first,
+        );
+        expect(button, const Size(38, 38), reason: '$name must stay 38x38');
+      });
 
-    // Verify actions are placed below the Table
-    final tableBottom = tester.getBottomLeft(find.byType(Table)).dy;
-    final copyTop = tester.getTopLeft(find.byIcon(Lucide.Copy)).dy;
-    final downloadTop = tester.getTopLeft(find.byIcon(Lucide.Download)).dy;
-    expect(copyTop, greaterThanOrEqualTo(tableBottom));
-    expect(downloadTop, greaterThanOrEqualTo(tableBottom));
-  });
+      // Verify actions are placed below the Table
+      final tableBottom = tester.getBottomLeft(find.byType(Table)).dy;
+      final copyTop = tester.getTopLeft(find.byIcon(Lucide.Copy)).dy;
+      final downloadTop = tester.getTopLeft(find.byIcon(Lucide.Download)).dy;
+      expect(copyTop, greaterThanOrEqualTo(tableBottom));
+      expect(downloadTop, greaterThanOrEqualTo(tableBottom));
+    },
+  );
 
-  testWidgets('table actions stay hidden until the pointer hovers the table', (tester) async {
+  testWidgets('table actions stay hidden until the pointer hovers the table', (
+    tester,
+  ) async {
     final sp = await _loadedProvider();
     await _pumpMd(tester, sp, _tableMd);
 
@@ -134,39 +146,54 @@ void main() {
     expect(_tableActionsOpacity(tester), 0);
   });
 
-  testWidgets('table actions reveal on touch tap and hide again after a delay', (tester) async {
-    final sp = await _loadedProvider();
-    await _pumpMd(tester, sp, _tableMd);
+  testWidgets(
+    'table actions reveal on touch tap and hide again after a delay',
+    (tester) async {
+      final sp = await _loadedProvider();
+      await _pumpMd(tester, sp, _tableMd);
 
-    expect(_tableActionsOpacity(tester), 0);
+      expect(_tableActionsOpacity(tester), 0);
 
-    await _revealActionsByTap(tester);
-    expect(_tableActionsOpacity(tester), 1);
+      await _revealActionsByTap(tester);
+      expect(_tableActionsOpacity(tester), 1);
 
-    await tester.pump(const Duration(seconds: 4));
-    expect(_tableActionsOpacity(tester), 0);
-  });
+      await tester.pump(const Duration(seconds: 4));
+      expect(_tableActionsOpacity(tester), 0);
+    },
+  );
 
-  testWidgets('copy button writes the rebuilt markdown table to the clipboard', (tester) async {
+  testWidgets(
+    'copy button writes the rebuilt markdown table to the clipboard',
+    (tester) async {
+      _mockClipboard(tester);
+      final sp = await _loadedProvider();
+      await _pumpMd(tester, sp, _tableMd);
+
+      await _revealActionsByTap(tester);
+      await tester.tap(find.byIcon(Lucide.Copy));
+      // Let the snackbar enter/exit animations finish before the test ends:
+      // settle the entrance, fire the 3s auto-dismiss timer, then settle the exit.
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+
+      expect(
+        _copied,
+        '| Name | Age |\n| --- | --- |\n| Alice | 30 |\n| Bob | 25 |',
+      );
+    },
+  );
+
+  testWidgets('a table with math in cells still rebuilds cleanly', (
+    tester,
+  ) async {
     _mockClipboard(tester);
     final sp = await _loadedProvider();
-    await _pumpMd(tester, sp, _tableMd);
-
-    await _revealActionsByTap(tester);
-    await tester.tap(find.byIcon(Lucide.Copy));
-    // Let the snackbar enter/exit animations finish before the test ends:
-    // settle the entrance, fire the 3s auto-dismiss timer, then settle the exit.
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(seconds: 3));
-    await tester.pumpAndSettle();
-
-    expect(_copied, '| Name | Age |\n| --- | --- |\n| Alice | 30 |\n| Bob | 25 |');
-  });
-
-  testWidgets('a table with math in cells still rebuilds cleanly', (tester) async {
-    _mockClipboard(tester);
-    final sp = await _loadedProvider();
-    await _pumpMd(tester, sp, '| X | Y |\n| --- | --- |\n| \$P(A|B)\$ | \$|x|\$ |');
+    await _pumpMd(
+      tester,
+      sp,
+      '| X | Y |\n| --- | --- |\n| \$P(A|B)\$ | \$|x|\$ |',
+    );
 
     await _revealActionsByTap(tester);
     await tester.tap(find.byIcon(Lucide.Copy));
@@ -179,37 +206,46 @@ void main() {
     expect(_copied, '| X | Y |\n| --- | --- |\n| \$P(A\\|B)\$ | \$\\|x\\|\$ |');
   });
 
-  testWidgets('table action buttons paint ink on a local transparent Material', (tester) async {
-    final sp = await _loadedProvider();
-    await _pumpMd(tester, sp, _tableMd);
+  testWidgets(
+    'table action buttons paint ink on a local transparent Material',
+    (tester) async {
+      final sp = await _loadedProvider();
+      await _pumpMd(tester, sp, _tableMd);
 
-    // Regression: the actions sit below the table; InkWell hover/splash
-    // overlays only render when a Material ancestor sits right above them.
-    // Without it the overlay is painted on a distant Material and hidden
-    // behind the surrounding backgrounds (no hover effect on Windows).
-    for (final icon in const [Lucide.Copy, Lucide.Download]) {
-      final element = tester.element(find.byIcon(icon));
-      Material? nearest;
-      element.visitAncestorElements((ancestor) {
-        final widget = ancestor.widget;
-        if (widget is Material) {
-          nearest = widget;
-          return false;
-        }
-        return true;
-      });
-      expect(nearest, isNotNull, reason: 'No Material ancestor for "$icon"');
-      expect(
-        nearest!.type,
-        MaterialType.transparency,
-        reason: 'Ink overlay for "$icon" must paint on the local surface',
-      );
-    }
-  });
+      // Regression: the actions sit below the table; InkWell hover/splash
+      // overlays only render when a Material ancestor sits right above them.
+      // Without it the overlay is painted on a distant Material and hidden
+      // behind the surrounding backgrounds (no hover effect on Windows).
+      for (final icon in const [Lucide.Copy, Lucide.Download]) {
+        final element = tester.element(find.byIcon(icon));
+        Material? nearest;
+        element.visitAncestorElements((ancestor) {
+          final widget = ancestor.widget;
+          if (widget is Material) {
+            nearest = widget;
+            return false;
+          }
+          return true;
+        });
+        expect(nearest, isNotNull, reason: 'No Material ancestor for "$icon"');
+        expect(
+          nearest!.type,
+          MaterialType.transparency,
+          reason: 'Ink overlay for "$icon" must paint on the local surface',
+        );
+      }
+    },
+  );
 
-  testWidgets('table header tint follows the theme primary color', (tester) async {
+  testWidgets('table header tint follows the theme primary color', (
+    tester,
+  ) async {
     final sp = await _loadedProvider();
-    const cs = ColorScheme.light(primary: Color(0xFF7C4DFF), surface: Colors.white, onSurface: Colors.black);
+    const cs = ColorScheme.light(
+      primary: Color(0xFF7C4DFF),
+      surface: Colors.white,
+      onSurface: Colors.black,
+    );
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
         value: sp,
@@ -226,7 +262,10 @@ void main() {
     final table = tester.widget<Table>(find.byType(Table).first);
     final headerBg = (table.children.first.decoration as BoxDecoration?)?.color;
     // The header is a translucent theme-primary wash over the surface.
-    expect(headerBg, Color.alphaBlend(cs.primary.withOpacity(0.08), cs.surface));
+    expect(
+      headerBg,
+      Color.alphaBlend(cs.primary.withOpacity(0.08), cs.surface),
+    );
   });
 }
 

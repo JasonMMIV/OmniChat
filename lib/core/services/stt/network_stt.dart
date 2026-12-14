@@ -55,10 +55,7 @@ const String kDefaultElevenLabsSttModel = 'scribe_v2';
 const String kDefaultQwenSttModel = 'qwen-audio-3.0-asr-flash';
 
 const String kDefaultQwenSttRegion = 'cn-beijing';
-const List<String> kQwenSttRegions = <String>[
-  'cn-beijing',
-  'ap-southeast-1',
-];
+const List<String> kQwenSttRegions = <String>['cn-beijing', 'ap-southeast-1'];
 
 const int kDefaultSttSampleRate = 16000;
 const int kDefaultSttSegmentDurationSec = 30;
@@ -253,8 +250,9 @@ abstract class SttServiceOptions {
           enabled: enabled,
           name: rawName.isEmpty ? 'ElevenLabs Scribe' : rawName,
           apiKey: apiKey,
-          baseUrl:
-              baseUrlRaw.isEmpty ? kDefaultElevenLabsSttEndpoint : baseUrlRaw,
+          baseUrl: baseUrlRaw.isEmpty
+              ? kDefaultElevenLabsSttEndpoint
+              : baseUrlRaw,
           model: modelRaw.isEmpty ? kDefaultElevenLabsSttModel : modelRaw,
           language: language,
           sampleRate: sampleRate,

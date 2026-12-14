@@ -132,9 +132,7 @@ void main() {
     });
 
     test('HTTP errors surface on the errors stream without throwing', () async {
-      final client = MockClient(
-        (request) async => http.Response('nope', 401),
-      );
+      final client = MockClient((request) async => http.Response('nope', 401));
       final session = BatchSttSession(
         service: _openAi(),
         client: client,

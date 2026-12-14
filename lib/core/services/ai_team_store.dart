@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/ai_team_config.dart';
@@ -33,7 +34,9 @@ class AiTeamStore {
     await prefs.setString(_configKey, jsonEncode(config.toJson()));
   }
 
-  static Future<void> update(AiTeamConfig Function(AiTeamConfig) updater) async {
+  static Future<void> update(
+    AiTeamConfig Function(AiTeamConfig) updater,
+  ) async {
     final current = await getConfig();
     final next = updater(current);
     await saveConfig(next);
@@ -78,27 +81,35 @@ class AiTeamStore {
   }
 
   static Future<void> setProposalPrompt(String prompt) async {
-    final p = prompt.trim().isEmpty ? AiTeamConfigDefaults.defaultProposalPrompt : prompt.trim();
-    await update((c) => c.copyWith(
-          proposalSystemPrompt: p,
-          useDefaultProposalPrompt: false,
-        ));
+    final p = prompt.trim().isEmpty
+        ? AiTeamConfigDefaults.defaultProposalPrompt
+        : prompt.trim();
+    await update(
+      (c) =>
+          c.copyWith(proposalSystemPrompt: p, useDefaultProposalPrompt: false),
+    );
   }
 
   static Future<void> setAggregatorPrompt(String prompt) async {
-    final p = prompt.trim().isEmpty ? AiTeamConfigDefaults.defaultAggregatorPrompt : prompt.trim();
-    await update((c) => c.copyWith(
-          aggregatorSystemPrompt: p,
-          useDefaultAggregatorPrompt: false,
-        ));
+    final p = prompt.trim().isEmpty
+        ? AiTeamConfigDefaults.defaultAggregatorPrompt
+        : prompt.trim();
+    await update(
+      (c) => c.copyWith(
+        aggregatorSystemPrompt: p,
+        useDefaultAggregatorPrompt: false,
+      ),
+    );
   }
 
   static Future<void> resetPrompts() async {
-    await update((c) => c.copyWith(
-          proposalSystemPrompt: AiTeamConfigDefaults.defaultProposalPrompt,
-          aggregatorSystemPrompt: AiTeamConfigDefaults.defaultAggregatorPrompt,
-          useDefaultProposalPrompt: true,
-          useDefaultAggregatorPrompt: true,
-        ));
+    await update(
+      (c) => c.copyWith(
+        proposalSystemPrompt: AiTeamConfigDefaults.defaultProposalPrompt,
+        aggregatorSystemPrompt: AiTeamConfigDefaults.defaultAggregatorPrompt,
+        useDefaultProposalPrompt: true,
+        useDefaultAggregatorPrompt: true,
+      ),
+    );
   }
 }

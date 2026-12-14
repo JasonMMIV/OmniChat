@@ -88,14 +88,13 @@ Body text.
     });
 
     test('returns null when name differs from directoryName', () {
-      expect(
-        parse('---\nname: other-name\ndescription: d\n---\n'),
-        isNull,
-      );
+      expect(parse('---\nname: other-name\ndescription: d\n---\n'), isNull);
     });
 
     test('clamps over-long description instead of rejecting', () {
-      final skill = parse('---\nname: git-release\ndescription: ${'x' * 2000}\n---\n');
+      final skill = parse(
+        '---\nname: git-release\ndescription: ${'x' * 2000}\n---\n',
+      );
       expect(skill, isNotNull);
       expect(skill!.description.length, SkillParser.maxDescriptionLength);
     });
@@ -193,7 +192,9 @@ metadata:
     });
 
     test('tolerates BOM at file start', () {
-      final skill = parse('\uFEFF---\nname: git-release\ndescription: d\n---\n');
+      final skill = parse(
+        '\uFEFF---\nname: git-release\ndescription: d\n---\n',
+      );
       expect(skill!.name, 'git-release');
     });
   });
@@ -233,14 +234,19 @@ metadata:
   group('extractSkillName', () {
     test('extracts the frontmatter name', () {
       expect(
-        SkillParser.extractSkillName('---\nname: git-release\ndescription: d\n---\n'),
+        SkillParser.extractSkillName(
+          '---\nname: git-release\ndescription: d\n---\n',
+        ),
         'git-release',
       );
     });
 
     test('returns null when absent or malformed', () {
       expect(SkillParser.extractSkillName('no frontmatter'), isNull);
-      expect(SkillParser.extractSkillName('---\ndescription: d\n---\n'), isNull);
+      expect(
+        SkillParser.extractSkillName('---\ndescription: d\n---\n'),
+        isNull,
+      );
     });
   });
 
@@ -280,10 +286,7 @@ metadata:
 
     test('yamlScalar quotes special text and leaves plain text bare', () {
       expect(SkillParser.yamlScalar('plain text'), 'plain text');
-      expect(
-        SkillParser.yamlScalar('has: colon'),
-        '"has: colon"',
-      );
+      expect(SkillParser.yamlScalar('has: colon'), '"has: colon"');
       expect(SkillParser.yamlScalar('say "hi"'), '"say \\"hi\\""');
       expect(SkillParser.yamlScalar(''), '""');
     });

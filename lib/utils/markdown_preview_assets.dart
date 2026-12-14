@@ -25,7 +25,8 @@ class MarkdownPreviewAssets {
   static const String _markerName = '.ready';
   static const String _markdownEntryScript = 'vendor/markdown-it.min.js';
 
-  static final Map<String, Future<Directory>> _extractions = <String, Future<Directory>>{};
+  static final Map<String, Future<Directory>> _extractions =
+      <String, Future<Directory>>{};
 
   Directory? _directory;
   Future<Directory>? _preparing;
@@ -40,7 +41,9 @@ class MarkdownPreviewAssets {
       return _extractions.putIfAbsent(cacheDirectory.path, () {
         final future = _extract(cacheDirectory);
         unawaited(
-          future.then<void>((_) {}, onError: (_) {}).whenComplete(() => _extractions.remove(cacheDirectory.path)),
+          future
+              .then<void>((_) {}, onError: (_) {})
+              .whenComplete(() => _extractions.remove(cacheDirectory.path)),
         );
         return future;
       });
@@ -55,7 +58,9 @@ class MarkdownPreviewAssets {
   Future<Directory> _prepareDefault() async {
     final base = await getTemporaryDirectory();
     await _deleteOldVersions(base);
-    final dir = Directory('${base.path}/markdown_preview_assets_v$bundleVersion');
+    final dir = Directory(
+      '${base.path}/markdown_preview_assets_v$bundleVersion',
+    );
     final ready = await _extract(dir);
     _directory = ready;
     return ready;
@@ -67,7 +72,9 @@ class MarkdownPreviewAssets {
         if (entity is! Directory) continue;
         final name = p.basename(entity.path);
         if (!name.startsWith('markdown_preview_assets_v')) continue;
-        final version = int.tryParse(name.substring('markdown_preview_assets_v'.length));
+        final version = int.tryParse(
+          name.substring('markdown_preview_assets_v'.length),
+        );
         if (version == null || version >= bundleVersion) continue;
         try {
           await entity.delete(recursive: true);
@@ -96,7 +103,9 @@ class MarkdownPreviewAssets {
       vendorAssets++;
     }
     if (vendorAssets == 0) {
-      throw StateError('Markdown preview vendor assets missing; check pubspec.yaml assets.');
+      throw StateError(
+        'Markdown preview vendor assets missing; check pubspec.yaml assets.',
+      );
     }
 
     // Mermaid is already shipped for the in-app diagram bridge; copy it into
@@ -110,7 +119,10 @@ class MarkdownPreviewAssets {
   Future<void> _writeAsset(String assetKey, File destination) async {
     final data = await rootBundle.load(assetKey);
     await destination.parent.create(recursive: true);
-    await destination.writeAsBytes(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes), flush: true);
+    await destination.writeAsBytes(
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      flush: true,
+    );
   }
 
   /// Writes [html] into an isolated `preview_*` subdirectory of the extracted
@@ -151,11 +163,16 @@ class MarkdownPreviewAssets {
 
   /// Writes raw/untrusted HTML into an isolated temp directory (no vendor
   /// siblings), used for workspace `.html`/`.svg` previews.
-  Future<File> writeStandaloneHtml(String html, {Directory? cacheDirectory}) async {
+  Future<File> writeStandaloneHtml(
+    String html, {
+    Directory? cacheDirectory,
+  }) async {
     final base = cacheDirectory ?? await getTemporaryDirectory();
     final dir = Directory('${base.path}/omnichat_html_preview');
     await dir.create(recursive: true);
-    final file = File('${dir.path}/preview_${DateTime.now().microsecondsSinceEpoch}_${_htmlSequence++}.html');
+    final file = File(
+      '${dir.path}/preview_${DateTime.now().microsecondsSinceEpoch}_${_htmlSequence++}.html',
+    );
     await file.writeAsString(html, flush: true);
     return file;
   }
@@ -164,7 +181,10 @@ class MarkdownPreviewAssets {
   /// keeps the cache bounded to one such directory. The returned file is not
   /// tracked/deleted: the browser may still be reading it after the dialog
   /// closes.
-  Future<File> writeExternalHtml(String html, {Directory? cacheDirectory}) async {
+  Future<File> writeExternalHtml(
+    String html, {
+    Directory? cacheDirectory,
+  }) async {
     final dir = await ensureExtracted(cacheDirectory: cacheDirectory);
     try {
       await for (final entity in dir.list()) {
@@ -180,7 +200,9 @@ class MarkdownPreviewAssets {
       }
     } catch (_) {}
     final sequence = _htmlSequence++;
-    final openDir = Directory('${dir.path}/open_${DateTime.now().microsecondsSinceEpoch}_$sequence');
+    final openDir = Directory(
+      '${dir.path}/open_${DateTime.now().microsecondsSinceEpoch}_$sequence',
+    );
     await openDir.create(recursive: true);
     final file = File('${openDir.path}/index.html');
     await file.writeAsString(html, flush: true);

@@ -59,7 +59,8 @@ void main() {
       expect(
         map.containsKey(browserUsePathKey),
         isFalse,
-        reason: 'an absolute browser path only exists on the device that set it',
+        reason:
+            'an absolute browser path only exists on the device that set it',
       );
       expect(map[normalKey], 'hello');
     });

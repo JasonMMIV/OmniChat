@@ -68,17 +68,9 @@ class _Fixture {
       response.writeln(
         'data: ${jsonEncode({
           'choices': [
-            {
-              'index': 0,
-              'delta': <String, dynamic>{},
-              'finish_reason': 'stop',
-            },
+            {'index': 0, 'delta': <String, dynamic>{}, 'finish_reason': 'stop'},
           ],
-          'usage': {
-            'prompt_tokens': 1,
-            'completion_tokens': 1,
-            'total_tokens': 2,
-          },
+          'usage': {'prompt_tokens': 1, 'completion_tokens': 1, 'total_tokens': 2},
         })}',
       );
       response.writeln();
@@ -184,9 +176,7 @@ void main() {
   }, timeout: const Timeout(Duration(seconds: 30)));
 
   test('hard-quota 429 terminates immediately', () async {
-    final fixture = await _Fixture.start(
-      _Config(body: 'insufficient_quota'),
-    );
+    final fixture = await _Fixture.start(_Config(body: 'insufficient_quota'));
     try {
       Object? error;
       try {

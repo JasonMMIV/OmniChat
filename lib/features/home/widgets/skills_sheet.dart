@@ -42,7 +42,9 @@ Future<SkillDefinition?> showSkillsSheet(
               child: Text(
                 l10n.skillsTitle,
                 style: const TextStyle(
-                    fontSize: 16, fontWeight: FontWeight.w600),
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
             const SizedBox(height: 8),
@@ -68,7 +70,9 @@ Future<SkillDefinition?> showSkillsSheet(
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          fontSize: 14, fontWeight: FontWeight.w500),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                     subtitle: Text(
                       s.description,
@@ -81,7 +85,9 @@ Future<SkillDefinition?> showSkillsSheet(
                     ),
                     trailing: Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 2),
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: cs.primary.withOpacity(0.08),
                         borderRadius: BorderRadius.circular(999),

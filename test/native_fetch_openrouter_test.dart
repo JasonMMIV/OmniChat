@@ -44,9 +44,9 @@ Future<HttpServer> _startServer(
     await server.close(force: true);
   });
   server.listen((request) async {
-    final body =
-        jsonDecode(await utf8.decoder.bind(request).join())
-            as Map<String, dynamic>;
+    final body = jsonDecode(
+      await utf8.decoder.bind(request).join(),
+    ) as Map<String, dynamic>;
     onRequest(request.uri, body);
     request.response.statusCode = HttpStatus.ok;
     request.response.headers.contentType = ContentType.json;
@@ -121,7 +121,8 @@ void main() {
 
     expect(receivedBody, isNotNull);
     expect(jsonEncode(receivedBody), isNot(contains('openrouter:web_fetch')));
-  });  test('global webFetchEnabled=false suppresses the server tool', () async {
+  });
+  test('global webFetchEnabled=false suppresses the server tool', () async {
     Map<String, dynamic>? receivedBody;
     final server = await _startServer((uri, body) {
       receivedBody = body;
@@ -141,17 +142,17 @@ void main() {
     expect(jsonEncode(receivedBody), isNot(contains('openrouter:web_fetch')));
   });
 
-  test('the search plugin remains independent from the fetch server tool',
-      () async {
+  test(
+    'the search plugin remains independent from the fetch server tool',
+    () async {
       Map<String, dynamic>? receivedBody;
       final server = await _startServer((uri, body) {
         receivedBody = body;
       });
 
       await ChatApiService.sendMessageStream(
-        config: _config(
-          searchEnabled: true,
-        ).copyWith(baseUrl: _baseUrl(server)),
+        config: _config(searchEnabled: true)
+            .copyWith(baseUrl: _baseUrl(server)),
         modelId: 'model',
         messages: const [
           {'role': 'user', 'content': 'search and read'},

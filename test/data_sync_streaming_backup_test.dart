@@ -191,17 +191,15 @@ void main() {
     expect(names, contains('settings.json'));
     expect(names, contains('chats.json'));
 
-    final chats =
-        jsonDecode(utf8.decode(archive.find('chats.json')!.content))
-            as Map<String, dynamic>;
+    final chats = jsonDecode(
+      utf8.decode(archive.find('chats.json')!.content),
+    ) as Map<String, dynamic>;
     expect(chats['version'], 3);
     expect((chats['conversations'] as List).single['id'], 'chat-1');
     expect((chats['messages'] as List), hasLength(2));
-    final exportedAssistant =
-        (chats['messages'] as List).firstWhere(
-              (message) => (message as Map)['id'] == 'a',
-            )
-            as Map;
+    final exportedAssistant = (chats['messages'] as List).firstWhere(
+      (message) => (message as Map)['id'] == 'a',
+    ) as Map;
     expect(exportedAssistant['usageMeta']['costUsd'], 0.0041);
     expect(exportedAssistant['usageMeta']['billingSource'], 'balance');
     expect((chats['toolEvents'] as Map)['a'], hasLength(1));

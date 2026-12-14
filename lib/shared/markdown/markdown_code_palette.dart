@@ -45,8 +45,9 @@ class MarkdownCodePalette {
     ColorScheme cs, {
     required bool isDark,
   }) {
-    final Map<String, TextStyle> base =
-        isDark ? atomOneDarkReasonableTheme : githubTheme;
+    final Map<String, TextStyle> base = isDark
+        ? atomOneDarkReasonableTheme
+        : githubTheme;
     final palette = Map<String, TextStyle>.from(base);
 
     TextStyle merge(String className, TextStyle style) {

@@ -37,27 +37,30 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('applyLegacyFetchMigration', () {
-    test('removes the entry and turns fetch off when all tools are off', () async {
-      SharedPreferences.setMockInitialValues({
-        'mcp_servers_v1': jsonEncode(<Map<String, dynamic>>[
-          _legacyFetchEntry(toolsEnabled: false),
-          {
-            'id': 'run_js',
-            'enabled': true,
-            'name': 'run-javascript',
-            'transport': 'inmemory',
-          },
-        ]),
-      });
+    test(
+      'removes the entry and turns fetch off when all tools are off',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          'mcp_servers_v1': jsonEncode(<Map<String, dynamic>>[
+            _legacyFetchEntry(toolsEnabled: false),
+            {
+              'id': 'run_js',
+              'enabled': true,
+              'name': 'run-javascript',
+              'transport': 'inmemory',
+            },
+          ]),
+        });
 
-      await McpProvider.applyLegacyFetchMigration();
+        await McpProvider.applyLegacyFetchMigration();
 
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString('mcp_servers_v1')!;
-      expect(raw, isNot(contains('kelivo_fetch')));
-      expect(raw, contains('run_js'));
-      expect(prefs.getBool(SettingsProvider.webFetchEnabledKey), isFalse);
-    });
+        final prefs = await SharedPreferences.getInstance();
+        final raw = prefs.getString('mcp_servers_v1')!;
+        expect(raw, isNot(contains('kelivo_fetch')));
+        expect(raw, contains('run_js'));
+        expect(prefs.getBool(SettingsProvider.webFetchEnabledKey), isFalse);
+      },
+    );
 
     test('turns fetch on when any tool is on', () async {
       SharedPreferences.setMockInitialValues({

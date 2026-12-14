@@ -30,10 +30,7 @@ void main() {
     test('falls back to the logical model id', () {
       final cfg = _claudeConfig({});
       expect(
-        BuiltInToolNames.effectiveModelId(
-          cfg: cfg,
-          modelId: 'claude-opus-4-7',
-        ),
+        BuiltInToolNames.effectiveModelId(cfg: cfg, modelId: 'claude-opus-4-7'),
         'claude-opus-4-7',
       );
     });
@@ -121,9 +118,7 @@ void main() {
         isFalse,
       );
       expect(
-        BuiltInToolsHelper.isClaudeDynamicWebSearchSupportedModel(
-          'gpt-5',
-        ),
+        BuiltInToolsHelper.isClaudeDynamicWebSearchSupportedModel('gpt-5'),
         isFalse,
       );
       expect(
@@ -240,10 +235,7 @@ void main() {
           ),
           isTrue,
         );
-        expect(
-          BuiltInToolsHelper.isOpenRouterProvider(null),
-          isFalse,
-        );
+        expect(BuiltInToolsHelper.isOpenRouterProvider(null), isFalse);
         expect(
           BuiltInToolsHelper.isOpenRouterProvider(
             ProviderConfig(
@@ -288,10 +280,7 @@ void main() {
           ),
           isTrue,
         );
-        expect(
-          BuiltInToolsHelper.isDeepSeekProvider(null),
-          isFalse,
-        );
+        expect(BuiltInToolsHelper.isDeepSeekProvider(null), isFalse);
         expect(
           BuiltInToolsHelper.isDeepSeekProvider(
             ProviderConfig(

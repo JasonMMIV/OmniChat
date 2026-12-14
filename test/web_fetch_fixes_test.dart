@@ -35,17 +35,14 @@ Future<SettingsProvider> _settings() async {
   return provider;
 }
 
-FetchCore _core(http.Client client, {bool allowPrivate = false}) =>
-    FetchCore(
-      client: client,
-      guard: SsrfGuard(
-        allowPrivateHosts: allowPrivate,
-        lookup: (host) async => <InternetAddress>[
-          InternetAddress('93.184.216.34'),
-        ],
-      ),
-      sleep: (_) async {},
-    );
+FetchCore _core(http.Client client, {bool allowPrivate = false}) => FetchCore(
+  client: client,
+  guard: SsrfGuard(
+    allowPrivateHosts: allowPrivate,
+    lookup: (host) async => <InternetAddress>[InternetAddress('93.184.216.34')],
+  ),
+  sleep: (_) async {},
+);
 
 class _TrailerErrorClient extends http.BaseClient {
   @override
@@ -79,7 +76,14 @@ void main() {
   group('charset fallback', () {
     test('undeclared GBK is not decoded as Big5', () {
       final bytes = Uint8List.fromList(<int>[
-        0xBC, 0xF2, 0xCC, 0xE5, 0xD6, 0xD0, 0xCE, 0xC4,
+        0xBC,
+        0xF2,
+        0xCC,
+        0xE5,
+        0xD6,
+        0xD0,
+        0xCE,
+        0xC4,
       ]);
       final decoded = CharsetDecoder.decode(bytes);
       expect(decoded.charset, 'gbk');
@@ -88,7 +92,12 @@ void main() {
 
     test('undeclared Shift-JIS is not decoded as GBK', () {
       final bytes = Uint8List.fromList(<int>[
-        0x93, 0xFA, 0x96, 0x7B, 0x8C, 0xEA,
+        0x93,
+        0xFA,
+        0x96,
+        0x7B,
+        0x8C,
+        0xEA,
       ]);
       final decoded = CharsetDecoder.decode(bytes);
       expect(decoded.charset, 'shift_jis');
@@ -97,7 +106,15 @@ void main() {
 
     test('one invalid byte does not flip valid Big5 to Shift-JIS', () {
       final bytes = Uint8List.fromList(<int>[
-        0xC1, 0x63, 0xC5, 0xE9, 0xA4, 0xA4, 0xA4, 0xE5, 0x80,
+        0xC1,
+        0x63,
+        0xC5,
+        0xE9,
+        0xA4,
+        0xA4,
+        0xA4,
+        0xE5,
+        0x80,
       ]);
       final decoded = CharsetDecoder.decode(bytes);
       expect(decoded.charset, 'big5');
@@ -113,7 +130,8 @@ void main() {
         'article-with-sidebar',
         'mainContainer storyMenu',
       ]) {
-        final html = '''
+        final html =
+            '''
 <html><body>
 <section class="$className">
   <article><p>${'Article body with enough text. ' * 20}</p></article>
@@ -137,94 +155,102 @@ void main() {
   });
 
   group('transport recovery', () {
-    test('Dart HTTP trailer parse error keeps the complete text body', () async {
-      final result = await _core(_TrailerErrorClient()).fetch(
-        FetchRequest(url: Uri.parse('https://example.com/trailer')),
-      );
-      expect(result.content, contains('Retained trailer body.'));
-    });
+    test(
+      'Dart HTTP trailer parse error keeps the complete text body',
+      () async {
+        final result = await _core(_TrailerErrorClient())
+            .fetch(FetchRequest(url: Uri.parse('https://example.com/trailer')));
+        expect(result.content, contains('Retained trailer body.'));
+      },
+    );
 
-    test('Tier 2 refuses private targets before calling the provider', () async {
-      final settings = await _settings();
-      await settings.setSearchServices(<SearchServiceOptions>[
-        TavilyOptions(id: 'tavily-1', apiKey: 'test-key'),
-      ]);
-      await settings.setSearchSelectedProviders(<String>['tavily-1']);
-      await settings.setWebFetchSource('tavily-1');
+    test(
+      'Tier 2 refuses private targets before calling the provider',
+      () async {
+        final settings = await _settings();
+        await settings.setSearchServices(<SearchServiceOptions>[
+          TavilyOptions(id: 'tavily-1', apiKey: 'test-key'),
+        ]);
+        await settings.setSearchSelectedProviders(<String>['tavily-1']);
+        await settings.setWebFetchSource('tavily-1');
 
-      var providerCalls = 0;
-      final service = FetchSourceService(
-        client: MockClient((request) async {
-          providerCalls++;
-          return http.Response('{}', 200);
-        }),
-        cooldown: ProviderCooldown(),
-      );
-      await expectLater(
-        service.fetch(
+        var providerCalls = 0;
+        final service = FetchSourceService(
+          client: MockClient((request) async {
+            providerCalls++;
+            return http.Response('{}', 200);
+          }),
+          cooldown: ProviderCooldown(),
+        );
+        await expectLater(
+          service.fetch(
+            request: FetchRequest(
+              url: Uri.parse('http://127.0.0.1:11434/secret'),
+            ),
+            settings: settings,
+            localCore: _core(
+              MockClient(
+                (request) async => http.Response(
+                  'local',
+                  200,
+                  headers: <String, String>{'content-type': 'text/plain'},
+                ),
+              ),
+            ),
+          ),
+          throwsA(
+            isA<FetchException>().having(
+              (e) => e.code,
+              'code',
+              'blocked_private_address',
+            ),
+          ),
+        );
+        expect(providerCalls, 0);
+      },
+    );
+
+    test(
+      'Tier 2 skips the provider when local private access is enabled',
+      () async {
+        final settings = await _settings();
+        await settings.setSearchServices(<SearchServiceOptions>[
+          TavilyOptions(id: 'tavily-1', apiKey: 'test-key'),
+        ]);
+        await settings.setSearchSelectedProviders(<String>['tavily-1']);
+        await settings.setWebFetchSource('tavily-1');
+        await settings.setWebFetchAllowPrivateHosts(true);
+
+        var providerCalls = 0;
+        final service = FetchSourceService(
+          client: MockClient((request) async {
+            providerCalls++;
+            return http.Response('{}', 200);
+          }),
+          cooldown: ProviderCooldown(),
+        );
+        final outcome = await service.fetch(
           request: FetchRequest(
-            url: Uri.parse('http://127.0.0.1:11434/secret'),
+            url: Uri.parse('http://127.0.0.1:11434/private'),
           ),
           settings: settings,
           localCore: _core(
             MockClient(
               (request) async => http.Response(
-                'local',
+                'local private content',
                 200,
                 headers: <String, String>{'content-type': 'text/plain'},
               ),
             ),
+            allowPrivate: true,
           ),
-        ),
-        throwsA(
-          isA<FetchException>().having(
-            (e) => e.code,
-            'code',
-            'blocked_private_address',
-          ),
-        ),
-      );
-      expect(providerCalls, 0);
-    });
-
-    test('Tier 2 skips the provider when local private access is enabled', () async {
-      final settings = await _settings();
-      await settings.setSearchServices(<SearchServiceOptions>[
-        TavilyOptions(id: 'tavily-1', apiKey: 'test-key'),
-      ]);
-      await settings.setSearchSelectedProviders(<String>['tavily-1']);
-      await settings.setWebFetchSource('tavily-1');
-      await settings.setWebFetchAllowPrivateHosts(true);
-
-      var providerCalls = 0;
-      final service = FetchSourceService(
-        client: MockClient((request) async {
-          providerCalls++;
-          return http.Response('{}', 200);
-        }),
-        cooldown: ProviderCooldown(),
-      );
-      final outcome = await service.fetch(
-        request: FetchRequest(
-          url: Uri.parse('http://127.0.0.1:11434/private'),
-        ),
-        settings: settings,
-        localCore: _core(
-          MockClient(
-            (request) async => http.Response(
-              'local private content',
-              200,
-              headers: <String, String>{'content-type': 'text/plain'},
-            ),
-          ),
-          allowPrivate: true,
-        ),
-      );
-      expect(providerCalls, 0);
-      expect(outcome.source, 'local');
-      expect(outcome.escalated, isFalse);
-      expect(outcome.result.content, contains('local private content'));
-    });
+        );
+        expect(providerCalls, 0);
+        expect(outcome.source, 'local');
+        expect(outcome.escalated, isFalse);
+        expect(outcome.result.content, contains('local private content'));
+      },
+    );
   });
 
   group('tool behavior', () {
@@ -339,7 +365,8 @@ void main() {
     });
 
     test('HTML over 200k is marked truncated', () async {
-      final html = '<html><body><article><p>${'x' * 300000}</p>'
+      final html =
+          '<html><body><article><p>${'x' * 300000}</p>'
           '</article></body></html>';
       final tool = WebFetchTool(
         settings: settings,
@@ -431,10 +458,7 @@ void main() {
         ),
       );
       expect(captured, isNotNull);
-      expect(
-        captured!.headers['content-type'],
-        startsWith('application/json'),
-      );
+      expect(captured!.headers['content-type'], startsWith('application/json'));
     });
 
     test('custom User-Agent cannot replace the browser UA', () async {
@@ -490,7 +514,8 @@ void main() {
     });
 
     test('HTML extraction caps at 200k and sets the flag', () async {
-      final html = '<html><body><article><p>${'x' * 300000}</p>'
+      final html =
+          '<html><body><article><p>${'x' * 300000}</p>'
           '</article></body></html>';
       final core = _core(
         MockClient(
@@ -577,19 +602,22 @@ void main() {
   });
 
   group('Tier 2 state', () {
-    test('deleting a pinned fetch provider resets the source to local', () async {
-      final settings = await _settings();
-      await settings.setSearchServices(<SearchServiceOptions>[
-        TavilyOptions(id: 'tavily-1', apiKey: 'test-key'),
-      ]);
-      await settings.setSearchSelectedProviders(<String>['tavily-1']);
-      await settings.setWebFetchSource('tavily-1');
-      expect(settings.webFetchSource, 'tavily-1');
-      await settings.setSearchServices(<SearchServiceOptions>[
-        SearchServiceOptions.defaultOption,
-      ]);
-      expect(settings.webFetchSource, 'local');
-    });
+    test(
+      'deleting a pinned fetch provider resets the source to local',
+      () async {
+        final settings = await _settings();
+        await settings.setSearchServices(<SearchServiceOptions>[
+          TavilyOptions(id: 'tavily-1', apiKey: 'test-key'),
+        ]);
+        await settings.setSearchSelectedProviders(<String>['tavily-1']);
+        await settings.setWebFetchSource('tavily-1');
+        expect(settings.webFetchSource, 'tavily-1');
+        await settings.setSearchServices(<SearchServiceOptions>[
+          SearchServiceOptions.defaultOption,
+        ]);
+        expect(settings.webFetchSource, 'local');
+      },
+    );
 
     test('a provider failure is surfaced in the tool output', () async {
       final settings = await _settings();

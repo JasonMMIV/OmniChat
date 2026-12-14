@@ -179,51 +179,53 @@ void main() {
       expect(body['reasoning'], {'effort': 'none'});
     });
 
-    test('parses top-level citations when inline annotations are absent',
-        () async {
-      final service = GrokSearchService(
-        client: MockClient(
-          (_) async => http.Response(
-            jsonEncode({
-              'citations': [
-                'https://example.com/a',
-                'https://example.com/a',
-                'https://example.com/b',
-              ],
-              'output': [
-                {'type': 'web_search_call', 'status': 'completed'},
-                {
-                  'type': 'message',
-                  'role': 'assistant',
-                  'content': [
-                    {
-                      'type': 'output_text',
-                      'text': 'Kelivo is a Flutter chat client.',
-                    },
-                  ],
-                },
-              ],
-            }),
-            200,
+    test(
+      'parses top-level citations when inline annotations are absent',
+      () async {
+        final service = GrokSearchService(
+          client: MockClient(
+            (_) async => http.Response(
+              jsonEncode({
+                'citations': [
+                  'https://example.com/a',
+                  'https://example.com/a',
+                  'https://example.com/b',
+                ],
+                'output': [
+                  {'type': 'web_search_call', 'status': 'completed'},
+                  {
+                    'type': 'message',
+                    'role': 'assistant',
+                    'content': [
+                      {
+                        'type': 'output_text',
+                        'text': 'Kelivo is a Flutter chat client.',
+                      },
+                    ],
+                  },
+                ],
+              }),
+              200,
+            ),
           ),
-        ),
-      );
+        );
 
-      final result = await service.search(
-        query: 'kelivo',
-        commonOptions: const SearchCommonOptions(
-          resultSize: 1,
-          timeout: 1000,
-        ),
-        serviceOptions: GrokOptions(id: 'grok-1', apiKey: 'xai-test'),
-      );
+        final result = await service.search(
+          query: 'kelivo',
+          commonOptions: const SearchCommonOptions(
+            resultSize: 1,
+            timeout: 1000,
+          ),
+          serviceOptions: GrokOptions(id: 'grok-1', apiKey: 'xai-test'),
+        );
 
-      expect(result.answer, 'Kelivo is a Flutter chat client.');
-      expect(result.items, hasLength(1));
-      expect(result.items.single.title, 'https://example.com/a');
-      expect(result.items.single.url, 'https://example.com/a');
-      expect(result.items.single.text, isEmpty);
-    });
+        expect(result.answer, 'Kelivo is a Flutter chat client.');
+        expect(result.items, hasLength(1));
+        expect(result.items.single.title, 'https://example.com/a');
+        expect(result.items.single.url, 'https://example.com/a');
+        expect(result.items.single.text, isEmpty);
+      },
+    );
 
     test('throws before request when API key is empty', () async {
       var called = false;

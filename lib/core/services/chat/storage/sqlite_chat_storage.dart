@@ -69,9 +69,8 @@ class SqliteChatStorage extends ChatStorage {
   static const Duration _uncleanShutdownCheckDelay = Duration(seconds: 20);
 
   /// Delay before the deferred patrol runs; an unclean WAL shortens it.
-  Duration get integrityCheckDelay => _hadNonEmptyWalAtOpen
-      ? _uncleanShutdownCheckDelay
-      : _integrityCheckDelay;
+  Duration get integrityCheckDelay =>
+      _hadNonEmptyWalAtOpen ? _uncleanShutdownCheckDelay : _integrityCheckDelay;
 
   /// Test seam: run the whole-file patrol immediately (bypasses the timer).
   @visibleForTesting
@@ -182,12 +181,14 @@ class SqliteChatStorage extends ChatStorage {
       final meta = await _repo.readMigrationMeta();
       final lastRaw = meta[_lastIntegrityCheckMetaKey];
       final last = lastRaw == null ? null : DateTime.tryParse(lastRaw);
-      final isRecent = last != null &&
+      final isRecent =
+          last != null &&
           DateTime.now().toUtc().difference(last.toUtc()) <
               _integrityCheckInterval;
       // A non-empty WAL means the last shutdown was unclean. Force one check,
       // rate-limited so a lingering WAL cannot scan on every launch.
-      final uncleanDue = _hadNonEmptyWalAtOpen &&
+      final uncleanDue =
+          _hadNonEmptyWalAtOpen &&
           (last == null ||
               DateTime.now().toUtc().difference(last.toUtc()) >
                   const Duration(hours: 6));
@@ -208,10 +209,7 @@ class SqliteChatStorage extends ChatStorage {
       // context (FfiDatabase). The counter is tiny; leave it in release.
       _debugIntegrityScanCount++;
       final future = Isolate.run(() => _verifyDatabaseFileReadOnly(path));
-      _integrityInflight = future.then<void>(
-        (_) {},
-        onError: (Object _) {},
-      );
+      _integrityInflight = future.then<void>((_) {}, onError: (Object _) {});
       String? error;
       try {
         error = await future;
@@ -278,9 +276,8 @@ class SqliteChatStorage extends ChatStorage {
   Conversation? getConversation(String id) => _conversations[id];
 
   @override
-  Future<List<ChatMessage>> readMessagesForReference(
-    String conversationId,
-  ) => _repo.readMessagesForReference(conversationId);
+  Future<List<ChatMessage>> readMessagesForReference(String conversationId) =>
+      _repo.readMessagesForReference(conversationId);
 
   @override
   Future<List<ChatMessage>> searchMessagesForReference({

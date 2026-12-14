@@ -143,8 +143,7 @@ class _VoiceCallSettingsPageState extends State<VoiceCallSettingsPage> {
                         icon: _showApiKey ? Lucide.EyeOff : Lucide.Eye,
                         size: 18,
                         color: cs.onSurface.withOpacity(0.6),
-                        onTap: () =>
-                            setState(() => _showApiKey = !_showApiKey),
+                        onTap: () => setState(() => _showApiKey = !_showApiKey),
                       ),
                       onChanged: (v) {
                         _apiKeyDebounce?.cancel();
@@ -157,7 +156,10 @@ class _VoiceCallSettingsPageState extends State<VoiceCallSettingsPage> {
                       },
                     ),
                     _iosDivider(context),
-                    _ModelPickerRow(label: l10n.liveApiModel, value: sp.liveApiModel),
+                    _ModelPickerRow(
+                      label: l10n.liveApiModel,
+                      value: sp.liveApiModel,
+                    ),
                     _iosDivider(context),
                     Builder(
                       builder: (ctx) => _sheetSelectRow(
@@ -545,9 +547,8 @@ Widget _sheetSelectRow(
             }
           },
     builder: (pressed) {
-      final baseColor = Theme.of(
-        context,
-      ).colorScheme.onSurface.withOpacity(0.9);
+      final baseColor = Theme.of(context).colorScheme.onSurface
+          .withOpacity(0.9);
       return _AnimatedPressColor(
         pressed: pressed,
         base: baseColor,
@@ -565,9 +566,8 @@ Widget _sheetSelectRow(
                     value,
                     style: TextStyle(
                       fontSize: 13,
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.onSurface.withOpacity(0.6),
+                      color: Theme.of(context).colorScheme.onSurface
+                          .withOpacity(0.6),
                     ),
                   ),
                 ),
@@ -593,9 +593,8 @@ class _ModelPickerRow extends StatelessWidget {
     return _TactileRow(
       onTap: () => _showModelPicker(context, current: value),
       builder: (pressed) {
-        final baseColor = Theme.of(
-          context,
-        ).colorScheme.onSurface.withOpacity(0.9);
+        final baseColor = Theme.of(context).colorScheme.onSurface
+            .withOpacity(0.9);
         return _AnimatedPressColor(
           pressed: pressed,
           base: baseColor,
@@ -605,7 +604,10 @@ class _ModelPickerRow extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(label, style: TextStyle(fontSize: 15, color: c)),
+                    child: Text(
+                      label,
+                      style: TextStyle(fontSize: 15, color: c),
+                    ),
                   ),
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
@@ -613,9 +615,8 @@ class _ModelPickerRow extends StatelessWidget {
                       value,
                       style: TextStyle(
                         fontSize: 13,
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.onSurface.withOpacity(0.6),
+                        color: Theme.of(context).colorScheme.onSurface
+                            .withOpacity(0.6),
                       ),
                     ),
                   ),
@@ -679,7 +680,9 @@ Future<String?> _showManualModelDialog(BuildContext context, String current) {
         content: TextField(
           controller: controller,
           autofocus: true,
-          decoration: InputDecoration(hintText: 'gemini-3.1-flash-live-preview'),
+          decoration: InputDecoration(
+            hintText: 'gemini-3.1-flash-live-preview',
+          ),
         ),
         actions: [
           TextButton(
@@ -820,8 +823,9 @@ class _ModelPickerSheetState extends State<_ModelPickerSheet> {
                           if ((result?.detail ?? '').isNotEmpty) ...[
                             const SizedBox(height: 8),
                             Padding(
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 24),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                              ),
                               child: SelectableText(
                                 result!.detail!,
                                 textAlign: TextAlign.center,

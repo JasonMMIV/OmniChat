@@ -2,13 +2,15 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+
 import '../../../../l10n/app_localizations.dart';
 import '../search_service.dart';
 
 /// Semantic Scholar Academic Graph API provider.
 /// - No API key required (shared public pool). Free key via email → 1 rps.
 /// - JSON responses, `fields` param controls the payload.
-class SemanticScholarSearchService extends SearchService<SemanticScholarOptions> {
+class SemanticScholarSearchService
+    extends SearchService<SemanticScholarOptions> {
   static const _baseUrl =
       'https://api.semanticscholar.org/graph/v1/paper/search';
 
@@ -85,12 +87,14 @@ class SemanticScholarSearchService extends SearchService<SemanticScholarOptions>
                   : '$abstract\n\n${metaParts.join(' · ')}');
 
         if (title.isEmpty && url.isEmpty && abstract.isEmpty) continue;
-        items.add(SearchResultItem(
-          title: title.isEmpty ? url : title,
-          url: url,
-          text: text,
-          id: map['paperId']?.toString(),
-        ));
+        items.add(
+          SearchResultItem(
+            title: title.isEmpty ? url : title,
+            url: url,
+            text: text,
+            id: map['paperId']?.toString(),
+          ),
+        );
       }
 
       return SearchResult(items: items);

@@ -24,8 +24,9 @@ void main() {
     } catch (_) {}
   });
 
-  ConversationMentionStore newStore() =>
-      ConversationMentionStore(boxName: 'conversation_mentions_test_${boxSeq++}');
+  ConversationMentionStore newStore() => ConversationMentionStore(
+    boxName: 'conversation_mentions_test_${boxSeq++}',
+  );
 
   test('round-trips id and label per message', () async {
     final store = newStore();

@@ -62,7 +62,12 @@ Widget buildMarkdownBlockColumn(
   bool includeGlobal = true,
   double? blockSpacing,
 }) {
-  final spans = MarkdownComponent.generate(context, source, config, includeGlobal);
+  final spans = MarkdownComponent.generate(
+    context,
+    source,
+    config,
+    includeGlobal,
+  );
   return _buildWidgetFromTopLevelSpans(
     context,
     spans,
@@ -326,7 +331,8 @@ class MarkdownBlockSelectionScope extends StatefulWidget {
       _MarkdownBlockSelectionScopeState();
 }
 
-class _MarkdownBlockSelectionScopeState extends State<MarkdownBlockSelectionScope> {
+class _MarkdownBlockSelectionScopeState
+    extends State<MarkdownBlockSelectionScope> {
   late final _BlockSeparatorSelectionDelegate _delegate =
       _BlockSeparatorSelectionDelegate();
 
@@ -345,7 +351,8 @@ class _MarkdownBlockSelectionScopeState extends State<MarkdownBlockSelectionScop
   }
 }
 
-class _BlockSeparatorSelectionDelegate extends StaticSelectionContainerDelegate {
+class _BlockSeparatorSelectionDelegate
+    extends StaticSelectionContainerDelegate {
   @override
   SelectedContent? getSelectedContent() {
     return _joinSelectedContent(

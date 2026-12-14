@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:xml/xml.dart';
+
 import '../../../../l10n/app_localizations.dart';
 import '../search_service.dart';
 
@@ -81,12 +82,14 @@ class ArxivSearchService extends SearchService<ArxivOptions> {
                   : '$summary\n\n${metaParts.join(' · ')}');
 
         if (title.isEmpty && idUri.isEmpty && summary.isEmpty) continue;
-        items.add(SearchResultItem(
-          title: title.isEmpty ? idUri : title,
-          url: idUri,
-          text: text,
-          id: idUri,
-        ));
+        items.add(
+          SearchResultItem(
+            title: title.isEmpty ? idUri : title,
+            url: idUri,
+            text: text,
+            id: idUri,
+          ),
+        );
       }
 
       return SearchResult(items: items);

@@ -26,7 +26,11 @@ void main() {
         'limitContextMessages': true,
       });
 
-      expect(a.temperature, isNull, reason: 'temperature no longer configurable');
+      expect(
+        a.temperature,
+        isNull,
+        reason: 'temperature no longer configurable',
+      );
       expect(a.topP, isNull, reason: 'top-p no longer configurable');
       expect(a.maxTokens, isNull, reason: 'max tokens no longer configurable');
       expect(a.streamOutput, isTrue, reason: 'streaming falls back to on');

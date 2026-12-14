@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../../icons/lucide_adapter.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/snackbar.dart';
+
 import 'package:markdown/markdown.dart' as md;
 import 'package:super_clipboard/super_clipboard.dart';
 
@@ -15,7 +17,10 @@ class SelectCopyPage extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     // Provide both HTML and PlainText variants via super_clipboard
     try {
-      final html = md.markdownToHtml(message.content, extensionSet: md.ExtensionSet.gitHubFlavored);
+      final html = md.markdownToHtml(
+        message.content,
+        extensionSet: md.ExtensionSet.gitHubFlavored,
+      );
       final item = DataWriterItem();
       item.add(Formats.htmlText(html));
       item.add(Formats.plainText(message.content));
@@ -23,7 +28,7 @@ class SelectCopyPage extends StatelessWidget {
     } catch (_) {
       await Clipboard.setData(ClipboardData(text: message.content));
     }
-    
+
     if (!context.mounted) return;
     showAppSnackBar(
       context,

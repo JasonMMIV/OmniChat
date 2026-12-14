@@ -29,7 +29,8 @@ ProviderConfig _zhipuConfig(String baseUrl) => ProviderConfig(
   useResponseApi: false,
 );
 
-Future<List<Map<String, dynamic>>> _sendResponsesToolCallAndCaptureRequestBodies(
+Future<List<Map<String, dynamic>>>
+_sendResponsesToolCallAndCaptureRequestBodies(
   Future<void> Function(String baseUrl) sendRequest, {
   List<Map<String, dynamic>> completedOutput = const [
     {
@@ -45,9 +46,9 @@ Future<List<Map<String, dynamic>>> _sendResponsesToolCallAndCaptureRequestBodies
   final baseUrl = 'http://${server.address.address}:${server.port}/v1';
 
   server.listen((request) async {
-    final body =
-        jsonDecode(await utf8.decoder.bind(request).join())
-            as Map<String, dynamic>;
+    final body = jsonDecode(
+      await utf8.decoder.bind(request).join(),
+    ) as Map<String, dynamic>;
     requestBodies.add(body);
 
     request.response.statusCode = HttpStatus.ok;
@@ -59,7 +60,10 @@ Future<List<Map<String, dynamic>>> _sendResponsesToolCallAndCaptureRequestBodies
 
     if (requestBodies.length == 1) {
       request.response.write(
-        'data: ${jsonEncode({'type': 'response.output_item.added', 'item': {'type': 'function_call', 'call_id': 'call_1', 'name': 'lookup'}})}\n\n',
+        'data: ${jsonEncode({
+          'type': 'response.output_item.added',
+          'item': {'type': 'function_call', 'call_id': 'call_1', 'name': 'lookup'},
+        })}\n\n',
       );
       request.response.write(
         'data: ${jsonEncode({'type': 'response.function_call_arguments.delta', 'call_id': 'call_1', 'delta': '{"q": "test"}'})}\n\n',
@@ -68,7 +72,10 @@ Future<List<Map<String, dynamic>>> _sendResponsesToolCallAndCaptureRequestBodies
         'data: ${jsonEncode({'type': 'response.function_call_arguments.done', 'call_id': 'call_1', 'arguments': '{"q": "test"}'})}\n\n',
       );
       request.response.write(
-        'data: ${jsonEncode({'type': 'response.output_item.done', 'item': {'type': 'function_call', 'call_id': 'call_1', 'name': 'lookup', 'arguments': '{"q": "test"}'}})}\n\n',
+        'data: ${jsonEncode({
+          'type': 'response.output_item.done',
+          'item': {'type': 'function_call', 'call_id': 'call_1', 'name': 'lookup', 'arguments': '{"q": "test"}'},
+        })}\n\n',
       );
       request.response.write(
         'data: ${jsonEncode({
@@ -81,10 +88,16 @@ Future<List<Map<String, dynamic>>> _sendResponsesToolCallAndCaptureRequestBodies
       );
     } else {
       request.response.write(
-        'data: ${jsonEncode({'type': 'response.output_item.added', 'item': {'type': 'message', 'role': 'assistant', 'content': []}})}\n\n',
+        'data: ${jsonEncode({
+          'type': 'response.output_item.added',
+          'item': {'type': 'message', 'role': 'assistant', 'content': []},
+        })}\n\n',
       );
       request.response.write(
-        'data: ${jsonEncode({'type': 'response.content_part.added', 'part': {'type': 'output_text', 'text': ''}})}\n\n',
+        'data: ${jsonEncode({
+          'type': 'response.content_part.added',
+          'part': {'type': 'output_text', 'text': ''},
+        })}\n\n',
       );
       request.response.write(
         'data: ${jsonEncode({'type': 'response.output_text.delta', 'delta': 'Result: ok'})}\n\n',
@@ -93,7 +106,13 @@ Future<List<Map<String, dynamic>>> _sendResponsesToolCallAndCaptureRequestBodies
         'data: ${jsonEncode({'type': 'response.output_text.done', 'text': 'Result: ok'})}\n\n',
       );
       request.response.write(
-        'data: ${jsonEncode({'type': 'response.completed', 'response': {'output': [], 'usage': {'input_tokens': 2, 'output_tokens': 2}}})}\n\n',
+        'data: ${jsonEncode({
+          'type': 'response.completed',
+          'response': {
+            'output': [],
+            'usage': {'input_tokens': 2, 'output_tokens': 2},
+          },
+        })}\n\n',
       );
     }
 
@@ -201,9 +220,9 @@ void main() {
 
       server.listen((request) async {
         requestCount += 1;
-        final body =
-            jsonDecode(await utf8.decoder.bind(request).join())
-                as Map<String, dynamic>;
+        final body = jsonDecode(
+          await utf8.decoder.bind(request).join(),
+        ) as Map<String, dynamic>;
 
         request.response.statusCode = HttpStatus.ok;
         request.response.headers.contentType = ContentType(
@@ -336,9 +355,9 @@ void main() {
 
         server.listen((request) async {
           requestCount += 1;
-          final body =
-              jsonDecode(await utf8.decoder.bind(request).join())
-                  as Map<String, dynamic>;
+          final body = jsonDecode(
+            await utf8.decoder.bind(request).join(),
+          ) as Map<String, dynamic>;
           request.response.statusCode = HttpStatus.ok;
           request.response.headers.contentType = ContentType(
             'text',

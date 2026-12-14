@@ -130,9 +130,8 @@ void main() {
   });
 
   test('loads the bundled snapshot when the cache file is corrupt', () async {
-    await File(
-      '${cacheDir.path}/${ModelCatalogService.cacheFileName}',
-    ).writeAsString('{not json');
+    await File('${cacheDir.path}/${ModelCatalogService.cacheFileName}')
+        .writeAsString('{not json');
     final service = buildService();
 
     await service.ensureLoaded();
@@ -141,9 +140,8 @@ void main() {
     expect(ModelCatalog.instance!.hasModel('gpt-5.6-luna'), isTrue);
     expect(fetchCount, 0);
     expect(
-      File(
-        '${cacheDir.path}/${ModelCatalogService.cacheFileName}',
-      ).existsSync(),
+      File('${cacheDir.path}/${ModelCatalogService.cacheFileName}')
+          .existsSync(),
       isFalse,
     );
   });
@@ -179,9 +177,8 @@ void main() {
   });
 
   test('uses a valid cache file ahead of the snapshot', () async {
-    await File(
-      '${cacheDir.path}/${ModelCatalogService.cacheFileName}',
-    ).writeAsString('''
+    await File('${cacheDir.path}/${ModelCatalogService.cacheFileName}')
+        .writeAsString('''
         {"openai": {"models": {"cached-model": {"limit": {"context": 111}}}}}
         ''');
     final service = buildService();
@@ -224,9 +221,8 @@ void main() {
     final written = await cacheFile.readAsString();
     expect(written.contains('"gpt-5.6-luna"'), isTrue);
     expect(
-      File(
-        '${cacheDir.path}/${ModelCatalogService.cacheFileName}.tmp',
-      ).existsSync(),
+      File('${cacheDir.path}/${ModelCatalogService.cacheFileName}.tmp')
+          .existsSync(),
       isFalse,
     );
     final prefs = await SharedPreferences.getInstance();
@@ -340,9 +336,8 @@ void main() {
   );
 
   test('OpenCode overlay cache wins over its bundled snapshot', () async {
-    await File(
-      '${cacheDir.path}/${ModelCatalogService.openCodeCacheFileName}',
-    ).writeAsString('''
+    await File('${cacheDir.path}/${ModelCatalogService.openCodeCacheFileName}')
+        .writeAsString('''
       {"opencode":{"models":{"minimax-m3":{"limit":{"context":999999}}}}}
       ''');
     final service = buildService();

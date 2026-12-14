@@ -8,23 +8,23 @@ import 'package:OmniChat/core/services/agent/compaction/tool_pairing.dart';
 Map<String, dynamic> user(String c) => {'role': 'user', 'content': c};
 Map<String, dynamic> assistant(String c) => {'role': 'assistant', 'content': c};
 Map<String, dynamic> assistantWithCalls(String id, int count) => {
-      'role': 'assistant',
-      'content': '\n\n',
-      'tool_calls': [
-        for (var i = 0; i < count; i++)
-          {
-            'id': '${id}_$i',
-            'type': 'function',
-            'function': {'name': 'file_read', 'arguments': '{"path":"a.txt"}'},
-          }
-      ],
-    };
+  'role': 'assistant',
+  'content': '\n\n',
+  'tool_calls': [
+    for (var i = 0; i < count; i++)
+      {
+        'id': '${id}_$i',
+        'type': 'function',
+        'function': {'name': 'file_read', 'arguments': '{"path":"a.txt"}'},
+      },
+  ],
+};
 Map<String, dynamic> toolResult(String id, String c) => {
-      'role': 'tool',
-      'name': 'file_read',
-      'tool_call_id': id,
-      'content': c,
-    };
+  'role': 'tool',
+  'name': 'file_read',
+  'tool_call_id': id,
+  'content': c,
+};
 
 void main() {
   group('isLegalCutIndex / firstLegalTailStart', () {
@@ -104,26 +104,25 @@ void main() {
       expect(trimmed.last['content'], 'latest');
     });
 
-    test('irreducible: only the forced newest message remains → still trims', () {
-      final messages = [
-        user('x' * 30_000),
-        user('x' * 30_000),
-      ];
-      final trimmed = trimMessagesToFitTokenLimit(messages, 15_000)!;
-      // The newest message is always kept even when it alone blows the
-      // budget; the head is still dropped.
-      expect(trimmed.length, 2);
-      expect(estimateApiMessagesTokens(trimmed),
-          lessThan(estimateApiMessagesTokens(messages)));
-    });
+    test(
+      'irreducible: only the forced newest message remains → still trims',
+      () {
+        final messages = [user('x' * 30_000), user('x' * 30_000)];
+        final trimmed = trimMessagesToFitTokenLimit(messages, 15_000)!;
+        // The newest message is always kept even when it alone blows the
+        // budget; the head is still dropped.
+        expect(trimmed.length, 2);
+        expect(
+          estimateApiMessagesTokens(trimmed),
+          lessThan(estimateApiMessagesTokens(messages)),
+        );
+      },
+    );
   });
 
   group('estimateApiMessagesTokens', () {
     test('counts content and tool-call arguments (chars/3)', () {
-      final messages = [
-        user('a' * 300),
-        assistantWithCalls('c', 2),
-      ];
+      final messages = [user('a' * 300), assistantWithCalls('c', 2)];
       final tokens = estimateApiMessagesTokens(messages);
       // args json is ~30 chars per call; 300+ args chars → ~110+ tokens.
       expect(tokens, greaterThan(100));

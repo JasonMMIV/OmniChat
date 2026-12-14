@@ -32,16 +32,16 @@ class DioHttpClient extends http.BaseClient {
     NetworkProxyConfig? proxy,
     CancelToken? cancelToken,
     this.redactSensitiveBody = false,
-  })  : _proxy = proxy,
-        _cancelToken = cancelToken ?? CancelToken(),
-        _dio = Dio(
-          BaseOptions(
-            connectTimeout: null,
-            sendTimeout: null,
-            receiveTimeout: null,
-            validateStatus: (_) => true,
-          ),
-        ) {
+  }) : _proxy = proxy,
+       _cancelToken = cancelToken ?? CancelToken(),
+       _dio = Dio(
+         BaseOptions(
+           connectTimeout: null,
+           sendTimeout: null,
+           receiveTimeout: null,
+           validateStatus: (_) => true,
+         ),
+       ) {
     _dio.httpClientAdapter = IOHttpClientAdapter(
       createHttpClient: () {
         final client = HttpClient();
@@ -113,11 +113,15 @@ class DioHttpClient extends http.BaseClient {
       }
       if (bodyBytes.isNotEmpty) {
         final decoded = RequestLogger.safeDecodeUtf8(bodyBytes);
-        var bodyText = decoded.isNotEmpty ? decoded : 'base64:${base64Encode(bodyBytes)}';
+        var bodyText = decoded.isNotEmpty
+            ? decoded
+            : 'base64:${base64Encode(bodyBytes)}';
         if (redactSensitiveBody) {
           bodyText = RequestLogger.redactOAuthBody(bodyText);
         }
-        RequestLogger.logLine('[REQ $reqId] body=${RequestLogger.escape(bodyText)}');
+        RequestLogger.logLine(
+          '[REQ $reqId] body=${RequestLogger.escape(bodyText)}',
+        );
       }
     }
 
@@ -156,7 +160,10 @@ class DioHttpClient extends http.BaseClient {
       }
 
       final body = resp.data!;
-      final int? contentLength = (body.contentLength != null && body.contentLength! >= 0) ? body.contentLength : null;
+      final int? contentLength =
+          (body.contentLength != null && body.contentLength! >= 0)
+          ? body.contentLength
+          : null;
       StreamSubscription<Uint8List>? sub;
 
       final controller = StreamController<List<int>>(sync: true);
@@ -184,7 +191,9 @@ class DioHttpClient extends http.BaseClient {
           },
           onError: (e, st) {
             if (RequestLogger.enabled) {
-              RequestLogger.logLine('[RES $reqId] error=${RequestLogger.escape(e.toString())}');
+              RequestLogger.logLine(
+                '[RES $reqId] error=${RequestLogger.escape(e.toString())}',
+              );
             }
             controller.addError(e, st);
             controller.close();
@@ -222,12 +231,16 @@ class DioHttpClient extends http.BaseClient {
       );
     } on DioException catch (e) {
       if (RequestLogger.enabled) {
-        RequestLogger.logLine('[RES $reqId] dio_error=${RequestLogger.escape(e.toString())}');
+        RequestLogger.logLine(
+          '[RES $reqId] dio_error=${RequestLogger.escape(e.toString())}',
+        );
       }
       throw http.ClientException(e.toString(), uri);
     } catch (e) {
       if (RequestLogger.enabled) {
-        RequestLogger.logLine('[RES $reqId] error=${RequestLogger.escape(e.toString())}');
+        RequestLogger.logLine(
+          '[RES $reqId] error=${RequestLogger.escape(e.toString())}',
+        );
       }
       throw http.ClientException(e.toString(), uri);
     }

@@ -45,8 +45,7 @@ class _TtsFloatingPlayerState extends State<TtsFloatingPlayer> {
         final state = tts.playbackState;
         // Full-screen audio surfaces (voice call) suppress the mini player;
         // audio keeps playing, only this floating surface is hidden.
-        final visible =
-            state.isPlayerVisible && !tts.suppressFloatingPlayer;
+        final visible = state.isPlayerVisible && !tts.suppressFloatingPlayer;
         if (visible && !_wasVisible) {
           _expanded = false;
         }

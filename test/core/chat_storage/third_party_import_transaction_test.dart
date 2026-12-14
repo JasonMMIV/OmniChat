@@ -94,9 +94,7 @@ void main() {
     final leftovers = directory
         .listSync()
         .whereType<Directory>()
-        .where(
-          (dir) => p.basename(dir.path).startsWith('restore_staging_'),
-        )
+        .where((dir) => p.basename(dir.path).startsWith('restore_staging_'))
         .toList();
     expect(leftovers, isEmpty);
   }
@@ -206,15 +204,14 @@ void main() {
       expect(result.assistants, 2);
       expect(result.providers, 1);
       expect(
-        service
-            .getAllConversations()
-            .map((conversation) => conversation.id),
-        containsAll(<String>['chatbox_default_session-1', 'chatbox_default_session-2']),
+        service.getAllConversations().map((conversation) => conversation.id),
+        containsAll(<String>[
+          'chatbox_default_session-1',
+          'chatbox_default_session-2',
+        ]),
       );
       expect(
-        service
-            .getAllConversations()
-            .map((conversation) => conversation.id),
+        service.getAllConversations().map((conversation) => conversation.id),
         isNot(contains('keep')),
       );
       await service.ensureConversationLoaded('chatbox_default_session-1');
@@ -254,16 +251,12 @@ void main() {
           <String, dynamic>{
             'id': 'session-1',
             'name': 'First',
-            'messages': <dynamic>[
-              chatboxTextMessage('m1', 'user', 'hello'),
-            ],
+            'messages': <dynamic>[chatboxTextMessage('m1', 'user', 'hello')],
           },
           <String, dynamic>{
             'id': 'session-2',
             'name': 'Second',
-            'messages': <dynamic>[
-              chatboxTextMessage('m2', 'user', 'second'),
-            ],
+            'messages': <dynamic>[chatboxTextMessage('m2', 'user', 'second')],
           },
         ],
       );
@@ -292,8 +285,7 @@ void main() {
       await stagingLeftovers();
     });
 
-    test('an export without chat history throws and changes nothing',
-        () async {
+    test('an export without chat history throws and changes nothing', () async {
       final service = await readyService();
       await seedConversations(service);
       final prefs = await SharedPreferences.getInstance();
@@ -380,9 +372,7 @@ void main() {
       expect(result.messages, 1);
       await service.ensureConversationLoaded('chatbox_default_session-1');
       expect(
-        service
-            .getMessages('chatbox_default_session-1')
-            .map((m) => m.id),
+        service.getMessages('chatbox_default_session-1').map((m) => m.id),
         <String>['m1', 'm2'],
       );
 
@@ -469,10 +459,9 @@ void main() {
       expect(result.conversations, 1);
       expect(result.messages, 1);
       expect(result.files, 1);
-      expect(
-        service.getAllConversations().map((c) => c.id),
-        <String>['topic-1'],
-      );
+      expect(service.getAllConversations().map((c) => c.id), <String>[
+        'topic-1',
+      ]);
       await service.ensureConversationLoaded('topic-1');
       final message = service.getMessages('topic-1').single;
       final materialized = p.join(uploadDir.path, 'cherry_file-1_hello.txt');
@@ -493,49 +482,54 @@ void main() {
       await stagingLeftovers();
     });
 
-    test('a materialize failure leaves live DB and uploads untouched',
-        () async {
-      final service = await readyService();
-      await seedConversations(service);
-      // Match AppDirectories' path construction ('${root.path}/upload') so
-      // the content marker comparison is byte-identical.
-      final uploadDir = Directory('${directory.path}/upload');
-      await uploadDir.create(recursive: true);
-      await File(p.join(uploadDir.path, 'old.txt')).writeAsString('old');
-      final prefs = await SharedPreferences.getInstance();
+    test(
+      'a materialize failure leaves live DB and uploads untouched',
+      () async {
+        final service = await readyService();
+        await seedConversations(service);
+        // Match AppDirectories' path construction ('${root.path}/upload') so
+        // the content marker comparison is byte-identical.
+        final uploadDir = Directory('${directory.path}/upload');
+        await uploadDir.create(recursive: true);
+        await File(p.join(uploadDir.path, 'old.txt')).writeAsString('old');
+        final prefs = await SharedPreferences.getInstance();
 
-      final export = cherryExport(
-        topics: <dynamic>[cherryTopic()],
-        files: <dynamic>[cherryFile()],
-      );
-      final file = File(p.join(directory.path, 'cherry.json'));
-      await file.writeAsString(jsonEncode(export));
-      CherryImporter.debugFailOnMaterialize = true;
+        final export = cherryExport(
+          topics: <dynamic>[cherryTopic()],
+          files: <dynamic>[cherryFile()],
+        );
+        final file = File(p.join(directory.path, 'cherry.json'));
+        await file.writeAsString(jsonEncode(export));
+        CherryImporter.debugFailOnMaterialize = true;
 
-      await expectLater(
-        CherryImporter.importFromCherryStudio(
-          file: file,
-          mode: RestoreMode.overwrite,
-          settings: makeSettings(),
-          chatService: service,
-        ),
-        throwsA(isA<FileSystemException>()),
-      );
+        await expectLater(
+          CherryImporter.importFromCherryStudio(
+            file: file,
+            mode: RestoreMode.overwrite,
+            settings: makeSettings(),
+            chatService: service,
+          ),
+          throwsA(isA<FileSystemException>()),
+        );
 
-      expect(service.getAllConversations().single.id, 'keep');
-      expect(await File(p.join(uploadDir.path, 'old.txt')).readAsString(),
-          'old');
-      expect(
-        await File(p.join(uploadDir.path, 'cherry_file-1_hello.txt')).exists(),
-        isFalse,
-      );
-      expect(await prefs.getString('provider_configs_v1'), isNull);
-      expect(await prefs.getString('assistants_v1'), isNull);
+        expect(service.getAllConversations().single.id, 'keep');
+        expect(
+          await File(p.join(uploadDir.path, 'old.txt')).readAsString(),
+          'old',
+        );
+        expect(
+          await File(p.join(uploadDir.path, 'cherry_file-1_hello.txt'))
+              .exists(),
+          isFalse,
+        );
+        expect(await prefs.getString('provider_configs_v1'), isNull);
+        expect(await prefs.getString('assistants_v1'), isNull);
 
-      final files = ChatDatabaseFiles(directory);
-      expect(await files.restoreJournal.exists(), isFalse);
-      await stagingLeftovers();
-    });
+        final files = ChatDatabaseFiles(directory);
+        expect(await files.restoreJournal.exists(), isFalse);
+        await stagingLeftovers();
+      },
+    );
 
     test('merge keeps existing messages and materializes files', () async {
       final service = await readyService();
@@ -596,14 +590,13 @@ void main() {
       expect(result.messages, 1);
       expect(result.files, 1);
       await service.ensureConversationLoaded('topic-1');
+      expect(service.getMessages('topic-1').map((m) => m.id), <String>[
+        'cm1',
+        'cm2',
+      ]);
       expect(
-        service.getMessages('topic-1').map((m) => m.id),
-        <String>['cm1', 'cm2'],
-      );
-      expect(
-        await File(
-          p.join(uploadDir.path, 'cherry_file-1_hello.txt'),
-        ).readAsString(),
+        await File(p.join(uploadDir.path, 'cherry_file-1_hello.txt'))
+            .readAsString(),
         'file body',
       );
     });

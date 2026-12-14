@@ -9,8 +9,8 @@ import 'package:OmniChat/core/services/chat/todo_models.dart';
 
 void main() {
   List<Map<String, dynamic>> messages() => [
-        {'role': 'user', 'content': 'Fix the parser bugs in foo.dart'},
-      ];
+    {'role': 'user', 'content': 'Fix the parser bugs in foo.dart'},
+  ];
 
   test('todo summary line is pinned into the knowledge block', () {
     final summary = buildTodoCompactionSummary(
@@ -31,10 +31,7 @@ void main() {
     expect(block, contains('- Patch parser'));
     expect(block, contains('Next Action: Patch parser'));
     // Todos section sits before Next Action.
-    expect(
-      block.indexOf('Todos:') < block.indexOf('Next Action:'),
-      isTrue,
-    );
+    expect(block.indexOf('Todos:') < block.indexOf('Next Action:'), isTrue);
   });
 
   test('the LATEST snapshot wins — not the first one', () {
@@ -69,15 +66,10 @@ void main() {
     final summary = buildTodoCompactionSummary(
       TodoState(
         hasExplicitState: true,
-        items: const [
-          TodoItem(content: 'A', status: todoStatusCompleted),
-        ],
+        items: const [TodoItem(content: 'A', status: todoStatusCompleted)],
       ),
     );
-    final block = buildKnowledgeBlock(
-      messages(),
-      todoSummaryOverride: summary,
-    );
+    final block = buildKnowledgeBlock(messages(), todoSummaryOverride: summary);
     expect(block, contains('(all done!)'));
   });
 
@@ -85,10 +77,7 @@ void main() {
     final summary = buildTodoCompactionSummary(
       const TodoState(items: [], hasExplicitState: true),
     );
-    final block = buildKnowledgeBlock(
-      messages(),
-      todoSummaryOverride: summary,
-    );
+    final block = buildKnowledgeBlock(messages(), todoSummaryOverride: summary);
     expect(block, contains('Todos: cleared'));
     expect(block.contains('0/0'), isFalse);
   });
@@ -115,10 +104,7 @@ void main() {
       ),
     );
     expect(summary.length, lessThanOrEqualTo(401)); // 400 + ellipsis
-    final block = buildKnowledgeBlock(
-      messages(),
-      todoSummaryOverride: summary,
-    );
+    final block = buildKnowledgeBlock(messages(), todoSummaryOverride: summary);
     expect(block, contains('Todos: 0/30 complete.'));
   });
 

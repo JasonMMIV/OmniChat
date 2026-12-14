@@ -73,7 +73,8 @@ class _MdBlock {
 
 class _PdfRenderer {
   final PdfDocument _document = PdfDocument();
-  final Map<String, PdfCjkStandardFont> _fontCache = <String, PdfCjkStandardFont>{};
+  final Map<String, PdfCjkStandardFont> _fontCache =
+      <String, PdfCjkStandardFont>{};
 
   PdfCjkFontFamily _family = PdfCjkFontFamily.sinoTypeSongLight;
   PdfPage? _page;
@@ -121,13 +122,23 @@ class _PdfRenderer {
         case 'listItem':
           _ensureSpace(_bodySize * _lineSpacing);
           final indent = math.min(block.level, 6) * 14.0;
-          _drawInline('• ${block.text}', _bodySize, PdfFontStyle.regular, indent: indent);
+          _drawInline(
+            '• ${block.text}',
+            _bodySize,
+            PdfFontStyle.regular,
+            indent: indent,
+          );
           _y += 3;
           break;
         case 'orderedItem':
           _ensureSpace(_bodySize * _lineSpacing);
           final indent = math.min(block.level, 6) * 14.0;
-          _drawInline(block.text, _bodySize, PdfFontStyle.regular, indent: indent);
+          _drawInline(
+            block.text,
+            _bodySize,
+            PdfFontStyle.regular,
+            indent: indent,
+          );
           _y += 3;
           break;
         case 'code':
@@ -204,7 +215,12 @@ class _PdfRenderer {
     final blockTop = _y;
     _graphics!.drawRectangle(
       brush: background,
-      bounds: Rect.fromLTWH(_left - 4, blockTop, _right - _left + 8, blockHeight),
+      bounds: Rect.fromLTWH(
+        _left - 4,
+        blockTop,
+        _right - _left + 8,
+        blockHeight,
+      ),
     );
     _y += 4;
     for (final line in lines) {
@@ -466,8 +482,7 @@ List<_MdBlock> _parseBlocks(String text) {
       }
       final rows = <List<String>>[];
       for (final tableLine in tableLines) {
-        if (_tableSeparatorRe.hasMatch(tableLine) &&
-            tableLine.contains('-')) {
+        if (_tableSeparatorRe.hasMatch(tableLine) && tableLine.contains('-')) {
           continue;
         }
         var inner = tableLine.trim();
@@ -558,7 +573,10 @@ String _stripMarkup(String text) {
 }
 
 /// Split a text into styled runs for inline drawing.
-List<_InlineRun> _parseInline(String text, {PdfFontStyle defaultStyle = PdfFontStyle.regular}) {
+List<_InlineRun> _parseInline(
+  String text, {
+  PdfFontStyle defaultStyle = PdfFontStyle.regular,
+}) {
   final runs = <_InlineRun>[];
   var cursor = 0;
   for (final match in _inlineTokenRe.allMatches(text)) {
@@ -567,9 +585,13 @@ List<_InlineRun> _parseInline(String text, {PdfFontStyle defaultStyle = PdfFontS
     }
     final token = match.group(1)!;
     if (token.startsWith('**') || token.startsWith('__')) {
-      runs.add(_InlineRun(token.substring(2, token.length - 2), PdfFontStyle.bold));
+      runs.add(
+        _InlineRun(token.substring(2, token.length - 2), PdfFontStyle.bold),
+      );
     } else if (token.startsWith('*')) {
-      runs.add(_InlineRun(token.substring(1, token.length - 1), PdfFontStyle.italic));
+      runs.add(
+        _InlineRun(token.substring(1, token.length - 1), PdfFontStyle.italic),
+      );
     } else if (token.startsWith('`')) {
       runs.add(_InlineRun(token.substring(1, token.length - 1), defaultStyle));
     } else if (token.startsWith('![')) {

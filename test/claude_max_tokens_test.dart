@@ -9,7 +9,8 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart' show SharedPreferences;
+import 'package:shared_preferences/shared_preferences.dart'
+    show SharedPreferences;
 
 import 'package:OmniChat/core/services/api/claude_max_tokens.dart';
 import 'package:OmniChat/core/services/api/learned_max_output_caps.dart';
@@ -50,7 +51,10 @@ void main() {
     });
 
     test('returns null when the body discloses no ceiling', () {
-      expect(parseClaudeOutputCeiling('{"message":"model: not_found"}'), isNull);
+      expect(
+        parseClaudeOutputCeiling('{"message":"model: not_found"}'),
+        isNull,
+      );
       expect(
         parseClaudeOutputCeiling(
           'prompt is too long: 190000 tokens > 200000 maximum',
@@ -71,10 +75,7 @@ void main() {
         parseClaudeOutputCeiling('max_tokens: 128000 must not exceed 8192'),
         8192,
       );
-      expect(
-        parseClaudeOutputCeiling('max_tokens must be <= 8192'),
-        8192,
-      );
+      expect(parseClaudeOutputCeiling('max_tokens must be <= 8192'), 8192);
       expect(
         parseClaudeOutputCeiling(
           'Invalid max_tokens value, the valid range of max_tokens is [1, 8192]',
@@ -106,9 +107,7 @@ void main() {
         isNull,
       );
       expect(
-        parseClaudeOutputCeiling(
-          'prompt is too long: at most 200000 tokens',
-        ),
+        parseClaudeOutputCeiling('prompt is too long: at most 200000 tokens'),
         isNull,
         reason: 'window wording must not be read as an output ceiling',
       );
@@ -295,11 +294,14 @@ void main() {
       expect(await LearnedMaxOutputCaps.lookup('provider', 'claude-x'), 32000);
     });
 
-    test('scopes entries per provider and unknown models learn nothing', () async {
-      await LearnedMaxOutputCaps.record('a', 'claude-x', 64000);
-      expect(await LearnedMaxOutputCaps.lookup('b', 'claude-x'), isNull);
-      expect(await LearnedMaxOutputCaps.lookup('a', 'claude-y'), isNull);
-    });
+    test(
+      'scopes entries per provider and unknown models learn nothing',
+      () async {
+        await LearnedMaxOutputCaps.record('a', 'claude-x', 64000);
+        expect(await LearnedMaxOutputCaps.lookup('b', 'claude-x'), isNull);
+        expect(await LearnedMaxOutputCaps.lookup('a', 'claude-y'), isNull);
+      },
+    );
 
     test('drops values outside the sane band', () async {
       await LearnedMaxOutputCaps.record('p', 'm', 512);
@@ -323,16 +325,19 @@ void main() {
       );
     });
 
-    test('rememberClaudeOutputCeiling stores only parseable ceilings', () async {
-      await rememberClaudeOutputCeiling(
-        'p',
-        'm',
-        'prompt is too long: 190000 tokens > 200000 maximum',
-      );
-      expect(await LearnedMaxOutputCaps.lookup('p', 'm'), isNull);
+    test(
+      'rememberClaudeOutputCeiling stores only parseable ceilings',
+      () async {
+        await rememberClaudeOutputCeiling(
+          'p',
+          'm',
+          'prompt is too long: 190000 tokens > 200000 maximum',
+        );
+        expect(await LearnedMaxOutputCaps.lookup('p', 'm'), isNull);
 
-      await rememberClaudeOutputCeiling('p', 'm', ceilingBody);
-      expect(await LearnedMaxOutputCaps.lookup('p', 'm'), 64000);
-    });
+        await rememberClaudeOutputCeiling('p', 'm', ceilingBody);
+        expect(await LearnedMaxOutputCaps.lookup('p', 'm'), 64000);
+      },
+    );
   });
 }

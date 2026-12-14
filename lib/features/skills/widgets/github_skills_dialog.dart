@@ -69,8 +69,8 @@ class _GithubSkillsDialogState extends State<_GithubSkillsDialog> {
       _truncated = false;
     });
     final result = await context.read<SkillsProvider>().listGithubSkills(
-          _repoController.text,
-        );
+      _repoController.text,
+    );
     if (!mounted) return;
     setState(() {
       _listing = false;
@@ -170,13 +170,15 @@ class _GithubSkillsDialogState extends State<_GithubSkillsDialog> {
                 fillColor: isDark ? Colors.white10 : const Color(0xFFF2F3F5),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide:
-                      BorderSide(color: cs.outlineVariant.withOpacity(0.4)),
+                  borderSide: BorderSide(
+                    color: cs.outlineVariant.withOpacity(0.4),
+                  ),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide:
-                      BorderSide(color: cs.outlineVariant.withOpacity(0.4)),
+                  borderSide: BorderSide(
+                    color: cs.outlineVariant.withOpacity(0.4),
+                  ),
                 ),
               ),
               onSubmitted: (_) => _listing || _downloading ? null : _list(),
@@ -217,15 +219,13 @@ class _GithubSkillsDialogState extends State<_GithubSkillsDialog> {
                     return ListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
-                      leading: Icon(
-                        Lucide.Folder,
-                        size: 18,
-                        color: cs.primary,
-                      ),
+                      leading: Icon(Lucide.Folder, size: 18, color: cs.primary),
                       title: Text(
                         c.name,
                         style: const TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.w500),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                       subtitle: Text(
                         '${c.path.isEmpty ? '/' : c.path} · ${l10n.skillFilesCount(c.fileCount)}',
@@ -250,8 +250,11 @@ class _GithubSkillsDialogState extends State<_GithubSkillsDialog> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(Lucide.BadgeInfo,
-                        size: 14, color: cs.error.withOpacity(0.8)),
+                    Icon(
+                      Lucide.BadgeInfo,
+                      size: 14,
+                      color: cs.error.withOpacity(0.8),
+                    ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(

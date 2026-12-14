@@ -47,7 +47,8 @@ Rules:
   // Phase 3 — manual "organize memory" pipeline prompts.
   // ---------------------------------------------------------------------------
 
-  static String gatePrompt(String transcript) => '''You are a memory gatekeeper for a personal AI assistant.
+  static String gatePrompt(String transcript) =>
+      '''You are a memory gatekeeper for a personal AI assistant.
 Decide whether the conversation window below contains anything worth remembering long-term (durable facts about the user, their preferences, ongoing plans, workflows, or standing instructions).
 Trivial small talk, one-off questions and transient details are NOT worth recording.
 
@@ -62,7 +63,8 @@ $transcript
   static String extractPrompt({
     required String transcript,
     required String existingMemories,
-  }) => '''Extract durable memory entries from the conversation window.
+  }) =>
+      '''Extract durable memory entries from the conversation window.
 Allowed types:
 - identity: durable facts about the user (name, role, language, preferences)
 - workflow: how the user works, tools, projects, recurring procedures
@@ -91,7 +93,8 @@ $transcript
   static String smartAddPrompt({
     required String candidatesJson,
     required String existingJson,
-  }) => '''You merge proposed memory entries into an existing memory store.
+  }) =>
+      '''You merge proposed memory entries into an existing memory store.
 For each candidate decide:
 - NEW: not covered by an existing entry.
 - MERGE: covered by an existing entry; return the merged full content that keeps all durable facts.

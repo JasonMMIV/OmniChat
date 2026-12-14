@@ -11,16 +11,14 @@ String joinTranscript(String prefix, String next) {
   final last = prefix.codeUnitAt(prefix.length - 1);
   // CJK／泰文不使用空白分詞。
   if (_isNoSpaceScript(last) || _isNoSpaceScript(first)) return '$prefix$next';
-  final lastAllowsSpace = _isLatinAlnum(last) ||
-      _isHangul(last) ||
-      _isPunctuation(last);
+  final lastAllowsSpace =
+      _isLatinAlnum(last) || _isHangul(last) || _isPunctuation(last);
   final nextStartsWord = _isLatinAlnum(first) || _isHangul(first);
   if (lastAllowsSpace && nextStartsWord) return '$prefix $next';
   return '$prefix$next';
 }
 
-bool _isWhitespace(int c) =>
-    c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D;
+bool _isWhitespace(int c) => c == 0x20 || c == 0x09 || c == 0x0A || c == 0x0D;
 
 bool _isLatinAlnum(int c) =>
     (c >= 0x30 && c <= 0x39) ||

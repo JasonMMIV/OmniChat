@@ -179,13 +179,13 @@ TodoListParseResult parseTodoListInput(
   bool dropInvalidItems = false,
 }) {
   TodoListParseResult reject(String reason) => TodoListParseResult(
-        items: const <TodoItem>[],
-        warnings: const <String>[],
-        advisoryWarnings: const <String>[],
-        invalidItems: <TodoInvalidItem>[TodoInvalidItem(0, reason)],
-        truncated: false,
-        coerced: false,
-      );
+    items: const <TodoItem>[],
+    warnings: const <String>[],
+    advisoryWarnings: const <String>[],
+    invalidItems: <TodoInvalidItem>[TodoInvalidItem(0, reason)],
+    truncated: false,
+    coerced: false,
+  );
 
   List<dynamic> list;
   var coerced = false;
@@ -435,13 +435,12 @@ bool isTodoToolErrorContent(String? content) {
 // Canonical result building
 // ---------------------------------------------------------------------------
 
-Map<String, dynamic> buildTodoCounts(List<TodoItem> items) =>
-    <String, int>{
-      'total': items.length,
-      'pending': items.where((t) => t.status == todoStatusPending).length,
-      'inProgress': items.where((t) => t.isInProgress).length,
-      'completed': items.where((t) => t.isCompleted).length,
-    };
+Map<String, dynamic> buildTodoCounts(List<TodoItem> items) => <String, int>{
+  'total': items.length,
+  'pending': items.where((t) => t.status == todoStatusPending).length,
+  'inProgress': items.where((t) => t.isInProgress).length,
+  'completed': items.where((t) => t.isCompleted).length,
+};
 
 /// Maintenance notice attached to every successful `write_todos` result.
 ///
@@ -500,9 +499,8 @@ String buildTodoResultContent({
 /// Escapes literal `<` / `>` in an already-encoded JSON string so injected
 /// todo content cannot terminate a tag/block early (§2.6). Round-trips: a
 /// JSON parser decodes `\u003c` back into `<`.
-String escapeJsonAngleBrackets(String json) => json
-    .replaceAll('<', r'\u003c')
-    .replaceAll('>', r'\u003e');
+String escapeJsonAngleBrackets(String json) =>
+    json.replaceAll('<', r'\u003c').replaceAll('>', r'\u003e');
 
 // ---------------------------------------------------------------------------
 // Synthetic trailing state pair helpers (§2.3.2)

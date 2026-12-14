@@ -88,10 +88,7 @@ class FetchCache {
   }
 
   /// Coalesces concurrent fetches of the same URL.
-  Future<FetchResult> dedupe(
-    String url,
-    Future<FetchResult> Function() fetch,
-  ) {
+  Future<FetchResult> dedupe(String url, Future<FetchResult> Function() fetch) {
     final existing = _inFlight[url];
     if (existing != null) return existing;
     final future = fetch();

@@ -51,8 +51,18 @@ class GithubSkillService {
 
   /// Executables are meaningless for skills and a malware vector (§11).
   static const Set<String> dangerousExtensions = {
-    'exe', 'apk', 'bat', 'cmd', 'ps1', 'vbs', 'dll', 'so', 'com', 'scr',
-    'msi', 'sh',
+    'exe',
+    'apk',
+    'bat',
+    'cmd',
+    'ps1',
+    'vbs',
+    'dll',
+    'so',
+    'com',
+    'scr',
+    'msi',
+    'sh',
   };
 
   /// Parses `owner/repo`, `github.com/owner/repo` or a full https URL.
@@ -132,7 +142,8 @@ class GithubSkillService {
     }
 
     final skillMdEntry = folderEntries.firstWhere(
-      (e) => _baseName(e.path).toLowerCase() ==
+      (e) =>
+          _baseName(e.path).toLowerCase() ==
           SkillParser.skillFileName.toLowerCase(),
       orElse: () => const _TreeEntry(path: '', type: ''),
     );
@@ -148,8 +159,7 @@ class GithubSkillService {
     final skillMdBytes = skillMdResponse.bodyBytes!;
     // Frontmatter is text by contract; tolerate odd encodings here and let
     // the installer rewrite SKILL.md as UTF-8 (same rule as installSkillMulti).
-    final skillMdContent =
-        utf8.decode(skillMdBytes, allowMalformed: true);
+    final skillMdContent = utf8.decode(skillMdBytes, allowMalformed: true);
     final name = SkillParser.extractSkillName(skillMdContent);
     if (name == null || !SkillParser.isValidSkillName(name)) {
       return DownloadGithubSkillResult.failure('invalid_skill');

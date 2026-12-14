@@ -4,42 +4,45 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:OmniChat/core/services/agent/subagent_scheduler.dart';
 
 void main() {
-  test('cooldown expiry wakes a queued waiter even after the stagger passed', () {
-    fakeAsync((async) {
-      final clock = async.getClock(DateTime(2026, 1, 1));
-      final guard = ProviderConcurrencyGuard(
-        clock: () => clock.now(),
-        cooldownDuration: const Duration(minutes: 3),
-        staggerInterval: const Duration(milliseconds: 250),
-      );
+  test(
+    'cooldown expiry wakes a queued waiter even after the stagger passed',
+    () {
+      fakeAsync((async) {
+        final clock = async.getClock(DateTime(2026, 1, 1));
+        final guard = ProviderConcurrencyGuard(
+          clock: () => clock.now(),
+          cooldownDuration: const Duration(minutes: 3),
+          staggerInterval: const Duration(milliseconds: 250),
+        );
 
-      SchedulerLease? first;
-      guard.acquire(providerKey: 'p', maxConcurrency: 2).then((lease) {
-        first = lease;
+        SchedulerLease? first;
+        guard.acquire(providerKey: 'p', maxConcurrency: 2).then((lease) {
+          first = lease;
+        });
+        async.flushMicrotasks();
+        expect(first, isNotNull);
+
+        guard.reportRateLimit('p');
+
+        SchedulerLease? second;
+        var secondDone = false;
+        guard.acquire(providerKey: 'p', maxConcurrency: 2).then((lease) {
+          second = lease;
+          secondDone = true;
+        });
+        async.flushMicrotasks();
+        expect(secondDone, isFalse);
+
+        async.elapse(const Duration(minutes: 3));
+        async.flushMicrotasks();
+        expect(secondDone, isTrue);
+        expect(second, isNotNull);
+
+        first!.release();
+        second!.release();
       });
-      async.flushMicrotasks();
-      expect(first, isNotNull);
-
-      guard.reportRateLimit('p');
-
-      SchedulerLease? second;
-      var secondDone = false;
-      guard.acquire(providerKey: 'p', maxConcurrency: 2).then((lease) {
-        second = lease;
-        secondDone = true;
-      });
-      async.flushMicrotasks();
-      expect(secondDone, isFalse);
-
-      async.elapse(const Duration(minutes: 3));
-      async.flushMicrotasks();
-      expect(secondDone, isTrue);
-      expect(second, isNotNull);
-
-      first!.release();
-      second!.release();
-    });
-  });
+    },
+  );
 
   test('a short stagger reschedules an existing long cooldown timer', () {
     fakeAsync((async) {

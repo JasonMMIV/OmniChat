@@ -94,7 +94,11 @@ class UpdateRelease {
   factory UpdateRelease.fromTagName(String tagName, String releaseUrl) {
     final tag = tagName.trim();
     final version = tag.replaceFirst(RegExp('^v', caseSensitive: false), '');
-    return UpdateRelease(tagName: tag, version: version, releaseUrl: releaseUrl);
+    return UpdateRelease(
+      tagName: tag,
+      version: version,
+      releaseUrl: releaseUrl,
+    );
   }
 
   /// Strict numeric major.minor.patch comparison ('v' prefix tolerated).
@@ -134,6 +138,7 @@ class UpdateProvider extends ChangeNotifier {
   UpdateRelease? get available => _available;
   bool _checking = false;
   bool get checking => _checking;
+
   /// Download/install failures (shown on the update card). Check failures
   /// live in [checkError] so a failed re-check never masquerades as a
   /// download bug.
@@ -427,17 +432,13 @@ class UpdateProvider extends ChangeNotifier {
       final script =
           "Start-Sleep -Seconds 3; Start-Process -FilePath '$quotedPath' "
           "-ArgumentList '$installerArgs'";
-      await Process.start(
-        'powershell.exe',
-        <String>[
-          '-NoProfile',
-          '-WindowStyle',
-          'Hidden',
-          '-Command',
-          script,
-        ],
-        mode: ProcessStartMode.detached,
-      );
+      await Process.start('powershell.exe', <String>[
+        '-NoProfile',
+        '-WindowStyle',
+        'Hidden',
+        '-Command',
+        script,
+      ], mode: ProcessStartMode.detached);
       // Give the detached helper a moment to spawn before terminating.
       await Future<void>.delayed(const Duration(milliseconds: 500));
       exit(0);

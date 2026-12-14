@@ -22,7 +22,10 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  Future<void> pumpListView(WidgetTester tester, TargetPlatform platform) async {
+  Future<void> pumpListView(
+    WidgetTester tester,
+    TargetPlatform platform,
+  ) async {
     debugDefaultTargetPlatformOverride = platform;
 
     final scrollController = ScrollController();
@@ -57,11 +60,7 @@ void main() {
             body: MessageListView(
               scrollController: scrollController,
               messages: [
-                ChatMessage(
-                  role: 'user',
-                  content: 'hi',
-                  conversationId: 'c1',
-                ),
+                ChatMessage(role: 'user', content: 'hi', conversationId: 'c1'),
               ],
               versionSelections: const {},
               currentConversation: null,
@@ -90,27 +89,39 @@ void main() {
     await pumpListView(tester, TargetPlatform.macOS);
 
     final listView = tester.widget<ListView>(find.byType(ListView));
-    expect(listView.keyboardDismissBehavior, ScrollViewKeyboardDismissBehavior.manual);
+    expect(
+      listView.keyboardDismissBehavior,
+      ScrollViewKeyboardDismissBehavior.manual,
+    );
   });
 
   testWidgets('Windows 訊息列表捲動不主動清除文字選取焦點（manual）', (tester) async {
     await pumpListView(tester, TargetPlatform.windows);
 
     final listView = tester.widget<ListView>(find.byType(ListView));
-    expect(listView.keyboardDismissBehavior, ScrollViewKeyboardDismissBehavior.manual);
+    expect(
+      listView.keyboardDismissBehavior,
+      ScrollViewKeyboardDismissBehavior.manual,
+    );
   });
 
   testWidgets('Linux 訊息列表捲動不主動清除文字選取焦點（manual）', (tester) async {
     await pumpListView(tester, TargetPlatform.linux);
 
     final listView = tester.widget<ListView>(find.byType(ListView));
-    expect(listView.keyboardDismissBehavior, ScrollViewKeyboardDismissBehavior.manual);
+    expect(
+      listView.keyboardDismissBehavior,
+      ScrollViewKeyboardDismissBehavior.manual,
+    );
   });
 
   testWidgets('Android 訊息列表捲動仍然收起鍵盤（onDrag）', (tester) async {
     await pumpListView(tester, TargetPlatform.android);
 
     final listView = tester.widget<ListView>(find.byType(ListView));
-    expect(listView.keyboardDismissBehavior, ScrollViewKeyboardDismissBehavior.onDrag);
+    expect(
+      listView.keyboardDismissBehavior,
+      ScrollViewKeyboardDismissBehavior.onDrag,
+    );
   });
 }

@@ -5,10 +5,12 @@ import 'package:OmniChat/shared/widgets/hover_reveal.dart';
 
 double _actionsOpacity(WidgetTester tester) {
   return tester
-      .widget<AnimatedOpacity>(find.descendant(
-        of: find.byKey(const ValueKey('actions')),
-        matching: find.byType(AnimatedOpacity),
-      ))
+      .widget<AnimatedOpacity>(
+        find.descendant(
+          of: find.byKey(const ValueKey('actions')),
+          matching: find.byType(AnimatedOpacity),
+        ),
+      )
       .opacity;
 }
 
@@ -92,9 +94,7 @@ void main() {
     expect(_actionsOpacity(tester), 0);
   });
 
-  testWidgets('tapping outside hides a touch-revealed toolbar', (
-    tester,
-  ) async {
+  testWidgets('tapping outside hides a touch-revealed toolbar', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(

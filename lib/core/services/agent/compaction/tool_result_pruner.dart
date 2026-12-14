@@ -92,7 +92,10 @@ String? _tryPruneSubagentResultJson(String content) {
   var inner = rawSummary;
   if (rawSummary.startsWith(openTag) && rawSummary.endsWith(closeTag)) {
     hasWrapper = true;
-    inner = rawSummary.substring(openTag.length, rawSummary.length - closeTag.length);
+    inner = rawSummary.substring(
+      openTag.length,
+      rawSummary.length - closeTag.length,
+    );
     if (inner.startsWith('\n')) inner = inner.substring(1);
     if (inner.endsWith('\n')) inner = inner.substring(0, inner.length - 1);
   } else if (rawSummary.trimLeft().startsWith(openTag)) {
@@ -106,8 +109,7 @@ String? _tryPruneSubagentResultJson(String content) {
     inner = inner.trim();
   }
 
-  String wrap(String body) =>
-      hasWrapper ? '$openTag\n$body\n$closeTag' : body;
+  String wrap(String body) => hasWrapper ? '$openTag\n$body\n$closeTag' : body;
 
   String encodeWith(String body) {
     map['summary'] = wrap(body);

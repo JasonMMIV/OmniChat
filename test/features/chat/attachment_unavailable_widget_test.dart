@@ -30,7 +30,8 @@ void main() {
   late String missingPath;
 
   setUp(() {
-    missingPath = '${Directory.systemTemp.path}/omnichat-missing-attachment'
+    missingPath =
+        '${Directory.systemTemp.path}/omnichat-missing-attachment'
         '.${DateTime.now().microsecondsSinceEpoch}.bin';
   });
 

@@ -54,5 +54,6 @@ class MarkdownRenderPolicy {
   }
 
   @override
-  int get hashCode => Object.hash(alerts, directives, blockHtml, inlineHtml, inlineSvg);
+  int get hashCode =>
+      Object.hash(alerts, directives, blockHtml, inlineHtml, inlineSvg);
 }

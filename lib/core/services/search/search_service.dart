@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 // Import statements for service implementations
 import 'providers/bing_search_service.dart';
 import 'providers/tavily_search_service.dart';

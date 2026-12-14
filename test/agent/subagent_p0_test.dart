@@ -11,11 +11,8 @@ import 'package:OmniChat/core/services/agent/subagent_profiles.dart';
 import 'package:OmniChat/core/services/agent/subagent_request.dart';
 import 'package:OmniChat/core/services/api/chat_stream_chunk.dart';
 
-ChatStreamChunk _text(String content, {int total = 0}) => ChatStreamChunk(
-  content: content,
-  isDone: false,
-  totalTokens: total,
-);
+ChatStreamChunk _text(String content, {int total = 0}) =>
+    ChatStreamChunk(content: content, isDone: false, totalTokens: total);
 
 ChatStreamChunk _done({int total = 0}) =>
     ChatStreamChunk(content: '', isDone: true, totalTokens: total);
@@ -196,10 +193,7 @@ void main() {
       final runnerB = SubagentRunner(
         sendRound: (request) async {
           order.add('b_start');
-          return Stream<ChatStreamChunk>.fromIterable([
-            _text('done'),
-            _done(),
-          ]);
+          return Stream<ChatStreamChunk>.fromIterable([_text('done'), _done()]);
         },
         onToolCall: (_) async => 'ok',
       );
@@ -224,31 +218,31 @@ void main() {
       unawaited(hang.close());
 
       expect(outcomeA.timedOut, isTrue);
-      expect(
-        order.indexOf('tool_done'),
-        lessThan(order.indexOf('b_start')),
-      );
+      expect(order.indexOf('tool_done'), lessThan(order.indexOf('b_start')));
     });
 
-    test('an aborted round throws instead of faking a finished stream', () async {
-      var cancelled = false;
-      final runner = SubagentRunner(
-        sendRound: (request) async {
-          cancelled = true;
-          throw const SubagentAborted();
-        },
-        onToolCall: (_) async => 'ok',
-      );
+    test(
+      'an aborted round throws instead of faking a finished stream',
+      () async {
+        var cancelled = false;
+        final runner = SubagentRunner(
+          sendRound: (request) async {
+            cancelled = true;
+            throw const SubagentAborted();
+          },
+          onToolCall: (_) async => 'ok',
+        );
 
-      final outcome = await runner.run(
-        const SubagentSpec(task: 'abort'),
-        isCancelled: () => cancelled,
-      );
+        final outcome = await runner.run(
+          const SubagentSpec(task: 'abort'),
+          isCancelled: () => cancelled,
+        );
 
-      expect(outcome.cancelled, isTrue);
-      expect(outcome.status, 'stopped');
-      expect(outcome.summary, isEmpty);
-    });
+        expect(outcome.cancelled, isTrue);
+        expect(outcome.status, 'stopped');
+        expect(outcome.summary, isEmpty);
+      },
+    );
 
     test('a cancel while queued returns immediately and keeps FIFO', () async {
       final gate = SerialGate();
@@ -261,13 +255,10 @@ void main() {
         order.add('first_end');
         return 'first';
       });
-      final second = gate.run<String>(
-        () async {
-          order.add('second_start');
-          return 'second';
-        },
-        abort: abortSecond.future,
-      );
+      final second = gate.run<String>(() async {
+        order.add('second_start');
+        return 'second';
+      }, abort: abortSecond.future);
       final third = gate.run<String>(() async {
         order.add('third_start');
         return 'third';
@@ -281,7 +272,10 @@ void main() {
       expect(await first, 'first');
       expect(await third, 'third');
       // The third waiter still waited for the first holder.
-      expect(order.indexOf('first_end'), lessThan(order.indexOf('third_start')));
+      expect(
+        order.indexOf('first_end'),
+        lessThan(order.indexOf('third_start')),
+      );
     });
 
     test('a cancelled tool call is refused without executing', () async {
@@ -310,56 +304,56 @@ void main() {
   });
 
   group('P0-4 context guard', () {
-    test('large tool results are trimmed without touching the caller list',
-        () async {
-      final requests = <List<Map<String, dynamic>>>[];
-      var round = 0;
-      final runner = SubagentRunner(
-        sendRound: (request) async {
-          requests.add(request.messages);
-          round++;
-          if (round <= 3) {
+    test(
+      'large tool results are trimmed without touching the caller list',
+      () async {
+        final requests = <List<Map<String, dynamic>>>[];
+        var round = 0;
+        final runner = SubagentRunner(
+          sendRound: (request) async {
+            requests.add(request.messages);
+            round++;
+            if (round <= 3) {
+              return Stream<ChatStreamChunk>.fromIterable([
+                _toolCall('c$round', 'file_read'),
+                _done(),
+              ]);
+            }
             return Stream<ChatStreamChunk>.fromIterable([
-              _toolCall('c$round', 'file_read'),
+              _text('done'),
               _done(),
             ]);
-          }
-          return Stream<ChatStreamChunk>.fromIterable([
-            _text('done'),
-            _done(),
-          ]);
-        },
-        onToolCall: (_) async => 'x' * 30000,
-      );
+          },
+          onToolCall: (_) async => 'x' * 30000,
+        );
 
-      final outcome = await runner.run(
-        const SubagentSpec(
-          task: 'big',
-          maxSteps: 5,
-          contextWindowTokens: 8000,
-          maxOutputTokens: 1024,
-        ),
-      );
+        final outcome = await runner.run(
+          const SubagentSpec(
+            task: 'big',
+            maxSteps: 5,
+            contextWindowTokens: 8000,
+            maxOutputTokens: 1024,
+          ),
+        );
 
-      expect(outcome.contextTrimmed, isTrue);
-      expect(outcome.status, 'finished');
-      final last = requests.last;
-      expect(
-        estimateApiMessagesTokens(last),
-        lessThanOrEqualTo(8000 - (1024 + 2048)),
-      );
-      // Every request got its own copy: the kernel's working list (and the
-      // previous request) is never mutated by the guard.
-      expect(identical(requests[0], requests[1]), isFalse);
-      expect(requests[0][0]['content'], contains('subagent'));
-    });
+        expect(outcome.contextTrimmed, isTrue);
+        expect(outcome.status, 'finished');
+        final last = requests.last;
+        expect(
+          estimateApiMessagesTokens(last),
+          lessThanOrEqualTo(8000 - (1024 + 2048)),
+        );
+        // Every request got its own copy: the kernel's working list (and the
+        // previous request) is never mutated by the guard.
+        expect(identical(requests[0], requests[1]), isFalse);
+        expect(requests[0][0]['content'], contains('subagent'));
+      },
+    );
 
     test('a short conversation is left untouched', () async {
       final runner = SubagentRunner(
-        sendRound: (request) async => Stream<ChatStreamChunk>.fromIterable([
-          _text('ok'),
-          _done(),
-        ]),
+        sendRound: (request) async =>
+            Stream<ChatStreamChunk>.fromIterable([_text('ok'), _done()]),
         onToolCall: (_) async => 'ok',
       );
       final outcome = await runner.run(const SubagentSpec(task: 'short'));
@@ -368,42 +362,44 @@ void main() {
   });
 
   group('P1-2 trace', () {
-    test('records tool name, duration and result size but no arguments',
-        () async {
-      var round = 0;
-      final runner = SubagentRunner(
-        sendRound: (request) async {
-          round++;
-          if (round == 1) {
+    test(
+      'records tool name, duration and result size but no arguments',
+      () async {
+        var round = 0;
+        final runner = SubagentRunner(
+          sendRound: (request) async {
+            round++;
+            if (round == 1) {
+              return Stream<ChatStreamChunk>.fromIterable([
+                _toolCall('c1', 'file_read'),
+                _toolCall('c2', 'file_grep'),
+                _toolCall('c3', 'file_list'),
+                _done(),
+              ]);
+            }
             return Stream<ChatStreamChunk>.fromIterable([
-              _toolCall('c1', 'file_read'),
-              _toolCall('c2', 'file_grep'),
-              _toolCall('c3', 'file_list'),
+              _text('done'),
               _done(),
             ]);
-          }
-          return Stream<ChatStreamChunk>.fromIterable([
-            _text('done'),
-            _done(),
-          ]);
-        },
-        onToolCall: (call) async => call.name == 'file_grep' ? 'y' * 42 : 'x',
-      );
+          },
+          onToolCall: (call) async => call.name == 'file_grep' ? 'y' * 42 : 'x',
+        );
 
-      final outcome = await runner.run(const SubagentSpec(task: 'trace'));
-      expect(outcome.trace, hasLength(3));
-      expect(outcome.trace.map((t) => t.tool).toList(), [
-        'file_read',
-        'file_grep',
-        'file_list',
-      ]);
-      expect(outcome.trace[1].resultChars, 42);
-      final json = outcome.toTraceJson();
-      expect(json['toolCalls'], 3);
-      final items = json['items'] as List;
-      expect((items.first as Map).keys.toSet(), {'t', 'ms', 'chars'});
-      expect(jsonEncode(json), isNot(contains('arguments')));
-    });
+        final outcome = await runner.run(const SubagentSpec(task: 'trace'));
+        expect(outcome.trace, hasLength(3));
+        expect(outcome.trace.map((t) => t.tool).toList(), [
+          'file_read',
+          'file_grep',
+          'file_list',
+        ]);
+        expect(outcome.trace[1].resultChars, 42);
+        final json = outcome.toTraceJson();
+        expect(json['toolCalls'], 3);
+        final items = json['items'] as List;
+        expect((items.first as Map).keys.toSet(), {'t', 'ms', 'chars'});
+        expect(jsonEncode(json), isNot(contains('arguments')));
+      },
+    );
 
     test('caps the trace at 40 rows', () async {
       var round = 0;
@@ -416,10 +412,7 @@ void main() {
               _done(),
             ]);
           }
-          return Stream<ChatStreamChunk>.fromIterable([
-            _text('done'),
-            _done(),
-          ]);
+          return Stream<ChatStreamChunk>.fromIterable([_text('done'), _done()]);
         },
         onToolCall: (_) async => 'ok',
       );
@@ -469,7 +462,8 @@ void main() {
       final content = jsonEncode({
         'type': 'subagent_result',
         'status': 'max_steps',
-        'summary': '<subagent_summary>\nHEAD_${'s' * 24000}_TAIL\n</subagent_summary>',
+        'summary':
+            '<subagent_summary>\nHEAD_${'s' * 24000}_TAIL\n</subagent_summary>',
         'session_id': 'sub_1',
         'untrusted': true,
       });
@@ -514,16 +508,31 @@ void main() {
   group('profiles', () {
     test('built-ins cover the documented ids and read-only sets', () {
       final ids = SubagentProfiles.builtInIds;
-      expect(ids.containsAll(['general', 'explore', 'reviewer', 'researcher', 'coder']), isTrue);
+      expect(
+        ids.containsAll([
+          'general',
+          'explore',
+          'reviewer',
+          'researcher',
+          'coder',
+        ]),
+        isTrue,
+      );
 
-      final explore = SubagentProfiles.resolve('explore', SubagentProfiles.builtIns)!;
+      final explore = SubagentProfiles.resolve(
+        'explore',
+        SubagentProfiles.builtIns,
+      )!;
       expect(explore.readOnly, isTrue);
       expect(explore.permits('file_read'), isTrue);
       expect(explore.permits('file_write'), isFalse);
       expect(explore.permits('shell_run'), isFalse);
       expect(explore.permits('mcp_tool'), isFalse);
 
-      final general = SubagentProfiles.resolve('general', SubagentProfiles.builtIns)!;
+      final general = SubagentProfiles.resolve(
+        'general',
+        SubagentProfiles.builtIns,
+      )!;
       expect(general.permits('file_write'), isTrue);
       expect(general.permits('shell_run'), isTrue);
     });
@@ -542,11 +551,15 @@ void main() {
             'function': {'name': name},
           },
       ];
-      final explore = SubagentProfiles.resolve('explore', SubagentProfiles.builtIns)!;
+      final explore = SubagentProfiles.resolve(
+        'explore',
+        SubagentProfiles.builtIns,
+      )!;
       expect(
-        subagentChildTools(parent, profile: explore)
-            .map((d) => (d['function'] as Map)['name'])
-            .toList(),
+        subagentChildTools(
+          parent,
+          profile: explore,
+        ).map((d) => (d['function'] as Map)['name']).toList(),
         ['file_read'],
       );
       expect(subagentChildTools(parent), hasLength(4));
@@ -612,55 +625,57 @@ void main() {
   });
 
   group('v1.31 tool arguments fail loud', () {
-    test('a marked call is not executed and the model receives a tool_error',
-        () async {
-      var handlerCalls = 0;
-      var round = 0;
-      List<Map<String, dynamic>>? secondRound;
-      final runner = SubagentRunner(
-        sendRound: (request) async {
-          round++;
-          if (round == 1) {
+    test(
+      'a marked call is not executed and the model receives a tool_error',
+      () async {
+        var handlerCalls = 0;
+        var round = 0;
+        List<Map<String, dynamic>>? secondRound;
+        final runner = SubagentRunner(
+          sendRound: (request) async {
+            round++;
+            if (round == 1) {
+              return Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
+                ChatStreamChunk(
+                  content: '',
+                  isDone: false,
+                  totalTokens: 0,
+                  toolCalls: <ToolCallInfo>[
+                    ToolCallInfo(
+                      id: 'bad',
+                      name: 'chrome_devtools__evaluate_script',
+                      arguments: const <String, dynamic>{},
+                      argumentsError: 'not valid JSON (12 chars)',
+                    ),
+                  ],
+                ),
+              ]);
+            }
+            secondRound = request.messages;
             return Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
-              ChatStreamChunk(
-                content: '',
-                isDone: false,
-                totalTokens: 0,
-                toolCalls: <ToolCallInfo>[
-                  ToolCallInfo(
-                    id: 'bad',
-                    name: 'chrome_devtools__evaluate_script',
-                    arguments: const <String, dynamic>{},
-                    argumentsError: 'not valid JSON (12 chars)',
-                  ),
-                ],
-              ),
+              _text('RECOVERED'),
+              _done(),
             ]);
-          }
-          secondRound = request.messages;
-          return Stream<ChatStreamChunk>.fromIterable(<ChatStreamChunk>[
-            _text('RECOVERED'),
-            _done(),
-          ]);
-        },
-        onToolCall: (_) async {
-          handlerCalls++;
-          return 'BODY';
-        },
-      );
+          },
+          onToolCall: (_) async {
+            handlerCalls++;
+            return 'BODY';
+          },
+        );
 
-      final outcome = await runner.run(
-        const SubagentSpec(task: 'verify', maxSteps: 3),
-      );
+        final outcome = await runner.run(
+          const SubagentSpec(task: 'verify', maxSteps: 3),
+        );
 
-      expect(handlerCalls, 0);
-      expect(outcome.summary, 'RECOVERED');
-      final toolMessage = secondRound!.lastWhere((m) => m['role'] == 'tool');
-      // The kernel may append a step-budget reminder to the tool message, so
-      // assert on the serialized content instead of parsing the whole string.
-      final toolContent = toolMessage['content'].toString();
-      expect(toolContent, contains('invalid_tool_arguments'));
-      expect(toolContent, contains('chrome_devtools__evaluate_script'));
-    });
+        expect(handlerCalls, 0);
+        expect(outcome.summary, 'RECOVERED');
+        final toolMessage = secondRound!.lastWhere((m) => m['role'] == 'tool');
+        // The kernel may append a step-budget reminder to the tool message, so
+        // assert on the serialized content instead of parsing the whole string.
+        final toolContent = toolMessage['content'].toString();
+        expect(toolContent, contains('invalid_tool_arguments'));
+        expect(toolContent, contains('chrome_devtools__evaluate_script'));
+      },
+    );
   });
 }

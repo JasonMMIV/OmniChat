@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+
 import 'breakpoints.dart';
 
 class ResponsiveBuilder extends StatelessWidget {
@@ -11,4 +12,3 @@ class ResponsiveBuilder extends StatelessWidget {
     return builder(context, type);
   }
 }
-

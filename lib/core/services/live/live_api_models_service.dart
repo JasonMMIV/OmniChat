@@ -79,10 +79,14 @@ class LiveApiModelsService {
     if (uri == null ||
         uri.host.isEmpty ||
         (uri.scheme != 'https' && uri.scheme != 'wss')) {
-      return Uri.parse('https://generativelanguage.googleapis.com/v1beta/models');
+      return Uri.parse(
+        'https://generativelanguage.googleapis.com/v1beta/models',
+      );
     }
     if (uri.host == 'generativelanguage.googleapis.com') {
-      return Uri.parse('https://generativelanguage.googleapis.com/v1beta/models');
+      return Uri.parse(
+        'https://generativelanguage.googleapis.com/v1beta/models',
+      );
     }
     // 剝離 Gemini WebSocket 服務路徑（/ws/...BidiGenerateContent），
     // 保留 gateway 的 path prefix（若存在）。
@@ -127,11 +131,13 @@ class LiveApiModelsService {
       var nextPageToken = '';
       var page = 0;
       do {
-        final uri = modelsUri(baseUrl).replace(queryParameters: {
-          'key': key,
-          if (nextPageToken.isNotEmpty) 'pageToken': nextPageToken,
-          'pageSize': '100',
-        });
+        final uri = modelsUri(baseUrl).replace(
+          queryParameters: {
+            'key': key,
+            if (nextPageToken.isNotEmpty) 'pageToken': nextPageToken,
+            'pageSize': '100',
+          },
+        );
         final resp = await c
             .get(uri, headers: const {'accept': 'application/json'})
             .timeout(_timeout);
@@ -141,7 +147,8 @@ class LiveApiModelsService {
             models: <String>[],
             error: LiveApiModelsError.http,
             // 顯示用 URI 不含 key query，避免 API Key 進入錯誤訊息／log。
-            detail: 'HTTP ${resp.statusCode}'
+            detail:
+                'HTTP ${resp.statusCode}'
                 '${serverMsg.isNotEmpty ? ' — $serverMsg' : ''}'
                 ' (${_uriWithoutKey(uri)})',
           );
@@ -159,8 +166,10 @@ class LiveApiModelsService {
           detail: '伺服器回傳 200 但未解析到任何 Live 模型',
         );
       }
-      _cache[_cacheKey(apiKey: key, baseUrl: baseUrl)] =
-          _CacheEntry(models, DateTime.now());
+      _cache[_cacheKey(apiKey: key, baseUrl: baseUrl)] = _CacheEntry(
+        models,
+        DateTime.now(),
+      );
       return LiveApiModelsResult(models: models);
     } catch (e) {
       return LiveApiModelsResult(
@@ -230,7 +239,8 @@ class LiveApiModelsService {
         if (supportsLive ||
             supportsBidi ||
             (looksLive &&
-                (methodsList.isEmpty || methodsList.contains('generateContent')))) {
+                (methodsList.isEmpty ||
+                    methodsList.contains('generateContent')))) {
           names.add(name);
         }
       }

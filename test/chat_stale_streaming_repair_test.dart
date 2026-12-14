@@ -47,35 +47,39 @@ void main() {
     );
   }
 
-  test('clears only stale isStreaming flags and preserves every field',
-      () async {
-    await box.putAll(<String, ChatMessage>{
-      'stale': message('stale', streaming: true),
-      'done': message('done', streaming: false),
-      'stale2': message('stale2', streaming: true),
-    });
+  test(
+    'clears only stale isStreaming flags and preserves every field',
+    () async {
+      await box.putAll(<String, ChatMessage>{
+        'stale': message('stale', streaming: true),
+        'done': message('done', streaming: false),
+        'stale2': message('stale2', streaming: true),
+      });
 
-    final repaired = await ChatService.repairStaleStreamingMessages(box);
+      final repaired = await ChatService.repairStaleStreamingMessages(box);
 
-    expect(repaired, 2);
-    expect(box.get('stale')!.isStreaming, isFalse);
-    expect(box.get('stale2')!.isStreaming, isFalse);
-    expect(box.get('done')!.isStreaming, isFalse);
-    // The sweep must only flip the flag — no content/reasoning loss.
-    final stale = box.get('stale')!;
-    expect(stale.content, 'partial answer');
-    expect(stale.reasoningText, 'thinking');
-    expect(stale.promptTokens, 123);
-    expect(stale.processStartedAt, DateTime.utc(2026, 10, 30, 12));
-  });
+      expect(repaired, 2);
+      expect(box.get('stale')!.isStreaming, isFalse);
+      expect(box.get('stale2')!.isStreaming, isFalse);
+      expect(box.get('done')!.isStreaming, isFalse);
+      // The sweep must only flip the flag — no content/reasoning loss.
+      final stale = box.get('stale')!;
+      expect(stale.content, 'partial answer');
+      expect(stale.reasoningText, 'thinking');
+      expect(stale.promptTokens, 123);
+      expect(stale.processStartedAt, DateTime.utc(2026, 10, 30, 12));
+    },
+  );
 
-  test('returns zero and writes nothing when every message is settled',
-      () async {
-    await box.put('done', message('done', streaming: false));
+  test(
+    'returns zero and writes nothing when every message is settled',
+    () async {
+      await box.put('done', message('done', streaming: false));
 
-    final repaired = await ChatService.repairStaleStreamingMessages(box);
+      final repaired = await ChatService.repairStaleStreamingMessages(box);
 
-    expect(repaired, 0);
-    expect(box.get('done')!.isStreaming, isFalse);
-  });
+      expect(repaired, 0);
+      expect(box.get('done')!.isStreaming, isFalse);
+    },
+  );
 }

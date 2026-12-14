@@ -90,42 +90,45 @@ void main() {
     await fix.stop();
   });
 
-  test('image-only content array gains a text block (DeepSeek 400 fix)', () async {
-    // Shape produced by the multimodal parts builder when a message contains
-    // images but its text part is empty: an image_url-only array.
-    await ChatApiService.sendMessageStream(
-      config: _deepseekConfig(fix.baseUrl),
-      modelId: 'deepseek-v4.1-flash',
-      messages: const [
-        {'role': 'user', 'content': 'describe the image'},
-        {
-          'role': 'user',
-          'content': [
-            {
-              'type': 'image_url',
-              'image_url': {'url': 'data:image/png;base64,aGVsbG8='},
-            },
-          ],
-        },
-      ],
-      requestId: 'ds-image-only',
-    ).toList();
+  test(
+    'image-only content array gains a text block (DeepSeek 400 fix)',
+    () async {
+      // Shape produced by the multimodal parts builder when a message contains
+      // images but its text part is empty: an image_url-only array.
+      await ChatApiService.sendMessageStream(
+        config: _deepseekConfig(fix.baseUrl),
+        modelId: 'deepseek-v4.1-flash',
+        messages: const [
+          {'role': 'user', 'content': 'describe the image'},
+          {
+            'role': 'user',
+            'content': [
+              {
+                'type': 'image_url',
+                'image_url': {'url': 'data:image/png;base64,aGVsbG8='},
+              },
+            ],
+          },
+        ],
+        requestId: 'ds-image-only',
+      ).toList();
 
-    expect(fix.bodies, hasLength(1));
-    final msgs = fix.bodies.single['messages'] as List;
-    final content = (msgs.last as Map)['content'] as List;
-    expect(content, isNotEmpty);
-    expect(
-      content.every((b) => b is Map && (b['type'] ?? '') == 'text'),
-      isFalse,
-      reason: 'the image block must survive normalization',
-    );
-    expect(
-      content.any((b) => b is Map && (b['type'] ?? '') == 'text'),
-      isTrue,
-      reason: 'a text block must exist so strict validators accept the array',
-    );
-  });
+      expect(fix.bodies, hasLength(1));
+      final msgs = fix.bodies.single['messages'] as List;
+      final content = (msgs.last as Map)['content'] as List;
+      expect(content, isNotEmpty);
+      expect(
+        content.every((b) => b is Map && (b['type'] ?? '') == 'text'),
+        isFalse,
+        reason: 'the image block must survive normalization',
+      );
+      expect(
+        content.any((b) => b is Map && (b['type'] ?? '') == 'text'),
+        isTrue,
+        reason: 'a text block must exist so strict validators accept the array',
+      );
+    },
+  );
 
   test('assistant and tool messages always carry string content', () async {
     await ChatApiService.sendMessageStream(
@@ -184,7 +187,10 @@ void main() {
         {
           'role': 'user',
           'content': [
-            {'type': 'future_block', 'future_block': {'x': 1}},
+            {
+              'type': 'future_block',
+              'future_block': {'x': 1},
+            },
             {'type': 'text', 'text': 'hello'},
           ],
         },
@@ -272,7 +278,9 @@ void main() {
     expect(
       content.any(
         (b) =>
-            b is Map && b['type'] == 'text' && b['text'] == 'legacy dialect text',
+            b is Map &&
+            b['type'] == 'text' &&
+            b['text'] == 'legacy dialect text',
       ),
       isTrue,
       reason: 'input_text must become a canonical text block',
@@ -306,7 +314,10 @@ void main() {
           },
           {
             'type': 'file',
-            'file': {'filename': 'a.pdf', 'file_data': 'data:application/pdf;base64,AA=='},
+            'file': {
+              'filename': 'a.pdf',
+              'file_data': 'data:application/pdf;base64,AA==',
+            },
           },
           {'type': 'mystery_block', 'x': 1},
         ],

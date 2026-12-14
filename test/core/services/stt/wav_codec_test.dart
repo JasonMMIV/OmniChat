@@ -59,10 +59,7 @@ void main() {
   test('parseWav rejects unaligned data lengths', () {
     final pcm = Uint8List(65); // 不是 2-byte 對齊
     final wav = pcm16MonoToWav(pcm, sampleRate: 16000);
-    expect(
-      () => parseWav(wav),
-      throwsA(isA<WavFormatException>()),
-    );
+    expect(() => parseWav(wav), throwsA(isA<WavFormatException>()));
   });
 
   test('encodeWav rewrites the header without touching audio bytes', () {

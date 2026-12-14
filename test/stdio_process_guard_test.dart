@@ -17,8 +17,7 @@ void main() {
       ? <String, String>{
           'SystemRoot': Platform.environment['SystemRoot'] ?? r'C:\Windows',
           'ComSpec':
-              Platform.environment['ComSpec'] ??
-              r'C:\Windows\System32\cmd.exe',
+              Platform.environment['ComSpec'] ?? r'C:\Windows\System32\cmd.exe',
           'PATH': Platform.environment['PATH'] ?? r'C:\Windows\System32',
         }
       : <String, String>{'PATH': '/usr/bin:/bin'};
@@ -28,14 +27,12 @@ void main() {
       void onStarted(Process process) {}
       FutureOr<void> onTerminate(int pid) {}
 
-      final config =
-          mcp.TransportConfig.stdio(
-                command: 'npx',
-                includeParentEnvironment: false,
-                onProcessStarted: onStarted,
-                onProcessTerminate: onTerminate,
-              )
-              as mcp.StdioTransportConfig;
+      final config = mcp.TransportConfig.stdio(
+        command: 'npx',
+        includeParentEnvironment: false,
+        onProcessStarted: onStarted,
+        onProcessTerminate: onTerminate,
+      ) as mcp.StdioTransportConfig;
 
       expect(config.includeParentEnvironment, isFalse);
       expect(config.onProcessStarted, same(onStarted));
@@ -133,10 +130,7 @@ void main() {
 
     test('keeps the last 8 KB of stderr', () async {
       final child = isWindows
-          ? <String>[
-              '/c',
-              'for /L %i in (1,1,1000) do @echo 1234567890 1>&2',
-            ]
+          ? <String>['/c', 'for /L %i in (1,1,1000) do @echo 1234567890 1>&2']
           : <String>[
               '-c',
               r'i=0; while [ $i -lt 1000 ]; do echo 1234567890 1>&2; i=$((i+1)); done',
@@ -165,20 +159,23 @@ void main() {
     setUp(guard.resetForTesting);
     tearDown(guard.resetForTesting);
 
-    test('tracks an attached process and forgets it after termination', () async {
-      final process = await Process.start(
-        shell,
-        echoArgs('bye'),
-        environment: minimalEnv(),
-        includeParentEnvironment: false,
-      );
-      guard.attach(process);
-      expect(guard.trackedCount, 1);
+    test(
+      'tracks an attached process and forgets it after termination',
+      () async {
+        final process = await Process.start(
+          shell,
+          echoArgs('bye'),
+          environment: minimalEnv(),
+          includeParentEnvironment: false,
+        );
+        guard.attach(process);
+        expect(guard.trackedCount, 1);
 
-      await process.exitCode.timeout(const Duration(seconds: 10));
-      await guard.terminateTree(process.pid);
-      expect(guard.trackedCount, 0);
-    });
+        await process.exitCode.timeout(const Duration(seconds: 10));
+        await guard.terminateTree(process.pid);
+        expect(guard.trackedCount, 0);
+      },
+    );
 
     test('terminating an unknown pid is safe', () async {
       await guard.terminateTree(999999);

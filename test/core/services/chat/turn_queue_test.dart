@@ -100,20 +100,23 @@ void main() {
       expect(store.queueFor('c1').map((m) => m.input.text), ['a', 'b']);
     });
 
-    test('prependAll keeps leftover order ahead of the queue (block-prepend)', () {
-      final store = TurnQueueStore();
-      final a = msg(store, 'c1', 'a');
-      store.enqueue(a);
-      final l1 = msg(store, 'c1', 'leftover-1');
-      final l2 = msg(store, 'c1', 'leftover-2');
+    test(
+      'prependAll keeps leftover order ahead of the queue (block-prepend)',
+      () {
+        final store = TurnQueueStore();
+        final a = msg(store, 'c1', 'a');
+        store.enqueue(a);
+        final l1 = msg(store, 'c1', 'leftover-1');
+        final l2 = msg(store, 'c1', 'leftover-2');
 
-      store.prependAll('c1', [l1, l2]);
-      expect(store.queueFor('c1').map((m) => m.input.text), [
-        'leftover-1',
-        'leftover-2',
-        'a',
-      ]);
-    });
+        store.prependAll('c1', [l1, l2]);
+        expect(store.queueFor('c1').map((m) => m.input.text), [
+          'leftover-1',
+          'leftover-2',
+          'a',
+        ]);
+      },
+    );
   });
 
   group('pause / resume', () {

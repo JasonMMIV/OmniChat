@@ -48,10 +48,10 @@ class UnifiedDiffHunk {
 
   String get header => '@@ -$oldStart,$oldCount +$newStart,$newCount @@';
 
-  String render() =>
-      [header, for (final line in lines) '${line.prefix}${line.text}'].join(
-        '\n',
-      );
+  String render() => [
+    header,
+    for (final line in lines) '${line.prefix}${line.text}',
+  ].join('\n');
 }
 
 class UnifiedDiff {
@@ -314,9 +314,7 @@ UnifiedDiff computeUnifiedDiff(
 
   return UnifiedDiff(
     path: path,
-    hunks: List<UnifiedDiffHunk>.unmodifiable(
-      hunks.take(visibleHunkCount),
-    ),
+    hunks: List<UnifiedDiffHunk>.unmodifiable(hunks.take(visibleHunkCount)),
     addedLines: added,
     removedLines: removed,
     truncated: truncated,

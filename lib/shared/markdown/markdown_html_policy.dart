@@ -4,7 +4,12 @@
 /// `<a href="com.psyche.omnichat://oauth-callback?...">` must not be able to
 /// trigger an in-app OAuth callback. `javascript:`, `data:` and `file:` are
 /// also rejected.
-const Set<String> kAllowedHtmlLinkSchemes = <String>{'http', 'https', 'mailto', 'tel'};
+const Set<String> kAllowedHtmlLinkSchemes = <String>{
+  'http',
+  'https',
+  'mailto',
+  'tel',
+};
 
 bool isSafeHtmlLink(String url) {
   final trimmed = url.trim();

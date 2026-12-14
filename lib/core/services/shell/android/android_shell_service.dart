@@ -134,9 +134,7 @@ class AndroidShellService {
       return _error(
         'cancelled',
         'The command was cancelled before it started.',
-        extra: <String, dynamic>{
-          'command': (args['command'] ?? '').toString(),
-        },
+        extra: <String, dynamic>{'command': (args['command'] ?? '').toString()},
       );
     }
     try {

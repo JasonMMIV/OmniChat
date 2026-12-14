@@ -10,17 +10,17 @@ Map<String, dynamic> _server({
   required List<Map<String, dynamic>> tools,
   String? name,
 }) => {
-      'id': id,
-      'enabled': true,
-      'name': name ?? (id == 'image_search' ? 'Image_Search' : 'Third_Party'),
-      'transport': 'inmemory',
-      'tools': tools,
-    };
+  'id': id,
+  'enabled': true,
+  'name': name ?? (id == 'image_search' ? 'Image_Search' : 'Third_Party'),
+  'transport': 'inmemory',
+  'tools': tools,
+};
 
 Map<String, dynamic> _tool(String name, {bool enabled = true}) => {
-      'enabled': enabled,
-      'name': name,
-    };
+  'enabled': enabled,
+  'name': name,
+};
 
 Future<String?> _storedRaw() async {
   final prefs = await SharedPreferences.getInstance();
@@ -31,8 +31,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('migrateBuiltinImageSearchToolName', () {
-    test('renames the built-in tool and preserves a disabled toggle',
-        () async {
+    test('renames the built-in tool and preserves a disabled toggle', () async {
       final raw = jsonEncode(<Map<String, dynamic>>[
         _server(
           id: 'image_search',
@@ -52,30 +51,29 @@ void main() {
       expect((tools.first as Map)['enabled'], isFalse);
     });
 
-    test('is idempotent and does not rewrite an already migrated list',
-        () async {
-      final raw = jsonEncode(<Map<String, dynamic>>[
-        _server(
-          id: 'image_search',
-          name: 'Illustrate',
-          tools: [_tool('illustrate', enabled: false)],
-        ),
-      ]);
-      SharedPreferences.setMockInitialValues({'mcp_servers_v1': raw});
+    test(
+      'is idempotent and does not rewrite an already migrated list',
+      () async {
+        final raw = jsonEncode(<Map<String, dynamic>>[
+          _server(
+            id: 'image_search',
+            name: 'Illustrate',
+            tools: [_tool('illustrate', enabled: false)],
+          ),
+        ]);
+        SharedPreferences.setMockInitialValues({'mcp_servers_v1': raw});
 
-      await McpProvider.migrateBuiltinImageSearchToolName();
+        await McpProvider.migrateBuiltinImageSearchToolName();
 
-      expect(await _storedRaw(), raw);
-    });
+        expect(await _storedRaw(), raw);
+      },
+    );
 
     test('skips when both legacy and new names are present', () async {
       final raw = jsonEncode(<Map<String, dynamic>>[
         _server(
           id: 'image_search',
-          tools: [
-            _tool('image_search', enabled: false),
-            _tool('illustrate'),
-          ],
+          tools: [_tool('image_search', enabled: false), _tool('illustrate')],
         ),
       ]);
       SharedPreferences.setMockInitialValues({'mcp_servers_v1': raw});
@@ -113,26 +111,28 @@ void main() {
       expect((tools.first as Map)['enabled'], isFalse);
     });
 
-    test('renames a legacy entry identified only by its display name',
-        () async {
-      final raw = jsonEncode(<Map<String, dynamic>>[
-        _server(
-          id: 'legacy_imported_id',
-          name: 'Image_Search',
-          tools: [_tool('image_search', enabled: false)],
-        ),
-      ]);
-      SharedPreferences.setMockInitialValues({'mcp_servers_v1': raw});
+    test(
+      'renames a legacy entry identified only by its display name',
+      () async {
+        final raw = jsonEncode(<Map<String, dynamic>>[
+          _server(
+            id: 'legacy_imported_id',
+            name: 'Image_Search',
+            tools: [_tool('image_search', enabled: false)],
+          ),
+        ]);
+        SharedPreferences.setMockInitialValues({'mcp_servers_v1': raw});
 
-      await McpProvider.migrateBuiltinImageSearchToolName();
+        await McpProvider.migrateBuiltinImageSearchToolName();
 
-      final stored = jsonDecode((await _storedRaw())!) as List;
-      final server = stored.first as Map;
-      expect(server['name'], 'Illustrate');
-      final tools = server['tools'] as List;
-      expect((tools.first as Map)['name'], 'illustrate');
-      expect((tools.first as Map)['enabled'], isFalse);
-    });
+        final stored = jsonDecode((await _storedRaw())!) as List;
+        final server = stored.first as Map;
+        expect(server['name'], 'Illustrate');
+        final tools = server['tools'] as List;
+        expect((tools.first as Map)['name'], 'illustrate');
+        expect((tools.first as Map)['enabled'], isFalse);
+      },
+    );
 
     test('never touches a third-party server exposing image_search', () async {
       final raw = jsonEncode(<Map<String, dynamic>>[

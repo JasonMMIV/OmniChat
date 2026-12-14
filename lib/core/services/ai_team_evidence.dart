@@ -30,7 +30,8 @@ const int aiTeamDefaultTotalEvidenceBudgetChars =
 
 /// Default per-call character cap when rendering a tool result into
 /// `<tool_evidence>`.
-const int aiTeamDefaultPerCallResultChars = toolEvidenceDefaultPerCallResultChars;
+const int aiTeamDefaultPerCallResultChars =
+    toolEvidenceDefaultPerCallResultChars;
 
 /// Minimum result snippet size before water-filling degrades a call to an
 /// omitted-index entry.
@@ -88,13 +89,13 @@ class AiTeamStepOutput {
   final TokenUsage usage;
 
   Map<String, dynamic> toPersistedProposalJson() => <String, dynamic>{
-        'providerKey': providerKey,
-        'modelId': modelId,
-        'content': content,
-        'reasoning': reasoning,
-        'toolCalls': uiToolCalls,
-        'label': label,
-      };
+    'providerKey': providerKey,
+    'modelId': modelId,
+    'content': content,
+    'reasoning': reasoning,
+    'toolCalls': uiToolCalls,
+    'label': label,
+  };
 }
 
 /// Token total for one AI Team step. Providers may fill `totalTokens` or only
@@ -306,7 +307,11 @@ class AiTeamStepAccumulator {
       // 2. Otherwise update the latest entry with this id in the current round
       // (supports progressive server-tool emissions such as Gemini citations).
       if (targetIdx == -1) {
-        for (var i = _entries.length - 1; i >= _currentRoundToolStartIndex; i--) {
+        for (
+          var i = _entries.length - 1;
+          i >= _currentRoundToolStartIndex;
+          i--
+        ) {
           if (_entries[i].id == id) {
             targetIdx = i;
             break;
@@ -327,10 +332,10 @@ class AiTeamStepAccumulator {
       }
       _entries.add(
         _MutableToolEntry(
-          id: id,
-          name: name,
-          arguments: Map<String, dynamic>.from(arguments),
-        )
+            id: id,
+            name: name,
+            arguments: Map<String, dynamic>.from(arguments),
+          )
           ..uiResult = uiResult
           ..fullResult = fullResult,
       );
@@ -368,10 +373,10 @@ class AiTeamStepAccumulator {
 
     _entries.add(
       _MutableToolEntry(
-        id: id,
-        name: name,
-        arguments: Map<String, dynamic>.from(arguments),
-      )
+          id: id,
+          name: name,
+          arguments: Map<String, dynamic>.from(arguments),
+        )
         ..uiResult = uiResult
         ..fullResult = fullResult,
     );
@@ -423,8 +428,7 @@ class AiTeamStepAccumulator {
     required String label,
   }) {
     final current = _currentRoundContent.toString();
-    final content =
-        current.trim().isNotEmpty ? current : _lastNonEmptyPreamble;
+    final content = current.trim().isNotEmpty ? current : _lastNonEmptyPreamble;
 
     final uiToolCalls = <Map<String, dynamic>>[
       for (final e in _entries)
@@ -483,10 +487,9 @@ List<String> buildStepEvidenceBlocks({
   totalBudgetChars: totalBudgetChars,
   perCallResultCap: perCallResultCap,
   excludedTools: aiTeamExcludedEvidenceTools,
-  resultTransform: (toolName, rawResult) =>
-      toolName == spawnSubagentToolName
-          ? replaceSubagentImageMarkers(rawResult)
-          : rawResult,
+  resultTransform: (toolName, rawResult) => toolName == spawnSubagentToolName
+      ? replaceSubagentImageMarkers(rawResult)
+      : rawResult,
 );
 
 /// Pure-Dart message assembler for AI Team proposers, chain critics, and
@@ -507,8 +510,7 @@ class AiTeamMessageBuilder {
     if (cloned.isNotEmpty && cloned[0]['role'] == 'system') {
       final existingSystem = cloned[0]['content'] as String? ?? '';
       cloned[0] = Map<String, dynamic>.from(cloned[0]);
-      cloned[0]['content'] =
-          '$existingSystem\n\n=====\n$proposalSystemPrompt';
+      cloned[0]['content'] = '$existingSystem\n\n=====\n$proposalSystemPrompt';
     } else {
       cloned.insert(0, {'role': 'system', 'content': proposalSystemPrompt});
     }
@@ -549,13 +551,15 @@ class AiTeamMessageBuilder {
 
     var evidenceBlocks = List<String>.filled(validEntries.length, '');
     if (shareToolResults && validEntries.isNotEmpty) {
-      final baseTokens = estimateMessagesTokensIgnoringBase64(cloned) +
+      final baseTokens =
+          estimateMessagesTokensIgnoringBase64(cloned) +
           estimateTextTokens(aggregatorUserPrompt) +
           validEntries.fold<int>(
             0,
             (sum, e) => sum + estimateTextTokens(e.$2.content),
           );
-      final budget = totalEvidenceBudgetChars ??
+      final budget =
+          totalEvidenceBudgetChars ??
           resolveAiTeamEvidenceTotalBudgetChars(
             targetContextWindowTokens: targetContextWindowTokens,
             existingMessagesTokens: baseTokens,
@@ -585,8 +589,7 @@ class AiTeamMessageBuilder {
     for (var k = 0; k < validEntries.length; k++) {
       final (origIdx, step) = validEntries[k];
       final block = evidenceBlocks[k];
-      final body =
-          block.isEmpty ? step.content : '${step.content}\n\n$block';
+      final body = block.isEmpty ? step.content : '${step.content}\n\n$block';
       proposalMessages.add({
         'role': 'assistant',
         'content':
@@ -630,7 +633,8 @@ class AiTeamMessageBuilder {
 
     var evidenceBlocks = List<String>.filled(validEntries.length, '');
     if (shareToolResults && validEntries.isNotEmpty) {
-      final baseTokens = estimateMessagesTokensIgnoringBase64(cloned) +
+      final baseTokens =
+          estimateMessagesTokensIgnoringBase64(cloned) +
           validEntries.fold<int>(
             0,
             (sum, e) =>
@@ -638,7 +642,8 @@ class AiTeamMessageBuilder {
                 estimateTextTokens(e.$2.content) +
                 estimateTextTokens(criticPrompt),
           );
-      final budget = totalEvidenceBudgetChars ??
+      final budget =
+          totalEvidenceBudgetChars ??
           resolveAiTeamEvidenceTotalBudgetChars(
             targetContextWindowTokens: targetContextWindowTokens,
             existingMessagesTokens: baseTokens,
@@ -659,8 +664,7 @@ class AiTeamMessageBuilder {
     for (var k = 0; k < validEntries.length; k++) {
       final (_, step) = validEntries[k];
       final block = evidenceBlocks[k];
-      final body =
-          block.isEmpty ? step.content : '${step.content}\n\n$block';
+      final body = block.isEmpty ? step.content : '${step.content}\n\n$block';
       cloned.add({'role': 'assistant', 'content': body});
       cloned.add({'role': 'user', 'content': criticPrompt});
     }
@@ -691,7 +695,8 @@ class AiTeamMessageBuilder {
 
     var evidenceBlocks = List<String>.filled(validEntries.length, '');
     if (shareToolResults && validEntries.isNotEmpty) {
-      final baseTokens = estimateMessagesTokensIgnoringBase64(cloned) +
+      final baseTokens =
+          estimateMessagesTokensIgnoringBase64(cloned) +
           estimateTextTokens(aggregatorPrompt) +
           validEntries.fold<int>(
             0,
@@ -699,7 +704,8 @@ class AiTeamMessageBuilder {
           ) +
           math.max(0, validEntries.length - 1) *
               estimateTextTokens(criticPrompt);
-      final budget = totalEvidenceBudgetChars ??
+      final budget =
+          totalEvidenceBudgetChars ??
           resolveAiTeamEvidenceTotalBudgetChars(
             targetContextWindowTokens: targetContextWindowTokens,
             existingMessagesTokens: baseTokens,
@@ -720,8 +726,7 @@ class AiTeamMessageBuilder {
     for (var k = 0; k < validEntries.length; k++) {
       final (_, step) = validEntries[k];
       final block = evidenceBlocks[k];
-      final body =
-          block.isEmpty ? step.content : '${step.content}\n\n$block';
+      final body = block.isEmpty ? step.content : '${step.content}\n\n$block';
       cloned.add({'role': 'assistant', 'content': body});
       if (k < validEntries.length - 1) {
         cloned.add({'role': 'user', 'content': criticPrompt});

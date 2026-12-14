@@ -12,65 +12,73 @@ import 'package:OmniChat/features/home/services/context_usage_service.dart';
 import 'package:OmniChat/features/home/widgets/context_usage_ring.dart';
 
 Future<void> pumpAnchor(WidgetTester tester, GlobalKey anchorKey) async {
-  await tester.pumpWidget(MaterialApp(
-    home: Scaffold(
-      body: Center(
-        child: SizedBox(key: anchorKey, width: 32, height: 32),
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: Center(child: SizedBox(key: anchorKey, width: 32, height: 32)),
       ),
     ),
-  ));
+  );
 }
 
 void main() {
   testWidgets(
-      'anchored menu renders the header above the items and honors minMenuWidth',
-      (tester) async {
+    'anchored menu renders the header above the items and honors minMenuWidth',
+    (tester) async {
+      final anchorKey = GlobalKey();
+      await pumpAnchor(tester, anchorKey);
+      final scaffoldContext = tester.element(find.byType(Scaffold));
+
+      unawaited(
+        showDesktopAnchoredMenu(
+          scaffoldContext,
+          anchorKey: anchorKey,
+          header: const Text('HEADER'),
+          headerHeight: 40,
+          minMenuWidth: 240,
+          items: const [
+            DesktopContextMenuItem(icon: Icons.copy, label: 'Item A'),
+            DesktopContextMenuItem(label: 'Item B'),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('HEADER'), findsOneWidget);
+      expect(find.text('Item A'), findsOneWidget);
+      expect(find.text('Item B'), findsOneWidget);
+      final constrained = tester.widgetList<ConstrainedBox>(
+        find.byType(ConstrainedBox),
+      );
+      expect(
+        constrained.any(
+          (b) => b.constraints.minWidth == 240 && b.constraints.maxWidth == 240,
+        ),
+        isTrue,
+      );
+
+      Navigator.of(scaffoldContext).pop();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('anchored menu without a header keeps the item-only layout', (
+    tester,
+  ) async {
     final anchorKey = GlobalKey();
     await pumpAnchor(tester, anchorKey);
     final scaffoldContext = tester.element(find.byType(Scaffold));
 
-    unawaited(showDesktopAnchoredMenu(
-      scaffoldContext,
-      anchorKey: anchorKey,
-      header: const Text('HEADER'),
-      headerHeight: 40,
-      minMenuWidth: 240,
-      items: const [
-        DesktopContextMenuItem(icon: Icons.copy, label: 'Item A'),
-        DesktopContextMenuItem(label: 'Item B'),
-      ],
-    ));
-    await tester.pumpAndSettle();
-
-    expect(find.text('HEADER'), findsOneWidget);
-    expect(find.text('Item A'), findsOneWidget);
-    expect(find.text('Item B'), findsOneWidget);
-    final constrained =
-        tester.widgetList<ConstrainedBox>(find.byType(ConstrainedBox));
-    expect(
-      constrained.any((b) =>
-          b.constraints.minWidth == 240 && b.constraints.maxWidth == 240),
-      isTrue,
+    unawaited(
+      showDesktopAnchoredMenu(
+        scaffoldContext,
+        anchorKey: anchorKey,
+        items: const [
+          DesktopContextMenuItem(icon: Icons.copy, label: 'Item A'),
+          DesktopContextMenuItem(label: 'Item B'),
+        ],
+      ),
     );
-
-    Navigator.of(scaffoldContext).pop();
-    await tester.pumpAndSettle();
-  });
-
-  testWidgets('anchored menu without a header keeps the item-only layout',
-      (tester) async {
-    final anchorKey = GlobalKey();
-    await pumpAnchor(tester, anchorKey);
-    final scaffoldContext = tester.element(find.byType(Scaffold));
-
-    unawaited(showDesktopAnchoredMenu(
-      scaffoldContext,
-      anchorKey: anchorKey,
-      items: const [
-        DesktopContextMenuItem(icon: Icons.copy, label: 'Item A'),
-        DesktopContextMenuItem(label: 'Item B'),
-      ],
-    ));
     await tester.pumpAndSettle();
 
     expect(find.text('HEADER'), findsNothing);
@@ -82,36 +90,39 @@ void main() {
   });
 
   testWidgets(
-      'usage header renders used / ... without a percent while unknown',
-      (tester) async {
-    final anchorKey = GlobalKey();
-    await pumpAnchor(tester, anchorKey);
-    final scaffoldContext = tester.element(find.byType(Scaffold));
-    final usage = ValueNotifier<ContextUsageSnapshot?>(
-      const ContextUsageSnapshot(
-        usedTokens: 6600,
-        maxTokens: null,
-        measured: true,
-        estimated: false,
-      ),
-    );
+    'usage header renders used / ... without a percent while unknown',
+    (tester) async {
+      final anchorKey = GlobalKey();
+      await pumpAnchor(tester, anchorKey);
+      final scaffoldContext = tester.element(find.byType(Scaffold));
+      final usage = ValueNotifier<ContextUsageSnapshot?>(
+        const ContextUsageSnapshot(
+          usedTokens: 6600,
+          maxTokens: null,
+          measured: true,
+          estimated: false,
+        ),
+      );
 
-    unawaited(showDesktopAnchoredMenu(
-      scaffoldContext,
-      anchorKey: anchorKey,
-      header: ContextUsageMenuHeader(listenable: usage, showDivider: true),
-      minMenuWidth: 240,
-      items: const [
-        DesktopContextMenuItem(icon: Icons.copy, label: 'Item A'),
-      ],
-    ));
-    await tester.pumpAndSettle();
+      unawaited(
+        showDesktopAnchoredMenu(
+          scaffoldContext,
+          anchorKey: anchorKey,
+          header: ContextUsageMenuHeader(listenable: usage, showDivider: true),
+          minMenuWidth: 240,
+          items: const [
+            DesktopContextMenuItem(icon: Icons.copy, label: 'Item A'),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('6.6k / ...'), findsOneWidget);
-    expect(find.textContaining('%'), findsNothing);
-    expect(find.text('Item A'), findsOneWidget);
+      expect(find.text('6.6k / ...'), findsOneWidget);
+      expect(find.textContaining('%'), findsNothing);
+      expect(find.text('Item A'), findsOneWidget);
 
-    Navigator.of(scaffoldContext).pop();
-    await tester.pumpAndSettle();
-  });
+      Navigator.of(scaffoldContext).pop();
+      await tester.pumpAndSettle();
+    },
+  );
 }

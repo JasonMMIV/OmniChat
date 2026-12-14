@@ -63,7 +63,8 @@ void main() {
         jsonEncode({
           'type': 'subagent_result',
           'status': 'finished',
-          'summary': '<subagent_summary>\n${'X' * 2500} [image:/tmp/a.png]\n</subagent_summary>',
+          'summary':
+              '<subagent_summary>\n${'X' * 2500} [image:/tmp/a.png]\n</subagent_summary>',
           'summary_source': 'final',
           'partial': false,
           'context_trimmed': false,
@@ -120,7 +121,10 @@ void main() {
       // Simulates L1 compacted working at round 2 start.
       ctx.onRoundStart([
         {'role': 'system', 'content': 'Parent secret memory'},
-        {'role': 'user', 'content': '<conversation_summary>\nsummary\n</conversation_summary>'},
+        {
+          'role': 'user',
+          'content': '<conversation_summary>\nsummary\n</conversation_summary>',
+        },
         _assistantCalls([
           (id: 'c2', name: 'file_read', args: {'path': 'lib/bar.dart'}),
         ]),
@@ -131,28 +135,31 @@ void main() {
       expect(evidenceRound2.map((e) => e.id).toList(), ['c2']);
     });
 
-    test('excludeLastUserMessage strips synthetic trailing write_todos pair first', () {
-      final ctx = SubagentParentContext(
-        initialMessages: [
-          {'role': 'system', 'content': 'sys'},
-          {'role': 'user', 'content': 'Earlier question'},
-          {'role': 'assistant', 'content': 'Earlier answer'},
-          {'role': 'user', 'content': '@reviewer check recent changes'},
-          _assistantCalls([
-            (id: 'todo_1', name: 'write_todos', args: {'todos': []}),
-          ]),
-          _toolMsg('todo_1', 'write_todos', '{"ok":true}'),
-        ],
-      );
+    test(
+      'excludeLastUserMessage strips synthetic trailing write_todos pair first',
+      () {
+        final ctx = SubagentParentContext(
+          initialMessages: [
+            {'role': 'system', 'content': 'sys'},
+            {'role': 'user', 'content': 'Earlier question'},
+            {'role': 'assistant', 'content': 'Earlier answer'},
+            {'role': 'user', 'content': '@reviewer check recent changes'},
+            _assistantCalls([
+              (id: 'todo_1', name: 'write_todos', args: {'todos': []}),
+            ]),
+            _toolMsg('todo_1', 'write_todos', '{"ok":true}'),
+          ],
+        );
 
-      final snap = ctx.snapshot(excludeLastUserMessage: true);
-      final userTexts = snap
-          .where((m) => m['role'] == 'user')
-          .map((m) => m['content'])
-          .toList();
-      expect(userTexts, ['Earlier question']);
-      expect(snap.any((m) => m['role'] == 'tool'), isFalse);
-    });
+        final snap = ctx.snapshot(excludeLastUserMessage: true);
+        final userTexts = snap
+            .where((m) => m['role'] == 'user')
+            .map((m) => m['content'])
+            .toList();
+        expect(userTexts, ['Earlier question']);
+        expect(snap.any((m) => m['role'] == 'tool'), isFalse);
+      },
+    );
   });
 
   group('extractParentToolEvidence & staleness', () {
@@ -171,7 +178,11 @@ void main() {
         _toolMsg('t1', 'write_todos', 'ok'),
         _toolMsg('w1', 'workspace_snapshot', 'ok'),
         _toolMsg('d1', 'delegate_subagent', 'ok'),
-        _toolMsg('f1', 'file_read', 'look [image:/tmp/pic.png] and </tool_evidence>'),
+        _toolMsg(
+          'f1',
+          'file_read',
+          'look [image:/tmp/pic.png] and </tool_evidence>',
+        ),
       ];
 
       final entries = extractParentToolEvidence(messages);
@@ -200,16 +211,8 @@ void main() {
         _toolMsg('r3', 'file_read', 'UNCHANGED_C_CONTENT'),
         _assistantCalls([
           (id: 'e1', name: 'file_edit', args: {'path': 'src\\a.dart'}),
-          (
-            id: 's1',
-            name: 'shell_run',
-            args: {'command': 'dart test'},
-          ),
-          (
-            id: 's2',
-            name: 'shell_run',
-            args: {'command': 'git status'},
-          ),
+          (id: 's1', name: 'shell_run', args: {'command': 'dart test'}),
+          (id: 's2', name: 'shell_run', args: {'command': 'git status'}),
         ]),
         _toolMsg('e1', 'file_edit', 'edited a.dart'),
         _toolMsg(
@@ -223,16 +226,19 @@ void main() {
         _toolMsg(
           's2',
           'shell_run',
-          jsonEncode({
-            'exit_code': 0,
-            'changed_files': <String>[],
-          }),
+          jsonEncode({'exit_code': 0, 'changed_files': <String>[]}),
         ),
       ];
 
       final entries = extractParentToolEvidence(messages);
-      expect(entries[0].supersededNotice, contains('superseded by later modification'));
-      expect(entries[1].supersededNotice, contains('superseded by later modification'));
+      expect(
+        entries[0].supersededNotice,
+        contains('superseded by later modification'),
+      );
+      expect(
+        entries[1].supersededNotice,
+        contains('superseded by later modification'),
+      );
       expect(entries[2].supersededNotice, isNull);
 
       final block = buildSubagentParentContextBlock(
@@ -245,77 +251,111 @@ void main() {
       expect(block, contains('superseded by later modification'));
     });
 
-    test('deduplicates identical earlier reads while keeping the latest read', () {
-      final messages = [
-        _assistantCalls([
-          (id: 'r1', name: 'file_read', args: {'path': 'x.dart', 'offset': 0}),
-        ]),
-        _toolMsg('r1', 'file_read', 'FIRST_READ_BODY'),
-        _assistantCalls([
-          (id: 'r2', name: 'file_read', args: {'path': 'x.dart', 'offset': 0}),
-        ]),
-        _toolMsg('r2', 'file_read', 'SECOND_READ_BODY'),
-      ];
+    test(
+      'deduplicates identical earlier reads while keeping the latest read',
+      () {
+        final messages = [
+          _assistantCalls([
+            (
+              id: 'r1',
+              name: 'file_read',
+              args: {'path': 'x.dart', 'offset': 0},
+            ),
+          ]),
+          _toolMsg('r1', 'file_read', 'FIRST_READ_BODY'),
+          _assistantCalls([
+            (
+              id: 'r2',
+              name: 'file_read',
+              args: {'path': 'x.dart', 'offset': 0},
+            ),
+          ]),
+          _toolMsg('r2', 'file_read', 'SECOND_READ_BODY'),
+        ];
 
-      final block = buildSubagentParentContextBlock(
-        mode: SubagentContextMode.toolResults,
-        parentMessages: messages,
-      );
-      expect(block, isNot(contains('FIRST_READ_BODY')));
-      expect(block, contains('SECOND_READ_BODY'));
-      expect(block, contains('superseded by later read'));
-    });
+        final block = buildSubagentParentContextBlock(
+          mode: SubagentContextMode.toolResults,
+          parentMessages: messages,
+        );
+        expect(block, isNot(contains('FIRST_READ_BODY')));
+        expect(block, contains('SECOND_READ_BODY'));
+        expect(block, contains('superseded by later read'));
+      },
+    );
 
-    test('failed or denied file mutations do NOT supersede earlier file_read', () {
-      final messages = [
-        _assistantCalls([
-          (id: 'r1', name: 'file_read', args: {'path': 'lib/a.dart'}),
-          (id: 'r2', name: 'file_read', args: {'path': 'lib/b.dart'}),
-          (id: 'r3', name: 'file_read', args: {'path': 'lib/c.dart'}),
-          (id: 'r4', name: 'file_read', args: {'path': 'lib/d.dart'}),
-        ]),
-        _toolMsg('r1', 'file_read', 'VALID_A'),
-        _toolMsg('r2', 'file_read', 'VALID_B'),
-        _toolMsg('r3', 'file_read', 'VALID_C'),
-        _toolMsg('r4', 'file_read', 'VALID_D'),
-        _assistantCalls([
-          (id: 'e1', name: 'file_edit', args: {'path': 'lib/a.dart'}),
-          (id: 'e2', name: 'file_write', args: {'path': 'lib/b.dart'}),
-          (id: 'e3', name: 'file_edit', args: {'path': 'lib/c.dart'}),
-          (id: 'e4', name: 'file_delete', args: {'path': 'lib/d.dart'}),
-        ]),
-        _toolMsg('e1', 'file_edit', 'Error: old_text not found'),
-        _toolMsg('e2', 'file_write', jsonEncode({'type': 'tool_error', 'message': 'disk full'})),
-        _toolMsg('e3', 'file_edit', jsonEncode({'type': 'approval_denied', 'message': 'denied'})),
-        _toolMsg('e4', 'file_delete', jsonEncode({'type': 'approval_required', 'message': 'outside'})),
-      ];
+    test(
+      'failed or denied file mutations do NOT supersede earlier file_read',
+      () {
+        final messages = [
+          _assistantCalls([
+            (id: 'r1', name: 'file_read', args: {'path': 'lib/a.dart'}),
+            (id: 'r2', name: 'file_read', args: {'path': 'lib/b.dart'}),
+            (id: 'r3', name: 'file_read', args: {'path': 'lib/c.dart'}),
+            (id: 'r4', name: 'file_read', args: {'path': 'lib/d.dart'}),
+          ]),
+          _toolMsg('r1', 'file_read', 'VALID_A'),
+          _toolMsg('r2', 'file_read', 'VALID_B'),
+          _toolMsg('r3', 'file_read', 'VALID_C'),
+          _toolMsg('r4', 'file_read', 'VALID_D'),
+          _assistantCalls([
+            (id: 'e1', name: 'file_edit', args: {'path': 'lib/a.dart'}),
+            (id: 'e2', name: 'file_write', args: {'path': 'lib/b.dart'}),
+            (id: 'e3', name: 'file_edit', args: {'path': 'lib/c.dart'}),
+            (id: 'e4', name: 'file_delete', args: {'path': 'lib/d.dart'}),
+          ]),
+          _toolMsg('e1', 'file_edit', 'Error: old_text not found'),
+          _toolMsg(
+            'e2',
+            'file_write',
+            jsonEncode({'type': 'tool_error', 'message': 'disk full'}),
+          ),
+          _toolMsg(
+            'e3',
+            'file_edit',
+            jsonEncode({'type': 'approval_denied', 'message': 'denied'}),
+          ),
+          _toolMsg(
+            'e4',
+            'file_delete',
+            jsonEncode({'type': 'approval_required', 'message': 'outside'}),
+          ),
+        ];
 
-      final entries = extractParentToolEvidence(messages);
-      for (var i = 0; i < 4; i++) {
-        expect(entries[i].supersededNotice, isNull);
-      }
+        final entries = extractParentToolEvidence(messages);
+        for (var i = 0; i < 4; i++) {
+          expect(entries[i].supersededNotice, isNull);
+        }
 
-      final block = buildSubagentParentContextBlock(
-        mode: SubagentContextMode.toolResults,
-        parentMessages: messages,
-      );
-      expect(block, contains('VALID_A'));
-      expect(block, contains('VALID_B'));
-      expect(block, contains('VALID_C'));
-      expect(block, contains('VALID_D'));
-      expect(block, isNot(contains('superseded by later modification')));
-    });
+        final block = buildSubagentParentContextBlock(
+          mode: SubagentContextMode.toolResults,
+          parentMessages: messages,
+        );
+        expect(block, contains('VALID_A'));
+        expect(block, contains('VALID_B'));
+        expect(block, contains('VALID_C'));
+        expect(block, contains('VALID_D'));
+        expect(block, isNot(contains('superseded by later modification')));
+      },
+    );
 
     test('shell deleted_files and non-zero exit_code changed_files supersede earlier reads', () {
       final messages = [
         _assistantCalls([
           (id: 'r1', name: 'file_read', args: {'path': 'src/deleted.dart'}),
-          (id: 'r2', name: 'file_read', args: {'path': 'src/partial_fail.dart'}),
+          (
+            id: 'r2',
+            name: 'file_read',
+            args: {'path': 'src/partial_fail.dart'},
+          ),
         ]),
         _toolMsg('r1', 'file_read', 'DELETED_CONTENT'),
         _toolMsg('r2', 'file_read', 'BEFORE_FAIL_MOD'),
         _assistantCalls([
-          (id: 's1', name: 'shell_run', args: {'command': 'rm src/deleted.dart'}),
+          (
+            id: 's1',
+            name: 'shell_run',
+            args: {'command': 'rm src/deleted.dart'},
+          ),
           (id: 's2', name: 'shell_run', args: {'command': 'codegen --check'}),
         ]),
         _toolMsg(
@@ -338,8 +378,14 @@ void main() {
       ];
 
       final entries = extractParentToolEvidence(messages);
-      expect(entries[0].supersededNotice, contains('superseded by later modification at call #3'));
-      expect(entries[1].supersededNotice, contains('superseded by later modification at call #4'));
+      expect(
+        entries[0].supersededNotice,
+        contains('superseded by later modification at call #3'),
+      );
+      expect(
+        entries[1].supersededNotice,
+        contains('superseded by later modification at call #4'),
+      );
     });
 
     test('shell changed_files_truncated warns earlier reads without wiping content', () {
@@ -393,32 +439,61 @@ void main() {
           (
             id: 'cp1',
             name: 'file_copy',
-            args: {'source': 'lib/copy_src.dart', 'destination': 'lib/copy_dst.dart'},
+            args: {
+              'source': 'lib/copy_src.dart',
+              'destination': 'lib/copy_dst.dart',
+            },
           ),
           (
             id: 'mv1',
             name: 'file_move',
-            args: {'source': 'lib/move_src.dart', 'destination': 'lib/move_dst.dart'},
+            args: {
+              'source': 'lib/move_src.dart',
+              'destination': 'lib/move_dst.dart',
+            },
           ),
         ]),
         _toolMsg(
           's1',
           'shell_run',
-          jsonEncode({'exit_code': 0, 'changed_files': ['lib/a.dart']}),
+          jsonEncode({
+            'exit_code': 0,
+            'changed_files': ['lib/a.dart'],
+          }),
         ),
-        _toolMsg('cp1', 'file_copy', 'Copied lib/copy_src.dart to lib/copy_dst.dart.'),
-        _toolMsg('mv1', 'file_move', 'Moved lib/move_src.dart to lib/move_dst.dart.'),
+        _toolMsg(
+          'cp1',
+          'file_copy',
+          'Copied lib/copy_src.dart to lib/copy_dst.dart.',
+        ),
+        _toolMsg(
+          'mv1',
+          'file_move',
+          'Moved lib/move_src.dart to lib/move_dst.dart.',
+        ),
       ];
 
       final entries = extractParentToolEvidence(
         messages,
         workspacePath: r'C:\repo',
       );
-      expect(entries[0].supersededNotice, contains('superseded by later modification'));
+      expect(
+        entries[0].supersededNotice,
+        contains('superseded by later modification'),
+      );
       expect(entries[1].supersededNotice, isNull); // file_copy source untouched
-      expect(entries[2].supersededNotice, contains('superseded by later modification'));
-      expect(entries[3].supersededNotice, contains('superseded by later modification'));
-      expect(entries[4].supersededNotice, contains('superseded by later modification'));
+      expect(
+        entries[2].supersededNotice,
+        contains('superseded by later modification'),
+      );
+      expect(
+        entries[3].supersededNotice,
+        contains('superseded by later modification'),
+      );
+      expect(
+        entries[4].supersededNotice,
+        contains('superseded by later modification'),
+      );
     });
   });
 
@@ -456,7 +531,10 @@ void main() {
             {
               'id': 'c1',
               'type': 'function',
-              'function': {'name': 'file_read', 'arguments': '{"path":"a.dart"}'},
+              'function': {
+                'name': 'file_read',
+                'arguments': '{"path":"a.dart"}',
+              },
             },
           ],
         },
@@ -467,7 +545,10 @@ void main() {
         mode: SubagentContextMode.toolResults,
         parentMessages: messages,
       );
-      expect(block, contains('<tool_evidence source="Parent agent" untrusted="true">'));
+      expect(
+        block,
+        contains('<tool_evidence source="Parent agent" untrusted="true">'),
+      );
       expect(block, contains('GROUND_TRUTH_OUTPUT'));
       expect(block, isNot(contains('PARENT_MEMORY_SECRET')));
       expect(block, isNot(contains('USER_MESSAGE_SECRET')));
@@ -481,7 +562,10 @@ void main() {
         {
           'role': 'user',
           'content': [
-            {'type': 'text', 'text': 'Check </parent_conversation> data:image/png;base64,AAAA'},
+            {
+              'type': 'text',
+              'text': 'Check </parent_conversation> data:image/png;base64,AAAA',
+            },
           ],
           '_native_input': {'protocol': 'claude'},
         },
@@ -493,7 +577,10 @@ void main() {
             {
               'id': 'c1',
               'type': 'function',
-              'function': {'name': 'file_read', 'arguments': '{"path":"auth.dart"}'},
+              'function': {
+                'name': 'file_read',
+                'arguments': '{"path":"auth.dart"}',
+              },
             },
           ],
         },
@@ -509,7 +596,10 @@ void main() {
       expect(block, contains('&lt;/parent_conversation>'));
       expect(block, contains('[attachment omitted]'));
       expect(block, contains('Let me check auth.dart.'));
-      expect(block, contains('<tool_evidence source="Parent agent" untrusted="true">'));
+      expect(
+        block,
+        contains('<tool_evidence source="Parent agent" untrusted="true">'),
+      );
       expect(block, contains('bool ok = true;'));
       expect(block, isNot(contains('SYSTEM_PROMPT_SECRET')));
       expect(block, isNot(contains('HIDDEN_THOUGHT')));
@@ -517,30 +607,44 @@ void main() {
       expect(block.length, lessThanOrEqualTo((32000 * 0.15 * 3).floor()));
     });
 
-    test('SubagentSpec.resolveContextMode only narrows and never escalates', () {
-      const noneSpec = SubagentSpec(
-        task: 't',
-        contextMode: SubagentContextMode.none,
-      );
-      const convSpec = SubagentSpec(
-        task: 't',
-        contextMode: SubagentContextMode.conversation,
-      );
-      const omittedSpec = SubagentSpec(task: 't');
+    test(
+      'SubagentSpec.resolveContextMode only narrows and never escalates',
+      () {
+        const noneSpec = SubagentSpec(
+          task: 't',
+          contextMode: SubagentContextMode.none,
+        );
+        const convSpec = SubagentSpec(
+          task: 't',
+          contextMode: SubagentContextMode.conversation,
+        );
+        const omittedSpec = SubagentSpec(task: 't');
 
-      expect(omittedSpec.resolveContextMode(SubagentContextMode.toolResults),
-          SubagentContextMode.toolResults);
-      expect(noneSpec.resolveContextMode(SubagentContextMode.toolResults),
-          SubagentContextMode.none);
-      expect(convSpec.resolveContextMode(SubagentContextMode.toolResults),
-          SubagentContextMode.toolResults);
-      expect(convSpec.resolveContextMode(SubagentContextMode.none),
-          SubagentContextMode.none);
-    });
+        expect(
+          omittedSpec.resolveContextMode(SubagentContextMode.toolResults),
+          SubagentContextMode.toolResults,
+        );
+        expect(
+          noneSpec.resolveContextMode(SubagentContextMode.toolResults),
+          SubagentContextMode.none,
+        );
+        expect(
+          convSpec.resolveContextMode(SubagentContextMode.toolResults),
+          SubagentContextMode.toolResults,
+        );
+        expect(
+          convSpec.resolveContextMode(SubagentContextMode.none),
+          SubagentContextMode.none,
+        );
+      },
+    );
 
     test('conversation mode compacts older dropped turns via L1 compactor inside budget', () {
       final messages = <Map<String, dynamic>>[
-        {'role': 'user', 'content': 'Original goal: audit lib/auth.dart for token leaks.'},
+        {
+          'role': 'user',
+          'content': 'Original goal: audit lib/auth.dart for token leaks.',
+        },
         {'role': 'assistant', 'content': 'Turn 1 analysis ${'A' * 900}'},
         {'role': 'user', 'content': 'Turn 2 question ${'B' * 1100}'},
         {'role': 'assistant', 'content': 'Turn 2 analysis ${'C' * 900}'},
@@ -592,33 +696,39 @@ void main() {
       expect(nestedInside.hasMatch(block), isFalse);
     });
 
-    test('conversationOnly emits <parent_conversation> without <tool_evidence>', () {
-      final messages = [
-        {'role': 'user', 'content': 'Discuss architecture trade-offs.'},
-        {
-          'role': 'assistant',
-          'content': 'Let us use a two-phase pipeline.',
-          'tool_calls': [
-            {
-              'id': 'c1',
-              'type': 'function',
-              'function': {'name': 'file_read', 'arguments': '{"path":"lib/a.dart"}'},
-            },
-          ],
-        },
-        _toolMsg('c1', 'file_read', 'SHOULD_NOT_APPEAR_TOOL_OUTPUT'),
-      ];
+    test(
+      'conversationOnly emits <parent_conversation> without <tool_evidence>',
+      () {
+        final messages = [
+          {'role': 'user', 'content': 'Discuss architecture trade-offs.'},
+          {
+            'role': 'assistant',
+            'content': 'Let us use a two-phase pipeline.',
+            'tool_calls': [
+              {
+                'id': 'c1',
+                'type': 'function',
+                'function': {
+                  'name': 'file_read',
+                  'arguments': '{"path":"lib/a.dart"}',
+                },
+              },
+            ],
+          },
+          _toolMsg('c1', 'file_read', 'SHOULD_NOT_APPEAR_TOOL_OUTPUT'),
+        ];
 
-      final block = buildSubagentParentContextBlock(
-        mode: SubagentContextMode.conversationOnly,
-        parentMessages: messages,
-      );
-      expect(block, contains('<parent_conversation untrusted="true">'));
-      expect(block, contains('Discuss architecture trade-offs.'));
-      expect(block, contains('Let us use a two-phase pipeline.'));
-      expect(block, isNot(contains('<tool_evidence')));
-      expect(block, isNot(contains('SHOULD_NOT_APPEAR_TOOL_OUTPUT')));
-    });
+        final block = buildSubagentParentContextBlock(
+          mode: SubagentContextMode.conversationOnly,
+          parentMessages: messages,
+        );
+        expect(block, contains('<parent_conversation untrusted="true">'));
+        expect(block, contains('Discuss architecture trade-offs.'));
+        expect(block, contains('Let us use a two-phase pipeline.'));
+        expect(block, isNot(contains('<tool_evidence')));
+        expect(block, isNot(contains('SHOULD_NOT_APPEAR_TOOL_OUTPUT')));
+      },
+    );
 
     test('strips gemini thought signatures and <think>/<thinking>/<thought> leaks cleanly', () {
       final messages = [
@@ -633,7 +743,8 @@ void main() {
         },
         {
           'role': 'assistant',
-          'content': 'We need to handle <think> tags in parser prose carefully.',
+          'content':
+              'We need to handle <think> tags in parser prose carefully.',
         },
         {
           'role': 'assistant',
@@ -660,30 +771,31 @@ void main() {
 
   group('rawForkSnapshot & buildSubagentFullForkMessages', () {
     test('rawForkSnapshot keeps system, memories, reasoning, and signatures verbatim; excludeLastUserMessage trims only tail', () {
-      final ctx = SubagentParentContext(
-        initialMessages: [
-          {'role': 'system', 'content': 'SYSTEM_AND_MEMORY_SECRET'},
-          {'role': 'user', 'content': 'Earlier request'},
-          {
-            'role': 'assistant',
-            'content': 'Earlier response<!-- gemini_thought_signatures:{"s":"sig"} -->',
-            'reasoning_content': 'PARENT_REASONING',
-            '_native_input': {'protocol': 'claude'},
-          },
-          {'role': 'user', 'content': '@reviewer inspect now'},
-          _assistantCalls([
-            (id: 'todo_1', name: 'write_todos', args: {'todos': []}),
-          ], content: ''),
-          _toolMsg('todo_1', 'write_todos', '{"ok":true}'),
-        ],
-      )..onToolExecuted(
-          const AgentToolCall(
-            toolCallId: 't_read',
-            name: 'file_read',
-            arguments: {'path': 'lib/x.dart'},
-          ),
-          'FILE_X_CONTENT',
-        );
+      final ctx =
+          SubagentParentContext(
+            initialMessages: [
+              {'role': 'system', 'content': 'SYSTEM_AND_MEMORY_SECRET'},
+              {'role': 'user', 'content': 'Earlier request'},
+              {
+                'role': 'assistant',
+                'content': 'Earlier response<!-- gemini_thought_signatures:{"s":"sig"} -->',
+                'reasoning_content': 'PARENT_REASONING',
+                '_native_input': {'protocol': 'claude'},
+              },
+              {'role': 'user', 'content': '@reviewer inspect now'},
+              _assistantCalls([
+                (id: 'todo_1', name: 'write_todos', args: {'todos': []}),
+              ], content: ''),
+              _toolMsg('todo_1', 'write_todos', '{"ok":true}'),
+            ],
+          )..onToolExecuted(
+            const AgentToolCall(
+              toolCallId: 't_read',
+              name: 'file_read',
+              arguments: {'path': 'lib/x.dart'},
+            ),
+            'FILE_X_CONTENT',
+          );
 
       final raw = ctx.rawForkSnapshot(excludeLastUserMessage: false);
       expect(raw.prefix, hasLength(6));
@@ -696,7 +808,9 @@ void main() {
       expect(trimmed.prefix, hasLength(3));
       expect(trimmed.prefix.last['role'], 'assistant');
       expect(
-        trimmed.prefix.any((m) => (m['content'] ?? '') == '@reviewer inspect now'),
+        trimmed.prefix.any(
+          (m) => (m['content'] ?? '') == '@reviewer inspect now',
+        ),
         isFalse,
       );
     });
@@ -758,7 +872,9 @@ void main() {
       final parentAfterTool = <Map<String, dynamic>>[
         {'role': 'system', 'content': 'SYS_SECRET'},
         {'role': 'user', 'content': 'Check foo'},
-        _assistantCalls([(id: 'c1', name: 'file_read', args: {'path': 'foo.dart'})]),
+        _assistantCalls([
+          (id: 'c1', name: 'file_read', args: {'path': 'foo.dart'}),
+        ]),
         _toolMsg('c1', 'file_read', 'FOO_BODY'),
       ];
       final appendedFork = buildSubagentFullForkMessages(

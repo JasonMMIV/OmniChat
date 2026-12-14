@@ -4,18 +4,23 @@ import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 // ignore: implementation_imports
 import 'package:flutter_math_fork/src/parser/tex/parser.dart' show TexParser;
-import 'package:gpt_markdown/custom_widgets/markdown_config.dart' show GptMarkdownConfig;
+import 'package:gpt_markdown/custom_widgets/markdown_config.dart'
+    show GptMarkdownConfig;
 import 'package:highlight/highlight.dart' show highlight, Node;
+
 import '../../icons/lucide_adapter.dart';
+
 import 'package:url_launcher/url_launcher.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_gallery_saver_plus/image_gallery_saver_plus.dart';
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+
 import '../../utils/sandbox_path_resolver.dart';
 import '../../utils/markdown_media_sanitizer.dart';
 import '../../utils/markdown_preview_html.dart';
@@ -47,8 +52,10 @@ import 'html_block_md.dart';
 import '../../l10n/app_localizations.dart';
 import '../../theme/app_font_weights.dart';
 import '../../theme/theme_factory.dart' show getPlatformFontFallback;
+
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import '../../core/providers/settings_provider.dart';
 import '../../desktop/html_preview_dialog.dart';
 
@@ -81,9 +88,18 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
 
   // Caches the legacy gpt_markdown 1.3.0 regex pipeline lists so parent
   // rebuilds keep stable component list identities; drop during 2.0 migration.
-  static final Map<({MarkdownRenderPolicy policy, bool enableMath, bool enableDollarLatex, bool isStreaming}),
-      List<MarkdownComponent>> _componentsCache = {};
-  static final Map<MarkdownRenderPolicy, List<MarkdownComponent>> _inlineComponentsCache = {};
+  static final Map<
+    ({
+      MarkdownRenderPolicy policy,
+      bool enableMath,
+      bool enableDollarLatex,
+      bool isStreaming,
+    }),
+    List<MarkdownComponent>
+  >
+  _componentsCache = {};
+  static final Map<MarkdownRenderPolicy, List<MarkdownComponent>>
+  _inlineComponentsCache = {};
 
   static List<MarkdownComponent> _componentsFor({
     required MarkdownRenderPolicy policy,
@@ -91,11 +107,18 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
     required bool enableDollarLatex,
     required bool isStreaming,
   }) {
-    final key = (policy: policy, enableMath: enableMath, enableDollarLatex: enableDollarLatex, isStreaming: isStreaming);
+    final key = (
+      policy: policy,
+      enableMath: enableMath,
+      enableDollarLatex: enableDollarLatex,
+      isStreaming: isStreaming,
+    );
     final cached = _componentsCache[key];
     if (cached != null) return cached;
 
-    final components = List<MarkdownComponent>.from(MarkdownComponent.globalComponents);
+    final components = List<MarkdownComponent>.from(
+      MarkdownComponent.globalComponents,
+    );
     for (var i = 0; i < components.length; i++) {
       final c = components[i];
       if (c is HrLine) {
@@ -136,23 +159,36 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
     components.insert(0, AtxHeadingMd());
     if (policy.directives) components.insert(0, DirectiveBlockMd());
     if (policy.blockHtml) components.insert(0, HtmlBlockMd());
-    components.insert(0, FencedCodeBlockMd(isStreaming: isStreaming, enableMath: enableMath));
+    components.insert(
+      0,
+      FencedCodeBlockMd(isStreaming: isStreaming, enableMath: enableMath),
+    );
     if (policy.blockHtml) components.insert(0, DetailsHtmlMd());
 
-    return _componentsCache[key] = List<MarkdownComponent>.unmodifiable(components);
+    return _componentsCache[key] = List<MarkdownComponent>.unmodifiable(
+      components,
+    );
   }
 
-  static List<MarkdownComponent> _inlineComponentsFor(MarkdownRenderPolicy policy) {
+  static List<MarkdownComponent> _inlineComponentsFor(
+    MarkdownRenderPolicy policy,
+  ) {
     final cached = _inlineComponentsCache[policy];
     if (cached != null) return cached;
 
-    final inlineComponents = List<MarkdownComponent>.from(MarkdownComponent.inlineComponents);
+    final inlineComponents = List<MarkdownComponent>.from(
+      MarkdownComponent.inlineComponents,
+    );
     final linkIdxInline = inlineComponents.indexWhere((c) => c is ATagMd);
     if (linkIdxInline != -1) {
       inlineComponents[linkIdxInline] = LineSafeLinkMd();
     }
-    final highlightedIdx = inlineComponents.indexWhere((c) => c is HighlightedText);
-    final htmlInsertAt = highlightedIdx == -1 ? inlineComponents.length : highlightedIdx + 1;
+    final highlightedIdx = inlineComponents.indexWhere(
+      (c) => c is HighlightedText,
+    );
+    final htmlInsertAt = highlightedIdx == -1
+        ? inlineComponents.length
+        : highlightedIdx + 1;
     final richInline = <MarkdownComponent>[
       if (policy.inlineHtml) HtmlAnchorMd(),
       if (policy.inlineSvg) InlineSvgMd(),
@@ -161,7 +197,8 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
     ];
     inlineComponents.insertAll(htmlInsertAt, richInline);
 
-    return _inlineComponentsCache[policy] = List<MarkdownComponent>.unmodifiable(inlineComponents);
+    return _inlineComponentsCache[policy] =
+        List<MarkdownComponent>.unmodifiable(inlineComponents);
   }
 
   @override
@@ -190,7 +227,9 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
       color: baseStyle?.color ?? mdSurface?.onSurface,
       shadows:
           baseStyle?.shadows ??
-          (mdSurface == null || mdSurface.bodyTextShadows.isEmpty ? null : mdSurface.bodyTextShadows),
+          (mdSurface == null || mdSurface.bodyTextShadows.isEmpty
+              ? null
+              : mdSurface.bodyTextShadows),
     );
 
     final components = _componentsFor(
@@ -267,121 +306,132 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
       required void Function(String url, String title) onLinkTap,
       required void Function(String id) onCitationTap,
       required List<String>? Function() getImageUrls,
-    }) =>
-        GptMarkdownConfig(
-          style: baseTextStyle,
-          textDirection: textDirection,
-          followLinkColor: true,
-          blocksRenderDirectly: true,
-          styleSheet: GptMarkdownStyleSheet(
-            link: LinkStyle(
-              color: cs.primary,
-              hoverColor: cs.primary,
-              decoration: TextDecoration.none,
-            ),
-          ),
-          onLinkTap: onLinkTap,
-          components: components,
-          inlineComponents: inlineComponents,
-          imageBuilder: (ctx, url, width, height) {
-            if (isSvgSource(url)) {
-              // SVG has its own size-capped loader; the raster image viewer cannot
-              // decode it, so do not wrap it in the image-viewer gesture.
-              return ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: SafeSvgImage(source: url, width: width, height: height),
-              );
-            }
-            final provider = _imageProviderFor(url);
-            return GestureDetector(
-              onTap: () {
-                final currentUrls = getImageUrls();
-                final imgs = (currentUrls ?? const <String>[]).isNotEmpty ? currentUrls! : <String>[url];
-                final idx = imgs.indexOf(url);
-                final initial = idx >= 0 ? idx : 0;
-                Navigator.of(ctx).push(
-                  PageRouteBuilder(
-                    pageBuilder: (_, __, ___) => ImageViewerPage(images: imgs, initialIndex: initial),
-                    transitionDuration: const Duration(milliseconds: 360),
-                    reverseTransitionDuration: const Duration(milliseconds: 280),
-                    transitionsBuilder: (context, anim, sec, child) {
-                      final curved = CurvedAnimation(
-                        parent: anim,
-                        curve: Curves.easeOutCubic,
-                        reverseCurve: Curves.easeInCubic,
-                      );
-                      return FadeTransition(
-                        opacity: curved,
-                        child: SlideTransition(
-                          position: Tween<Offset>(begin: const Offset(0, 0.02), end: Offset.zero).animate(curved),
-                          child: child,
-                        ),
-                      );
-                    },
-                  ),
-                );
-              },
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  return ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: () {
-                      if (provider == null) {
-                        // Missing or unsupported source: show a broken image indicator
-                        return const Icon(Icons.broken_image);
-                      }
-                      return Image(
-                        image: provider,
-                        width: constraints.maxWidth,
-                        fit: BoxFit.contain,
-                        errorBuilder: (context, error, stack) => const Icon(Icons.broken_image),
-                      );
-                    }(),
+    }) => GptMarkdownConfig(
+      style: baseTextStyle,
+      textDirection: textDirection,
+      followLinkColor: true,
+      blocksRenderDirectly: true,
+      styleSheet: GptMarkdownStyleSheet(
+        link: LinkStyle(
+          color: cs.primary,
+          hoverColor: cs.primary,
+          decoration: TextDecoration.none,
+        ),
+      ),
+      onLinkTap: onLinkTap,
+      components: components,
+      inlineComponents: inlineComponents,
+      imageBuilder: (ctx, url, width, height) {
+        if (isSvgSource(url)) {
+          // SVG has its own size-capped loader; the raster image viewer cannot
+          // decode it, so do not wrap it in the image-viewer gesture.
+          return ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: SafeSvgImage(source: url, width: width, height: height),
+          );
+        }
+        final provider = _imageProviderFor(url);
+        return GestureDetector(
+          onTap: () {
+            final currentUrls = getImageUrls();
+            final imgs = (currentUrls ?? const <String>[]).isNotEmpty
+                ? currentUrls!
+                : <String>[url];
+            final idx = imgs.indexOf(url);
+            final initial = idx >= 0 ? idx : 0;
+            Navigator.of(ctx).push(
+              PageRouteBuilder(
+                pageBuilder: (_, __, ___) =>
+                    ImageViewerPage(images: imgs, initialIndex: initial),
+                transitionDuration: const Duration(milliseconds: 360),
+                reverseTransitionDuration: const Duration(milliseconds: 280),
+                transitionsBuilder: (context, anim, sec, child) {
+                  final curved = CurvedAnimation(
+                    parent: anim,
+                    curve: Curves.easeOutCubic,
+                    reverseCurve: Curves.easeInCubic,
+                  );
+                  return FadeTransition(
+                    opacity: curved,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.02),
+                        end: Offset.zero,
+                      ).animate(curved),
+                      child: child,
+                    ),
                   );
                 },
               ),
             );
           },
-          inlineLinkBuilder: (details) {
-            final label = details.label.trim();
-            // Special handling: [citation](index:id)
-            if (label.toLowerCase() == 'citation') {
-              final parts = details.url.split(':');
-              if (parts.length == 2) {
-                final indexText = parts[0].trim();
-                final id = parts[1].trim();
-                final csLink = Theme.of(details.context).colorScheme;
-                final badge = SelectionContainer.disabled(
-                  child: GestureDetector(
-                    onTap: () {
-                      if (id.isNotEmpty) {
-                        onCitationTap(id);
-                      }
-                    },
-                    child: Container(
-                      width: 16,
-                      height: 16,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: csLink.primary.withOpacity(0.20),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(indexText, style: const TextStyle(fontSize: 10, height: 1.0)),
-                    ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: () {
+                  if (provider == null) {
+                    // Missing or unsupported source: show a broken image indicator
+                    return const Icon(Icons.broken_image);
+                  }
+                  return Image(
+                    image: provider,
+                    width: constraints.maxWidth,
+                    fit: BoxFit.contain,
+                    errorBuilder: (context, error, stack) =>
+                        const Icon(Icons.broken_image),
+                  );
+                }(),
+              );
+            },
+          ),
+        );
+      },
+      inlineLinkBuilder: (details) {
+        final label = details.label.trim();
+        // Special handling: [citation](index:id)
+        if (label.toLowerCase() == 'citation') {
+          final parts = details.url.split(':');
+          if (parts.length == 2) {
+            final indexText = parts[0].trim();
+            final id = parts[1].trim();
+            final csLink = Theme.of(details.context).colorScheme;
+            final badge = SelectionContainer.disabled(
+              child: GestureDetector(
+                onTap: () {
+                  if (id.isNotEmpty) {
+                    onCitationTap(id);
+                  }
+                },
+                child: Container(
+                  width: 16,
+                  height: 16,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: csLink.primary.withOpacity(0.20),
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                );
-                return scaledWidgetSpan(
-                  config: details.config,
-                  alignment: PlaceholderAlignment.middle,
-                  baseline: null,
-                  child: badge,
-                );
-              }
-            }
-            return details.defaultSpan();
-          },
+                  child: Text(
+                    indexText,
+                    style: const TextStyle(fontSize: 10, height: 1.0),
+                  ),
+                ),
+              ),
+            );
+            return scaledWidgetSpan(
+              config: details.config,
+              alignment: PlaceholderAlignment.middle,
+              baseline: null,
+              child: badge,
+            );
+          }
+        }
+        return details.defaultSpan();
+      },
       orderedListBuilder: (ctx, no, child, cfg) {
-        final style = (cfg.style ?? const TextStyle()).copyWith(fontWeight: FontWeight.w400);
+        final style = (cfg.style ?? const TextStyle()).copyWith(
+          fontWeight: FontWeight.w400,
+        );
         return Directionality(
           textDirection: cfg.textDirection,
           child: Row(
@@ -399,7 +449,9 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
         );
       },
       unOrderedListBuilder: (ctx, child, cfg) {
-        final style = (cfg.style ?? const TextStyle()).copyWith(fontWeight: FontWeight.w400);
+        final style = (cfg.style ?? const TextStyle()).copyWith(
+          fontWeight: FontWeight.w400,
+        );
         return Directionality(
           textDirection: cfg.textDirection,
           child: Row(
@@ -422,7 +474,10 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
         final mdSurface = MarkdownSurfaceScope.of(ctx);
         final borderColor = cs.outlineVariant.withOpacity(isDark ? 0.22 : 0.28);
         // Blend header background with the same surface the table body uses.
-        final headerBg = Color.alphaBlend(cs.primary.withOpacity(isDark ? 0.14 : 0.08), mdSurface.surface);
+        final headerBg = Color.alphaBlend(
+          cs.primary.withOpacity(isDark ? 0.14 : 0.08),
+          mdSurface.surface,
+        );
         final headerStyle = (style).copyWith(
           fontWeight: FontWeight.w600,
           // Ensure header text adapts to theme changes
@@ -447,7 +502,13 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
             platformTable == TargetPlatform.linux;
 
         // Common cell builder
-        Widget cell(String text, TextAlign align, {bool header = false, bool lastCol = false, bool lastRow = false}) {
+        Widget cell(
+          String text,
+          TextAlign align, {
+          bool header = false,
+          bool lastCol = false,
+          bool lastRow = false,
+        }) {
           final cellTextStyle = header ? headerStyle : cellStyle;
           final innerCfg = cfg.copyWith(
             style: cellTextStyle,
@@ -488,19 +549,34 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
                 TableRow(
                   decoration: BoxDecoration(color: headerBg),
                   children: List.generate(maxCol, (i) {
-                    final f = i < rows.first.fields.length ? rows.first.fields[i] : null;
+                    final f = i < rows.first.fields.length
+                        ? rows.first.fields[i]
+                        : null;
                     final txt = f?.data ?? '';
                     final align = f?.alignment ?? TextAlign.left;
-                    return cell(txt, align, header: true, lastCol: i == maxCol - 1, lastRow: false);
+                    return cell(
+                      txt,
+                      align,
+                      header: true,
+                      lastCol: i == maxCol - 1,
+                      lastRow: false,
+                    );
                   }),
                 ),
               for (int r = 1; r < rows.length; r++)
                 TableRow(
                   children: List.generate(maxCol, (c) {
-                    final f = c < rows[r].fields.length ? rows[r].fields[c] : null;
+                    final f = c < rows[r].fields.length
+                        ? rows[r].fields[c]
+                        : null;
                     final txt = f?.data ?? '';
                     final align = f?.alignment ?? TextAlign.left;
-                    return cell(txt, align, lastCol: c == maxCol - 1, lastRow: r == rows.length - 1);
+                    return cell(
+                      txt,
+                      align,
+                      lastCol: c == maxCol - 1,
+                      lastRow: r == rows.length - 1,
+                    );
                   }),
                 ),
             ],
@@ -547,19 +623,34 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
                     TableRow(
                       decoration: BoxDecoration(color: headerBg),
                       children: List.generate(maxCol, (i) {
-                        final f = i < rows.first.fields.length ? rows.first.fields[i] : null;
+                        final f = i < rows.first.fields.length
+                            ? rows.first.fields[i]
+                            : null;
                         final txt = f?.data ?? '';
                         final align = f?.alignment ?? TextAlign.left;
-                        return cell(txt, align, header: true, lastCol: i == maxCol - 1, lastRow: false);
+                        return cell(
+                          txt,
+                          align,
+                          header: true,
+                          lastCol: i == maxCol - 1,
+                          lastRow: false,
+                        );
                       }),
                     ),
                   for (int r = 1; r < rows.length; r++)
                     TableRow(
                       children: List.generate(maxCol, (c) {
-                        final f = c < rows[r].fields.length ? rows[r].fields[c] : null;
+                        final f = c < rows[r].fields.length
+                            ? rows[r].fields[c]
+                            : null;
                         final txt = f?.data ?? '';
                         final align = f?.alignment ?? TextAlign.left;
-                        return cell(txt, align, lastCol: c == maxCol - 1, lastRow: r == rows.length - 1);
+                        return cell(
+                          txt,
+                          align,
+                          lastCol: c == maxCol - 1,
+                          lastRow: r == rows.length - 1,
+                        );
                       }),
                     ),
                 ],
@@ -589,7 +680,12 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
         return CodeTextSpan(
           text: softened,
           codeStyle: resolvedCodeStyle,
-          style: TextStyle(fontFamily: codeFontFamily, fontSize: 13, height: 1.4, color: csCtx.onSurface),
+          style: TextStyle(
+            fontFamily: codeFontFamily,
+            fontSize: 13,
+            height: 1.4,
+            color: csCtx.onSurface,
+          ),
         );
       },
       // Fenced code block styling via codeBuilder (with collapse/expand)
@@ -603,7 +699,10 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
             !isStreaming &&
             closed &&
             MarkdownWithCodeHighlight._isMathFenceLanguage(langLower)) {
-          final math = MarkdownWithCodeHighlight._buildMathFence(codeText, style: DefaultTextStyle.of(ctx).style);
+          final math = MarkdownWithCodeHighlight._buildMathFence(
+            codeText,
+            style: DefaultTextStyle.of(ctx).style,
+          );
           if (math != null) return math;
         }
         // While the owning message is actively streaming, defer native-backed
@@ -612,15 +711,24 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
         // the per-chunk markdown rebuild storm (root cause of 0xc0000374 heap
         // corruption observed on Windows). When isStreaming flips to false, the
         // parent rebuild swaps in the real WebView2 renderer.
-        if ((langLower == 'mermaid' || langLower == 'plantuml') && isStreaming) {
-          return _CollapsibleCodeBlock(language: lang, code: codeText, deferHighlight: isStreaming);
+        if ((langLower == 'mermaid' || langLower == 'plantuml') &&
+            isStreaming) {
+          return _CollapsibleCodeBlock(
+            language: lang,
+            code: codeText,
+            deferHighlight: isStreaming,
+          );
         }
         if (langLower == 'mermaid') {
           return _MermaidBlock(code: codeText);
         } else if (langLower == 'plantuml') {
           return PlantUMLBlock(code: codeText);
         }
-        return _CollapsibleCodeBlock(language: lang, code: codeText, deferHighlight: isStreaming);
+        return _CollapsibleCodeBlock(
+          language: lang,
+          code: codeText,
+          deferHighlight: isStreaming,
+        );
       },
     );
 
@@ -649,7 +757,8 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
     return AppLocalizations.of(context)?.codeBlockDefaultLanguage ?? 'Code';
   }
 
-  static bool _isZh(BuildContext context) => Localizations.localeOf(context).languageCode == 'zh';
+  static bool _isZh(BuildContext context) =>
+      Localizations.localeOf(context).languageCode == 'zh';
 
   static String? _normalizeLanguage(String? lang) {
     if (lang == null || lang.trim().isEmpty) return null;
@@ -717,7 +826,8 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
   static const String codeDollarMask = '___CODE_DOLLAR_MASK___';
 
   /// Restores `$` characters that were masked by [codeDollarMask].
-  static String unmaskCodeDollars(String s) => s.replaceAll(codeDollarMask, r'$');
+  static String unmaskCodeDollars(String s) =>
+      s.replaceAll(codeDollarMask, r'$');
 
   /// Single-char placeholder used to shield `<details` / `</details` /
   /// `<summary` / `</summary` tag starts inside fenced code blocks from the
@@ -749,7 +859,8 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
   }
 
   /// Restores `<` masked by [fencedHtmlTagStartMask].
-  static String unmaskFencedHtmlTagStarts(String s) => s.replaceAll(fencedHtmlTagStartMask, '<');
+  static String unmaskFencedHtmlTagStarts(String s) =>
+      s.replaceAll(fencedHtmlTagStartMask, '<');
 
   /// Replaces every `$` that appears inside an inline code span (`` `...` ``)
   /// or a fenced code block (``` ... ```) with [codeDollarMask] so that
@@ -794,7 +905,9 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
     for (var i = 0; i < n; i++) {
       if (inCode[i]) {
         buf.write(codeDollarMask);
-      } else if (maskHtmlTags && inFencePos[i] && _isFencedHtmlTagStart(input, i)) {
+      } else if (maskHtmlTags &&
+          inFencePos[i] &&
+          _isFencedHtmlTagStart(input, i)) {
         // Shield <details>/<summary tag starts from DetailsHtmlMd block parsing
         // (kelivo v1.1.17 port); single-char mask preserves string lengths.
         buf.write(fencedHtmlTagStartMask);
@@ -862,15 +975,24 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
       // Only normalize true display math (multi-line or clearly not inline literals)
       if (body.isEmpty) return m[0]!;
       final hasNewline = body.contains('\n');
-      if (!hasNewline && body.length < 12) return m[0]!; // looks like inline literal, leave intact
+      if (!hasNewline && body.length < 12)
+        return m[0]!; // looks like inline literal, leave intact
       // Surround with blank lines to force a block; keep existing body trimmed
-      final prefix = m.start == 0 || out.substring(0, m.start).endsWith('\n\n') ? '' : '\n';
-      final suffix = m.end == out.length || out.substring(m.end).startsWith('\n\n') ? '' : '\n';
+      final prefix = m.start == 0 || out.substring(0, m.start).endsWith('\n\n')
+          ? ''
+          : '\n';
+      final suffix =
+          m.end == out.length || out.substring(m.end).startsWith('\n\n')
+          ? ''
+          : '\n';
       return '${prefix}\$\$\n$body\n\$\$${suffix}';
     });
 
     // 1) Move fenced code from list lines to the next line: "* ```lang" -> "*\n```lang"
-    final bulletFence = RegExp(r"^(\s*(?:[*+-]|\d+\.)\s+)```([^\s`]*)\s*$", multiLine: true);
+    final bulletFence = RegExp(
+      r"^(\s*(?:[*+-]|\d+\.)\s+)```([^\s`]*)\s*$",
+      multiLine: true,
+    );
     out = out.replaceAllMapped(bulletFence, (m) => "${m[1]}\n```${m[2]}");
 
     // 2) Dedent opening fences: leading spaces before ```lang
@@ -888,12 +1010,18 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
     // 5) Disambiguate Setext vs HR after label-value lines:
     // If a line of only dashes follows a bold label line (e.g., "**作者:** 张三"),
     // insert a blank line so it's treated as an HR, not a Setext heading underline.
-    final labelThenDash = RegExp(r"^(\*\*[^\n*]+\*\*.*)\n(\s*-{3,}\s*$)", multiLine: true);
+    final labelThenDash = RegExp(
+      r"^(\*\*[^\n*]+\*\*.*)\n(\s*-{3,}\s*$)",
+      multiLine: true,
+    );
     out = out.replaceAllMapped(labelThenDash, (m) => "${m[1]}\n\n${m[2]}");
 
     // 6) Allow ATX headings starting with enumerations like "## 1.引言" or "## 1. 引言"
     // Insert a zero-width non-joiner after the dot to prevent list parsing without changing visual text.
-    final atxEnum = RegExp(r"^(\s{0,3}#{1,6}\s+\d+)\.(\s*)(\S)", multiLine: true);
+    final atxEnum = RegExp(
+      r"^(\s{0,3}#{1,6}\s+\d+)\.(\s*)(\S)",
+      multiLine: true,
+    );
     out = out.replaceAllMapped(atxEnum, (m) => "${m[1]}.\u200C${m[2]}${m[3]}");
 
     // 7) Auto-close an unmatched opening code fence at EOF
@@ -931,7 +1059,8 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
     return out;
   }
 
-  static final Map<String, _PreprocessEntry> _preprocessCache = <String, _PreprocessEntry>{};
+  static final Map<String, _PreprocessEntry> _preprocessCache =
+      <String, _PreprocessEntry>{};
   static const int _preprocessCacheMaxEntries = 4;
 
   /// Memoized [preprocessFences] for rebuilds whose text did not change
@@ -983,7 +1112,11 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
   static int get preprocessCacheLength => _preprocessCache.length;
 
   // Safe math renderer that falls back to plain text when parsing fails.
-  static Widget _renderMath(String tex, {TextStyle? style, MathStyle mathStyle = MathStyle.text}) {
+  static Widget _renderMath(
+    String tex, {
+    TextStyle? style,
+    MathStyle mathStyle = MathStyle.text,
+  }) {
     final resolved = style ?? const TextStyle();
     try {
       return Math.tex(
@@ -1025,18 +1158,30 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
     try {
       uri = _normalizeUrl(url);
     } catch (_) {
-      showAppSnackBar(context, message: _isZh(context) ? '无效链接' : 'Invalid link', type: NotificationType.error);
+      showAppSnackBar(
+        context,
+        message: _isZh(context) ? '无效链接' : 'Invalid link',
+        type: NotificationType.error,
+      );
       return;
     }
     // Markdown links must follow the same scheme policy as raw HTML anchors:
     // `[x](file:...)` / `[x](ms-settings:...)` must not reach url_launcher.
     if (!isSafeHtmlLink(uri.toString())) {
-      showAppSnackBar(context, message: _isZh(context) ? '无效链接' : 'Invalid link', type: NotificationType.error);
+      showAppSnackBar(
+        context,
+        message: _isZh(context) ? '无效链接' : 'Invalid link',
+        type: NotificationType.error,
+      );
       return;
     }
     final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok && context.mounted) {
-      showAppSnackBar(context, message: _isZh(context) ? '无法打开链接' : 'Cannot open link', type: NotificationType.error);
+      showAppSnackBar(
+        context,
+        message: _isZh(context) ? '无法打开链接' : 'Cannot open link',
+        type: NotificationType.error,
+      );
     }
   }
 
@@ -1050,7 +1195,11 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
 
   static List<String> _extractImageUrls(String md) {
     final re = RegExp(r"!\[[^\]]*\]\(([^)\s]+)\)");
-    return re.allMatches(md).map((m) => (m.group(1) ?? '').trim()).where((s) => s.isNotEmpty).toList();
+    return re
+        .allMatches(md)
+        .map((m) => (m.group(1) ?? '').trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
   }
 
   static String _sanitizeImageLinks(String input) {
@@ -1062,7 +1211,9 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
       if (inside.isEmpty) return m[0]!;
 
       // Leave remote URLs and data URLs untouched.
-      if (inside.startsWith('http://') || inside.startsWith('https://') || inside.startsWith('data:')) {
+      if (inside.startsWith('http://') ||
+          inside.startsWith('https://') ||
+          inside.startsWith('data:')) {
         return m[0]!;
       }
 
@@ -1071,7 +1222,9 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
       final isRemote = url.startsWith('http://') || url.startsWith('https://');
       final isData = url.startsWith('data:');
       final isWindowsAbs = RegExp(r'^[a-zA-Z]:[\\/]').hasMatch(url);
-      final isLikelyLocalPath = (!isRemote && !isData) && (isFileUri || url.startsWith('/') || isWindowsAbs);
+      final isLikelyLocalPath =
+          (!isRemote && !isData) &&
+          (isFileUri || url.startsWith('/') || isWindowsAbs);
 
       if (!isLikelyLocalPath || !url.contains(' ')) {
         return m[0]!;
@@ -1145,7 +1298,9 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
 String _codeBlockStateKey(String language, String code) {
   final normalizedLanguage = language.trim().toLowerCase();
   final normalizedCode = code.trimLeft().replaceAll(RegExp(r'\s+'), ' ');
-  final anchor = normalizedCode.length <= 16 ? normalizedCode : normalizedCode.substring(0, 16);
+  final anchor = normalizedCode.length <= 16
+      ? normalizedCode
+      : normalizedCode.substring(0, 16);
   return '$normalizedLanguage|$anchor';
 }
 
@@ -1217,7 +1372,11 @@ class _CollapsibleCodeBlock extends StatefulWidget {
   // never hit. Once isStreaming flips false, the highlighted view builds.
   final bool deferHighlight;
 
-  const _CollapsibleCodeBlock({required this.language, required this.code, this.deferHighlight = false});
+  const _CollapsibleCodeBlock({
+    required this.language,
+    required this.code,
+    this.deferHighlight = false,
+  });
 
   @override
   State<_CollapsibleCodeBlock> createState() => _CollapsibleCodeBlockState();
@@ -1333,8 +1492,14 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
     final mdSurface = MarkdownSurfaceScope.of(context);
 
     // Use theme-tinted surfaces so headers follow the current theme color.
-    final Color bodyBg = Color.alphaBlend(cs.primary.withOpacity(isDark ? 0.06 : 0.03), mdSurface.surface);
-    final Color headerBg = Color.alphaBlend(cs.primary.withOpacity(isDark ? 0.16 : 0.10), mdSurface.surface);
+    final Color bodyBg = Color.alphaBlend(
+      cs.primary.withOpacity(isDark ? 0.06 : 0.03),
+      mdSurface.surface,
+    );
+    final Color headerBg = Color.alphaBlend(
+      cs.primary.withOpacity(isDark ? 0.16 : 0.10),
+      mdSurface.surface,
+    );
 
     return HoverReveal(
       child: Container(
@@ -1368,11 +1533,21 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
                 splashColor: Platform.isIOS ? Colors.transparent : null,
                 highlightColor: Platform.isIOS ? Colors.transparent : null,
                 hoverColor: Platform.isIOS ? Colors.transparent : null,
-                overlayColor: Platform.isIOS ? const MaterialStatePropertyAll(Colors.transparent) : null,
+                overlayColor: Platform.isIOS
+                    ? const MaterialStatePropertyAll(Colors.transparent)
+                    : null,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
-                    border: Border(bottom: BorderSide(color: cs.outlineVariant.withOpacity(0.28), width: 1.0)),
+                    border: Border(
+                      bottom: BorderSide(
+                        color: cs.outlineVariant.withOpacity(0.28),
+                        width: 1.0,
+                      ),
+                    ),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
@@ -1381,10 +1556,18 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 88),
                         child: Text(
-                          MarkdownWithCodeHighlight._displayLanguage(context, widget.language),
+                          MarkdownWithCodeHighlight._displayLanguage(
+                            context,
+                            widget.language,
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: cs.onSurface, height: 1.0),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: cs.onSurface,
+                            height: 1.0,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 4),
@@ -1406,50 +1589,85 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
                                   if (_isPreviewable(widget.language))
                                     InkWell(
                                       onTap: () async {
-                                        final l10n = AppLocalizations.of(context)!;
+                                        final l10n = AppLocalizations.of(
+                                          context,
+                                        )!;
                                         final isXml = _isXml(widget.language);
                                         // Markdown/CSV/TSV blocks are transformed into
                                         // renderable HTML before opening the preview.
                                         String html = widget.code;
                                         if (_isMarkdown(widget.language)) {
                                           try {
-                                            html = await MarkdownPreviewHtmlBuilder.buildFromMarkdown(context, widget.code);
+                                            html =
+                                                await MarkdownPreviewHtmlBuilder.buildFromMarkdown(
+                                                  context,
+                                                  widget.code,
+                                                );
                                           } catch (_) {
                                             if (!mounted) return;
                                             showAppSnackBar(
                                               context,
-                                              message: l10n.mermaidPreviewOpenFailed,
+                                              message:
+                                                  l10n.mermaidPreviewOpenFailed,
                                               type: NotificationType.error,
                                             );
                                             return;
                                           }
                                         } else if (_isTable(widget.language)) {
-                                          html = _buildTableHtml(widget.code, isTsv: widget.language.trim().toLowerCase() == 'tsv');
+                                          html = _buildTableHtml(
+                                            widget.code,
+                                            isTsv:
+                                                widget.language
+                                                    .trim()
+                                                    .toLowerCase() ==
+                                                'tsv',
+                                          );
                                         }
                                         if (!mounted) return;
-                                        if (Platform.isAndroid || Platform.isIOS) {
+                                        if (Platform.isAndroid ||
+                                            Platform.isIOS) {
                                           // Mobile: navigate to preview page
                                           Navigator.of(context).push(
                                             PageRouteBuilder(
                                               pageBuilder: (_, __, ___) =>
-                                                  HtmlPreviewPage(html: html, isXml: isXml, isMarkdown: _isMarkdown(widget.language)),
-                                              transitionDuration: const Duration(milliseconds: 300),
-                                              reverseTransitionDuration: const Duration(milliseconds: 240),
-                                              transitionsBuilder: (context, anim, sec, child) {
-                                                final curved = CurvedAnimation(
-                                                  parent: anim,
-                                                  curve: Curves.easeOutCubic,
-                                                  reverseCurve: Curves.easeInCubic,
-                                                );
-                                                return FadeTransition(opacity: curved, child: child);
-                                              },
+                                                  HtmlPreviewPage(
+                                                    html: html,
+                                                    isXml: isXml,
+                                                    isMarkdown: _isMarkdown(
+                                                      widget.language,
+                                                    ),
+                                                  ),
+                                              transitionDuration:
+                                                  const Duration(
+                                                    milliseconds: 300,
+                                                  ),
+                                              reverseTransitionDuration:
+                                                  const Duration(
+                                                    milliseconds: 240,
+                                                  ),
+                                              transitionsBuilder:
+                                                  (context, anim, sec, child) {
+                                                    final curved =
+                                                        CurvedAnimation(
+                                                          parent: anim,
+                                                          curve: Curves
+                                                              .easeOutCubic,
+                                                          reverseCurve: Curves
+                                                              .easeInCubic,
+                                                        );
+                                                    return FadeTransition(
+                                                      opacity: curved,
+                                                      child: child,
+                                                    );
+                                                  },
                                             ),
                                           );
                                         } else if (Platform.isLinux) {
                                           // Linux: show not supported
                                           showAppSnackBar(
                                             context,
-                                            message: l10n.htmlPreviewNotSupportedOnLinux,
+                                            message: l10n
+                                                .htmlPreviewNotSupportedOnLinux,
                                             type: NotificationType.warning,
                                           );
                                         } else {
@@ -1461,21 +1679,40 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
                                               context,
                                               html: html,
                                               isXml: isXml,
-                                              isMarkdown: _isMarkdown(widget.language),
+                                              isMarkdown: _isMarkdown(
+                                                widget.language,
+                                              ),
                                             );
                                           } catch (_) {}
                                         }
                                       },
-                                      splashColor: Platform.isIOS ? Colors.transparent : null,
-                                      highlightColor: Platform.isIOS ? Colors.transparent : null,
-                                      hoverColor: Platform.isIOS ? Colors.transparent : null,
-                                      overlayColor: Platform.isIOS ? const MaterialStatePropertyAll(Colors.transparent) : null,
+                                      splashColor: Platform.isIOS
+                                          ? Colors.transparent
+                                          : null,
+                                      highlightColor: Platform.isIOS
+                                          ? Colors.transparent
+                                          : null,
+                                      hoverColor: Platform.isIOS
+                                          ? Colors.transparent
+                                          : null,
+                                      overlayColor: Platform.isIOS
+                                          ? const MaterialStatePropertyAll(
+                                              Colors.transparent,
+                                            )
+                                          : null,
                                       borderRadius: BorderRadius.circular(6),
                                       child: Tooltip(
-                                        message: AppLocalizations.of(context)!.codeBlockPreviewButton,
+                                        message: AppLocalizations.of(context)!
+                                            .codeBlockPreviewButton,
                                         child: Padding(
                                           padding: const EdgeInsets.all(10),
-                                          child: Icon(Lucide.Eye, size: 18, color: cs.onSurface.withOpacity(0.6)),
+                                          child: Icon(
+                                            Lucide.Eye,
+                                            size: 18,
+                                            color: cs.onSurface.withOpacity(
+                                              0.6,
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -1485,25 +1722,44 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
                                   // Copy action (icon-only; the localized label is the tooltip)
                                   InkWell(
                                     onTap: () async {
-                                      await Clipboard.setData(ClipboardData(text: widget.code));
+                                      await Clipboard.setData(
+                                        ClipboardData(text: widget.code),
+                                      );
                                       if (mounted) {
                                         showAppSnackBar(
                                           context,
-                                          message: AppLocalizations.of(context)!.chatMessageWidgetCopiedToClipboard,
+                                          message: AppLocalizations.of(
+                                            context,
+                                          )!.chatMessageWidgetCopiedToClipboard,
                                           type: NotificationType.success,
                                         );
                                       }
                                     },
-                                    splashColor: Platform.isIOS ? Colors.transparent : null,
-                                    highlightColor: Platform.isIOS ? Colors.transparent : null,
-                                    hoverColor: Platform.isIOS ? Colors.transparent : null,
-                                    overlayColor: Platform.isIOS ? const MaterialStatePropertyAll(Colors.transparent) : null,
+                                    splashColor: Platform.isIOS
+                                        ? Colors.transparent
+                                        : null,
+                                    highlightColor: Platform.isIOS
+                                        ? Colors.transparent
+                                        : null,
+                                    hoverColor: Platform.isIOS
+                                        ? Colors.transparent
+                                        : null,
+                                    overlayColor: Platform.isIOS
+                                        ? const MaterialStatePropertyAll(
+                                            Colors.transparent,
+                                          )
+                                        : null,
                                     borderRadius: BorderRadius.circular(6),
                                     child: Tooltip(
-                                      message: AppLocalizations.of(context)!.shareProviderSheetCopyButton,
+                                      message: AppLocalizations.of(context)!
+                                          .shareProviderSheetCopyButton,
                                       child: Padding(
                                         padding: const EdgeInsets.all(10),
-                                        child: Icon(Lucide.Copy, size: 18, color: cs.onSurface.withOpacity(0.6)),
+                                        child: Icon(
+                                          Lucide.Copy,
+                                          size: 18,
+                                          color: cs.onSurface.withOpacity(0.6),
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -1516,7 +1772,11 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
                                 turns: _expanded ? 0.25 : 0.0, // right -> down
                                 duration: const Duration(milliseconds: 180),
                                 curve: Curves.easeOutCubic,
-                                child: Icon(Lucide.ChevronRight, size: 18, color: cs.onSurface.withOpacity(0.7)),
+                                child: Icon(
+                                  Lucide.ChevronRight,
+                                  size: 18,
+                                  color: cs.onSurface.withOpacity(0.7),
+                                ),
                               ),
                             ),
                           ],
@@ -1533,7 +1793,11 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
               switchOutCurve: Curves.easeInCubic,
               transitionBuilder: (child, anim) => FadeTransition(
                 opacity: anim,
-                child: SizeTransition(sizeFactor: anim, axisAlignment: -1.0, child: child),
+                child: SizeTransition(
+                  sizeFactor: anim,
+                  axisAlignment: -1.0,
+                  child: child,
+                ),
               ),
               child: _expanded
                   ? Container(
@@ -1545,22 +1809,44 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
                         // Desktop / mobile-wrap: auto wrap, selectable. Mobile
                         // without wrap: horizontal scroll. During streaming the
                         // content is plain text (no parse per tick).
-                        final bool isDesktop = Platform.isMacOS || Platform.isWindows || Platform.isLinux;
-                        final bool wrap = isDesktop || settings.mobileCodeBlockWrap;
+                        final bool isDesktop =
+                            Platform.isMacOS ||
+                            Platform.isWindows ||
+                            Platform.isLinux;
+                        final bool wrap =
+                            isDesktop || settings.mobileCodeBlockWrap;
                         final codeText = _trimTrailingNewlines(widget.code);
-                        final textStyle = TextStyle(fontFamily: codeFontFamily, fontSize: 13, height: 1.5);
-                        final inSelectionArea = SelectionContainer.maybeOf(context) != null;
+                        final textStyle = TextStyle(
+                          fontFamily: codeFontFamily,
+                          fontSize: 13,
+                          height: 1.5,
+                        );
+                        final inSelectionArea =
+                            SelectionContainer.maybeOf(context) != null;
                         final Widget content = widget.deferHighlight
-                            ? (inSelectionArea ? Text(codeText, style: textStyle) : SelectableText(codeText, style: textStyle))
+                            ? (inSelectionArea
+                                  ? Text(codeText, style: textStyle)
+                                  : SelectableText(codeText, style: textStyle))
                             : SelectableHighlightView(
                                 codeText,
-                                language: MarkdownWithCodeHighlight._normalizeLanguage(widget.language) ?? 'plaintext',
-                                theme: MarkdownCodePalette.themeFor(cs, isDark: isDark),
+                                language:
+                                    MarkdownWithCodeHighlight._normalizeLanguage(
+                                      widget.language,
+                                    ) ??
+                                    'plaintext',
+                                theme: MarkdownCodePalette.themeFor(
+                                  cs,
+                                  isDark: isDark,
+                                ),
                                 padding: EdgeInsets.zero,
                                 textStyle: textStyle,
                               );
                         if (wrap) return content;
-                        return SingleChildScrollView(scrollDirection: Axis.horizontal, primary: false, child: content);
+                        return SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          primary: false,
+                          child: content,
+                        );
                       }(),
                     )
                   : Container(
@@ -1585,7 +1871,9 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
                                 preview.add(code.substring(lineStart, i));
                               }
                               totalLines++;
-                              if (cu == 0x0D /* \r */ && i + 1 < end && code.codeUnitAt(i + 1) == 0x0A /* \n */ ) {
+                              if (cu == 0x0D /* \r */ &&
+                                  i + 1 < end &&
+                                  code.codeUnitAt(i + 1) == 0x0A /* \n */ ) {
                                 i++;
                               }
                               lineStart = i + 1;
@@ -1596,7 +1884,10 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
                           }
                         }
 
-                        final hiddenLines = (totalLines - preview.length).clamp(0, 999999);
+                        final hiddenLines = (totalLines - preview.length).clamp(
+                          0,
+                          999999,
+                        );
 
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1618,7 +1909,11 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
                                 padding: const EdgeInsets.only(top: 2),
                                 child: Text(
                                   l10n.codeBlockCollapsedLines(hiddenLines),
-                                  style: TextStyle(fontSize: 12, height: 1.4, color: cs.onSurface.withOpacity(0.55)),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    height: 1.4,
+                                    color: cs.onSurface.withOpacity(0.55),
+                                  ),
                                   softWrap: false,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -1677,7 +1972,11 @@ class _CollapsibleCodeBlockState extends State<_CollapsibleCodeBlock> {
   }
 
   // Save the code block to a file using the shared export flow.
-  Future<void> _downloadCode() => saveCodeBlockToFile(context, widget.code, _downloadExtensionFor(widget.language));
+  Future<void> _downloadCode() => saveCodeBlockToFile(
+    context,
+    widget.code,
+    _downloadExtensionFor(widget.language),
+  );
 }
 
 bool _isHtml(String? lang) {
@@ -1687,7 +1986,17 @@ bool _isHtml(String? lang) {
 
 bool _isXml(String? lang) {
   final l = (lang ?? '').trim().toLowerCase();
-  const xmlFamily = {'xml', 'svg', 'xsd', 'xsl', 'xslt', 'rss', 'atom', 'plist', 'xaml'};
+  const xmlFamily = {
+    'xml',
+    'svg',
+    'xsd',
+    'xsl',
+    'xslt',
+    'rss',
+    'atom',
+    'plist',
+    'xaml',
+  };
   return xmlFamily.contains(l);
 }
 
@@ -1701,7 +2010,8 @@ bool _isTable(String? lang) {
   return l == 'csv' || l == 'tsv';
 }
 
-bool _isPreviewable(String? lang) => _isHtml(lang) || _isXml(lang) || _isMarkdown(lang) || _isTable(lang);
+bool _isPreviewable(String? lang) =>
+    _isHtml(lang) || _isXml(lang) || _isMarkdown(lang) || _isTable(lang);
 
 // Map a code block language tag to the file extension used when downloading it.
 // Covers the common languages; unknown tags fall back to .txt.
@@ -1989,8 +2299,13 @@ class _PreprocessEntry {
 
 enum _MermaidTab { image, code }
 
-String _mermaidCacheKey(String code, bool isDark, Map<String, String> themeVars) {
-  final entries = themeVars.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+String _mermaidCacheKey(
+  String code,
+  bool isDark,
+  Map<String, String> themeVars,
+) {
+  final entries = themeVars.entries.toList()
+    ..sort((a, b) => a.key.compareTo(b.key));
   final themeSig = entries.map((e) => '${e.key}=${e.value}').join('&');
   return '${isDark ? 'dark' : 'light'}|$themeSig|$code';
 }
@@ -2001,7 +2316,10 @@ class MermaidBitmapRenderResult {
   const MermaidBitmapRenderResult._(this.status, [this.bytes]);
 
   factory MermaidBitmapRenderResult.success(Uint8List bytes) {
-    return MermaidBitmapRenderResult._(MermaidBitmapRenderStatus.success, bytes);
+    return MermaidBitmapRenderResult._(
+      MermaidBitmapRenderStatus.success,
+      bytes,
+    );
   }
 
   factory MermaidBitmapRenderResult.failed() {
@@ -2009,7 +2327,9 @@ class MermaidBitmapRenderResult {
   }
 
   factory MermaidBitmapRenderResult.unsupported() {
-    return const MermaidBitmapRenderResult._(MermaidBitmapRenderStatus.unsupported);
+    return const MermaidBitmapRenderResult._(
+      MermaidBitmapRenderStatus.unsupported,
+    );
   }
 
   final MermaidBitmapRenderStatus status;
@@ -2106,10 +2426,19 @@ class _MermaidBlockState extends State<_MermaidBlock> {
     final l10n = AppLocalizations.of(context)!;
 
     // Use theme-tinted surfaces so headers follow the current theme color.
-    final Color bodyBg = Color.alphaBlend(cs.primary.withValues(alpha: isDark ? 0.06 : 0.03), cs.surface);
-    final Color headerBg = Color.alphaBlend(cs.primary.withValues(alpha: isDark ? 0.16 : 0.10), cs.surface);
+    final Color bodyBg = Color.alphaBlend(
+      cs.primary.withValues(alpha: isDark ? 0.06 : 0.03),
+      cs.surface,
+    );
+    final Color headerBg = Color.alphaBlend(
+      cs.primary.withValues(alpha: isDark ? 0.16 : 0.10),
+      cs.surface,
+    );
     final palette = _MermaidTabPalette(
-      track: Color.alphaBlend(cs.primary.withValues(alpha: isDark ? 0.10 : 0.06), cs.surface),
+      track: Color.alphaBlend(
+        cs.primary.withValues(alpha: isDark ? 0.10 : 0.06),
+        cs.surface,
+      ),
       selected: cs.surface,
       textPrimary: cs.onSurface,
       textSecondary: cs.onSurface.withValues(alpha: 0.6),
@@ -2168,7 +2497,9 @@ class _MermaidBlockState extends State<_MermaidBlock> {
     final cachedBytes = exactCachedBytes;
     final displayBytes = cachedBytes ?? _lastRenderedBytes;
     final actionBytes = cachedBytes ?? displayBytes;
-    final renderFailedForCurrentCode = MermaidFailureCache.instance.isFailed(cacheKey);
+    final renderFailedForCurrentCode = MermaidFailureCache.instance.isFailed(
+      cacheKey,
+    );
     final hasRenderableCode = widget.code.trim().isNotEmpty;
     if (!exporting &&
         _expanded &&
@@ -2186,7 +2517,10 @@ class _MermaidBlockState extends State<_MermaidBlock> {
         !renderFailedForCurrentCode &&
         (_renderQueued || _renderingBitmap);
     final showError =
-        !hasImage && !_bitmapRenderingUnsupported && renderFailedForCurrentCode && _selectedTab == _MermaidTab.image;
+        !hasImage &&
+        !_bitmapRenderingUnsupported &&
+        renderFailedForCurrentCode &&
+        _selectedTab == _MermaidTab.image;
 
     return HoverReveal(
       child: Container(
@@ -2213,7 +2547,10 @@ class _MermaidBlockState extends State<_MermaidBlock> {
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: _expanded
-                        ? BorderSide(color: cs.outlineVariant.withValues(alpha: 0.28), width: 1.0)
+                        ? BorderSide(
+                            color: cs.outlineVariant.withValues(alpha: 0.28),
+                            width: 1.0,
+                          )
                         : BorderSide.none,
                   ),
                 ),
@@ -2221,11 +2558,17 @@ class _MermaidBlockState extends State<_MermaidBlock> {
                   children: [
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsetsDirectional.only(start: 12, end: 10),
+                        padding: const EdgeInsetsDirectional.only(
+                          start: 12,
+                          end: 10,
+                        ),
                         child: Align(
                           alignment: AlignmentDirectional.centerStart,
                           child: DecoratedBox(
-                            decoration: BoxDecoration(color: palette.track, borderRadius: BorderRadius.circular(8)),
+                            decoration: BoxDecoration(
+                              color: palette.track,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
                             child: Padding(
                               padding: const EdgeInsets.all(2),
                               child: Row(
@@ -2235,13 +2578,17 @@ class _MermaidBlockState extends State<_MermaidBlock> {
                                     label: l10n.mermaidImageTab,
                                     selected: _selectedTab == _MermaidTab.image,
                                     palette: palette,
-                                    onTap: () => setState(() => _selectedTab = _MermaidTab.image),
+                                    onTap: () => setState(
+                                      () => _selectedTab = _MermaidTab.image,
+                                    ),
                                   ),
                                   _MermaidTabButton(
                                     label: l10n.mermaidCodeTab,
                                     selected: _selectedTab == _MermaidTab.code,
                                     palette: palette,
-                                    onTap: () => setState(() => _selectedTab = _MermaidTab.code),
+                                    onTap: () => setState(
+                                      () => _selectedTab = _MermaidTab.code,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -2251,33 +2598,50 @@ class _MermaidBlockState extends State<_MermaidBlock> {
                       ),
                     ),
                     if (!exporting) ...[
-                    RevealableActions(
-                      key: const ValueKey('mermaid-block-actions'),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
+                      RevealableActions(
+                        key: const ValueKey('mermaid-block-actions'),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
                             // Copy action
                             InkWell(
                               onTap: () async {
-                                await Clipboard.setData(ClipboardData(text: widget.code));
+                                await Clipboard.setData(
+                                  ClipboardData(text: widget.code),
+                                );
                                 if (mounted) {
                                   showAppSnackBar(
                                     context,
-                                    message: AppLocalizations.of(context)!.chatMessageWidgetCopiedToClipboard,
+                                    message: AppLocalizations.of(context)!
+                                        .chatMessageWidgetCopiedToClipboard,
                                     type: NotificationType.success,
                                   );
                                 }
                               },
-                              splashColor: Platform.isIOS ? Colors.transparent : null,
-                              highlightColor: Platform.isIOS ? Colors.transparent : null,
-                              hoverColor: Platform.isIOS ? Colors.transparent : null,
-                              overlayColor: Platform.isIOS ? const MaterialStatePropertyAll(Colors.transparent) : null,
+                              splashColor: Platform.isIOS
+                                  ? Colors.transparent
+                                  : null,
+                              highlightColor: Platform.isIOS
+                                  ? Colors.transparent
+                                  : null,
+                              hoverColor: Platform.isIOS
+                                  ? Colors.transparent
+                                  : null,
+                              overlayColor: Platform.isIOS
+                                  ? const MaterialStatePropertyAll(
+                                      Colors.transparent,
+                                    )
+                                  : null,
                               borderRadius: BorderRadius.circular(6),
                               child: Tooltip(
                                 message: l10n.shareProviderSheetCopyButton,
                                 child: Padding(
                                   padding: const EdgeInsets.all(10),
-                                  child: Icon(Lucide.Copy, size: 18, color: cs.onSurface.withValues(alpha: 0.6)),
+                                  child: Icon(
+                                    Lucide.Copy,
+                                    size: 18,
+                                    color: cs.onSurface.withValues(alpha: 0.6),
+                                  ),
                                 ),
                               ),
                             ),
@@ -2286,34 +2650,58 @@ class _MermaidBlockState extends State<_MermaidBlock> {
                             InkWell(
                               onTap: actionBytes == null || actionBytes.isEmpty
                                   ? null
-                                  : () => _saveMermaidBytes(context, actionBytes),
-                              splashColor: Platform.isIOS ? Colors.transparent : null,
-                              highlightColor: Platform.isIOS ? Colors.transparent : null,
-                              hoverColor: Platform.isIOS ? Colors.transparent : null,
-                              overlayColor: Platform.isIOS ? const MaterialStatePropertyAll(Colors.transparent) : null,
+                                  : () =>
+                                        _saveMermaidBytes(context, actionBytes),
+                              splashColor: Platform.isIOS
+                                  ? Colors.transparent
+                                  : null,
+                              highlightColor: Platform.isIOS
+                                  ? Colors.transparent
+                                  : null,
+                              hoverColor: Platform.isIOS
+                                  ? Colors.transparent
+                                  : null,
+                              overlayColor: Platform.isIOS
+                                  ? const MaterialStatePropertyAll(
+                                      Colors.transparent,
+                                    )
+                                  : null,
                               borderRadius: BorderRadius.circular(6),
                               child: Opacity(
-                                opacity: actionBytes == null || actionBytes.isEmpty ? 0.4 : 1.0,
+                                opacity:
+                                    actionBytes == null || actionBytes.isEmpty
+                                    ? 0.4
+                                    : 1.0,
                                 child: Tooltip(
                                   message: l10n.codeBlockDownloadButton,
                                   child: Padding(
                                     padding: const EdgeInsets.all(10),
-                                    child: Icon(Lucide.Download, size: 18, color: cs.onSurface.withValues(alpha: 0.6)),
+                                    child: Icon(
+                                      Lucide.Download,
+                                      size: 18,
+                                      color: cs.onSurface.withValues(
+                                        alpha: 0.6,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
                       const SizedBox(width: 6),
                       // Collapse toggle
                       InkWell(
                         onTap: () => setState(() => _expanded = !_expanded),
                         splashColor: Platform.isIOS ? Colors.transparent : null,
-                        highlightColor: Platform.isIOS ? Colors.transparent : null,
+                        highlightColor: Platform.isIOS
+                            ? Colors.transparent
+                            : null,
                         hoverColor: Platform.isIOS ? Colors.transparent : null,
-                        overlayColor: Platform.isIOS ? const MaterialStatePropertyAll(Colors.transparent) : null,
+                        overlayColor: Platform.isIOS
+                            ? const MaterialStatePropertyAll(Colors.transparent)
+                            : null,
                         borderRadius: BorderRadius.circular(6),
                         child: Padding(
                           padding: const EdgeInsets.all(10),
@@ -2321,7 +2709,11 @@ class _MermaidBlockState extends State<_MermaidBlock> {
                             turns: _expanded ? 0.25 : 0.0,
                             duration: const Duration(milliseconds: 180),
                             curve: Curves.easeOutCubic,
-                            child: Icon(Lucide.ChevronRight, size: 18, color: cs.onSurface.withValues(alpha: 0.7)),
+                            child: Icon(
+                              Lucide.ChevronRight,
+                              size: 18,
+                              color: cs.onSurface.withValues(alpha: 0.7),
+                            ),
                           ),
                         ),
                       ),
@@ -2338,7 +2730,11 @@ class _MermaidBlockState extends State<_MermaidBlock> {
               switchOutCurve: Curves.easeInCubic,
               transitionBuilder: (child, anim) => FadeTransition(
                 opacity: anim,
-                child: SizeTransition(sizeFactor: anim, alignment: Alignment.topCenter, child: child),
+                child: SizeTransition(
+                  sizeFactor: anim,
+                  alignment: Alignment.topCenter,
+                  child: child,
+                ),
               ),
               child: _expanded
                   ? Container(
@@ -2386,7 +2782,9 @@ class _MermaidBlockState extends State<_MermaidBlock> {
     required bool showLoading,
     required bool showError,
   }) {
-    if (_selectedTab == _MermaidTab.code || _bitmapRenderingUnsupported || widget.code.trim().isEmpty) {
+    if (_selectedTab == _MermaidTab.code ||
+        _bitmapRenderingUnsupported ||
+        widget.code.trim().isEmpty) {
       return _buildMermaidCodeView(context);
     }
 
@@ -2406,11 +2804,17 @@ class _MermaidBlockState extends State<_MermaidBlock> {
     }
 
     if (showLoading) {
-      return _MermaidLoadingView(key: const ValueKey('mermaid-loading-body'), color: palette.textSecondary);
+      return _MermaidLoadingView(
+        key: const ValueKey('mermaid-loading-body'),
+        color: palette.textSecondary,
+      );
     }
 
     if (showError) {
-      return _MermaidErrorView(key: const ValueKey('mermaid-error-body'), color: palette.textSecondary);
+      return _MermaidErrorView(
+        key: const ValueKey('mermaid-error-body'),
+        color: palette.textSecondary,
+      );
     }
 
     return _buildMermaidCodeView(context);
@@ -2446,7 +2850,11 @@ class _MermaidBlockState extends State<_MermaidBlock> {
                   isDark: Theme.of(context).brightness == Brightness.dark,
                 ),
                 padding: EdgeInsets.zero,
-                textStyle: const TextStyle(fontFamily: 'monospace', fontSize: 13, height: 1.5),
+                textStyle: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 13,
+                  height: 1.5,
+                ),
               ),
             ),
           ),
@@ -2455,7 +2863,10 @@ class _MermaidBlockState extends State<_MermaidBlock> {
     );
   }
 
-  void _scheduleBitmapRender({required bool isDark, required Map<String, String> themeVars}) {
+  void _scheduleBitmapRender({
+    required bool isDark,
+    required Map<String, String> themeVars,
+  }) {
     if (_renderQueued || _renderingBitmap) return;
     _renderQueued = true;
     _renderDebounce?.cancel();
@@ -2466,7 +2877,10 @@ class _MermaidBlockState extends State<_MermaidBlock> {
     });
   }
 
-  Future<void> _renderBitmap({required bool isDark, required Map<String, String> themeVars}) async {
+  Future<void> _renderBitmap({
+    required bool isDark,
+    required Map<String, String> themeVars,
+  }) async {
     final code = widget.code;
     final cacheKey = _mermaidCacheKey(code, isDark, themeVars);
     if (MermaidImageCache.get(cacheKey) != null) return;
@@ -2484,10 +2898,17 @@ class _MermaidBlockState extends State<_MermaidBlock> {
 
     MermaidBitmapRenderResult result = MermaidBitmapRenderResult.failed();
     try {
-      result = await _renderMermaidBitmapWithOverlay(overlay, code, isDark, themeVars);
+      result = await _renderMermaidBitmapWithOverlay(
+        overlay,
+        code,
+        isDark,
+        themeVars,
+      );
       if (!mounted || _renderKey != cacheKey) return;
       final bytes = result.bytes;
-      if (result.status == MermaidBitmapRenderStatus.success && bytes != null && bytes.isNotEmpty) {
+      if (result.status == MermaidBitmapRenderStatus.success &&
+          bytes != null &&
+          bytes.isNotEmpty) {
         MermaidImageCache.put(cacheKey, bytes);
         // Also keep the raw-code entry so export paths keyed by code find it.
         MermaidImageCache.put(code, bytes);
@@ -2499,7 +2920,9 @@ class _MermaidBlockState extends State<_MermaidBlock> {
       if (mounted && _renderKey == cacheKey) {
         _removeRenderOverlay();
         setState(() {
-          if (result.status == MermaidBitmapRenderStatus.success && result.bytes != null && result.bytes!.isNotEmpty) {
+          if (result.status == MermaidBitmapRenderStatus.success &&
+              result.bytes != null &&
+              result.bytes!.isNotEmpty) {
             _lastRenderedBytes = result.bytes;
           } else if (result.status == MermaidBitmapRenderStatus.unsupported) {
             _bitmapRenderingUnsupported = true;
@@ -2522,7 +2945,12 @@ class _MermaidBlockState extends State<_MermaidBlock> {
   ) async {
     _removeRenderOverlay();
     final renderKey = GlobalKey();
-    final handle = createMermaidView(code, isDark, themeVars: themeVars, viewKey: renderKey);
+    final handle = createMermaidView(
+      code,
+      isDark,
+      themeVars: themeVars,
+      viewKey: renderKey,
+    );
     if (handle == null) return MermaidBitmapRenderResult.unsupported();
 
     _renderOverlayEntry = OverlayEntry(
@@ -2540,7 +2968,9 @@ class _MermaidBlockState extends State<_MermaidBlock> {
     return _captureMermaidBitmap(handle);
   }
 
-  Future<MermaidBitmapRenderResult> _captureMermaidBitmap(MermaidViewHandle handle) async {
+  Future<MermaidBitmapRenderResult> _captureMermaidBitmap(
+    MermaidViewHandle handle,
+  ) async {
     final exportBytes = handle.exportPngBytes;
     if (exportBytes == null) return MermaidBitmapRenderResult.unsupported();
     // The overlay entry is only built on the next frame; exporting before the
@@ -2581,7 +3011,11 @@ class _MermaidBlockState extends State<_MermaidBlock> {
         transitionDuration: const Duration(milliseconds: 300),
         reverseTransitionDuration: const Duration(milliseconds: 240),
         transitionsBuilder: (context, anim, sec, child) {
-          final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+          final curved = CurvedAnimation(
+            parent: anim,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          );
           return FadeTransition(opacity: curved, child: child);
         },
       ),
@@ -2593,9 +3027,17 @@ class _MermaidBlockState extends State<_MermaidBlock> {
     final ok = await _saveMermaidPngToDisk(bytes);
     if (!context.mounted) return;
     if (!ok) {
-      showAppSnackBar(context, message: l10n.mermaidExportFailed, type: NotificationType.error);
+      showAppSnackBar(
+        context,
+        message: l10n.mermaidExportFailed,
+        type: NotificationType.error,
+      );
     } else if (Platform.isAndroid || Platform.isIOS) {
-      showAppSnackBar(context, message: l10n.imageViewerPageSaveSuccess, type: NotificationType.success);
+      showAppSnackBar(
+        context,
+        message: l10n.imageViewerPageSaveSuccess,
+        type: NotificationType.success,
+      );
     }
   }
 
@@ -2621,7 +3063,8 @@ class _MermaidBlockState extends State<_MermaidBlock> {
         name: 'mermaid-${DateTime.now().millisecondsSinceEpoch}',
       );
       if (result is Map) {
-        final isSuccess = result['isSuccess'] == true || result['isSuccess'] == 1;
+        final isSuccess =
+            result['isSuccess'] == true || result['isSuccess'] == 1;
         final filePath = result['filePath'] ?? result['file_path'];
         return isSuccess || (filePath is String && filePath.isNotEmpty);
       }
@@ -2645,7 +3088,12 @@ class _MermaidTabPalette {
 }
 
 class _MermaidTabButton extends StatefulWidget {
-  const _MermaidTabButton({required this.label, required this.selected, required this.palette, required this.onTap});
+  const _MermaidTabButton({
+    required this.label,
+    required this.selected,
+    required this.palette,
+    required this.onTap,
+  });
 
   final String label;
   final bool selected;
@@ -2662,12 +3110,16 @@ class _MermaidTabButtonState extends State<_MermaidTabButton> {
 
   @override
   Widget build(BuildContext context) {
-    final baseColor = widget.selected ? widget.palette.selected : Colors.transparent;
+    final baseColor = widget.selected
+        ? widget.palette.selected
+        : Colors.transparent;
     final hoverColor = Color.alphaBlend(
       widget.palette.textPrimary.withValues(alpha: _pressed ? 0.10 : 0.06),
       baseColor,
     );
-    final bg = widget.selected || _pressed || _hovered ? hoverColor : Colors.transparent;
+    final bg = widget.selected || _pressed || _hovered
+        ? hoverColor
+        : Colors.transparent;
 
     return Semantics(
       button: true,
@@ -2690,15 +3142,22 @@ class _MermaidTabButtonState extends State<_MermaidTabButton> {
             duration: const Duration(milliseconds: 160),
             curve: Curves.easeOutCubic,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(6)),
+            decoration: BoxDecoration(
+              color: bg,
+              borderRadius: BorderRadius.circular(6),
+            ),
             child: SelectionContainer.disabled(
               child: Text(
                 widget.label,
                 style: TextStyle(
                   fontSize: 13,
                   height: 1.35,
-                  fontWeight: widget.selected ? AppFontWeights.semibold : AppFontWeights.medium,
-                  color: widget.selected ? widget.palette.textPrimary : widget.palette.textSecondary,
+                  fontWeight: widget.selected
+                      ? AppFontWeights.semibold
+                      : AppFontWeights.medium,
+                  color: widget.selected
+                      ? widget.palette.textPrimary
+                      : widget.palette.textSecondary,
                 ),
               ),
             ),
@@ -2717,7 +3176,11 @@ class _MermaidLoadingView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2, color: color)),
+      child: SizedBox(
+        width: 24,
+        height: 24,
+        child: CircularProgressIndicator(strokeWidth: 2, color: color),
+      ),
     );
   }
 }
@@ -2747,7 +3210,10 @@ class SoftHrLine extends BlockMd with DirectBlockSpanMixin {
       child: Container(
         width: double.infinity,
         height: 1,
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(1)),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(1),
+        ),
       ),
     );
   }
@@ -2776,7 +3242,11 @@ String _replaceInlineDollarMath(String input) {
   while (i < input.length) {
     if (input.codeUnitAt(i) == 0x24 && // '$'
         !_isEscaped(input, i) &&
-        _canOpenDollarMath(input, i, allowAdjacentOpen: previousDollarWasInlineClose)) {
+        _canOpenDollarMath(
+          input,
+          i,
+          allowAdjacentOpen: previousDollarWasInlineClose,
+        )) {
       final close = _findClosingDollarMath(input, i + 1);
       if (close != -1) {
         final body = input.substring(i + 1, close);
@@ -2798,7 +3268,10 @@ String _replaceInlineDollarMath(String input) {
 
 int _findClosingDollarMath(String input, int start) {
   final end = math.min(input.length, start + _maxInlineMathBodyLength + 1);
-  final allowUnescapedPipes = !_isDollarMathOnMarkdownTableRow(input, start - 1);
+  final allowUnescapedPipes = !_isDollarMathOnMarkdownTableRow(
+    input,
+    start - 1,
+  );
   for (var i = start; i < end; i++) {
     final ch = input.codeUnitAt(i);
     if (ch == 0x0A) return -1;
@@ -2809,7 +3282,11 @@ int _findClosingDollarMath(String input, int start) {
     if (ch != 0x24) continue;
 
     final body = input.substring(start, i);
-    if (_isValidDollarMathBody(body, allowUnescapedPipes: allowUnescapedPipes) && _canCloseDollarMath(input, i)) {
+    if (_isValidDollarMathBody(
+          body,
+          allowUnescapedPipes: allowUnescapedPipes,
+        ) &&
+        _canCloseDollarMath(input, i)) {
       return i;
     }
     return -1;
@@ -2849,7 +3326,11 @@ bool _containsUnescapedPipe(String input) {
   return false;
 }
 
-bool _canOpenDollarMath(String input, int index, {bool allowAdjacentOpen = false}) {
+bool _canOpenDollarMath(
+  String input,
+  int index, {
+  bool allowAdjacentOpen = false,
+}) {
   if (index + 1 >= input.length) return false;
   final next = input.codeUnitAt(index + 1);
   if (!_canStartDollarMathBody(next)) return false;
@@ -2869,11 +3350,14 @@ bool _canCloseDollarMath(String input, int index) {
   if (nextIndex >= input.length) return true;
   final next = input.codeUnitAt(nextIndex);
   if (next == 0x24) return true;
-  return next != 0x24 && (_isWhitespaceCodeUnit(next) || _isDollarMathBoundary(next));
+  return next != 0x24 &&
+      (_isWhitespaceCodeUnit(next) || _isDollarMathBoundary(next));
 }
 
 bool _isDollarMathBoundary(int codeUnit) {
-  return _isAsciiPunctuation(codeUnit) || _isUnicodePunctuation(codeUnit) || _isCjkCodeUnit(codeUnit);
+  return _isAsciiPunctuation(codeUnit) ||
+      _isUnicodePunctuation(codeUnit) ||
+      _isCjkCodeUnit(codeUnit);
 }
 
 bool _canStartDollarMathBody(int codeUnit) {
@@ -2909,7 +3393,10 @@ bool _isEscaped(String input, int index) {
 }
 
 bool _isWhitespaceCodeUnit(int codeUnit) {
-  return codeUnit == 0x20 || codeUnit == 0x09 || codeUnit == 0x0A || codeUnit == 0x0D;
+  return codeUnit == 0x20 ||
+      codeUnit == 0x09 ||
+      codeUnit == 0x0A ||
+      codeUnit == 0x0D;
 }
 
 bool _isAsciiDigit(int codeUnit) {
@@ -2917,7 +3404,9 @@ bool _isAsciiDigit(int codeUnit) {
 }
 
 bool _isAsciiLetterOrDigit(int codeUnit) {
-  return _isAsciiDigit(codeUnit) || (codeUnit >= 0x41 && codeUnit <= 0x5A) || (codeUnit >= 0x61 && codeUnit <= 0x7A);
+  return _isAsciiDigit(codeUnit) ||
+      (codeUnit >= 0x41 && codeUnit <= 0x5A) ||
+      (codeUnit >= 0x61 && codeUnit <= 0x7A);
 }
 
 bool _isAsciiPunctuation(int codeUnit) {
@@ -2967,7 +3456,11 @@ bool _isClosingOrSentencePunctuation(int codeUnit) {
 
 /// Wraps a rendered markdown table with download CSV and copy actions
 /// positioned below the table.
-Widget _wrapTableWithToolbar(BuildContext ctx, List<CustomTableRow> rows, Widget table) {
+Widget _wrapTableWithToolbar(
+  BuildContext ctx,
+  List<CustomTableRow> rows,
+  Widget table,
+) {
   final cs = Theme.of(ctx).colorScheme;
   final mdSurface = MarkdownSurfaceScope.of(ctx);
   return HoverReveal(
@@ -2979,7 +3472,10 @@ Widget _wrapTableWithToolbar(BuildContext ctx, List<CustomTableRow> rows, Widget
         children: [
           Container(
             width: double.infinity,
-            decoration: BoxDecoration(color: mdSurface.surface, borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(
+              color: mdSurface.surface,
+              borderRadius: BorderRadius.circular(12),
+            ),
             clipBehavior: Clip.antiAlias,
             foregroundDecoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
@@ -2988,7 +3484,10 @@ Widget _wrapTableWithToolbar(BuildContext ctx, List<CustomTableRow> rows, Widget
             child: table,
           ),
           const SizedBox(height: 4),
-          _MarkdownTableToolbar(onCopy: () => _copyTableMarkdown(ctx, rows), onExport: () => _exportTableCsv(ctx, rows)),
+          _MarkdownTableToolbar(
+            onCopy: () => _copyTableMarkdown(ctx, rows),
+            onExport: () => _exportTableCsv(ctx, rows),
+          ),
         ],
       ),
     ),
@@ -3026,13 +3525,19 @@ class _MarkdownTableToolbar extends StatelessWidget {
                 splashColor: Platform.isIOS ? Colors.transparent : null,
                 highlightColor: Platform.isIOS ? Colors.transparent : null,
                 hoverColor: Platform.isIOS ? Colors.transparent : null,
-                overlayColor: Platform.isIOS ? const MaterialStatePropertyAll(Colors.transparent) : null,
+                overlayColor: Platform.isIOS
+                    ? const MaterialStatePropertyAll(Colors.transparent)
+                    : null,
                 borderRadius: BorderRadius.circular(6),
                 child: Tooltip(
                   message: l10n.shareProviderSheetCopyButton,
                   child: Padding(
                     padding: const EdgeInsets.all(10),
-                    child: Icon(Lucide.Copy, size: 18, color: cs.onSurface.withOpacity(0.6)),
+                    child: Icon(
+                      Lucide.Copy,
+                      size: 18,
+                      color: cs.onSurface.withOpacity(0.6),
+                    ),
                   ),
                 ),
               ),
@@ -3066,16 +3571,33 @@ String _rowsToMarkdown(List<CustomTableRow> rows) {
 
   final buffer = StringBuffer();
   buffer.writeln(
-    line(List.generate(columnCount, (i) => i < rows.first.fields.length ? cellText(rows.first.fields[i].data) : '')),
+    line(
+      List.generate(
+        columnCount,
+        (i) => i < rows.first.fields.length
+            ? cellText(rows.first.fields[i].data)
+            : '',
+      ),
+    ),
   );
   buffer.writeln(line(List.filled(columnCount, '---')));
   for (final r in rows.skip(1)) {
-    buffer.writeln(line(List.generate(columnCount, (i) => i < r.fields.length ? cellText(r.fields[i].data) : '')));
+    buffer.writeln(
+      line(
+        List.generate(
+          columnCount,
+          (i) => i < r.fields.length ? cellText(r.fields[i].data) : '',
+        ),
+      ),
+    );
   }
   return buffer.toString().trimRight();
 }
 
-Future<void> _copyTableMarkdown(BuildContext ctx, List<CustomTableRow> rows) async {
+Future<void> _copyTableMarkdown(
+  BuildContext ctx,
+  List<CustomTableRow> rows,
+) async {
   await Clipboard.setData(ClipboardData(text: _rowsToMarkdown(rows)));
   if (!ctx.mounted) return;
   showAppSnackBar(
@@ -3085,7 +3607,10 @@ Future<void> _copyTableMarkdown(BuildContext ctx, List<CustomTableRow> rows) asy
   );
 }
 
-Future<void> _exportTableCsv(BuildContext ctx, List<CustomTableRow> rows) async {
+Future<void> _exportTableCsv(
+  BuildContext ctx,
+  List<CustomTableRow> rows,
+) async {
   await saveCodeBlockToFile(
     ctx,
     _rowsToCsv(rows),
@@ -3106,7 +3631,10 @@ String _rowsToCsv(List<CustomTableRow> rows) {
   String escapeCsvCell(String value) {
     var text = value.trim();
     text = text.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n');
-    if (text.contains('"') || text.contains(',') || text.contains('\n') || text.contains('\r')) {
+    if (text.contains('"') ||
+        text.contains(',') ||
+        text.contains('\n') ||
+        text.contains('\r')) {
       return '"${text.replaceAll('"', '""')}"';
     }
     return text;
@@ -3114,7 +3642,10 @@ String _rowsToCsv(List<CustomTableRow> rows) {
 
   final buffer = StringBuffer();
   for (final r in rows) {
-    final cells = List.generate(columnCount, (i) => i < r.fields.length ? escapeCsvCell(r.fields[i].data) : '');
+    final cells = List.generate(
+      columnCount,
+      (i) => i < r.fields.length ? escapeCsvCell(r.fields[i].data) : '',
+    );
     buffer.writeln(cells.join(','));
   }
   return buffer.toString().trimRight();
@@ -3129,7 +3660,9 @@ class EscapeAwareTableMd extends TableMd with DirectBlockSpanMixin {
         .trim()
         .split('\n')
         .where((line) => line.trim().isNotEmpty)
-        .map<Map<int, String>>((line) => _splitMarkdownTableLine(line.trim()).asMap())
+        .map<Map<int, String>>(
+          (line) => _splitMarkdownTableLine(line.trim()).asMap(),
+        )
         .toList();
 
     if (value.isEmpty) return Text('', style: config.style);
@@ -3169,18 +3702,28 @@ class EscapeAwareTableMd extends TableMd with DirectBlockSpanMixin {
       return super.build(context, text, config);
     }
 
-    final customTable = List<CustomTableRow?>.generate(value.length, (rowIndex) {
+    final customTable = List<CustomTableRow?>.generate(value.length, (
+      rowIndex,
+    ) {
       if (hasHeader && rowIndex == 1) return null;
       final row = value[rowIndex];
       if (row.isEmpty) return null;
 
       final fields = List<CustomTableField>.generate(maxCol, (fieldIndex) {
-        return CustomTableField(data: row[fieldIndex] ?? '', alignment: columnAlignments[fieldIndex]);
+        return CustomTableField(
+          data: row[fieldIndex] ?? '',
+          alignment: columnAlignments[fieldIndex],
+        );
       });
       return CustomTableRow(isHeader: rowIndex == 0, fields: fields);
     }).nonNulls.toList();
 
-    return tableBuilder(context, customTable, config.style ?? const TextStyle(), config);
+    return tableBuilder(
+      context,
+      customTable,
+      config.style ?? const TextStyle(),
+      config,
+    );
   }
 }
 
@@ -3239,7 +3782,8 @@ int _findClosingDollarMathInTableCell(String input, int start) {
     if (ch != 0x24) continue;
 
     final body = input.substring(start, i);
-    if (_isValidDollarMathBody(body, allowUnescapedPipes: true) && _canCloseDollarMath(input, i)) {
+    if (_isValidDollarMathBody(body, allowUnescapedPipes: true) &&
+        _canCloseDollarMath(input, i)) {
       return i;
     }
     return -1;
@@ -3287,19 +3831,32 @@ class FencedCodeBlockMd extends BlockMd with DirectBlockSpanMixin {
     // Defer partial math while streaming: the body changes every tick, so a
     // formula widget would re-parse and visibly jump from error text to the
     // final formula. The completed frame renders the formula branch.
-    if (enableMath && !isStreaming && MarkdownWithCodeHighlight._isMathFenceLanguage(langLower)) {
-      final math = MarkdownWithCodeHighlight._buildMathFence(code, style: config.style);
+    if (enableMath &&
+        !isStreaming &&
+        MarkdownWithCodeHighlight._isMathFenceLanguage(langLower)) {
+      final math = MarkdownWithCodeHighlight._buildMathFence(
+        code,
+        style: config.style,
+      );
       if (math != null) return math;
     }
     if ((langLower == 'mermaid' || langLower == 'plantuml') && isStreaming) {
-      return _CollapsibleCodeBlock(language: lang, code: code, deferHighlight: isStreaming);
+      return _CollapsibleCodeBlock(
+        language: lang,
+        code: code,
+        deferHighlight: isStreaming,
+      );
     }
     if (langLower == 'mermaid') {
       return _MermaidBlock(code: code);
     } else if (langLower == 'plantuml') {
       return PlantUMLBlock(code: code);
     }
-    return _CollapsibleCodeBlock(language: lang, code: code, deferHighlight: isStreaming);
+    return _CollapsibleCodeBlock(
+      language: lang,
+      code: code,
+      deferHighlight: isStreaming,
+    );
   }
 }
 
@@ -3307,7 +3864,8 @@ class FencedCodeBlockMd extends BlockMd with DirectBlockSpanMixin {
 class LatexBlockScrollableMd extends BlockMd with DirectBlockSpanMixin {
   @override
   // Match either $$...$$ or \[...\] as standalone block
-  String get expString => (r"^(?:\s*\$\$([\s\S]*?)\$\$\s*|\s*\\\[([\s\S]*?)\\\]\s*)$");
+  String get expString =>
+      (r"^(?:\s*\$\$([\s\S]*?)\$\$\s*|\s*\\\[([\s\S]*?)\\\]\s*)$");
 
   @override
   Widget build(BuildContext context, String text, GptMarkdownConfig config) {
@@ -3326,7 +3884,8 @@ class LatexBlockScrollableMd extends BlockMd with DirectBlockSpanMixin {
 class InlineLatexScrollableMd extends InlineMd {
   @override
   // Match single-dollar $...$ or \(...\) inline math (avoid $$ block)
-  RegExp get exp => RegExp(r"(?:(?<!\$)\$([^\$\n]+?)\$(?!\$)|\\\(([^\n]+?)\\\))");
+  RegExp get exp =>
+      RegExp(r"(?:(?<!\$)\$([^\$\n]+?)\$(?!\$)|\\\(([^\n]+?)\\\))");
 
   @override
   InlineSpan span(BuildContext context, String text, GptMarkdownConfig config) {
@@ -3348,7 +3907,11 @@ class InlineLatexScrollableMd extends InlineMd {
     // Avoid LayoutBuilder here because mobile tables use IntrinsicColumnWidth,
     // which queries intrinsic dimensions that LayoutBuilder refuses to report.
     final w = SelectionContainer.disabled(
-      child: SingleChildScrollView(scrollDirection: Axis.horizontal, primary: false, child: math),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        primary: false,
+        child: math,
+      ),
     );
 
     return WidgetSpan(alignment: PlaceholderAlignment.middle, child: w);
@@ -3394,7 +3957,11 @@ class InlineLatexDollarScrollableMd extends InlineMd {
       }(),
     );
     final w = SelectionContainer.disabled(
-      child: SingleChildScrollView(scrollDirection: Axis.horizontal, primary: false, child: math),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        primary: false,
+        child: math,
+      ),
     );
     return TextSpan(
       style: config.style,
@@ -3431,7 +3998,11 @@ class InlineLatexParenScrollableMd extends InlineMd {
       }(),
     );
     final w = SelectionContainer.disabled(
-      child: SingleChildScrollView(scrollDirection: Axis.horizontal, primary: false, child: math),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        primary: false,
+        child: math,
+      ),
     );
     return WidgetSpan(alignment: PlaceholderAlignment.middle, child: w);
   }
@@ -3443,7 +4014,12 @@ class InlineLatexParenScrollableMd extends InlineMd {
 /// v1.1.13 port).
 class DetailsHtmlMd extends BlockMd with DirectBlockSpanMixin {
   @override
-  RegExp get exp => RegExp(r'^\ *?(?:' + expString + r")$", dotAll: true, multiLine: true, caseSensitive: false);
+  RegExp get exp => RegExp(
+    r'^\ *?(?:' + expString + r")$",
+    dotAll: true,
+    multiLine: true,
+    caseSensitive: false,
+  );
 
   @override
   String get expString => _detailsPattern(6);
@@ -3466,9 +4042,17 @@ class DetailsHtmlMd extends BlockMd with DirectBlockSpanMixin {
     final attrs = match.namedGroup('attrs') ?? '';
     final summary = _plainHtmlText(match.namedGroup('summary') ?? '').trim();
     final body = (match.namedGroup('body') ?? '').trim();
-    final initiallyExpanded = RegExp(r"(?:^|\s)open(?:\s|$|=)", caseSensitive: false).hasMatch(attrs);
+    final initiallyExpanded = RegExp(
+      r"(?:^|\s)open(?:\s|$|=)",
+      caseSensitive: false,
+    ).hasMatch(attrs);
 
-    return _DetailsHtmlBlock(summary: summary, body: body, initiallyExpanded: initiallyExpanded, config: config);
+    return _DetailsHtmlBlock(
+      summary: summary,
+      body: body,
+      initiallyExpanded: initiallyExpanded,
+      config: config,
+    );
   }
 
   static String _detailsPattern(int depth) {
@@ -3482,7 +4066,10 @@ class DetailsHtmlMd extends BlockMd with DirectBlockSpanMixin {
   }
 
   static String _plainHtmlText(String input) {
-    return input.replaceAll(RegExp(r"<br\s*/?>", caseSensitive: false), '\n').replaceAll(RegExp(r"<[^>]+>"), '').trim();
+    return input
+        .replaceAll(RegExp(r"<br\s*/?>", caseSensitive: false), '\n')
+        .replaceAll(RegExp(r"<[^>]+>"), '')
+        .trim();
   }
 }
 
@@ -3511,13 +4098,20 @@ class _DetailsHtmlBlockState extends State<_DetailsHtmlBlock> {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final mdSurface = MarkdownSurfaceScope.of(context);
-    final surface = Color.alphaBlend(cs.onSurface.withValues(alpha: isDark ? 0.05 : 0.025), mdSurface.surface);
-    final borderColor = cs.outlineVariant.withValues(alpha: isDark ? 0.18 : 0.30);
+    final surface = Color.alphaBlend(
+      cs.onSurface.withValues(alpha: isDark ? 0.05 : 0.025),
+      mdSurface.surface,
+    );
+    final borderColor = cs.outlineVariant.withValues(
+      alpha: isDark ? 0.18 : 0.30,
+    );
     final summaryStyle = (widget.config.style ?? const TextStyle()).copyWith(
       color: mdSurface.onSurface,
       fontWeight: FontWeight.w500,
     );
-    final bodyStyle = (widget.config.style ?? const TextStyle()).copyWith(color: mdSurface.onSurface);
+    final bodyStyle = (widget.config.style ?? const TextStyle()).copyWith(
+      color: mdSurface.onSurface,
+    );
     final bodyConfig = widget.config.copyWith(style: bodyStyle);
 
     return Container(
@@ -3545,10 +4139,20 @@ class _DetailsHtmlBlockState extends State<_DetailsHtmlBlock> {
                   turns: _expanded ? 0.25 : 0.0,
                   duration: const Duration(milliseconds: 160),
                   curve: Curves.easeOutCubic,
-                  child: Icon(Lucide.ChevronRight, size: 15, color: cs.onSurfaceVariant.withValues(alpha: 0.78)),
+                  child: Icon(
+                    Lucide.ChevronRight,
+                    size: 15,
+                    color: cs.onSurfaceVariant.withValues(alpha: 0.78),
+                  ),
                 ),
                 const SizedBox(width: 7),
-                Expanded(child: Text(widget.summary, style: summaryStyle, softWrap: true)),
+                Expanded(
+                  child: Text(
+                    widget.summary,
+                    style: summaryStyle,
+                    softWrap: true,
+                  ),
+                ),
               ],
             ),
           ),
@@ -3560,13 +4164,20 @@ class _DetailsHtmlBlockState extends State<_DetailsHtmlBlock> {
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [...previousChildren, if (currentChild != null) currentChild],
+                children: [
+                  ...previousChildren,
+                  if (currentChild != null) currentChild,
+                ],
               );
             },
             transitionBuilder: (child, animation) {
               return FadeTransition(
                 opacity: animation,
-                child: SizeTransition(sizeFactor: animation, alignment: Alignment.topCenter, child: child),
+                child: SizeTransition(
+                  sizeFactor: animation,
+                  alignment: Alignment.topCenter,
+                  child: child,
+                ),
               );
             },
             child: _expanded && widget.body.isNotEmpty
@@ -3574,7 +4185,9 @@ class _DetailsHtmlBlockState extends State<_DetailsHtmlBlock> {
                     key: const ValueKey('details-expanded'),
                     width: double.infinity,
                     decoration: BoxDecoration(
-                      border: Border(top: BorderSide(color: borderColor, width: 0.8)),
+                      border: Border(
+                        top: BorderSide(color: borderColor, width: 0.8),
+                      ),
                     ),
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
@@ -3609,7 +4222,8 @@ class HtmlAnchorMd extends InlineMd {
     final match = exp.firstMatch(text);
     if (match == null) return TextSpan(text: text, style: config.style);
 
-    final url = (match.group(1) ?? match.group(2) ?? match.group(3) ?? '').trim();
+    final url = (match.group(1) ?? match.group(2) ?? match.group(3) ?? '')
+        .trim();
     final linkText = _stripTags(match.group(4) ?? '');
     final cs = Theme.of(context).colorScheme;
     final safe = isSafeHtmlLink(url);
@@ -3630,7 +4244,8 @@ class HtmlAnchorMd extends InlineMd {
     );
   }
 
-  static String _stripTags(String input) => input.replaceAll(RegExp(r"<[^>]+>"), '').trim();
+  static String _stripTags(String input) =>
+      input.replaceAll(RegExp(r"<[^>]+>"), '').trim();
 }
 
 class AtxHeadingMd extends BlockMd with DirectBlockSpanMixin {
@@ -3650,7 +4265,9 @@ class AtxHeadingMd extends BlockMd with DirectBlockSpanMixin {
     final level = lvl < 1 ? 1 : (lvl > 6 ? 6 : lvl);
 
     final innerCfg = config.copyWith(style: const TextStyle());
-    final inner = TextSpan(children: MarkdownComponent.generate(context, raw, innerCfg, true));
+    final inner = TextSpan(
+      children: MarkdownComponent.generate(context, raw, innerCfg, true),
+    );
     final style = _headingTextStyle(context, config, level);
     // Slightly tighter spacing between headings and body
     final top = switch (level) {
@@ -3670,12 +4287,19 @@ class AtxHeadingMd extends BlockMd with DirectBlockSpanMixin {
       child: DefaultTextStyle.merge(
         // Use selection-aware renderer from config so headings can be selected/copied
         style: style,
-        child: config.getRich(inner, ambientScaling: config.blocksRenderDirectly),
+        child: config.getRich(
+          inner,
+          ambientScaling: config.blocksRenderDirectly,
+        ),
       ),
     );
   }
 
-  TextStyle _headingTextStyle(BuildContext ctx, GptMarkdownConfig cfg, int level) {
+  TextStyle _headingTextStyle(
+    BuildContext ctx,
+    GptMarkdownConfig cfg,
+    int level,
+  ) {
     final t = Theme.of(ctx).textTheme;
     final cs = Theme.of(ctx).colorScheme;
     final isZh = MarkdownWithCodeHighlight._isZh(ctx);
@@ -3753,7 +4377,9 @@ class SetextHeadingMd extends BlockMd with DirectBlockSpanMixin {
     final level = underline.startsWith('=') ? 1 : 2;
 
     final innerCfg = config.copyWith(style: const TextStyle());
-    final inner = TextSpan(children: MarkdownComponent.generate(context, title, innerCfg, true));
+    final inner = TextSpan(
+      children: MarkdownComponent.generate(context, title, innerCfg, true),
+    );
     final style = AtxHeadingMd()._headingTextStyle(context, config, level);
     // Match the tighter spacing used in ATX headings
     final top = level == 1 ? 10.0 : 9.0;
@@ -3764,7 +4390,10 @@ class SetextHeadingMd extends BlockMd with DirectBlockSpanMixin {
       child: DefaultTextStyle.merge(
         // Use selection-aware renderer from config so headings can be selected/copied
         style: style,
-        child: config.getRich(inner, ambientScaling: config.blocksRenderDirectly),
+        child: config.getRich(
+          inner,
+          ambientScaling: config.blocksRenderDirectly,
+        ),
       ),
     );
   }
@@ -3782,7 +4411,8 @@ class LabelValueLineMd extends InlineMd {
   // 1) **标签:** 值   （冒号在加粗内）
   // 2) **标签**: 值   （冒号在加粗外）
   // 支持半角/全角冒号
-  RegExp get exp => RegExp(r"(?:(?:^|\n)\*\*([^*]+?)\*\*\s*[：:]?\s+(.+)$)", multiLine: true);
+  RegExp get exp =>
+      RegExp(r"(?:(?:^|\n)\*\*([^*]+?)\*\*\s*[：:]?\s+(.+)$)", multiLine: true);
 
   @override
   InlineSpan span(BuildContext context, String text, GptMarkdownConfig config) {
@@ -3798,15 +4428,24 @@ class LabelValueLineMd extends InlineMd {
     final t = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
     // 继承基础样式，确保字间距/行高一致
-    final base = (config.style ?? t.bodyMedium ?? const TextStyle(fontSize: 14));
+    final base =
+        (config.style ?? t.bodyMedium ?? const TextStyle(fontSize: 14));
     final labelStyle = base.copyWith(
       fontWeight: FontWeight.w700, // 与 ** 加粗视觉一致
       color: cs.onSurface,
     );
-    final valueStyle = base.copyWith(fontWeight: FontWeight.w400, color: cs.onSurface.withOpacity(0.92));
+    final valueStyle = base.copyWith(
+      fontWeight: FontWeight.w400,
+      color: cs.onSurface.withOpacity(0.92),
+    );
 
     // 将值部分继续按 markdown 解析，保证链接/引用等语法正常
-    final valueChildren = MarkdownComponent.generate(context, value, config.copyWith(style: valueStyle), true);
+    final valueChildren = MarkdownComponent.generate(
+      context,
+      value,
+      config.copyWith(style: valueStyle),
+      true,
+    );
 
     // 返回 TextSpan（而非 WidgetSpan）以保证在外层 RichText/SelectionArea 中可选择复制
     return TextSpan(
@@ -3831,7 +4470,8 @@ class ModernBlockQuote extends InlineMd {
   bool get inline => false;
 
   @override
-  RegExp get exp => RegExp(r"^[ \t]*>[^\n]*(?:\n[ \t]*>[^\n]*)*", multiLine: true);
+  RegExp get exp =>
+      RegExp(r"^[ \t]*>[^\n]*(?:\n[ \t]*>[^\n]*)*", multiLine: true);
 
   @override
   InlineSpan span(BuildContext context, String text, GptMarkdownConfig config) {
@@ -3858,7 +4498,12 @@ class ModernBlockQuote extends InlineMd {
     final bg = cs.primaryContainer.withOpacity(isDark ? 0.18 : 0.12);
     final accent = cs.primary.withOpacity(isDark ? 0.90 : 0.80);
 
-    final body = buildMarkdownBlockColumn(context, data, config, includeGlobal: true);
+    final body = buildMarkdownBlockColumn(
+      context,
+      data,
+      config,
+      includeGlobal: true,
+    );
     final child = Directionality(
       textDirection: config.textDirection,
       child: Container(
@@ -3869,18 +4514,34 @@ class ModernBlockQuote extends InlineMd {
           borderRadius: BorderRadius.circular(12),
           border: Border(left: BorderSide(color: accent, width: 3)),
         ),
-        child: Padding(padding: const EdgeInsets.fromLTRB(10, 8, 10, 8), child: body),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+          child: body,
+        ),
       ),
     );
 
     if (config.blocksRenderDirectly) {
       return DirectBlockWidgetSpan(bare: child);
     }
-    return WidgetSpan(alignment: PlaceholderAlignment.baseline, baseline: TextBaseline.alphabetic, child: child);
+    return WidgetSpan(
+      alignment: PlaceholderAlignment.baseline,
+      baseline: TextBaseline.alphabetic,
+      child: child,
+    );
   }
 
-  InlineSpan _alertSpan(BuildContext context, MarkdownAlert alert, GptMarkdownConfig config) {
-    final card = MarkdownCalloutCard(kind: alert.kind, title: alert.customTitle, body: alert.body, config: config);
+  InlineSpan _alertSpan(
+    BuildContext context,
+    MarkdownAlert alert,
+    GptMarkdownConfig config,
+  ) {
+    final card = MarkdownCalloutCard(
+      kind: alert.kind,
+      title: alert.customTitle,
+      body: alert.body,
+      config: config,
+    );
     if (config.blocksRenderDirectly) {
       return DirectBlockWidgetSpan(bare: card);
     }
@@ -3906,7 +4567,9 @@ class ModernCheckBoxMd extends BlockMd with DirectBlockSpanMixin {
 
     final contentStyle = (config.style ?? const TextStyle()).copyWith(
       decoration: checked ? TextDecoration.lineThrough : null,
-      color: (config.style?.color ?? cs.onSurface).withOpacity(checked ? 0.75 : 1.0),
+      color: (config.style?.color ?? cs.onSurface).withOpacity(
+        checked ? 0.75 : 1.0,
+      ),
     );
 
     final child = buildMarkdownBlockColumn(
@@ -3930,10 +4593,17 @@ class ModernCheckBoxMd extends BlockMd with DirectBlockSpanMixin {
               height: 18,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(5),
-                border: Border.all(color: cs.outlineVariant.withOpacity(0.8), width: 1),
-                color: checked ? cs.primary.withOpacity(0.12) : Colors.transparent,
+                border: Border.all(
+                  color: cs.outlineVariant.withOpacity(0.8),
+                  width: 1,
+                ),
+                color: checked
+                    ? cs.primary.withOpacity(0.12)
+                    : Colors.transparent,
               ),
-              child: checked ? Icon(Icons.check, size: 14, color: cs.primary) : null,
+              child: checked
+                  ? Icon(Icons.check, size: 14, color: cs.primary)
+                  : null,
             ),
           ),
           Flexible(child: child),
@@ -3956,7 +4626,9 @@ class ModernRadioMd extends BlockMd with DirectBlockSpanMixin {
     final cs = Theme.of(context).colorScheme;
 
     final contentStyle = (config.style ?? const TextStyle()).copyWith(
-      color: (config.style?.color ?? cs.onSurface).withOpacity(selected ? 0.95 : 1.0),
+      color: (config.style?.color ?? cs.onSurface).withOpacity(
+        selected ? 0.95 : 1.0,
+      ),
     );
 
     final child = buildMarkdownBlockColumn(
@@ -3980,14 +4652,20 @@ class ModernRadioMd extends BlockMd with DirectBlockSpanMixin {
               height: 18,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: cs.outlineVariant.withOpacity(0.8), width: 1),
+                border: Border.all(
+                  color: cs.outlineVariant.withOpacity(0.8),
+                  width: 1,
+                ),
               ),
               child: selected
                   ? Center(
                       child: Container(
                         width: 10,
                         height: 10,
-                        decoration: BoxDecoration(color: cs.primary, shape: BoxShape.circle),
+                        decoration: BoxDecoration(
+                          color: cs.primary,
+                          shape: BoxShape.circle,
+                        ),
                       ),
                     )
                   : null,
@@ -4056,7 +4734,12 @@ class SelectableHighlightView extends StatelessWidget {
         spans.add(TextSpan(text: node.value, style: theme[node.className]));
       } else if (node.children != null) {
         // Node with children - recurse
-        spans.add(TextSpan(children: _convertNodes(node.children!), style: theme[node.className]));
+        spans.add(
+          TextSpan(
+            children: _convertNodes(node.children!),
+            style: theme[node.className],
+          ),
+        );
       }
     }
 
@@ -4088,7 +4771,9 @@ class SelectableHighlightView extends StatelessWidget {
     final codeTextSpans = _convertNodes(nodes);
     final span = TextSpan(
       style: textStyle,
-      children: !validated || codeTextSpans.isEmpty ? [TextSpan(text: source)] : codeTextSpans,
+      children: !validated || codeTextSpans.isEmpty
+          ? [TextSpan(text: source)]
+          : codeTextSpans,
     );
     if (SelectionContainer.maybeOf(context) != null) {
       return Text.rich(span);
@@ -4114,7 +4799,8 @@ class SelectableHighlightView extends StatelessWidget {
 
 class _DirectCodeBlockMd extends CodeBlockMd with DirectBlockSpanMixin {}
 
-class _DirectLatexMathMultiLine extends LatexMathMultiLine with DirectBlockSpanMixin {}
+class _DirectLatexMathMultiLine extends LatexMathMultiLine
+    with DirectBlockSpanMixin {}
 
 class _DirectHTag extends HTag with DirectBlockSpanMixin {}
 
@@ -4123,7 +4809,12 @@ class _DirectUnOrderedList extends UnOrderedList with DirectBlockSpanMixin {
   Widget build(BuildContext context, String text, GptMarkdownConfig config) {
     final match = exp.firstMatch(text);
     final itemText = (match?[1] ?? '').trim();
-    final child = buildMarkdownBlockColumn(context, itemText, config, includeGlobal: true);
+    final child = buildMarkdownBlockColumn(
+      context,
+      itemText,
+      config,
+      includeGlobal: true,
+    );
     return unorderedListItem(context, config, child);
   }
 }
@@ -4134,7 +4825,12 @@ class _DirectOrderedList extends OrderedList with DirectBlockSpanMixin {
     final match = exp.firstMatch(text);
     final no = (match?[1] ?? '').trim();
     final itemText = (match?[2] ?? '').trim();
-    final child = buildMarkdownBlockColumn(context, itemText, config, includeGlobal: true);
+    final child = buildMarkdownBlockColumn(
+      context,
+      itemText,
+      config,
+      includeGlobal: true,
+    );
     return orderedListItem(context, config, no, child);
   }
 }
@@ -4151,7 +4847,14 @@ class _DirectIndentMd extends IndentMd with DirectBlockSpanMixin {
         children: [
           Flexible(
             child: conf.getRich(
-              TextSpan(children: MarkdownComponent.generate(context, match?[2]?.trim() ?? '', conf, false)),
+              TextSpan(
+                children: MarkdownComponent.generate(
+                  context,
+                  match?[2]?.trim() ?? '',
+                  conf,
+                  false,
+                ),
+              ),
               ambientScaling: conf.blocksRenderDirectly,
             ),
           ),
@@ -4235,27 +4938,27 @@ class _MarkdownRenderSignature {
 
   @override
   int get hashCode => Object.hash(
-        normalized,
-        baseTextStyle,
-        textDirection,
-        codeFontFamily,
-        appFontFamily,
-        policy,
-        enableMath,
-        enableDollarLatex,
-        isStreaming,
-        brightness,
-        surface,
-        onSurface,
-        primary,
-        outlineVariant,
-        platform,
-        mobileCodeBlockWrap,
-        mdSurface,
-        hasSelectionRegistrar,
-        textScaler,
-        locale,
-      );
+    normalized,
+    baseTextStyle,
+    textDirection,
+    codeFontFamily,
+    appFontFamily,
+    policy,
+    enableMath,
+    enableDollarLatex,
+    isStreaming,
+    brightness,
+    surface,
+    onSurface,
+    primary,
+    outlineVariant,
+    platform,
+    mobileCodeBlockWrap,
+    mdSurface,
+    hasSelectionRegistrar,
+    textScaler,
+    locale,
+  );
 }
 
 class _MarkdownBlocksView extends StatefulWidget {
@@ -4275,7 +4978,8 @@ class _MarkdownBlocksView extends StatefulWidget {
     required void Function(String url, String title) onLinkTap,
     required void Function(String id) onCitationTap,
     required List<String>? Function() getImageUrls,
-  }) configBuilder;
+  })
+  configBuilder;
   final void Function(BuildContext ctx, String url, String title) onLinkTap;
   final void Function(String id)? onCitationTap;
   final List<String>? imageUrls;

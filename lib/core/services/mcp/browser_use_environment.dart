@@ -120,7 +120,10 @@ Future<RenderBrowser?> resolveLocalBrowserAsync({
     final candidate = (raw ?? '').trim();
     if (candidate.isEmpty) return null;
     if (!await exists(candidate)) return null;
-    return RenderBrowser(path: candidate, label: browserLabelForPath(candidate));
+    return RenderBrowser(
+      path: candidate,
+      label: browserLabelForPath(candidate),
+    );
   }
 
   final explicit = await probe(customPath);
@@ -131,10 +134,7 @@ Future<RenderBrowser?> resolveLocalBrowserAsync({
   );
   if (fromEnv != null) return fromEnv;
 
-  for (final candidate in defaultBrowserCandidates(
-    os: os,
-    env: sourceEnv,
-  )) {
+  for (final candidate in defaultBrowserCandidates(os: os, env: sourceEnv)) {
     final found = await probe(candidate);
     if (found != null) return found;
   }
@@ -248,13 +248,15 @@ abstract final class BrowserUseEnvironment {
     }
 
     late final Future<BrowserUseReadiness> future;
-    future = _compute(custom: custom).then((value) {
-      _cached = value;
-      _cachedCustomPath = custom;
-      return value;
-    }).whenComplete(() {
-      if (identical(_inflight, future)) _inflight = null;
-    });
+    future = _compute(custom: custom)
+        .then((value) {
+          _cached = value;
+          _cachedCustomPath = custom;
+          return value;
+        })
+        .whenComplete(() {
+          if (identical(_inflight, future)) _inflight = null;
+        });
     _inflight = future;
     _inflightCustomPath = custom;
     return future;

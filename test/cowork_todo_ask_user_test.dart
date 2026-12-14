@@ -40,8 +40,16 @@ void main() {
 
     test('drops empties and reindexes ids q1..qN', () {
       final questions = normalizeAskUserQuestions([
-        {'question': '   ', 'kind': 'single', 'options': ['a']},
-        {'question': 'Keep me', 'kind': 'multi', 'options': ['a', 'b']},
+        {
+          'question': '   ',
+          'kind': 'single',
+          'options': ['a'],
+        },
+        {
+          'question': 'Keep me',
+          'kind': 'multi',
+          'options': ['a', 'b'],
+        },
         'not-a-map',
       ]);
       expect(questions.length, equals(1));
@@ -58,7 +66,11 @@ void main() {
   group('ask_user content protocol', () {
     test('pending content round-trips questions', () {
       final questions = normalizeAskUserQuestions([
-        {'question': 'Which stack?', 'kind': 'single', 'options': ['A', 'B']},
+        {
+          'question': 'Which stack?',
+          'kind': 'single',
+          'options': ['A', 'B'],
+        },
       ]);
       final json = buildAskUserPendingContent(questions);
       final parsed = parseAskUserContent(json);

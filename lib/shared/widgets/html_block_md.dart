@@ -1,7 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:gpt_markdown/custom_widgets/markdown_config.dart' show GptMarkdownConfig;
+import 'package:gpt_markdown/custom_widgets/markdown_config.dart'
+    show GptMarkdownConfig;
 import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
@@ -16,7 +17,12 @@ import 'markdown_block_renderer.dart';
 /// content inside paragraphs/lists is handled by the inline HTML droppers.
 class HtmlBlockMd extends BlockMd with DirectBlockSpanMixin {
   @override
-  RegExp get exp => RegExp(r'^(?:' + expString + r')$', dotAll: true, multiLine: true, caseSensitive: false);
+  RegExp get exp => RegExp(
+    r'^(?:' + expString + r')$',
+    dotAll: true,
+    multiLine: true,
+    caseSensitive: false,
+  );
 
   @override
   String get expString =>
@@ -76,12 +82,23 @@ class HtmlBlockMd extends BlockMd with DirectBlockSpanMixin {
     );
   }
 
-  Widget _paragraph(BuildContext context, String source, GptMarkdownConfig config) {
+  Widget _paragraph(
+    BuildContext context,
+    String source,
+    GptMarkdownConfig config,
+  ) {
     final surface = MarkdownSurfaceScope.of(context);
-    final style = (config.style ?? const TextStyle()).copyWith(color: surface.onSurface);
+    final style = (config.style ?? const TextStyle()).copyWith(
+      color: surface.onSurface,
+    );
     final inner = TextSpan(
       style: style,
-      children: MarkdownComponent.generate(context, source, config.copyWith(style: style), false),
+      children: MarkdownComponent.generate(
+        context,
+        source,
+        config.copyWith(style: style),
+        false,
+      ),
     );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
@@ -89,11 +106,17 @@ class HtmlBlockMd extends BlockMd with DirectBlockSpanMixin {
     );
   }
 
-  Widget _blockquote(BuildContext context, String source, GptMarkdownConfig config) {
+  Widget _blockquote(
+    BuildContext context,
+    String source,
+    GptMarkdownConfig config,
+  ) {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final surface = MarkdownSurfaceScope.of(context);
-    final style = (config.style ?? const TextStyle()).copyWith(color: surface.onSurface);
+    final style = (config.style ?? const TextStyle()).copyWith(
+      color: surface.onSurface,
+    );
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
@@ -101,14 +124,27 @@ class HtmlBlockMd extends BlockMd with DirectBlockSpanMixin {
         color: cs.primaryContainer.withValues(alpha: isDark ? 0.18 : 0.12),
         borderRadius: BorderRadius.circular(12),
         border: Border(
-          left: BorderSide(color: cs.primary.withValues(alpha: isDark ? 0.90 : 0.80), width: 3),
+          left: BorderSide(
+            color: cs.primary.withValues(alpha: isDark ? 0.90 : 0.80),
+            width: 3,
+          ),
         ),
       ),
-      child: buildMarkdownBlockColumn(context, source, config.copyWith(style: style), includeGlobal: true),
+      child: buildMarkdownBlockColumn(
+        context,
+        source,
+        config.copyWith(style: style),
+        includeGlobal: true,
+      ),
     );
   }
 
-  Widget _list(BuildContext context, String raw, GptMarkdownConfig config, {required bool ordered}) {
+  Widget _list(
+    BuildContext context,
+    String raw,
+    GptMarkdownConfig config, {
+    required bool ordered,
+  }) {
     final tag = ordered ? 'ol' : 'ul';
     dom.Element? list;
     for (final node in html_parser.parseFragment(raw).nodes) {
@@ -118,7 +154,9 @@ class HtmlBlockMd extends BlockMd with DirectBlockSpanMixin {
       }
     }
     final surface = MarkdownSurfaceScope.of(context);
-    final style = (config.style ?? const TextStyle()).copyWith(color: surface.onSurface);
+    final style = (config.style ?? const TextStyle()).copyWith(
+      color: surface.onSurface,
+    );
     if (list == null) {
       return config.getRich(
         TextSpan(text: raw, style: style),
@@ -126,7 +164,9 @@ class HtmlBlockMd extends BlockMd with DirectBlockSpanMixin {
       );
     }
 
-    final items = list.children.where((child) => child.localName == 'li').toList();
+    final items = list.children
+        .where((child) => child.localName == 'li')
+        .toList();
     final start = int.tryParse(list.attributes['start'] ?? '') ?? 1;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
@@ -140,7 +180,10 @@ class HtmlBlockMd extends BlockMd with DirectBlockSpanMixin {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(width: 26, child: Text(ordered ? '${start + i}.' : '•', style: style)),
+                  SizedBox(
+                    width: 26,
+                    child: Text(ordered ? '${start + i}.' : '•', style: style),
+                  ),
                   Expanded(
                     child: buildMarkdownBlockColumn(
                       context,
@@ -157,10 +200,21 @@ class HtmlBlockMd extends BlockMd with DirectBlockSpanMixin {
     );
   }
 
-  Widget _container(BuildContext context, String source, GptMarkdownConfig config) {
+  Widget _container(
+    BuildContext context,
+    String source,
+    GptMarkdownConfig config,
+  ) {
     final surface = MarkdownSurfaceScope.of(context);
-    final style = (config.style ?? const TextStyle()).copyWith(color: surface.onSurface);
-    return buildMarkdownBlockColumn(context, source, config.copyWith(style: style), includeGlobal: true);
+    final style = (config.style ?? const TextStyle()).copyWith(
+      color: surface.onSurface,
+    );
+    return buildMarkdownBlockColumn(
+      context,
+      source,
+      config.copyWith(style: style),
+      includeGlobal: true,
+    );
   }
 
   Widget _table(BuildContext context, String raw, GptMarkdownConfig config) {
@@ -172,7 +226,9 @@ class HtmlBlockMd extends BlockMd with DirectBlockSpanMixin {
       }
     }
     final surface = MarkdownSurfaceScope.of(context);
-    final style = (config.style ?? const TextStyle()).copyWith(color: surface.onSurface);
+    final style = (config.style ?? const TextStyle()).copyWith(
+      color: surface.onSurface,
+    );
     if (table == null) {
       return config.getRich(
         TextSpan(text: raw, style: style),
@@ -189,9 +245,16 @@ class HtmlBlockMd extends BlockMd with DirectBlockSpanMixin {
     }
     final cellsByRow = [
       for (final row in rows)
-        row.children.where((child) => child.localName == 'td' || child.localName == 'th').toList(),
+        row.children
+            .where(
+              (child) => child.localName == 'td' || child.localName == 'th',
+            )
+            .toList(),
     ];
-    final columns = cellsByRow.fold<int>(0, (max, cells) => math.max(max, cells.length));
+    final columns = cellsByRow.fold<int>(
+      0,
+      (max, cells) => math.max(max, cells.length),
+    );
     if (columns == 0) {
       return config.getRich(
         TextSpan(text: raw, style: style),
@@ -205,7 +268,10 @@ class HtmlBlockMd extends BlockMd with DirectBlockSpanMixin {
         child: Table(
           defaultColumnWidth: const IntrinsicColumnWidth(),
           defaultVerticalAlignment: TableCellVerticalAlignment.top,
-          border: TableBorder.all(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.25)),
+          border: TableBorder.all(
+            color: Theme.of(context).colorScheme.outlineVariant
+                .withValues(alpha: 0.25),
+          ),
           children: [
             for (final cells in cellsByRow)
               TableRow(
@@ -214,7 +280,10 @@ class HtmlBlockMd extends BlockMd with DirectBlockSpanMixin {
                     if (index < cells.length)
                       _tableCell(context, cells[index], config, style)
                     else
-                      const Padding(padding: EdgeInsets.all(6), child: SizedBox.shrink()),
+                      const Padding(
+                        padding: EdgeInsets.all(6),
+                        child: SizedBox.shrink(),
+                      ),
                 ],
               ),
           ],
@@ -223,9 +292,16 @@ class HtmlBlockMd extends BlockMd with DirectBlockSpanMixin {
     );
   }
 
-  Widget _tableCell(BuildContext context, dom.Element cell, GptMarkdownConfig config, TextStyle style) {
+  Widget _tableCell(
+    BuildContext context,
+    dom.Element cell,
+    GptMarkdownConfig config,
+    TextStyle style,
+  ) {
     final header = cell.localName == 'th';
-    final cellStyle = header ? style.copyWith(fontWeight: FontWeight.w700) : style;
+    final cellStyle = header
+        ? style.copyWith(fontWeight: FontWeight.w700)
+        : style;
     return Padding(
       padding: const EdgeInsets.all(6),
       child: ConstrainedBox(
@@ -233,7 +309,12 @@ class HtmlBlockMd extends BlockMd with DirectBlockSpanMixin {
         child: config.getRich(
           TextSpan(
             style: cellStyle,
-            children: MarkdownComponent.generate(context, cell.innerHtml, config.copyWith(style: cellStyle), false),
+            children: MarkdownComponent.generate(
+              context,
+              cell.innerHtml,
+              config.copyWith(style: cellStyle),
+              false,
+            ),
           ),
           ambientScaling: config.blocksRenderDirectly,
         ),
@@ -256,7 +337,10 @@ class HtmlBlockMd extends BlockMd with DirectBlockSpanMixin {
       decoration: BoxDecoration(
         color: surface.surface,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.25)),
+        border: Border.all(
+          color: Theme.of(context).colorScheme.outlineVariant
+              .withValues(alpha: 0.25),
+        ),
       ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -269,7 +353,11 @@ class HtmlBlockMd extends BlockMd with DirectBlockSpanMixin {
   }
 
   static String _inner(String raw, String tag) {
-    final match = RegExp('<$tag\\b[^>]*>([\\s\\S]*?)</$tag\\s*>', caseSensitive: false, dotAll: true).firstMatch(raw);
+    final match = RegExp(
+      '<$tag\\b[^>]*>([\\s\\S]*?)</$tag\\s*>',
+      caseSensitive: false,
+      dotAll: true,
+    ).firstMatch(raw);
     return match?.group(1) ?? '';
   }
 }

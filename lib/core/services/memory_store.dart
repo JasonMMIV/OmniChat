@@ -337,19 +337,17 @@ class MemoryStore {
 
   static Future<bool> restore(String id) => _setStatus(id, MemoryStatus.active);
 
-  static Future<bool> _setStatus(String id, MemoryStatus status) =>
-      _serialized(() async {
-        final all = await _loadLocked();
-        final idx = all.indexWhere((e) => e.id == id);
-        if (idx == -1) return false;
-        final updated = List<MemoryEntry>.of(all)
-          ..[idx] = all[idx].copyWith(
-            status: status,
-            updatedAt: DateTime.now(),
-          );
-        await _persist(updated);
-        return true;
-      });
+  static Future<bool> _setStatus(String id, MemoryStatus status) => _serialized(
+    () async {
+      final all = await _loadLocked();
+      final idx = all.indexWhere((e) => e.id == id);
+      if (idx == -1) return false;
+      final updated = List<MemoryEntry>.of(all)
+        ..[idx] = all[idx].copyWith(status: status, updatedAt: DateTime.now());
+      await _persist(updated);
+      return true;
+    },
+  );
 
   static Future<bool> deletePermanently(String id) => _serialized(() async {
     final all = await _loadLocked();
@@ -404,12 +402,12 @@ class MemoryStore {
     void addAll(String? raw) {
       if (raw == null || raw.trim().isEmpty) return;
       for (final entry in _decodePayload(raw)) {
-        final key = '${entry.scope.name}|'
+        final key =
+            '${entry.scope.name}|'
             '${(entry.assistantId ?? '').toLowerCase()}|'
             '${entry.normalizedContent}';
         final current = merged[key];
-        if (current == null ||
-            entry.updatedAt.isAfter(current.updatedAt)) {
+        if (current == null || entry.updatedAt.isAfter(current.updatedAt)) {
           merged[key] = entry;
         }
       }
@@ -438,4 +436,3 @@ class MemoryStore {
     });
   }
 }
-

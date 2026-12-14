@@ -74,11 +74,11 @@ Future<void> _pinch(
 }
 
 void main() {
-  final source =
-      'data:image/png;base64,${base64Encode(_png(400, 800))}';
+  final source = 'data:image/png;base64,${base64Encode(_png(400, 800))}';
 
-  testWidgets('symmetric pinch zooms the markdown image viewer',
-      (tester) async {
+  testWidgets('symmetric pinch zooms the markdown image viewer', (
+    tester,
+  ) async {
     final ctrl = await _open(tester, [source]);
     final center = tester.getCenter(find.byType(InteractiveViewer));
 
@@ -92,8 +92,9 @@ void main() {
     expect(ctrl.value.getMaxScaleOnAxis(), greaterThan(1.0));
   });
 
-  testWidgets('pinch zooms after the first finger pans vertically',
-      (tester) async {
+  testWidgets('pinch zooms after the first finger pans vertically', (
+    tester,
+  ) async {
     final ctrl = await _open(tester, [source]);
     final center = tester.getCenter(find.byType(InteractiveViewer));
 
@@ -116,8 +117,9 @@ void main() {
     expect(ctrl.value.getMaxScaleOnAxis(), greaterThan(1.0));
   });
 
-  testWidgets('pinch zooms after the first finger pans horizontally',
-      (tester) async {
+  testWidgets('pinch zooms after the first finger pans horizontally', (
+    tester,
+  ) async {
     final ctrl = await _open(tester, [source]);
     final center = tester.getCenter(find.byType(InteractiveViewer));
 
@@ -140,8 +142,9 @@ void main() {
     expect(ctrl.value.getMaxScaleOnAxis(), greaterThan(1.0));
   });
 
-  testWidgets('one-finger swipe down still dismisses the viewer',
-      (tester) async {
+  testWidgets('one-finger swipe down still dismisses the viewer', (
+    tester,
+  ) async {
     await _open(tester, [source]);
     final center = tester.getCenter(find.byType(InteractiveViewer));
 

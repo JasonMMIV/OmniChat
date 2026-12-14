@@ -22,15 +22,15 @@ Conversation _convo({
 
 void main() {
   test('no boundary (truncateIndex == -1) is not isolated', () {
-    expect(
-      _convo(messageIds: const ['m1', 'm2']).isContextIsolated,
-      isFalse,
-    );
+    expect(_convo(messageIds: const ['m1', 'm2']).isContextIsolated, isFalse);
   });
 
   test('boundary at the tail means every message is isolated', () {
     expect(
-      _convo(messageIds: const ['m1', 'm2'], truncateIndex: 2).isContextIsolated,
+      _convo(
+        messageIds: const ['m1', 'm2'],
+        truncateIndex: 2,
+      ).isContextIsolated,
       isTrue,
     );
   });
@@ -45,8 +45,10 @@ void main() {
 
   test('a mid-history boundary is not "at the tail"', () {
     expect(
-      _convo(messageIds: const ['m1', 'm2', 'm3'], truncateIndex: 1)
-          .isContextIsolated,
+      _convo(
+        messageIds: const ['m1', 'm2', 'm3'],
+        truncateIndex: 1,
+      ).isContextIsolated,
       isFalse,
     );
   });

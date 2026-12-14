@@ -36,8 +36,7 @@ class ChatDatabaseFiles {
   /// Durable commit journal for a transactional restore. It must be recovered
   /// before the installation gate runs; while it exists the gate must not
   /// delete `.previous`/`.replaced-*` recovery material.
-  File get restoreJournal =>
-      File(p.join(_dir, 'chat_v2.restore-journal.json'));
+  File get restoreJournal => File(p.join(_dir, 'chat_v2.restore-journal.json'));
   File get restoreSettingsSnapshot =>
       File(p.join(_dir, 'restore_settings_snapshot.json'));
   File get restoreSettingsPending =>

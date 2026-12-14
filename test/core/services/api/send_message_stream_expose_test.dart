@@ -272,7 +272,10 @@ void main() {
     expect(call.id, 'call_n1');
     expect(call.name, 'file_read');
     expect(call.arguments, <String, dynamic>{'path': 'a.txt'});
-    expect(chunks.where((c) => (c.toolResults ?? const []).isNotEmpty), isEmpty);
+    expect(
+      chunks.where((c) => (c.toolResults ?? const []).isNotEmpty),
+      isEmpty,
+    );
   });
 
   test('stream: one request, toolCalls surfaced, no toolResults', () async {
@@ -297,7 +300,10 @@ void main() {
     expect(call.id, 'call_s1');
     expect(call.name, 'file_read');
     expect(call.arguments, <String, dynamic>{'path': 'b.txt'});
-    expect(chunks.where((c) => (c.toolResults ?? const []).isNotEmpty), isEmpty);
+    expect(
+      chunks.where((c) => (c.toolResults ?? const []).isNotEmpty),
+      isEmpty,
+    );
   });
 
   test(
@@ -357,7 +363,11 @@ void main() {
       final callChunks = chunks
           .where((c) => (c.toolCalls ?? const []).isNotEmpty)
           .toList();
-      expect(callChunks, hasLength(1), reason: 'the toolCalls chunk is surfaced');
+      expect(
+        callChunks,
+        hasLength(1),
+        reason: 'the toolCalls chunk is surfaced',
+      );
       // The fix: exactly ONE transport request. Without the finish-marker sync
       // on the surfacing return, the silent-interrupt detector re-requests 4×.
       expect(fix.bodies, hasLength(1));
@@ -386,6 +396,9 @@ void main() {
     expect(call.id, 'call_r1');
     expect(call.name, 'file_read');
     expect(call.arguments, <String, dynamic>{'path': 'r.txt'});
-    expect(chunks.where((c) => (c.toolResults ?? const []).isNotEmpty), isEmpty);
+    expect(
+      chunks.where((c) => (c.toolResults ?? const []).isNotEmpty),
+      isEmpty,
+    );
   });
 }

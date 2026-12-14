@@ -179,9 +179,8 @@ void main() {
         files.legacyImportDisabled,
         <String, dynamic>{'format': 1},
       );
-      final hiveBytesBefore = await File(
-        '${directory.path}/messages.hive',
-      ).readAsBytes();
+      final hiveBytesBefore = await File('${directory.path}/messages.hive')
+          .readAsBytes();
 
       storage = SqliteChatStorage(directory: directory, appVersion: 'test');
       await storage.initialize();

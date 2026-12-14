@@ -219,7 +219,8 @@ class FetchSourceService {
     SearchServiceOptions options,
     FetchRequest request,
     SettingsProvider settings,
-  ) async {    final service = SearchService.getService(options);
+  ) async {
+    final service = SearchService.getService(options);
     if (service is! WebFetchCapable) {
       throw const _ProviderFailure('provider does not support fetching');
     }

@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/search/search_service.dart';
 import '../../../core/providers/assistant_provider.dart';
 import '../../../core/services/api/builtin_tools.dart';
 import '../../../icons/lucide_adapter.dart';
 import '../pages/search_services_page.dart';
+
 import 'package:flutter_svg/flutter_svg.dart';
+
 import '../../../l10n/app_localizations.dart';
 import '../../../utils/brand_assets.dart';
 import '../../../shared/widgets/ios_switch.dart';

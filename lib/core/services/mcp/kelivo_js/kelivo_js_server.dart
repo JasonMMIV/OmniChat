@@ -36,36 +36,39 @@ class JsMcpServerEngine {
 
       switch (method) {
         case mcp.McpProtocol.methodInitialize:
-          return _ok(id, result: {
-            'serverInfo': {
-              'name': 'run-javascript',
-              'version': '0.1.0',
+          return _ok(
+            id,
+            result: {
+              'serverInfo': {'name': 'run-javascript', 'version': '0.1.0'},
+              'protocolVersion': mcp.McpProtocol.defaultVersion,
+              'capabilities': {
+                'tools': {'listChanged': false},
+              },
             },
-            'protocolVersion': mcp.McpProtocol.defaultVersion,
-            'capabilities': {
-              'tools': {'listChanged': false},
-            },
-          });
+          );
 
         case mcp.McpProtocol.methodListTools:
-          return _ok(id, result: {
-            'tools': [
-              {
-                'name': 'run_javascript',
-                'description': 'Execute local JavaScript for math, data processing, and small scripts. No network APIs are available. Prefer a plain expression like `5 + 5` or an IIFE like `(() => Math.pow(2, 10))()`. Top-level `return ...;` is also accepted for convenience.',
-                'inputSchema': {
-                  'type': 'object',
-                  'properties': {
-                    'code': {
-                      'type': 'string',
-                      'description': 'JavaScript code to execute locally. Use a plain expression, an IIFE, or top-level return. Network APIs such as fetch and XMLHttpRequest are disabled.',
-                    }
+          return _ok(
+            id,
+            result: {
+              'tools': [
+                {
+                  'name': 'run_javascript',
+                  'description': 'Execute local JavaScript for math, data processing, and small scripts. No network APIs are available. Prefer a plain expression like `5 + 5` or an IIFE like `(() => Math.pow(2, 10))()`. Top-level `return ...;` is also accepted for convenience.',
+                  'inputSchema': {
+                    'type': 'object',
+                    'properties': {
+                      'code': {
+                        'type': 'string',
+                        'description': 'JavaScript code to execute locally. Use a plain expression, an IIFE, or top-level return. Network APIs such as fetch and XMLHttpRequest are disabled.',
+                      },
+                    },
+                    'required': ['code'],
                   },
-                  'required': ['code'],
                 },
-              }
-            ],
-          });
+              ],
+            },
+          );
 
         case mcp.McpProtocol.methodCallTool:
           final name = (params['name'] ?? '').toString();
@@ -101,7 +104,10 @@ class JsMcpServerEngine {
       }
       return await compute(_executeJsInIsolate, code).timeout(
         const Duration(seconds: 5),
-        onTimeout: () => _toolResult('Execution Error: Timeout after 5 seconds', isError: true),
+        onTimeout: () => _toolResult(
+          'Execution Error: Timeout after 5 seconds',
+          isError: true,
+        ),
       );
     } catch (e) {
       return _toolResult('Execution Error: $e', isError: true);
@@ -121,16 +127,21 @@ class JsMcpServerEngine {
     return getJavascriptRuntime(xhr: false);
   }
 
-  JsEvalResult _evaluateWithReturnFallback(JavascriptRuntime runtime, String code) {
+  JsEvalResult _evaluateWithReturnFallback(
+    JavascriptRuntime runtime,
+    String code,
+  ) {
     final trimmed = code.trim();
     final direct = runtime.evaluate(trimmed);
     if (!direct.isError) return direct;
 
     final errorText = direct.stringResult.toLowerCase();
-    final mayBeTopLevelReturn = errorText.contains('return') || trimmed.contains(RegExp(r'\breturn\b'));
+    final mayBeTopLevelReturn =
+        errorText.contains('return') || trimmed.contains(RegExp(r'\breturn\b'));
     if (!mayBeTopLevelReturn) return direct;
 
-    final wrapped = '''
+    final wrapped =
+        '''
 (() => {
 $trimmed
 })()
@@ -167,7 +178,7 @@ $trimmed
   Map<String, dynamic> _toolResult(String text, {required bool isError}) {
     return {
       'content': [
-        {'type': 'text', 'text': text}
+        {'type': 'text', 'text': text},
       ],
       'isStreaming': false,
       'isError': isError,
@@ -180,14 +191,14 @@ $trimmed
   }
 
   Map<String, dynamic> _ok(dynamic id, {required Map<String, dynamic> result}) {
-    return {
-      'jsonrpc': '2.0',
-      if (id != null) 'id': id,
-      'result': result,
-    };
+    return {'jsonrpc': '2.0', if (id != null) 'id': id, 'result': result};
   }
 
-  Map<String, dynamic> _error(dynamic id, {required int code, required String message}) {
+  Map<String, dynamic> _error(
+    dynamic id, {
+    required int code,
+    required String message,
+  }) {
     return {
       'jsonrpc': '2.0',
       if (id != null) 'id': id,
@@ -244,10 +255,7 @@ Future<Map<String, dynamic>> _executeJsInIsolate(String code) async {
         (defaultTargetPlatform == TargetPlatform.android ||
             defaultTargetPlatform == TargetPlatform.windows ||
             defaultTargetPlatform == TargetPlatform.linux)) {
-      jsRuntime = QuickJsRuntime2(
-        timeout: 2000,
-        stackSize: 1024 * 1024,
-      );
+      jsRuntime = QuickJsRuntime2(timeout: 2000, stackSize: 1024 * 1024);
     } else {
       jsRuntime = getJavascriptRuntime(xhr: false);
     }
@@ -256,7 +264,9 @@ Future<Map<String, dynamic>> _executeJsInIsolate(String code) async {
     var direct = jsRuntime.evaluate(trimmed);
     if (direct.isError) {
       final errorText = direct.stringResult.toLowerCase();
-      final mayBeTopLevelReturn = errorText.contains('return') || trimmed.contains(RegExp(r'\breturn\b'));
+      final mayBeTopLevelReturn =
+          errorText.contains('return') ||
+          trimmed.contains(RegExp(r'\breturn\b'));
       if (mayBeTopLevelReturn) {
         final wrapped = '(() => {\n$trimmed\n})()';
         direct = jsRuntime.evaluate(wrapped);
@@ -266,7 +276,7 @@ Future<Map<String, dynamic>> _executeJsInIsolate(String code) async {
     if (direct.isError) {
       return {
         'content': [
-          {'type': 'text', 'text': 'Error: ${direct.stringResult}'}
+          {'type': 'text', 'text': 'Error: ${direct.stringResult}'},
         ],
         'isStreaming': false,
         'isError': true,
@@ -275,7 +285,7 @@ Future<Map<String, dynamic>> _executeJsInIsolate(String code) async {
 
     return {
       'content': [
-        {'type': 'text', 'text': direct.stringResult}
+        {'type': 'text', 'text': direct.stringResult},
       ],
       'isStreaming': false,
       'isError': false,
@@ -283,7 +293,7 @@ Future<Map<String, dynamic>> _executeJsInIsolate(String code) async {
   } catch (e) {
     return {
       'content': [
-        {'type': 'text', 'text': 'Execution Error: $e'}
+        {'type': 'text', 'text': 'Execution Error: $e'},
       ],
       'isStreaming': false,
       'isError': true,

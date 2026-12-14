@@ -358,6 +358,7 @@ class _ChatInputBarState extends State<ChatInputBar>
   FocusOnKeyEventCallback? _previousFocusOnKeyEvent;
   SettingsProvider? _settingsProvider;
   ComposerAutocompleteTrigger? _autocompleteTrigger;
+
   /// Conversation snapshot for the open `@conv:` menu. Recomputed once per
   /// composer sync so the keyboard count and the rendered rows can never
   /// disagree (and two providers are not read per rebuild).
@@ -405,8 +406,7 @@ class _ChatInputBarState extends State<ChatInputBar>
 
   void _applyComposerEdit(TextEditingValue nextValue) {
     final focusContext = _effectiveFocusNode.context;
-    final editable = focusContext
-        ?.findAncestorStateOfType<EditableTextState>();
+    final editable = focusContext?.findAncestorStateOfType<EditableTextState>();
     if (editable != null && editable.mounted) {
       editable.userUpdateTextEditingValue(
         nextValue,
@@ -743,15 +743,14 @@ class _ChatInputBarState extends State<ChatInputBar>
       ).length,
       ComposerAutocompleteKind.subagent =>
         filterAutocompleteSubagents(
-          settings.subagentProfiles,
-          trigger.query,
-        ).length +
-        (_showConversationsEntry(trigger) ? 1 : 0),
-      ComposerAutocompleteKind.conversation =>
-        filterAutocompleteConversations(
-          _autocompleteConversations,
-          trigger.query,
-        ).length,
+              settings.subagentProfiles,
+              trigger.query,
+            ).length +
+            (_showConversationsEntry(trigger) ? 1 : 0),
+      ComposerAutocompleteKind.conversation => filterAutocompleteConversations(
+        _autocompleteConversations,
+        trigger.query,
+      ).length,
     };
   }
 
@@ -991,8 +990,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     if (isIosTablet && isArrow) {
       final hw = HardwareKeyboard.instance;
       final shift = hw.isShiftPressed;
-      final byWord =
-          hw.isAltPressed || hw.isMetaPressed || hw.isControlPressed;
+      final byWord = hw.isAltPressed || hw.isMetaPressed || hw.isControlPressed;
 
       void moveOnce() {
         if (key == LogicalKeyboardKey.arrowLeft) {
@@ -1054,9 +1052,7 @@ class _ChatInputBarState extends State<ChatInputBar>
         );
         if (list.isEmpty) return;
         final rowIndex = _autocompleteIndex - (showEntry ? 1 : 0);
-        _selectAutocompleteSubagent(
-          list[rowIndex.clamp(0, list.length - 1)],
-        );
+        _selectAutocompleteSubagent(list[rowIndex.clamp(0, list.length - 1)]);
       case ComposerAutocompleteKind.conversation:
         final list = filterAutocompleteConversations(
           _autocompleteConversations,

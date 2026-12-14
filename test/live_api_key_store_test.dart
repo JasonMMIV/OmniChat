@@ -24,10 +24,7 @@ void main() {
     await store.write('AIza-secure-1');
     expect(await store.read(), 'AIza-secure-1');
     const storage = FlutterSecureStorage();
-    expect(
-      await storage.read(key: LiveApiKeyStore.secureKey),
-      'AIza-secure-1',
-    );
+    expect(await storage.read(key: LiveApiKeyStore.secureKey), 'AIza-secure-1');
   });
 
   test('write removes the legacy SharedPreferences copy', () async {
@@ -61,10 +58,7 @@ void main() {
     // 遷移後：舊位置已清除、新位置已寫入
     expect((await prefs()).getString(LiveApiKeyStore.legacyPrefsKey), isNull);
     const storage = FlutterSecureStorage();
-    expect(
-      await storage.read(key: LiveApiKeyStore.secureKey),
-      'AIza-legacy-1',
-    );
+    expect(await storage.read(key: LiveApiKeyStore.secureKey), 'AIza-legacy-1');
     // 第二次讀取不再依賴 legacy
     expect(await store.read(), 'AIza-legacy-1');
   });

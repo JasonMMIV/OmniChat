@@ -1,13 +1,20 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+
 import '../../../l10n/app_localizations.dart';
 import '../../../utils/markdown_preview_assets.dart';
 
 class HtmlPreviewPage extends StatefulWidget {
-  const HtmlPreviewPage({super.key, required this.html, this.isXml = false, required this.isMarkdown});
+  const HtmlPreviewPage({
+    super.key,
+    required this.html,
+    this.isXml = false,
+    required this.isMarkdown,
+  });
   final String html;
   // When true, the content is XML/SVG and is loaded as a standalone XML
   // document so the browser renders its native collapsible tree (or the SVG
@@ -113,7 +120,9 @@ class _HtmlPreviewPageState extends State<HtmlPreviewPage> {
       if (_xmlLoaded) return;
       _startLoading();
       final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/xml_preview_${DateTime.now().microsecondsSinceEpoch}.xml');
+      final file = File(
+        '${dir.path}/xml_preview_${DateTime.now().microsecondsSinceEpoch}.xml',
+      );
       await file.writeAsString(widget.html, flush: true);
       if (!mounted || generation != _loadGeneration) {
         try {
@@ -197,20 +206,35 @@ class _HtmlPreviewPageState extends State<HtmlPreviewPage> {
         child: Stack(
           children: [
             WebViewWidget(controller: _controller),
-            if (_loading) const Align(alignment: Alignment.topCenter, child: LinearProgressIndicator(minHeight: 2)),
+            if (_loading)
+              const Align(
+                alignment: Alignment.topCenter,
+                child: LinearProgressIndicator(minHeight: 2),
+              ),
             if (_timedOut || _loadFailed)
               Positioned.fill(
                 child: Stack(
                   children: [
-                    ModalBarrier(dismissible: false, color: cs.surface.withValues(alpha: 0.94)),
+                    ModalBarrier(
+                      dismissible: false,
+                      color: cs.surface.withValues(alpha: 0.94),
+                    ),
                     Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(_timedOut ? Icons.timer_off_outlined : Icons.error_outline, size: 32, color: cs.error),
+                          Icon(
+                            _timedOut
+                                ? Icons.timer_off_outlined
+                                : Icons.error_outline,
+                            size: 32,
+                            color: cs.error,
+                          ),
                           const SizedBox(height: 10),
                           Text(
-                            _timedOut ? l10n.htmlPreviewLoadTimeout : l10n.htmlPreviewLoadFailed,
+                            _timedOut
+                                ? l10n.htmlPreviewLoadTimeout
+                                : l10n.htmlPreviewLoadFailed,
                             textAlign: TextAlign.center,
                             style: TextStyle(color: cs.onSurface),
                           ),

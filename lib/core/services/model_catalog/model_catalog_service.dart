@@ -35,8 +35,10 @@ class CatalogHttpResponse {
   final String? etag;
 }
 
-typedef CatalogFetcher =
-    Future<CatalogHttpResponse> Function(Uri uri, Map<String, String> headers);
+typedef CatalogFetcher = Future<CatalogHttpResponse> Function(
+  Uri uri,
+  Map<String, String> headers,
+);
 
 class ModelCatalogService {
   ModelCatalogService({
@@ -187,10 +189,10 @@ class ModelCatalogService {
   /// isolate parsed the result.
   Future<bool> _installMergedJson(String baseJson, String? overlayJson) async {
     try {
-      final catalog = await compute(
-        _parseMergedCatalog,
-        <String?>[baseJson, overlayJson],
-      );
+      final catalog = await compute(_parseMergedCatalog, <String?>[
+        baseJson,
+        overlayJson,
+      ]);
       if (catalog.providerCount == 0) return false;
       ModelCatalog.instance = catalog;
       return true;
@@ -286,16 +288,14 @@ class ModelCatalogService {
   /// [client] lets a provider-configured proxy carry the request; it is not
   /// closed here (the caller owns it).
   Future<ModelCatalog?> refresh({http.Client? client}) {
-    return _refreshInflight ??= _refresh(
-      client,
-    ).whenComplete(() => _refreshInflight = null);
+    return _refreshInflight ??= _refresh(client)
+        .whenComplete(() => _refreshInflight = null);
   }
 
   /// Force one OpenCode overlay refresh.
   Future<ModelCatalog?> refreshOpenCode({http.Client? client}) {
-    return _openCodeRefreshInflight ??= _refreshOpenCode(
-      client,
-    ).whenComplete(() => _openCodeRefreshInflight = null);
+    return _openCodeRefreshInflight ??= _refreshOpenCode(client)
+        .whenComplete(() => _openCodeRefreshInflight = null);
   }
 
   Future<ModelCatalog?> _refresh(http.Client? client) async {

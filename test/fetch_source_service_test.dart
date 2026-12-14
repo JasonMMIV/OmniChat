@@ -45,9 +45,7 @@ FetchCore _localCore() => FetchCore(
     ),
   ),
   guard: SsrfGuard(
-    lookup: (host) async => <InternetAddress>[
-      InternetAddress('93.184.216.34'),
-    ],
+    lookup: (host) async => <InternetAddress>[InternetAddress('93.184.216.34')],
   ),
   sleep: (_) async {},
 );
@@ -74,10 +72,7 @@ void main() {
         ),
         isNull,
       );
-      expect(
-        siblingFetchEndpoint('not a url', '/search', '/scrape'),
-        isNull,
-      );
+      expect(siblingFetchEndpoint('not a url', '/search', '/scrape'), isNull);
     });
   });
 
@@ -142,10 +137,7 @@ void main() {
           return http.Response(
             jsonEncode({
               'results': [
-                {
-                  'raw_content': 'provider content',
-                  'title': 'Provider page',
-                },
+                {'raw_content': 'provider content', 'title': 'Provider page'},
               ],
             }),
             200,
@@ -165,66 +157,70 @@ void main() {
       expect(outcome.escalated, isFalse);
     });
 
-    test('provider failure falls back to local and reports the error', () async {
-      final settings = await _settings(
-        services: <SearchServiceOptions>[
-          TavilyOptions(id: 'tavily-1', apiKey: 'tvly'),
-        ],
-        selected: <String>['tavily-1'],
-        source: 'tavily-1',
-      );
-      final service = FetchSourceService(
-        client: MockClient(
-          (request) async => http.Response('nope', 500),
-        ),
-      );
-      final outcome = await service.fetch(
-        request: FetchRequest(url: Uri.parse('https://example.com/a')),
-        settings: settings,
-        localCore: _localCore(),
-      );
-      expect(outcome.source, 'local');
-      expect(outcome.escalated, isTrue);
-      expect(outcome.escalationError, contains('500'));
-      expect(outcome.result.content, 'local content');
-    });
+    test(
+      'provider failure falls back to local and reports the error',
+      () async {
+        final settings = await _settings(
+          services: <SearchServiceOptions>[
+            TavilyOptions(id: 'tavily-1', apiKey: 'tvly'),
+          ],
+          selected: <String>['tavily-1'],
+          source: 'tavily-1',
+        );
+        final service = FetchSourceService(
+          client: MockClient((request) async => http.Response('nope', 500)),
+        );
+        final outcome = await service.fetch(
+          request: FetchRequest(url: Uri.parse('https://example.com/a')),
+          settings: settings,
+          localCore: _localCore(),
+        );
+        expect(outcome.source, 'local');
+        expect(outcome.escalated, isTrue);
+        expect(outcome.escalationError, contains('500'));
+        expect(outcome.result.content, 'local content');
+      },
+    );
 
-    test('429 starts a cooldown and the next fetch skips the provider', () async {
-      final settings = await _settings(
-        services: <SearchServiceOptions>[
-          TavilyOptions(id: 'tavily-1', apiKey: 'tvly'),
-        ],
-        selected: <String>['tavily-1'],
-        source: 'tavily-1',
-      );
-      var providerCalls = 0;
-      final cooldown = ProviderCooldown(
-        duration: const Duration(seconds: 60),
-      );
-      final service = FetchSourceService(
-        client: MockClient((request) async {
-          providerCalls++;
-          return http.Response('slow down', 429);
-        }),
-        cooldown: cooldown,
-      );
+    test(
+      '429 starts a cooldown and the next fetch skips the provider',
+      () async {
+        final settings = await _settings(
+          services: <SearchServiceOptions>[
+            TavilyOptions(id: 'tavily-1', apiKey: 'tvly'),
+          ],
+          selected: <String>['tavily-1'],
+          source: 'tavily-1',
+        );
+        var providerCalls = 0;
+        final cooldown = ProviderCooldown(
+          duration: const Duration(seconds: 60),
+        );
+        final service = FetchSourceService(
+          client: MockClient((request) async {
+            providerCalls++;
+            return http.Response('slow down', 429);
+          }),
+          cooldown: cooldown,
+        );
 
-      final first = await service.fetch(
-        request: FetchRequest(url: Uri.parse('https://example.com/a')),
-        settings: settings,
-        localCore: _localCore(),
-      );
-      expect(first.source, 'local');
-      expect(cooldown.isCoolingDown('tavily'), isTrue);
+        final first = await service.fetch(
+          request: FetchRequest(url: Uri.parse('https://example.com/a')),
+          settings: settings,
+          localCore: _localCore(),
+        );
+        expect(first.source, 'local');
+        expect(cooldown.isCoolingDown('tavily'), isTrue);
 
-      final second = await service.fetch(
-        request: FetchRequest(url: Uri.parse('https://example.com/a')),
-        settings: settings,
-        localCore: _localCore(),
-      );
-      expect(second.source, 'local');
-      expect(providerCalls, 1);
-    });
+        final second = await service.fetch(
+          request: FetchRequest(url: Uri.parse('https://example.com/a')),
+          settings: settings,
+          localCore: _localCore(),
+        );
+        expect(second.source, 'local');
+        expect(providerCalls, 1);
+      },
+    );
 
     test('allowEscalation=false always stays local', () async {
       final settings = await _settings(

@@ -32,7 +32,10 @@ void main() {
 
     test('extractStatusCode takes the fast path', () {
       expect(extractStatusCode(ApiHttpException(503, 'boom')), 503);
-      expect(classify(ApiHttpException(429, 'boom')), RetryDecision.retryableTransient);
+      expect(
+        classify(ApiHttpException(429, 'boom')),
+        RetryDecision.retryableTransient,
+      );
       expect(classify(ApiHttpException(400, 'bad')), RetryDecision.terminal);
     });
 
@@ -60,7 +63,9 @@ void main() {
 
     test('reads integer seconds', () {
       expect(
-        extractRetryAfterMs(ApiHttpException(429, 'x', headers: {'retry-after': '3'})),
+        extractRetryAfterMs(
+          ApiHttpException(429, 'x', headers: {'retry-after': '3'}),
+        ),
         3000,
       );
     });
@@ -89,7 +94,9 @@ void main() {
       expect(extractRetryAfterMs(ApiHttpException(500, 'x')), isNull);
       expect(extractRetryAfterMs(StateError('nope')), isNull);
       expect(
-        extractRetryAfterMs(ApiHttpException(429, 'x', headers: {'retry-after': 'soon'})),
+        extractRetryAfterMs(
+          ApiHttpException(429, 'x', headers: {'retry-after': 'soon'}),
+        ),
         isNull,
       );
     });
@@ -104,7 +111,11 @@ void main() {
         'You exceeded your current quota',
         'open a billing account',
       ]) {
-        expect(isHardQuota429(ApiHttpException(429, body)), isTrue, reason: body);
+        expect(
+          isHardQuota429(ApiHttpException(429, body)),
+          isTrue,
+          reason: body,
+        );
       }
     });
 
@@ -120,8 +131,14 @@ void main() {
     });
 
     test('false for other status codes and plain 429s', () {
-      expect(isHardQuota429(ApiHttpException(500, 'insufficient_quota')), isFalse);
-      expect(isHardQuota429(ApiHttpException(429, 'Too many requests')), isFalse);
+      expect(
+        isHardQuota429(ApiHttpException(500, 'insufficient_quota')),
+        isFalse,
+      );
+      expect(
+        isHardQuota429(ApiHttpException(429, 'Too many requests')),
+        isFalse,
+      );
     });
   });
 
@@ -193,9 +210,7 @@ void main() {
 
     test('onRateLimited fires only when the walker reports a 429', () {
       final calls = <int?>[];
-      final policy = StreamRetryPolicy.subagent(
-        onRateLimited: calls.add,
-      );
+      final policy = StreamRetryPolicy.subagent(onRateLimited: calls.add);
       policy.onRateLimited?.call(1500);
       expect(calls, <int?>[1500]);
     });

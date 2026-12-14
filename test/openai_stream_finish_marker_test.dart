@@ -121,10 +121,7 @@ void main() {
     expect(terminal.isDone, isTrue);
     expect(terminal.content, isEmpty);
     expect(terminal.usage!.totalTokens, 15);
-    expect(
-      chunks.map((ChatStreamChunk c) => c.content).join(),
-      'Hello',
-    );
+    expect(chunks.map((ChatStreamChunk c) => c.content).join(), 'Hello');
   });
 
   test('a stream that really ends without any finish marker still retries '

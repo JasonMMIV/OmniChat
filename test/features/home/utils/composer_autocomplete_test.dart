@@ -81,48 +81,48 @@ void main() {
       expect(withQuery.query, 'deep-re');
     });
 
-    test('ignores mid-word slash, URLs, multi-slash paths, and empty skills', () {
-      expect(
-        detectComposerAutocomplete(
-          'a/b',
-          3,
-          subagentsEnabled: true,
-          hasSkills: true,
-        ),
-        isNull,
-      );
-      expect(
-        detectComposerAutocomplete(
-          'https://example.com',
-          19,
-          subagentsEnabled: true,
-          hasSkills: true,
-        ),
-        isNull,
-      );
-      expect(
-        detectComposerAutocomplete(
-          '/usr/bin',
-          8,
-          subagentsEnabled: true,
-          hasSkills: true,
-        ),
-        isNull,
-      );
-      expect(
-        detectComposerAutocomplete(
-          '/',
-          1,
-          subagentsEnabled: true,
-          hasSkills: false,
-        ),
-        isNull,
-      );
-      expect(
-        isSlashSkillPromptStart('/skill re', 9),
-        isTrue,
-      );
-    });
+    test(
+      'ignores mid-word slash, URLs, multi-slash paths, and empty skills',
+      () {
+        expect(
+          detectComposerAutocomplete(
+            'a/b',
+            3,
+            subagentsEnabled: true,
+            hasSkills: true,
+          ),
+          isNull,
+        );
+        expect(
+          detectComposerAutocomplete(
+            'https://example.com',
+            19,
+            subagentsEnabled: true,
+            hasSkills: true,
+          ),
+          isNull,
+        );
+        expect(
+          detectComposerAutocomplete(
+            '/usr/bin',
+            8,
+            subagentsEnabled: true,
+            hasSkills: true,
+          ),
+          isNull,
+        );
+        expect(
+          detectComposerAutocomplete(
+            '/',
+            1,
+            subagentsEnabled: true,
+            hasSkills: false,
+          ),
+          isNull,
+        );
+        expect(isSlashSkillPromptStart('/skill re', 9), isTrue);
+      },
+    );
   });
 
   group('detectComposerAutocomplete - @ subagents', () {
@@ -249,21 +249,27 @@ void main() {
       expect(filterAutocompleteSkills(skills, 'nonexistent'), isEmpty);
     });
 
-    test('filterAutocompleteSubagents ranks prefix > substring > description', () {
-      final profiles = [
-        ...SubagentProfiles.builtIns,
-        const SubagentProfile(
-          id: 'qa_helper',
-          name: 'QA Bot',
-          description: 'Runs code audit',
-        ),
-      ];
-      final res = filterAutocompleteSubagents(profiles, 're');
-      expect(res.take(2).map((p) => p.id).toList(), ['reviewer', 'researcher']);
+    test(
+      'filterAutocompleteSubagents ranks prefix > substring > description',
+      () {
+        final profiles = [
+          ...SubagentProfiles.builtIns,
+          const SubagentProfile(
+            id: 'qa_helper',
+            name: 'QA Bot',
+            description: 'Runs code audit',
+          ),
+        ];
+        final res = filterAutocompleteSubagents(profiles, 're');
+        expect(res.take(2).map((p) => p.id).toList(), [
+          'reviewer',
+          'researcher',
+        ]);
 
-      final exactRev = filterAutocompleteSubagents(profiles, 'rev');
-      expect(exactRev.map((p) => p.id).toList(), ['reviewer']);
-    });
+        final exactRev = filterAutocompleteSubagents(profiles, 'rev');
+        expect(exactRev.map((p) => p.id).toList(), ['reviewer']);
+      },
+    );
 
     test('applyAutocompleteSelection replaces token without duplicating trailing space', () {
       final trigger = detectComposerAutocomplete(

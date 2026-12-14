@@ -175,10 +175,7 @@ RegExp _conversationTokenPattern(List<ConversationMentionInfo> known) {
   final body = alternatives.isEmpty
       ? '[a-z0-9_-]+'
       : alternatives.map(RegExp.escape).join('|');
-  return RegExp(
-    '(?<![\\w@])@conv:(?:$body)(?![\\w-])',
-    caseSensitive: false,
-  );
+  return RegExp('(?<![\\w@])@conv:(?:$body)(?![\\w-])', caseSensitive: false);
 }
 
 /// Referenced tokens in text order, without duplicate ids.
@@ -215,9 +212,7 @@ List<ConversationMentionHit> extractConversationMentionHits(
     final legacyId = ids[key];
     if (legacyId != null) {
       if (seen.add(legacyId)) {
-        out.add(
-          ConversationMentionHit(conversationId: legacyId, label: label),
-        );
+        out.add(ConversationMentionHit(conversationId: legacyId, label: label));
       }
       continue;
     }

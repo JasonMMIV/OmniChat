@@ -83,10 +83,10 @@ class TodoV1Migration {
       hasCompletedEvent: chatService.hasCompletedTodoEvent,
       lastActiveAssistantMessageId: (conversationId) =>
           lastActiveAssistantMessageId(
-        chatService.getMessages(conversationId),
-        chatService.getConversation(conversationId)?.versionSelections ??
-            const <String, int>{},
-      ),
+            chatService.getMessages(conversationId),
+            chatService.getConversation(conversationId)?.versionSelections ??
+                const <String, int>{},
+          ),
       appendEvent: chatService.upsertToolEvent,
     );
   }
@@ -99,7 +99,7 @@ class TodoV1Migration {
     String? appDataDirPath,
     required Future<bool> Function(String conversationId) hasCompletedEvent,
     required String? Function(String conversationId)
-        lastActiveAssistantMessageId,
+    lastActiveAssistantMessageId,
     required Future<void> Function(
       String assistantMessageId, {
       required String id,
@@ -108,7 +108,7 @@ class TodoV1Migration {
       String? content,
       Map<String, dynamic>? extras,
     })
-        appendEvent,
+    appendEvent,
   }) async {
     if (prefs.getBool(migratedPrefsKey) ?? false) return;
     try {

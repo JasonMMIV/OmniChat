@@ -8,7 +8,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:OmniChat/core/models/answer_review.dart';
 import 'package:OmniChat/core/providers/settings_provider.dart';
 import 'package:OmniChat/core/services/agent/answer_review.dart';
-import 'package:OmniChat/core/services/backup/backup_preferences.dart' as backup;
+import 'package:OmniChat/core/services/backup/backup_preferences.dart'
+    as backup;
 
 /// 建立已載入完成的真實 SettingsProvider（_load 完成後會 notifyListeners）。
 Future<SettingsProvider> _loadedProvider() async {
@@ -78,25 +79,33 @@ void main() {
     expect(keep.answerReviewMode, AnswerReviewMode.off);
   });
 
-  test('answer_review_v1 is NOT device-local: it travels with backups',
-      () async {
-    SharedPreferences.setMockInitialValues(<String, Object>{
-      'answer_review_v1': 'always',
-    });
-    final async = await backup.SharedPreferencesAsync.instance;
-    final snapshot = await async.snapshot();
-    expect(snapshot['answer_review_v1'], 'always');
-  });
+  test(
+    'answer_review_v1 is NOT device-local: it travels with backups',
+    () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'answer_review_v1': 'always',
+      });
+      final async = await backup.SharedPreferencesAsync.instance;
+      final snapshot = await async.snapshot();
+      expect(snapshot['answer_review_v1'], 'always');
+    },
+  );
 
   group('Answer Review v2 model / prompt / thinking settings', () {
-    test('defaults: model null, prompt default, thinking enabled true', () async {
-      final sp = await _loadedProvider();
-      expect(sp.answerReviewModelProvider, isNull);
-      expect(sp.answerReviewModelId, isNull);
-      expect(sp.answerReviewPrompt, SettingsProvider.defaultAnswerReviewPrompt);
-      expect(sp.answerReviewThinkingEnabled, isTrue);
-      expect(sp.answerReviewThinkingBudgetFor(32000), 32000);
-    });
+    test(
+      'defaults: model null, prompt default, thinking enabled true',
+      () async {
+        final sp = await _loadedProvider();
+        expect(sp.answerReviewModelProvider, isNull);
+        expect(sp.answerReviewModelId, isNull);
+        expect(
+          sp.answerReviewPrompt,
+          SettingsProvider.defaultAnswerReviewPrompt,
+        );
+        expect(sp.answerReviewThinkingEnabled, isTrue);
+        expect(sp.answerReviewThinkingBudgetFor(32000), 32000);
+      },
+    );
 
     test('setters persist, reset restores defaults, and thinking toggle controls budget', () async {
       final sp = await _loadedProvider();
@@ -118,7 +127,10 @@ void main() {
       final sp3 = await _loadedProvider();
       expect(sp3.answerReviewModelProvider, isNull);
       expect(sp3.answerReviewModelId, isNull);
-      expect(sp3.answerReviewPrompt, SettingsProvider.defaultAnswerReviewPrompt);
+      expect(
+        sp3.answerReviewPrompt,
+        SettingsProvider.defaultAnswerReviewPrompt,
+      );
       expect(sp3.answerReviewThinkingEnabled, isTrue);
       expect(sp3.answerReviewThinkingBudgetFor(16000), 16000);
     });

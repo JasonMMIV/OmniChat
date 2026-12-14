@@ -49,9 +49,13 @@ void main() {
     expect(body['model'], kDefaultQwenSttModel);
     final messages = (body['input'] as Map)['messages'] as List;
     final content = (messages.first as Map)['content'] as List;
-    final data = ((content.first as Map)['input_audio'] as Map)['data'] as String;
+    final data =
+        ((content.first as Map)['input_audio'] as Map)['data'] as String;
     expect(data.startsWith('data:audio/wav;base64,'), isTrue);
-    expect(data.substring('data:audio/wav;base64,'.length), base64Encode([0, 0, 1, 0]));
+    expect(
+      data.substring('data:audio/wav;base64,'.length),
+      base64Encode([0, 0, 1, 0]),
+    );
     final params = body['parameters'] as Map<String, dynamic>;
     expect(params['format'], 'wav');
     expect(params['sample_rate'], 16000);
@@ -70,9 +74,7 @@ void main() {
   });
 
   test('endpoint override wins over workspace host', () {
-    final request = _request(
-      _qwen(endpoint: 'https://proxy.example.com/qwen'),
-    );
+    final request = _request(_qwen(endpoint: 'https://proxy.example.com/qwen'));
     expect(request.url.toString(), 'https://proxy.example.com/qwen');
     // 有 workspace 時仍會帶 header（Token Plan 需要）。
     expect(request.headers['X-DashScope-WorkSpace'], 'token-plan');

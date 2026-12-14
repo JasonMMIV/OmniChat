@@ -14,40 +14,45 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('AiTeamPage renders share tool results switch and persists toggle',
-      (WidgetTester tester) async {
-    final settings = SettingsProvider();
-    final aiTeam = AiTeamProvider();
-    await aiTeam.initialize();
+  testWidgets(
+    'AiTeamPage renders share tool results switch and persists toggle',
+    (WidgetTester tester) async {
+      final settings = SettingsProvider();
+      final aiTeam = AiTeamProvider();
+      await aiTeam.initialize();
 
-    await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          ChangeNotifierProvider<SettingsProvider>.value(value: settings),
-          ChangeNotifierProvider<AiTeamProvider>.value(value: aiTeam),
-        ],
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
-          home: const AiTeamPage(),
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<SettingsProvider>.value(value: settings),
+            ChangeNotifierProvider<AiTeamProvider>.value(value: aiTeam),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale.fromSubtags(
+              languageCode: 'zh',
+              scriptCode: 'Hant',
+            ),
+            home: const AiTeamPage(),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(aiTeam.shareToolResults, isTrue);
+      expect(aiTeam.shareToolResults, isTrue);
 
-    final titleFinder = find.text('共享工具執行結果');
-    expect(titleFinder, findsOneWidget);
+      final titleFinder = find.text('共享工具執行結果');
+      expect(titleFinder, findsOneWidget);
 
-    await tester.tap(titleFinder);
-    await tester.pumpAndSettle();
+      await tester.tap(titleFinder);
+      await tester.pumpAndSettle();
 
-    expect(aiTeam.shareToolResults, isFalse);
+      expect(aiTeam.shareToolResults, isFalse);
 
-    AiTeamStore.clearCache();
-    final reloaded = await AiTeamStore.getConfig();
-    expect(reloaded.shareToolResults, isFalse);
-  });
+      AiTeamStore.clearCache();
+      final reloaded = await AiTeamStore.getConfig();
+      expect(reloaded.shareToolResults, isFalse);
+    },
+  );
 }

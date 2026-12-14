@@ -159,7 +159,8 @@ class _AudioClipPlayerState extends State<AudioClipPlayer> {
   String get _statusText {
     if (_available == null) return '…';
     if (_available == false) {
-      return AppLocalizations.of(context)?.attachmentUnavailable ?? 'Unavailable';
+      return AppLocalizations.of(context)?.attachmentUnavailable ??
+          'Unavailable';
     }
     final total = _duration.inMilliseconds;
     if (total <= 0) {
@@ -212,9 +213,7 @@ class _AudioClipPlayerState extends State<AudioClipPlayer> {
                 ? Icons.volume_off_rounded
                 : (_playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
             size: widget.compact ? 16 : 19,
-            color: available
-                ? cs.primary
-                : cs.onSurface.withOpacity(0.4),
+            color: available ? cs.primary : cs.onSurface.withOpacity(0.4),
           ),
         ),
       ),
@@ -229,13 +228,15 @@ class _AudioClipPlayerState extends State<AudioClipPlayer> {
       decoration: BoxDecoration(
         color: bg,
         borderRadius: radius,
-        boxShadow: isDark || widget.compact ? const [] : const [
-          BoxShadow(
-            color: Color(0x14000000),
-            blurRadius: 8,
-            offset: Offset(0, 2),
-          ),
-        ],
+        boxShadow: isDark || widget.compact
+            ? const []
+            : const [
+                BoxShadow(
+                  color: Color(0x14000000),
+                  blurRadius: 8,
+                  offset: Offset(0, 2),
+                ),
+              ],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

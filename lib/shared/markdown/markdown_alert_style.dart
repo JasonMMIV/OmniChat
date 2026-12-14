@@ -17,7 +17,10 @@ class MarkdownAlertColors {
   }
 }
 
-MarkdownAlertColors markdownAlertColors(MarkdownAlertKind kind, ColorScheme cs) {
+MarkdownAlertColors markdownAlertColors(
+  MarkdownAlertKind kind,
+  ColorScheme cs,
+) {
   final accent = switch (kind) {
     MarkdownAlertKind.note => cs.primary,
     MarkdownAlertKind.tip => cs.tertiary,

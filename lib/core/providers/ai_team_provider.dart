@@ -41,7 +41,9 @@ class AiTeamProvider with ChangeNotifier {
     }
   }
 
-  Future<void> update(AiTeamConfig Function(AiTeamConfig config) updater) async {
+  Future<void> update(
+    AiTeamConfig Function(AiTeamConfig config) updater,
+  ) async {
     _config = updater(_config);
     notifyListeners();
     await AiTeamStore.saveConfig(_config);
@@ -88,67 +90,83 @@ class AiTeamProvider with ChangeNotifier {
 
   bool get useDefaultProposalPrompt => _config.useDefaultProposalPrompt;
   bool get useDefaultAggregatorPrompt => _config.useDefaultAggregatorPrompt;
-  bool get useDefaultChainProposerPrompt => _config.useDefaultChainProposerPrompt;
+  bool get useDefaultChainProposerPrompt =>
+      _config.useDefaultChainProposerPrompt;
   bool get useDefaultChainCriticPrompt => _config.useDefaultChainCriticPrompt;
-  bool get useDefaultChainAggregatorPrompt => _config.useDefaultChainAggregatorPrompt;
+  bool get useDefaultChainAggregatorPrompt =>
+      _config.useDefaultChainAggregatorPrompt;
 
   Future<void> setProposalPrompt(String s) async {
-    await update((c) => c.copyWith(
-          proposalSystemPrompt: s.trim().isEmpty
-              ? AiTeamConfigDefaults.defaultProposalPrompt
-              : s.trim(),
-          useDefaultProposalPrompt: false,
-        ));
+    await update(
+      (c) => c.copyWith(
+        proposalSystemPrompt: s.trim().isEmpty
+            ? AiTeamConfigDefaults.defaultProposalPrompt
+            : s.trim(),
+        useDefaultProposalPrompt: false,
+      ),
+    );
   }
 
   Future<void> setAggregatorPrompt(String s) async {
-    await update((c) => c.copyWith(
-          aggregatorSystemPrompt: s.trim().isEmpty
-              ? AiTeamConfigDefaults.defaultAggregatorPrompt
-              : s.trim(),
-          useDefaultAggregatorPrompt: false,
-        ));
+    await update(
+      (c) => c.copyWith(
+        aggregatorSystemPrompt: s.trim().isEmpty
+            ? AiTeamConfigDefaults.defaultAggregatorPrompt
+            : s.trim(),
+        useDefaultAggregatorPrompt: false,
+      ),
+    );
   }
 
   Future<void> setChainProposerPrompt(String s) async {
-    await update((c) => c.copyWith(
-          chainProposerSystemPrompt: s.trim().isEmpty
-              ? AiTeamConfigDefaults.defaultChainProposerPrompt
-              : s.trim(),
-          useDefaultChainProposerPrompt: false,
-        ));
+    await update(
+      (c) => c.copyWith(
+        chainProposerSystemPrompt: s.trim().isEmpty
+            ? AiTeamConfigDefaults.defaultChainProposerPrompt
+            : s.trim(),
+        useDefaultChainProposerPrompt: false,
+      ),
+    );
   }
 
   Future<void> setChainCriticPrompt(String s) async {
-    await update((c) => c.copyWith(
-          chainCriticSystemPrompt: s.trim().isEmpty
-              ? AiTeamConfigDefaults.defaultChainCriticPrompt
-              : s.trim(),
-          useDefaultChainCriticPrompt: false,
-        ));
+    await update(
+      (c) => c.copyWith(
+        chainCriticSystemPrompt: s.trim().isEmpty
+            ? AiTeamConfigDefaults.defaultChainCriticPrompt
+            : s.trim(),
+        useDefaultChainCriticPrompt: false,
+      ),
+    );
   }
 
   Future<void> setChainAggregatorPrompt(String s) async {
-    await update((c) => c.copyWith(
-          chainAggregatorSystemPrompt: s.trim().isEmpty
-              ? AiTeamConfigDefaults.defaultChainAggregatorPrompt
-              : s.trim(),
-          useDefaultChainAggregatorPrompt: false,
-        ));
+    await update(
+      (c) => c.copyWith(
+        chainAggregatorSystemPrompt: s.trim().isEmpty
+            ? AiTeamConfigDefaults.defaultChainAggregatorPrompt
+            : s.trim(),
+        useDefaultChainAggregatorPrompt: false,
+      ),
+    );
   }
 
   Future<void> resetPrompts() async {
-    await update((c) => c.copyWith(
-          proposalSystemPrompt: AiTeamConfigDefaults.defaultProposalPrompt,
-          aggregatorSystemPrompt: AiTeamConfigDefaults.defaultAggregatorPrompt,
-          useDefaultProposalPrompt: true,
-          useDefaultAggregatorPrompt: true,
-          chainProposerSystemPrompt: AiTeamConfigDefaults.defaultChainProposerPrompt,
-          chainCriticSystemPrompt: AiTeamConfigDefaults.defaultChainCriticPrompt,
-          chainAggregatorSystemPrompt: AiTeamConfigDefaults.defaultChainAggregatorPrompt,
-          useDefaultChainProposerPrompt: true,
-          useDefaultChainCriticPrompt: true,
-          useDefaultChainAggregatorPrompt: true,
-        ));
+    await update(
+      (c) => c.copyWith(
+        proposalSystemPrompt: AiTeamConfigDefaults.defaultProposalPrompt,
+        aggregatorSystemPrompt: AiTeamConfigDefaults.defaultAggregatorPrompt,
+        useDefaultProposalPrompt: true,
+        useDefaultAggregatorPrompt: true,
+        chainProposerSystemPrompt:
+            AiTeamConfigDefaults.defaultChainProposerPrompt,
+        chainCriticSystemPrompt: AiTeamConfigDefaults.defaultChainCriticPrompt,
+        chainAggregatorSystemPrompt:
+            AiTeamConfigDefaults.defaultChainAggregatorPrompt,
+        useDefaultChainProposerPrompt: true,
+        useDefaultChainCriticPrompt: true,
+        useDefaultChainAggregatorPrompt: true,
+      ),
+    );
   }
 }

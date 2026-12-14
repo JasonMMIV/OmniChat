@@ -47,7 +47,8 @@ void main() {
 
     test('search_web 宣告 query 為必填 STRING 參數', () {
       final tool = builtInLiveTools.firstWhere(
-        (t) => ((t['functionDeclarations'] as List).first as Map)['name'] ==
+        (t) =>
+            ((t['functionDeclarations'] as List).first as Map)['name'] ==
             'search_web',
       );
       final fn = (tool['functionDeclarations'] as List).first as Map;
@@ -61,8 +62,10 @@ void main() {
 
   group('runBuiltInLiveTool', () {
     test('get_current_datetime 回傳完整日期時間欄位', () async {
-      final result =
-          await runBuiltInLiveTool('get_current_datetime', <String, dynamic>{});
+      final result = await runBuiltInLiveTool(
+        'get_current_datetime',
+        <String, dynamic>{},
+      );
       expect(result['iso8601'], isA<String>());
       expect(result['date'], matches(RegExp(r'^\d{4}-\d{2}-\d{2}$')));
       expect(result['time'], matches(RegExp(r'^\d{2}:\d{2}:\d{2}$')));
@@ -76,7 +79,10 @@ void main() {
     });
 
     test('search_web 缺少 query 回傳 error', () async {
-      final result = await runBuiltInLiveTool('search_web', <String, dynamic>{});
+      final result = await runBuiltInLiveTool(
+        'search_web',
+        <String, dynamic>{},
+      );
       expect(result['error'], contains('non-empty query'));
     });
 

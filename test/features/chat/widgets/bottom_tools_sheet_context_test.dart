@@ -26,9 +26,7 @@ Future<void> _pumpSheet(
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
-          body: BottomToolsSheet(overflowItems: overflowItems),
-        ),
+        home: Scaffold(body: BottomToolsSheet(overflowItems: overflowItems)),
       ),
     ),
   );

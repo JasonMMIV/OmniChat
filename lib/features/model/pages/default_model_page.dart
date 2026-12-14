@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/providers/settings_provider.dart';
+
 import 'package:provider/provider.dart';
+
 import '../../../icons/lucide_adapter.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../widgets/compress_template_sheet.dart';
 import '../widgets/model_select_sheet.dart';
 import '../widgets/ocr_prompt_sheet.dart';
+
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:characters/characters.dart';
+
 import '../../../l10n/app_localizations.dart';
 import '../../../utils/brand_assets.dart';
 import '../../../core/services/haptics.dart';
@@ -22,16 +27,25 @@ class DefaultModelPage extends StatelessWidget {
     final settings = context.watch<SettingsProvider>();
     final l10n = AppLocalizations.of(context)!;
 
-    String displayText({String? providerKey, String? modelId, String? fbProvider, String? fbModel}) {
+    String displayText({
+      String? providerKey,
+      String? modelId,
+      String? fbProvider,
+      String? fbModel,
+    }) {
       // If not explicitly set, use current model text
-      if (providerKey == null || modelId == null) return l10n.defaultModelPageUseCurrentModel;
+      if (providerKey == null || modelId == null)
+        return l10n.defaultModelPageUseCurrentModel;
       try {
         final cfg = settings.getProviderConfig(providerKey);
         final ov = cfg.modelOverrides[modelId] as Map?;
         if (ov != null) {
           final overrideName = (ov['name'] as String?)?.trim();
-          if (overrideName != null && overrideName.isNotEmpty) return overrideName;
-          final apiId = (ov['apiModelId'] ?? ov['api_model_id'])?.toString().trim();
+          if (overrideName != null && overrideName.isNotEmpty)
+            return overrideName;
+          final apiId = (ov['apiModelId'] ?? ov['api_model_id'])
+              ?.toString()
+              .trim();
           if (apiId != null && apiId.isNotEmpty) return apiId;
         }
         return modelId;
@@ -70,7 +84,10 @@ class DefaultModelPage extends StatelessWidget {
             onPick: () async {
               final sel = await showModelSelector(context);
               if (sel != null) {
-                await context.read<SettingsProvider>().setCurrentModel(sel.providerKey, sel.modelId);
+                await context.read<SettingsProvider>().setCurrentModel(
+                  sel.providerKey,
+                  sel.modelId,
+                );
               }
             },
           ),
@@ -89,11 +106,18 @@ class DefaultModelPage extends StatelessWidget {
             onPick: () async {
               final sel = await showModelSelector(context);
               if (sel != null) {
-                await context.read<SettingsProvider>().setTitleModel(sel.providerKey, sel.modelId);
+                await context.read<SettingsProvider>().setTitleModel(
+                  sel.providerKey,
+                  sel.modelId,
+                );
               }
             },
             configAction: () => _showTitlePromptSheet(context),
-            extra: _TitleThinkingSwitchRow(settings: settings, l10n: l10n, cs: cs),
+            extra: _TitleThinkingSwitchRow(
+              settings: settings,
+              l10n: l10n,
+              cs: cs,
+            ),
           ),
 
           const SizedBox(height: 16),
@@ -103,7 +127,8 @@ class DefaultModelPage extends StatelessWidget {
             subtitle: l10n.defaultModelPageSummaryModelSubtitle,
             modelProvider: settings.summaryModelProvider,
             modelId: settings.summaryModelId,
-            fallbackProvider: settings.titleModelProvider ?? settings.currentModelProvider,
+            fallbackProvider:
+                settings.titleModelProvider ?? settings.currentModelProvider,
             fallbackModelId: settings.titleModelId ?? settings.currentModelId,
             onReset: () async {
               await context.read<SettingsProvider>().resetSummaryModel();
@@ -111,7 +136,10 @@ class DefaultModelPage extends StatelessWidget {
             onPick: () async {
               final sel = await showModelSelector(context);
               if (sel != null) {
-                await context.read<SettingsProvider>().setSummaryModel(sel.providerKey, sel.modelId);
+                await context.read<SettingsProvider>().setSummaryModel(
+                  sel.providerKey,
+                  sel.modelId,
+                );
               }
             },
             configAction: () => _showSummaryPromptSheet(context),
@@ -134,7 +162,10 @@ class DefaultModelPage extends StatelessWidget {
             onPick: () async {
               final sel = await showModelSelector(context);
               if (sel != null) {
-                await context.read<SettingsProvider>().setCompressModel(sel.providerKey, sel.modelId);
+                await context.read<SettingsProvider>().setCompressModel(
+                  sel.providerKey,
+                  sel.modelId,
+                );
               }
             },
             configAction: () => _showCompressPromptSheet(context),
@@ -159,7 +190,10 @@ class DefaultModelPage extends StatelessWidget {
             onPick: () async {
               final sel = await showModelSelector(context);
               if (sel != null) {
-                await context.read<SettingsProvider>().setTranslateModel(sel.providerKey, sel.modelId);
+                await context.read<SettingsProvider>().setTranslateModel(
+                  sel.providerKey,
+                  sel.modelId,
+                );
               }
             },
             configAction: () => _showTranslatePromptSheet(context),
@@ -179,7 +213,10 @@ class DefaultModelPage extends StatelessWidget {
             onPick: () async {
               final sel = await showModelSelector(context);
               if (sel != null) {
-                await context.read<SettingsProvider>().setOcrModel(sel.providerKey, sel.modelId);
+                await context.read<SettingsProvider>().setOcrModel(
+                  sel.providerKey,
+                  sel.modelId,
+                );
               }
             },
             configAction: () => showOcrPromptSheet(context),
@@ -199,11 +236,18 @@ class DefaultModelPage extends StatelessWidget {
             onPick: () async {
               final sel = await showModelSelector(context);
               if (sel != null) {
-                await context.read<SettingsProvider>().setGreetingModel(sel.providerKey, sel.modelId);
+                await context.read<SettingsProvider>().setGreetingModel(
+                  sel.providerKey,
+                  sel.modelId,
+                );
               }
             },
             configAction: () => _showGreetingPromptSheet(context),
-            extra: _GreetingThinkingSwitchRow(settings: settings, l10n: l10n, cs: cs),
+            extra: _GreetingThinkingSwitchRow(
+              settings: settings,
+              l10n: l10n,
+              cs: cs,
+            ),
           ),
           const SizedBox(height: 16),
           _ModelCard(
@@ -247,7 +291,9 @@ class DefaultModelPage extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: cs.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
       builder: (ctx) {
         return SafeArea(
           top: false,
@@ -266,11 +312,20 @@ class DefaultModelPage extends StatelessWidget {
                   child: Container(
                     width: 40,
                     height: 4,
-                    decoration: BoxDecoration(color: cs.onSurface.withOpacity(0.2), borderRadius: BorderRadius.circular(999)),
+                    decoration: BoxDecoration(
+                      color: cs.onSurface.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
-                Text(l10n.defaultModelPagePromptLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                Text(
+                  l10n.defaultModelPagePromptLabel,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: controller,
@@ -278,10 +333,27 @@ class DefaultModelPage extends StatelessWidget {
                   decoration: InputDecoration(
                     hintText: l10n.defaultModelPageTitlePromptHint,
                     filled: true,
-                    fillColor: Theme.of(ctx).brightness == Brightness.dark ? Colors.white10 : const Color(0xFFF2F3F5),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.outlineVariant.withOpacity(0.4))),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.outlineVariant.withOpacity(0.4))),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.primary.withOpacity(0.5))),
+                    fillColor: Theme.of(ctx).brightness == Brightness.dark
+                        ? Colors.white10
+                        : const Color(0xFFF2F3F5),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.outlineVariant.withOpacity(0.4),
+                      ),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.outlineVariant.withOpacity(0.4),
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.primary.withOpacity(0.5),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -305,7 +377,13 @@ class DefaultModelPage extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 6),
-                Text(l10n.defaultModelPageTitleVars('{content}', '{locale}'), style: TextStyle(color: cs.onSurface.withOpacity(0.6), fontSize: 12)),
+                Text(
+                  l10n.defaultModelPageTitleVars('{content}', '{locale}'),
+                  style: TextStyle(
+                    color: cs.onSurface.withOpacity(0.6),
+                    fontSize: 12,
+                  ),
+                ),
               ],
             ),
           ),
@@ -329,7 +407,9 @@ class DefaultModelPage extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: cs.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
       builder: (ctx) {
         return SafeArea(
           top: false,
@@ -348,11 +428,20 @@ class DefaultModelPage extends StatelessWidget {
                   child: Container(
                     width: 40,
                     height: 4,
-                    decoration: BoxDecoration(color: cs.onSurface.withOpacity(0.2), borderRadius: BorderRadius.circular(999)),
+                    decoration: BoxDecoration(
+                      color: cs.onSurface.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
-                Text(l10n.defaultModelPagePromptLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                Text(
+                  l10n.defaultModelPagePromptLabel,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: controller,
@@ -360,10 +449,27 @@ class DefaultModelPage extends StatelessWidget {
                   decoration: InputDecoration(
                     hintText: l10n.defaultModelPageGreetingPromptHint,
                     filled: true,
-                    fillColor: Theme.of(ctx).brightness == Brightness.dark ? Colors.white10 : const Color(0xFFF2F3F5),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.outlineVariant.withOpacity(0.4))),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.outlineVariant.withOpacity(0.4))),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.primary.withOpacity(0.5))),
+                    fillColor: Theme.of(ctx).brightness == Brightness.dark
+                        ? Colors.white10
+                        : const Color(0xFFF2F3F5),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.outlineVariant.withOpacity(0.4),
+                      ),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.outlineVariant.withOpacity(0.4),
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.primary.withOpacity(0.5),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -413,7 +519,9 @@ class DefaultModelPage extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: cs.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
       builder: (ctx) {
         return SafeArea(
           top: false,
@@ -432,11 +540,20 @@ class DefaultModelPage extends StatelessWidget {
                   child: Container(
                     width: 40,
                     height: 4,
-                    decoration: BoxDecoration(color: cs.onSurface.withOpacity(0.2), borderRadius: BorderRadius.circular(999)),
+                    decoration: BoxDecoration(
+                      color: cs.onSurface.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
-                Text(l10n.defaultModelPagePromptLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                Text(
+                  l10n.defaultModelPagePromptLabel,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: controller,
@@ -444,10 +561,27 @@ class DefaultModelPage extends StatelessWidget {
                   decoration: InputDecoration(
                     hintText: l10n.defaultModelPageTranslatePromptHint,
                     filled: true,
-                    fillColor: Theme.of(ctx).brightness == Brightness.dark ? Colors.white10 : const Color(0xFFF2F3F5),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.outlineVariant.withOpacity(0.4))),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.outlineVariant.withOpacity(0.4))),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.primary.withOpacity(0.5))),
+                    fillColor: Theme.of(ctx).brightness == Brightness.dark
+                        ? Colors.white10
+                        : const Color(0xFFF2F3F5),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.outlineVariant.withOpacity(0.4),
+                      ),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.outlineVariant.withOpacity(0.4),
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.primary.withOpacity(0.5),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -463,7 +597,9 @@ class DefaultModelPage extends StatelessWidget {
                     const Spacer(),
                     FilledButton(
                       onPressed: () async {
-                        await settings.setTranslatePrompt(controller.text.trim());
+                        await settings.setTranslatePrompt(
+                          controller.text.trim(),
+                        );
                         if (ctx.mounted) Navigator.of(ctx).pop();
                       },
                       child: Text(l10n.defaultModelPageSave),
@@ -471,7 +607,16 @@ class DefaultModelPage extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 6),
-                Text(l10n.defaultModelPageTranslateVars('{source_text}', '{target_lang}'), style: TextStyle(color: cs.onSurface.withOpacity(0.6), fontSize: 12)),
+                Text(
+                  l10n.defaultModelPageTranslateVars(
+                    '{source_text}',
+                    '{target_lang}',
+                  ),
+                  style: TextStyle(
+                    color: cs.onSurface.withOpacity(0.6),
+                    fontSize: 12,
+                  ),
+                ),
               ],
             ),
           ),
@@ -487,7 +632,9 @@ class DefaultModelPage extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: cs.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
       builder: (_) => CompressTemplateSheet(
         initialCustomTemplate: settings.compressCustomTemplate,
         initialTemplateId: settings.compressTemplateId,
@@ -511,7 +658,9 @@ class DefaultModelPage extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: cs.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
       builder: (ctx) {
         return SafeArea(
           top: false,
@@ -530,11 +679,20 @@ class DefaultModelPage extends StatelessWidget {
                   child: Container(
                     width: 40,
                     height: 4,
-                    decoration: BoxDecoration(color: cs.onSurface.withOpacity(0.2), borderRadius: BorderRadius.circular(999)),
+                    decoration: BoxDecoration(
+                      color: cs.onSurface.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
-                Text(l10n.defaultModelPagePromptLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                Text(
+                  l10n.defaultModelPagePromptLabel,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: controller,
@@ -542,10 +700,27 @@ class DefaultModelPage extends StatelessWidget {
                   decoration: InputDecoration(
                     hintText: l10n.defaultModelPageSummaryPromptHint,
                     filled: true,
-                    fillColor: Theme.of(ctx).brightness == Brightness.dark ? Colors.white10 : const Color(0xFFF2F3F5),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.outlineVariant.withOpacity(0.4))),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.outlineVariant.withOpacity(0.4))),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.primary.withOpacity(0.5))),
+                    fillColor: Theme.of(ctx).brightness == Brightness.dark
+                        ? Colors.white10
+                        : const Color(0xFFF2F3F5),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.outlineVariant.withOpacity(0.4),
+                      ),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.outlineVariant.withOpacity(0.4),
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.primary.withOpacity(0.5),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -569,7 +744,16 @@ class DefaultModelPage extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 6),
-                Text(l10n.defaultModelPageSummaryVars('{previous_summary}', '{user_messages}'), style: TextStyle(color: cs.onSurface.withOpacity(0.6), fontSize: 12)),
+                Text(
+                  l10n.defaultModelPageSummaryVars(
+                    '{previous_summary}',
+                    '{user_messages}',
+                  ),
+                  style: TextStyle(
+                    color: cs.onSurface.withOpacity(0.6),
+                    fontSize: 12,
+                  ),
+                ),
               ],
             ),
           ),
@@ -587,7 +771,9 @@ class DefaultModelPage extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       backgroundColor: cs.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
       builder: (ctx) {
         return SafeArea(
           top: false,
@@ -606,11 +792,20 @@ class DefaultModelPage extends StatelessWidget {
                   child: Container(
                     width: 40,
                     height: 4,
-                    decoration: BoxDecoration(color: cs.onSurface.withOpacity(0.2), borderRadius: BorderRadius.circular(999)),
+                    decoration: BoxDecoration(
+                      color: cs.onSurface.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
-                Text(l10n.defaultModelPagePromptLabel, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                Text(
+                  l10n.defaultModelPagePromptLabel,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: controller,
@@ -618,10 +813,27 @@ class DefaultModelPage extends StatelessWidget {
                   decoration: InputDecoration(
                     hintText: l10n.defaultModelPageAnswerReviewPromptHint,
                     filled: true,
-                    fillColor: Theme.of(ctx).brightness == Brightness.dark ? Colors.white10 : const Color(0xFFF2F3F5),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.outlineVariant.withOpacity(0.4))),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.outlineVariant.withOpacity(0.4))),
-                    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: cs.primary.withOpacity(0.5))),
+                    fillColor: Theme.of(ctx).brightness == Brightness.dark
+                        ? Colors.white10
+                        : const Color(0xFFF2F3F5),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.outlineVariant.withOpacity(0.4),
+                      ),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.outlineVariant.withOpacity(0.4),
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.primary.withOpacity(0.5),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -637,7 +849,9 @@ class DefaultModelPage extends StatelessWidget {
                     const Spacer(),
                     FilledButton(
                       onPressed: () async {
-                        await settings.setAnswerReviewPrompt(controller.text.trim());
+                        await settings.setAnswerReviewPrompt(
+                          controller.text.trim(),
+                        );
                         if (ctx.mounted) Navigator.of(ctx).pop();
                       },
                       child: Text(l10n.defaultModelPageSave),
@@ -646,8 +860,14 @@ class DefaultModelPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  l10n.defaultModelPageAnswerReviewPromptVars('{{draft}}', '{{tools}}'),
-                  style: TextStyle(color: cs.onSurface.withOpacity(0.6), fontSize: 12),
+                  l10n.defaultModelPageAnswerReviewPromptVars(
+                    '{{draft}}',
+                    '{{tools}}',
+                  ),
+                  style: TextStyle(
+                    color: cs.onSurface.withOpacity(0.6),
+                    fontSize: 12,
+                  ),
                 ),
               ],
             ),
@@ -685,7 +905,6 @@ class _ModelCard extends StatelessWidget {
   final VoidCallback? configAction;
   final Widget? extra;
 
-
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -711,8 +930,12 @@ class _ModelCard extends StatelessWidget {
         if (overrideName != null && overrideName.isNotEmpty) {
           modelDisplay = overrideName;
         } else {
-          final apiId = (ov['apiModelId'] ?? ov['api_model_id'])?.toString().trim();
-          modelDisplay = (apiId != null && apiId.isNotEmpty) ? apiId : effectiveModelId;
+          final apiId = (ov['apiModelId'] ?? ov['api_model_id'])
+              ?.toString()
+              .trim();
+          modelDisplay = (apiId != null && apiId.isNotEmpty)
+              ? apiId
+              : effectiveModelId;
         }
       } else {
         modelDisplay = effectiveModelId;
@@ -728,7 +951,10 @@ class _ModelCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: baseBg,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: cs.outlineVariant.withOpacity(isDark ? 0.08 : 0.06), width: 0.6),
+        border: Border.all(
+          color: cs.outlineVariant.withOpacity(isDark ? 0.08 : 0.06),
+          width: 0.6,
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -744,7 +970,10 @@ class _ModelCard extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 if (onReset != null && !usingFallback)
@@ -768,14 +997,22 @@ class _ModelCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             // description under title
-            Text(subtitle, style: TextStyle(fontSize: 12, color: cs.onSurface.withOpacity(0.7))),
+            Text(
+              subtitle,
+              style: TextStyle(
+                fontSize: 12,
+                color: cs.onSurface.withOpacity(0.7),
+              ),
+            ),
             const SizedBox(height: 4),
             const SizedBox(height: 8),
             _TactileRow(
               onTap: onPick,
               builder: (pressed) {
                 final bg = isDark ? Colors.white10 : const Color(0xFFF2F3F5);
-                final overlay = isDark ? Colors.white.withOpacity(0.06) : Colors.black.withOpacity(0.05);
+                final overlay = isDark
+                    ? Colors.white.withOpacity(0.06)
+                    : Colors.black.withOpacity(0.05);
                 final pressedBg = Color.alphaBlend(overlay, bg);
                 return AnimatedScale(
                   scale: pressed ? 0.98 : 1.0,
@@ -784,21 +1021,30 @@ class _ModelCard extends StatelessWidget {
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 160),
                     curve: Curves.easeOutCubic,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
                     decoration: BoxDecoration(
                       color: pressed ? pressedBg : bg,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
                       children: [
-                        _BrandAvatar(name: modelDisplay ?? (providerName ?? '?'), size: 24),
+                        _BrandAvatar(
+                          name: modelDisplay ?? (providerName ?? '?'),
+                          size: 24,
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             modelDisplay ?? (providerName ?? '-'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
@@ -856,7 +1102,6 @@ class _TitleThinkingSwitchRow extends StatelessWidget {
     );
   }
 }
-
 
 class _CompressThinkingSwitchRow extends StatelessWidget {
   const _CompressThinkingSwitchRow({
@@ -984,13 +1229,10 @@ class _AnswerReviewThinkingSwitchRow extends StatelessWidget {
   }
 }
 
-
 class _BrandAvatar extends StatelessWidget {
   const _BrandAvatar({required this.name, this.size = 20});
   final String name;
   final double size;
-
-
 
   @override
   Widget build(BuildContext context) {
@@ -1012,10 +1254,22 @@ class _BrandAvatar extends StatelessWidget {
           colorFilter: tint,
         );
       } else {
-        inner = Image.asset(asset, width: size * 0.62, height: size * 0.62, fit: BoxFit.contain);
+        inner = Image.asset(
+          asset,
+          width: size * 0.62,
+          height: size * 0.62,
+          fit: BoxFit.contain,
+        );
       }
     } else {
-      inner = Text(name.isNotEmpty ? name.characters.first.toUpperCase() : '?', style: TextStyle(color: cs.primary, fontWeight: FontWeight.w700, fontSize: size * 0.42));
+      inner = Text(
+        name.isNotEmpty ? name.characters.first.toUpperCase() : '?',
+        style: TextStyle(
+          color: cs.primary,
+          fontWeight: FontWeight.w700,
+          fontSize: size * 0.42,
+        ),
+      );
     }
     return Container(
       width: size,
@@ -1033,40 +1287,57 @@ class _BrandAvatar extends StatelessWidget {
 // --- iOS-style helpers ---
 
 Widget _iosSectionCard({required List<Widget> children}) {
-  return Builder(builder: (context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-    final Color bg = isDark ? Colors.white10 : Colors.white.withOpacity(0.96);
-    return Container(
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: cs.outlineVariant.withOpacity(isDark ? 0.08 : 0.06), width: 0.6),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Column(children: children),
-      ),
-    );
-  });
+  return Builder(
+    builder: (context) {
+      final theme = Theme.of(context);
+      final cs = theme.colorScheme;
+      final isDark = theme.brightness == Brightness.dark;
+      final Color bg = isDark ? Colors.white10 : Colors.white.withOpacity(0.96);
+      return Container(
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: cs.outlineVariant.withOpacity(isDark ? 0.08 : 0.06),
+            width: 0.6,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(children: children),
+        ),
+      );
+    },
+  );
 }
 
 Widget _iosDivider(BuildContext context) {
   final cs = Theme.of(context).colorScheme;
-  return Divider(height: 6, thickness: 0.6, indent: 54, endIndent: 12, color: cs.outlineVariant.withOpacity(0.18));
+  return Divider(
+    height: 6,
+    thickness: 0.6,
+    indent: 54,
+    endIndent: 12,
+    color: cs.outlineVariant.withOpacity(0.18),
+  );
 }
 
 class _AnimatedPressColor extends StatelessWidget {
-  const _AnimatedPressColor({required this.pressed, required this.base, required this.builder});
+  const _AnimatedPressColor({
+    required this.pressed,
+    required this.base,
+    required this.builder,
+  });
   final bool pressed;
   final Color base;
   final Widget Function(Color color) builder;
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final target = pressed ? (Color.lerp(base, isDark ? Colors.black : Colors.white, 0.55) ?? base) : base;
+    final target = pressed
+        ? (Color.lerp(base, isDark ? Colors.black : Colors.white, 0.55) ?? base)
+        : base;
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: target),
       duration: const Duration(milliseconds: 220),
@@ -1077,27 +1348,60 @@ class _AnimatedPressColor extends StatelessWidget {
 }
 
 class _TactileIconButton extends StatefulWidget {
-  const _TactileIconButton({required this.icon, required this.color, required this.onTap, this.onLongPress, this.semanticLabel, this.size = 22, this.haptics = true});
-  final IconData icon; final Color color; final VoidCallback onTap; final VoidCallback? onLongPress; final String? semanticLabel; final double size; final bool haptics;
-  @override State<_TactileIconButton> createState() => _TactileIconButtonState();
+  const _TactileIconButton({
+    required this.icon,
+    required this.color,
+    required this.onTap,
+    this.onLongPress,
+    this.semanticLabel,
+    this.size = 22,
+    this.haptics = true,
+  });
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final String? semanticLabel;
+  final double size;
+  final bool haptics;
+  @override
+  State<_TactileIconButton> createState() => _TactileIconButtonState();
 }
 
 class _TactileIconButtonState extends State<_TactileIconButton> {
   bool _pressed = false;
   @override
   Widget build(BuildContext context) {
-    final base = widget.color; final pressColor = base.withOpacity(0.7);
-    final icon = Icon(widget.icon, size: widget.size, color: _pressed ? pressColor : base, semanticLabel: widget.semanticLabel);
+    final base = widget.color;
+    final pressColor = base.withOpacity(0.7);
+    final icon = Icon(
+      widget.icon,
+      size: widget.size,
+      color: _pressed ? pressColor : base,
+      semanticLabel: widget.semanticLabel,
+    );
     return Semantics(
-      button: true, label: widget.semanticLabel,
+      button: true,
+      label: widget.semanticLabel,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) => setState(() => _pressed = true),
         onTapUp: (_) => setState(() => _pressed = false),
         onTapCancel: () => setState(() => _pressed = false),
-        onTap: () { if (widget.haptics) Haptics.light(); widget.onTap(); },
-        onLongPress: widget.onLongPress == null ? null : () { if (widget.haptics) Haptics.light(); widget.onLongPress!.call(); },
-        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6), child: icon),
+        onTap: () {
+          if (widget.haptics) Haptics.light();
+          widget.onTap();
+        },
+        onLongPress: widget.onLongPress == null
+            ? null
+            : () {
+                if (widget.haptics) Haptics.light();
+                widget.onLongPress!.call();
+              },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          child: icon,
+        ),
       ),
     );
   }
@@ -1111,24 +1415,48 @@ Widget _iosNavRow(
   Widget? accessory,
   VoidCallback? onTap,
 }) {
-  final cs = Theme.of(context).colorScheme; final interactive = onTap != null;
+  final cs = Theme.of(context).colorScheme;
+  final interactive = onTap != null;
   return _TactileRow(
-    onTap: onTap, haptics: true,
+    onTap: onTap,
+    haptics: true,
     builder: (pressed) {
       final baseColor = cs.onSurface.withOpacity(0.8);
       return _AnimatedPressColor(
-        pressed: pressed, base: baseColor,
+        pressed: pressed,
+        base: baseColor,
         builder: (c) {
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            child: Row(children: [
-              SizedBox(width: 36, child: Icon(icon, size: 20, color: c)),
-              const SizedBox(width: 12),
-              Expanded(child: Text(label, style: TextStyle(fontSize: 15, color: c), maxLines: 1, overflow: TextOverflow.ellipsis)),
-              if (detailText != null) Padding(padding: const EdgeInsets.only(right: 6), child: Text(detailText, style: TextStyle(fontSize: 13, color: cs.onSurface.withOpacity(0.6)), maxLines: 1, overflow: TextOverflow.ellipsis)),
-              if (accessory != null) accessory,
-              if (interactive) Icon(Lucide.ChevronRight, size: 16, color: c),
-            ]),
+            child: Row(
+              children: [
+                SizedBox(width: 36, child: Icon(icon, size: 20, color: c)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(fontSize: 15, color: c),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (detailText != null)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Text(
+                      detailText,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: cs.onSurface.withOpacity(0.6),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                if (accessory != null) accessory,
+                if (interactive) Icon(Lucide.ChevronRight, size: 16, color: c),
+              ],
+            ),
           );
         },
       );
@@ -1147,7 +1475,10 @@ class _TactileRow extends StatefulWidget {
 
 class _TactileRowState extends State<_TactileRow> {
   bool _pressed = false;
-  void _setPressed(bool v) { if (_pressed != v) setState(() => _pressed = v); }
+  void _setPressed(bool v) {
+    if (_pressed != v) setState(() => _pressed = v);
+  }
+
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
@@ -1161,10 +1492,14 @@ class _TactileRowState extends State<_TactileRow> {
               if (mounted) _setPressed(false);
             },
       onTapCancel: widget.onTap == null ? null : () => _setPressed(false),
-      onTap: widget.onTap == null ? null : () {
-        if (widget.haptics && context.read<SettingsProvider>().hapticsOnListItemTap) Haptics.soft();
-        widget.onTap!.call();
-      },
+      onTap: widget.onTap == null
+          ? null
+          : () {
+              if (widget.haptics &&
+                  context.read<SettingsProvider>().hapticsOnListItemTap)
+                Haptics.soft();
+              widget.onTap!.call();
+            },
       child: widget.builder(_pressed),
     );
   }

@@ -152,10 +152,10 @@ void main() {
         modelId: 'claude-sonnet-4-5',
       );
 
-      expect(
-        body['cache_control'],
-        <String, dynamic>{'type': 'ephemeral', 'ttl': '1h'},
-      );
+      expect(body['cache_control'], <String, dynamic>{
+        'type': 'ephemeral',
+        'ttl': '1h',
+      });
     });
 
     test('omits cache_control when caching is disabled', () async {
@@ -212,16 +212,15 @@ void main() {
 
     test('includes ttl 1h for OpenRouter Claude models', () async {
       final body = await _captureRequest(
-        config: openRouterConfig(
-          modelId: 'anthropic/claude-sonnet-4-5',
-        ).copyWith(claudePromptCachingTtl: '1h'),
+        config: openRouterConfig(modelId: 'anthropic/claude-sonnet-4-5')
+            .copyWith(claudePromptCachingTtl: '1h'),
         modelId: 'anthropic/claude-sonnet-4-5',
       );
 
-      expect(
-        body['cache_control'],
-        <String, dynamic>{'type': 'ephemeral', 'ttl': '1h'},
-      );
+      expect(body['cache_control'], <String, dynamic>{
+        'type': 'ephemeral',
+        'ttl': '1h',
+      });
     });
 
     test('omits cache_control for non-Claude models', () async {

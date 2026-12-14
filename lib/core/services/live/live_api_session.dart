@@ -17,8 +17,10 @@ enum LiveCallState {
   idle,
   connecting,
   active,
+
   /// 進入背景（lifecycle paused/hidden）：連線保留、麥克風暫停。
   background,
+
   /// 斷線後自動重連中（有限次數退避）。
   reconnecting,
   error,
@@ -75,14 +77,15 @@ class LiveApiSession extends ChangeNotifier {
     /// 實機微調紀錄：80 ms 無間隙但輕微重疊（lead > 實際 resume→輸出
     /// 延遲），逐次下修至 20 ms（2026-08-10 實機調校；30 ms 已很接近）。
     this.w0HandoffLead = const Duration(milliseconds: 20),
-  })  : _enableTimedPreStart =
-            enableTimedPreStart ??
-                defaultTargetPlatform == TargetPlatform.android,
-        _channelFactory =
-            channelFactory ?? ((uri) => IOWebSocketChannel.connect(uri)),
-        _recorderFactory = recorderFactory ?? (() => AudioRecorder()),
-        _playerFactory = playerFactory ??
-            ((id) => _createPlayerWithContext(id, playbackAudioContext));
+  }) : _enableTimedPreStart =
+           enableTimedPreStart ??
+           defaultTargetPlatform == TargetPlatform.android,
+       _channelFactory =
+           channelFactory ?? ((uri) => IOWebSocketChannel.connect(uri)),
+       _recorderFactory = recorderFactory ?? (() => AudioRecorder()),
+       _playerFactory =
+           playerFactory ??
+           ((id) => _createPlayerWithContext(id, playbackAudioContext));
 
   final String apiKey;
   final String model;
@@ -174,12 +177,15 @@ class LiveApiSession extends ChangeNotifier {
   DateTime? _micStatsStart;
 
   final Queue<Uint8List> _playQueue = Queue<Uint8List>();
+
   /// gapless：目前播放中的槽與已 prepare、等待切換的槽。
   _PlayerSlot? _current;
   _PlayerSlot? _next;
   bool _playing = false;
+
   /// setSource（prepare）進行中，避免並發預備。
   bool _priming = false;
+
   /// flush 時遞增，讓進行中的 async 播放操作自動失效。
   int _playEpoch = 0;
   final BytesBuilder _playBuf = BytesBuilder(copy: false);
@@ -382,11 +388,15 @@ class LiveApiSession extends ChangeNotifier {
           c['id'] is String &&
           c['name'] is String) {
         final args = c['args'];
-        result.add(LiveFunctionCall(
-          id: c['id'] as String,
-          name: c['name'] as String,
-          args: args is Map<String, dynamic> ? args : const <String, dynamic>{},
-        ));
+        result.add(
+          LiveFunctionCall(
+            id: c['id'] as String,
+            name: c['name'] as String,
+            args: args is Map<String, dynamic>
+                ? args
+                : const <String, dynamic>{},
+          ),
+        );
       }
     }
     return result;
@@ -579,7 +589,9 @@ class LiveApiSession extends ChangeNotifier {
     if (start == null || _micChunkCount == 0) return;
     final elapsed = DateTime.now().difference(start).inMilliseconds / 1000.0;
     final avgChunkBytes = _micChunkBytesTotal / _micChunkCount;
-    final estRate = elapsed > 0 ? ((_micChunkBytesTotal ~/ 2) / elapsed).round() : 0;
+    final estRate = elapsed > 0
+        ? ((_micChunkBytesTotal ~/ 2) / elapsed).round()
+        : 0;
     FlutterLogger.log(
       'mic pcm: chunks=$_micChunkCount bytes=$_micChunkBytesTotal '
       'avgChunkBytes=${avgChunkBytes.toStringAsFixed(1)} '
@@ -741,11 +753,9 @@ class LiveApiSession extends ChangeNotifier {
       }
     }
     if (_disposed || _closing) return;
-    _send(buildToolResponsePayload(
-      id: call.id,
-      name: call.name,
-      response: result,
-    ));
+    _send(
+      buildToolResponsePayload(id: call.id, name: call.name, response: result),
+    );
     _pendingToolCalls.removeWhere((c) => c.id == call.id);
     _notify();
   }
@@ -756,8 +766,9 @@ class LiveApiSession extends ChangeNotifier {
     _setupTimeout?.cancel();
     final code = ws.closeCode;
     final reason = ws.closeReason ?? '';
-    final detail =
-        code != null ? ' (code: $code${reason.isNotEmpty ? ', $reason' : ''})' : '';
+    final detail = code != null
+        ? ' (code: $code${reason.isNotEmpty ? ', $reason' : ''})'
+        : '';
     final elapsed = _connectStart != null
         ? DateTime.now().difference(_connectStart!).inSeconds
         : -1;
@@ -782,9 +793,7 @@ class LiveApiSession extends ChangeNotifier {
     if (_disposed || _state == LiveCallState.ended) return;
     if (_state == LiveCallState.reconnecting) return;
     if (_reconnectAttempt >= maxReconnectAttempts) {
-      _fail(
-        '$reason — 已重連 $_reconnectAttempt 次仍失敗，請檢查網路後重試',
-      );
+      _fail('$reason — 已重連 $_reconnectAttempt 次仍失敗，請檢查網路後重試');
       return;
     }
     _reconnectAttempt++;

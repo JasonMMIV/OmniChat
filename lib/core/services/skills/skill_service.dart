@@ -201,7 +201,10 @@ class SkillService {
     required String? workspacePath,
     String? globalRoot,
   }) {
-    final map = skillsForContext(workspacePath: workspacePath, globalRoot: globalRoot);
+    final map = skillsForContext(
+      workspacePath: workspacePath,
+      globalRoot: globalRoot,
+    );
     final hit = map[name];
     if (hit == null) return null;
     // Re-read from disk so content reflects any edit since the scan.
@@ -222,13 +225,12 @@ class SkillService {
 
   /// `<available_skills>` XML for the `skill` tool description (Anybuff
   /// format). Hides `disable-model-invocation` skills; empty list → ''.
-  static String formatAvailableSkillsXml(
-    Map<String, SkillDefinition> skills,
-  ) {
-    final visible = skills.values
-        .where((s) => !s.disableModelInvocation)
-        .toList(growable: false)
-      ..sort((a, b) => a.name.compareTo(b.name));
+  static String formatAvailableSkillsXml(Map<String, SkillDefinition> skills) {
+    final visible =
+        skills.values
+            .where((s) => !s.disableModelInvocation)
+            .toList(growable: false)
+          ..sort((a, b) => a.name.compareTo(b.name));
     if (visible.isEmpty) return '';
     final buf = StringBuffer('<available_skills>');
     for (final s in visible) {
@@ -500,8 +502,7 @@ class SkillService {
   /// reason. Android recovers the real folder through the original document
   /// URI; iOS keeps the explicit single-file note instead.
   static bool get folderImportSupported =>
-      debugFolderImportOverride ??
-      !(Platform.isAndroid || Platform.isIOS);
+      debugFolderImportOverride ?? !(Platform.isAndroid || Platform.isIOS);
 
   /// Test seam for the external-storage root [androidFolderPathFromDocumentUri]
   /// maps the `primary` volume onto — never set in production.
@@ -514,7 +515,10 @@ class SkillService {
   /// cannot be trusted to carry one: desktop answers with the picked file's
   /// own folder, mobile only when the original document URI resolves to a real
   /// directory (see [androidFolderPathFromDocumentUri]).
-  static String? _importFolderForPick(File pickedFile, String? sourceIdentifier) {
+  static String? _importFolderForPick(
+    File pickedFile,
+    String? sourceIdentifier,
+  ) {
     final String? folder;
     if (folderImportSupported) {
       folder = pickedFile.parent.path;
@@ -543,7 +547,10 @@ class SkillService {
   /// SKILL.md alone — it must mirror [_importFolderForPick] exactly (guards
   /// included), or a pick the service silently refuses would still look like a
   /// clean success.
-  static bool pickCarriesItsFolder(String sourcePath, String? sourceIdentifier) {
+  static bool pickCarriesItsFolder(
+    String sourcePath,
+    String? sourceIdentifier,
+  ) {
     if (sourcePath.isEmpty) return false;
     return _importFolderForPick(File(sourcePath), sourceIdentifier) != null;
   }
@@ -640,8 +647,9 @@ class SkillService {
       'com.android.externalstorage.documents';
   static const String _downloadsAuthority =
       'com.android.providers.downloads.documents';
-  static final RegExp _removableVolumeId =
-      RegExp(r'^[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}$');
+  static final RegExp _removableVolumeId = RegExp(
+    r'^[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}$',
+  );
 
   /// True when any segment of [docIdOrPath] is `..` (see the traversal rule in
   /// [androidFolderPathFromDocumentUri]).
@@ -664,7 +672,9 @@ class SkillService {
     // would let `/storage/emulated/0` pass as "inside /storage/emulated", i.e.
     // re-admit the very volume root this is meant to exclude.
     final segments = normalized.split('/');
-    if (segments.length < 4 || segments.first != '' || segments[1] != 'storage') {
+    if (segments.length < 4 ||
+        segments.first != '' ||
+        segments[1] != 'storage') {
       return false;
     }
     final volumeId = segments[2];
@@ -911,10 +921,7 @@ class SkillService {
       (k) => _fileNameOf(k) == SkillParser.skillFileName,
       orElse: () => matches.first,
     );
-    return (
-      key: key,
-      shadowed: matches.where((k) => k != key).toSet(),
-    );
+    return (key: key, shadowed: matches.where((k) => k != key).toSet());
   }
 
   /// Skill folders directly inside [folderPath] (depth ≤ 1): the picked folder
@@ -994,7 +1001,9 @@ class SkillService {
             t.startsWith('metadata:')) {
           metadataStart = i;
         } else if (metadataStart >= 0 && metadataEndExclusive < 0) {
-          if (t.isNotEmpty && !lines[i].startsWith(' ') && !lines[i].startsWith('\t')) {
+          if (t.isNotEmpty &&
+              !lines[i].startsWith(' ') &&
+              !lines[i].startsWith('\t')) {
             metadataEndExclusive = i;
           }
         }
@@ -1021,7 +1030,9 @@ class SkillService {
           lines.insert(end, sourceLine);
           if (installedIdx >= 0) installedIdx++;
         }
-        final end2 = (metadataEndExclusive < 0 ? fmEnd + 3 : metadataEndExclusive + 1);
+        final end2 = (metadataEndExclusive < 0
+            ? fmEnd + 3
+            : metadataEndExclusive + 1);
         var installedIdx2 = -1;
         for (var i = metadataStart + 1; i < end2 && i < lines.length; i++) {
           final t = lines[i].trim();
@@ -1144,7 +1155,8 @@ class SkillService {
         return;
       } on FileSystemException catch (e) {
         final code = e.osError?.errorCode ?? 0;
-        final transient = code == 5 /* EPERM-ACCESS */ ||
+        final transient =
+            code == 5 /* EPERM-ACCESS */ ||
             code == 32 /* EBUSY/SHARING */ ||
             code == 33 /* ELOCK */;
         if (!transient || i == attempts - 1) rethrow;

@@ -56,7 +56,9 @@ class _SvgParseGuardState extends State<SvgParseGuard> {
   @override
   void didUpdateWidget(covariant SvgParseGuard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.svg != widget.svg || oldWidget.theme != widget.theme || oldWidget.timeout != widget.timeout) {
+    if (oldWidget.svg != widget.svg ||
+        oldWidget.theme != widget.theme ||
+        oldWidget.timeout != widget.timeout) {
       _start();
     }
   }
@@ -96,7 +98,10 @@ class _SvgParseGuardState extends State<SvgParseGuard> {
   }
 
   Future<void> _loadPreflight() async {
-    final info = await vg.loadPicture(SvgStringLoader(widget.svg, theme: widget.theme), context);
+    final info = await vg.loadPicture(
+      SvgStringLoader(widget.svg, theme: widget.theme),
+      context,
+    );
     info.picture.dispose();
   }
 
@@ -109,7 +114,9 @@ class _SvgParseGuardState extends State<SvgParseGuard> {
   Widget build(BuildContext context) {
     if (_failed) {
       return widget.errorBuilder?.call(context) ??
-          (widget.sourceFallback ? _SvgSourceFallback(svg: widget.svg) : const Icon(Icons.broken_image));
+          (widget.sourceFallback
+              ? _SvgSourceFallback(svg: widget.svg)
+              : const Icon(Icons.broken_image));
     }
     return widget.childBuilder(context);
   }
@@ -137,7 +144,12 @@ class _SvgSourceFallback extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           child: SelectableText(
             svg,
-            style: TextStyle(color: cs.onSurface, fontFamily: 'monospace', fontSize: 12, height: 1.35),
+            style: TextStyle(
+              color: cs.onSurface,
+              fontFamily: 'monospace',
+              fontSize: 12,
+              height: 1.35,
+            ),
           ),
         ),
       ),

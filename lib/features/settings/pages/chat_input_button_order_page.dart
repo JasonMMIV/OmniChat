@@ -51,9 +51,7 @@ class ChatInputButtonOrderPanel extends StatelessWidget {
   void _reorder(BuildContext context, int oldIndex, int newIndex) {
     if (newIndex > oldIndex) newIndex -= 1;
     final settings = context.read<SettingsProvider>();
-    final order = chatInputButtonEffectiveOrder(
-      settings.chatInputButtonOrder,
-    );
+    final order = chatInputButtonEffectiveOrder(settings.chatInputButtonOrder);
     final id = order.removeAt(oldIndex);
     order.insert(newIndex, id);
     settings.setChatInputButtonOrder(order);
@@ -77,9 +75,7 @@ class ChatInputButtonOrderPanel extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final settings = context.watch<SettingsProvider>();
     final hidden = settings.chatInputButtonHidden.toSet();
-    final order = chatInputButtonEffectiveOrder(
-      settings.chatInputButtonOrder,
-    );
+    final order = chatInputButtonEffectiveOrder(settings.chatInputButtonOrder);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -106,10 +102,7 @@ class ChatInputButtonOrderPanel extends StatelessWidget {
                   final t = Curves.easeOut.transform(animation.value);
                   return Transform.scale(
                     scale: 0.98 + 0.02 * t,
-                    child: Material(
-                      color: Colors.transparent,
-                      child: child,
-                    ),
+                    child: Material(color: Colors.transparent, child: child),
                   );
                 },
               );
@@ -129,9 +122,7 @@ class ChatInputButtonOrderPanel extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: cs.surface,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: cs.outline.withOpacity(0.18),
-                      ),
+                      border: Border.all(color: cs.outline.withOpacity(0.18)),
                     ),
                     child: Row(
                       children: [
@@ -172,8 +163,7 @@ class ChatInputButtonOrderPanel extends StatelessWidget {
                           padding: const EdgeInsets.only(right: 8),
                           child: Switch(
                             value: !isHidden,
-                            onChanged: (v) =>
-                                _toggleHidden(context, id, !v),
+                            onChanged: (v) => _toggleHidden(context, id, !v),
                           ),
                         ),
                       ],

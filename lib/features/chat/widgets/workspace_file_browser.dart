@@ -522,7 +522,7 @@ class _WorkspaceFileBrowserState extends State<WorkspaceFileBrowser> {
                 onSecondaryTapDown: isDirectory
                     ? null
                     : (details) =>
-                        _showFileContextMenu(entry, details.globalPosition),
+                          _showFileContextMenu(entry, details.globalPosition),
                 child: ListTile(
                   leading: Icon(
                     isDirectory ? Lucide.Folder : Lucide.FileText,

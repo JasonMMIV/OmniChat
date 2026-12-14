@@ -237,11 +237,15 @@ void main() {
         await tester.pump();
         expect(env.focusNode.hasFocus, isTrue);
 
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
         await tester.pump();
         expect(env.focusNode.hasFocus, isTrue);
 
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         await tester.pump();
         expect(env.focusNode.hasFocus, isTrue);
       } finally {

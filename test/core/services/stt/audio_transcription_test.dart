@@ -67,26 +67,29 @@ void main() {
     expect(request.fields['model'], 'voxtral-mini-latest');
   });
 
-  test('ElevenLabs uses xi-api-key and model_id (no model/language fields)', () {
-    final request = _multipart(
-      ElevenLabsSttOptions(
-        enabled: true,
-        name: 'n',
-        apiKey: 'xi',
-        baseUrl: kDefaultElevenLabsSttEndpoint,
-        model: 'scribe_v2',
-        language: 'en',
-      ),
-    );
-    expect(request.headers['xi-api-key'], 'xi');
-    expect(request.headers.containsKey('Authorization'), isFalse);
-    expect(request.fields['model_id'], 'scribe_v2');
-    expect(request.fields['tag_audio_events'], 'false');
-    expect(request.fields['timestamps_granularity'], 'none');
-    expect(request.fields['language_code'], 'en');
-    expect(request.fields.containsKey('model'), isFalse);
-    expect(request.fields.containsKey('language'), isFalse);
-  });
+  test(
+    'ElevenLabs uses xi-api-key and model_id (no model/language fields)',
+    () {
+      final request = _multipart(
+        ElevenLabsSttOptions(
+          enabled: true,
+          name: 'n',
+          apiKey: 'xi',
+          baseUrl: kDefaultElevenLabsSttEndpoint,
+          model: 'scribe_v2',
+          language: 'en',
+        ),
+      );
+      expect(request.headers['xi-api-key'], 'xi');
+      expect(request.headers.containsKey('Authorization'), isFalse);
+      expect(request.fields['model_id'], 'scribe_v2');
+      expect(request.fields['tag_audio_events'], 'false');
+      expect(request.fields['timestamps_granularity'], 'none');
+      expect(request.fields['language_code'], 'en');
+      expect(request.fields.containsKey('model'), isFalse);
+      expect(request.fields.containsKey('language'), isFalse);
+    },
+  );
 
   test('language auto is omitted', () {
     final request = _multipart(
@@ -118,33 +121,39 @@ void main() {
     );
   });
 
-  test('parseSttTranscriptionBody handles text, plain text and Qwen output', () {
-    expect(
-      parseSttTranscriptionBody(NetworkSttKind.openaiWhisper, '{"text":"hi"}'),
-      'hi',
-    );
-    expect(
-      parseSttTranscriptionBody(
-        NetworkSttKind.qwenAudio,
-        '{"output":{"text":"你好"}}',
-      ),
-      '你好',
-    );
-    // 部分 DashScope 模型回傳 choices[0].message.content。
-    expect(
-      parseSttTranscriptionBody(
-        NetworkSttKind.qwenAudio,
-        '{"output":{"choices":[{"message":{"content":[{"text":"嗨"}]}}]}}',
-      ),
-      '嗨',
-    );
-    expect(
-      parseSttTranscriptionBody(NetworkSttKind.openaiWhisper, ' plain '),
-      'plain',
-    );
-    expect(
-      parseSttTranscriptionBody(NetworkSttKind.openaiWhisper, '{"text":""}'),
-      '',
-    );
-  });
+  test(
+    'parseSttTranscriptionBody handles text, plain text and Qwen output',
+    () {
+      expect(
+        parseSttTranscriptionBody(
+          NetworkSttKind.openaiWhisper,
+          '{"text":"hi"}',
+        ),
+        'hi',
+      );
+      expect(
+        parseSttTranscriptionBody(
+          NetworkSttKind.qwenAudio,
+          '{"output":{"text":"你好"}}',
+        ),
+        '你好',
+      );
+      // 部分 DashScope 模型回傳 choices[0].message.content。
+      expect(
+        parseSttTranscriptionBody(
+          NetworkSttKind.qwenAudio,
+          '{"output":{"choices":[{"message":{"content":[{"text":"嗨"}]}}]}}',
+        ),
+        '嗨',
+      );
+      expect(
+        parseSttTranscriptionBody(NetworkSttKind.openaiWhisper, ' plain '),
+        'plain',
+      );
+      expect(
+        parseSttTranscriptionBody(NetworkSttKind.openaiWhisper, '{"text":""}'),
+        '',
+      );
+    },
+  );
 }

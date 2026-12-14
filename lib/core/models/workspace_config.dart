@@ -35,7 +35,10 @@ class WorkspaceConfig {
       path = null,
       previous = null;
 
-  const WorkspaceConfig.disabled() : mode = WorkspaceMode.disabled, path = null, previous = null;
+  const WorkspaceConfig.disabled()
+    : mode = WorkspaceMode.disabled,
+      path = null,
+      previous = null;
 
   /// Uses the platform-specific app-private workspace directory without
   /// freezing its absolute path. The path is resolved on every read, so it

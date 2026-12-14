@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -7,12 +8,15 @@ import 'package:webview_windows/webview_windows.dart' as winweb;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import 'dart:io' as io;
+
 import '../l10n/app_localizations.dart';
 import '../icons/lucide_adapter.dart';
 import '../shared/widgets/snackbar.dart';
 import '../shared/widgets/ios_tactile.dart';
 import '../utils/markdown_preview_assets.dart';
+
 import 'dart:convert';
 
 Future<void> showHtmlPreviewDesktopDialog(
@@ -23,18 +27,27 @@ Future<void> showHtmlPreviewDesktopDialog(
 }) async {
   if (Platform.isLinux) {
     final l10n = AppLocalizations.of(context)!;
-    showAppSnackBar(context, message: l10n.htmlPreviewNotSupportedOnLinux, type: NotificationType.warning);
+    showAppSnackBar(
+      context,
+      message: l10n.htmlPreviewNotSupportedOnLinux,
+      type: NotificationType.warning,
+    );
     return;
   }
   await showDialog(
     context: context,
     barrierDismissible: true,
-    builder: (ctx) => _HtmlPreviewDialog(html: html, isXml: isXml, isMarkdown: isMarkdown),
+    builder: (ctx) =>
+        _HtmlPreviewDialog(html: html, isXml: isXml, isMarkdown: isMarkdown),
   );
 }
 
 class _HtmlPreviewDialog extends StatefulWidget {
-  const _HtmlPreviewDialog({required this.html, this.isXml = false, required this.isMarkdown});
+  const _HtmlPreviewDialog({
+    required this.html,
+    this.isXml = false,
+    required this.isMarkdown,
+  });
   final String html;
   // When true, the content is XML/SVG and is loaded as a standalone XML
   // document so the browser renders its native collapsible tree (or the SVG
@@ -167,7 +180,9 @@ class _HtmlPreviewDialogState extends State<_HtmlPreviewDialog> {
 
   Future<io.File> _writeTempFile(String content, String extension) async {
     final dir = await getTemporaryDirectory();
-    final file = io.File('${dir.path}/preview_${DateTime.now().microsecondsSinceEpoch}$extension');
+    final file = io.File(
+      '${dir.path}/preview_${DateTime.now().microsecondsSinceEpoch}$extension',
+    );
     await file.writeAsString(content, flush: true);
     return file;
   }
@@ -183,7 +198,8 @@ class _HtmlPreviewDialogState extends State<_HtmlPreviewDialog> {
       final f = io.File(old);
       if (f.existsSync()) f.deleteSync();
       final parent = f.parent;
-      if (p.basename(parent.path).startsWith('preview_') && parent.existsSync()) {
+      if (p.basename(parent.path).startsWith('preview_') &&
+          parent.existsSync()) {
         parent.deleteSync(recursive: true);
       }
     } catch (_) {
@@ -199,12 +215,17 @@ class _HtmlPreviewDialogState extends State<_HtmlPreviewDialog> {
       // Keep the HTML beside vendor/ so relative scripts/CSS/fonts resolve.
       // This file is intentionally not tracked/deleted: the external browser
       // may still be reading it after this dialog closes.
-      path = (await MarkdownPreviewAssets.instance.writeExternalHtml(widget.html)).path;
+      path = (await MarkdownPreviewAssets.instance.writeExternalHtml(
+        widget.html,
+      )).path;
     } else {
       path = (await _writeTempFile(widget.html, '.html')).path;
     }
     if (!mounted) return;
-    final ok = await launchUrl(Uri.file(path), mode: LaunchMode.externalApplication);
+    final ok = await launchUrl(
+      Uri.file(path),
+      mode: LaunchMode.externalApplication,
+    );
     if (!ok && mounted) {
       showAppSnackBar(
         context,
@@ -269,7 +290,11 @@ class _HtmlPreviewDialogState extends State<_HtmlPreviewDialog> {
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 520, maxWidth: 900, maxHeight: 740),
+        constraints: const BoxConstraints(
+          minWidth: 520,
+          maxWidth: 900,
+          maxHeight: 740,
+        ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(16),
           child: Material(
@@ -284,7 +309,10 @@ class _HtmlPreviewDialogState extends State<_HtmlPreviewDialog> {
                       // Left title
                       Text(
                         l10n.assistantEditPreviewTitle,
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       const Spacer(),
                       // Right function buttons
@@ -322,17 +350,25 @@ class _HtmlPreviewDialogState extends State<_HtmlPreviewDialog> {
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(Icons.warning_amber_rounded, size: 36, color: cs.error),
+                                    Icon(
+                                      Icons.warning_amber_rounded,
+                                      size: 36,
+                                      color: cs.error,
+                                    ),
                                     const SizedBox(height: 12),
                                     Text(
                                       l10n.webView2NotAvailableTitle,
-                                      style: Theme.of(context).textTheme.titleMedium,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium,
                                     ),
                                     const SizedBox(height: 8),
                                     Text(
                                       l10n.webView2NotAvailableMessage,
                                       textAlign: TextAlign.center,
-                                      style: Theme.of(context).textTheme.bodyMedium,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium,
                                     ),
                                     const SizedBox(height: 16),
                                     Wrap(
@@ -342,13 +378,23 @@ class _HtmlPreviewDialogState extends State<_HtmlPreviewDialog> {
                                       children: [
                                         FilledButton.icon(
                                           onPressed: _openWebView2Download,
-                                          icon: const Icon(Icons.download, size: 18),
-                                          label: Text(l10n.webView2InstallAction),
+                                          icon: const Icon(
+                                            Icons.download,
+                                            size: 18,
+                                          ),
+                                          label: Text(
+                                            l10n.webView2InstallAction,
+                                          ),
                                         ),
                                         OutlinedButton.icon(
                                           onPressed: _openInBrowser,
-                                          icon: const Icon(Icons.open_in_new, size: 18),
-                                          label: Text(l10n.messageWebViewOpenInBrowser),
+                                          icon: const Icon(
+                                            Icons.open_in_new,
+                                            size: 18,
+                                          ),
+                                          label: Text(
+                                            l10n.messageWebViewOpenInBrowser,
+                                          ),
                                         ),
                                       ],
                                     ),
@@ -378,10 +424,22 @@ class _HtmlPreviewDialogState extends State<_HtmlPreviewDialog> {
     );
   }
 
-  void _pushConsole({required String level, required String message, String? source, int? line}) {
+  void _pushConsole({
+    required String level,
+    required String message,
+    String? source,
+    int? line,
+  }) {
     if (!mounted) return;
     setState(() {
-      _console.add(_ConsoleMessage(level: level, message: message, source: source, line: line));
+      _console.add(
+        _ConsoleMessage(
+          level: level,
+          message: message,
+          source: source,
+          line: line,
+        ),
+      );
       if (_console.length > 128) {
         _console.removeRange(0, _console.length - 128);
       }
@@ -423,13 +481,21 @@ extension _ConsoleDialogExt on _HtmlPreviewDialogState {
       barrierDismissible: true,
       barrierColor: Colors.black.withOpacity(0.25),
       barrierLabel: 'console-logs',
-      pageBuilder: (ctx, _, __) =>
-          _ConsoleDialog(title: l10n.messageWebViewConsoleLogs, messages: List<_ConsoleMessage>.from(_console)),
+      pageBuilder: (ctx, _, __) => _ConsoleDialog(
+        title: l10n.messageWebViewConsoleLogs,
+        messages: List<_ConsoleMessage>.from(_console),
+      ),
       transitionBuilder: (ctx, anim, _, child) {
-        final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+        final curved = CurvedAnimation(
+          parent: anim,
+          curve: Curves.easeOutCubic,
+        );
         return FadeTransition(
           opacity: curved,
-          child: ScaleTransition(scale: Tween<double>(begin: 0.98, end: 1).animate(curved), child: child),
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.98, end: 1).animate(curved),
+            child: child,
+          ),
         );
       },
     );
@@ -449,7 +515,11 @@ class _ConsoleDialog extends StatelessWidget {
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 520, maxWidth: 700, maxHeight: 620),
+        constraints: const BoxConstraints(
+          minWidth: 520,
+          maxWidth: 700,
+          maxHeight: 620,
+        ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(16),
           child: Material(
@@ -461,13 +531,20 @@ class _ConsoleDialog extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
                   child: Row(
                     children: [
-                      Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                       const Spacer(),
                       IosIconButton(
                         icon: Lucide.X,
                         size: 18,
                         minSize: 34,
-                        semanticLabel: AppLocalizations.of(context)!.mcpPageClose,
+                        semanticLabel: AppLocalizations.of(context)!
+                            .mcpPageClose,
                         onTap: () => Navigator.of(context).maybePop(),
                       ),
                     ],
@@ -500,9 +577,11 @@ class _ConsoleDialog extends StatelessWidget {
                               padding: const EdgeInsets.symmetric(vertical: 4),
                               child: Text(
                                 '${m.level}: ${m.message}\nSource: ${m.source ?? ''}${m.line != null ? ':${m.line}' : ''}',
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.bodySmall?.copyWith(color: c, fontFamily: 'monospace'),
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: c,
+                                      fontFamily: 'monospace',
+                                    ),
                               ),
                             );
                           },
@@ -524,7 +603,12 @@ class _ConsoleDialog extends StatelessWidget {
 }
 
 class _ConsoleMessage {
-  _ConsoleMessage({required this.level, required this.message, this.source, this.line});
+  _ConsoleMessage({
+    required this.level,
+    required this.message,
+    this.source,
+    this.line,
+  });
   final String level;
   final String message;
   final String? source;

@@ -34,8 +34,8 @@ class ImageSearchMcpServerEngine {
   ImageSearchMcpServerEngine({
     ImageSearchFetcher? ddgsOverride,
     http.Client? httpClient,
-  })  : _ddgsOverride = ddgsOverride,
-        _httpClient = httpClient;
+  }) : _ddgsOverride = ddgsOverride,
+       _httpClient = httpClient;
 
   bool _closed = false;
 
@@ -84,21 +84,19 @@ class ImageSearchMcpServerEngine {
 
       switch (method) {
         case mcp.McpProtocol.methodInitialize:
-          return _ok(id, result: {
-            'serverInfo': {
-              'name': serverName,
-              'version': '0.1.0',
+          return _ok(
+            id,
+            result: {
+              'serverInfo': {'name': serverName, 'version': '0.1.0'},
+              'protocolVersion': mcp.McpProtocol.defaultVersion,
+              'capabilities': {
+                'tools': {'listChanged': false},
+              },
             },
-            'protocolVersion': mcp.McpProtocol.defaultVersion,
-            'capabilities': {
-              'tools': {'listChanged': false},
-            },
-          });
+          );
 
         case mcp.McpProtocol.methodListTools:
-          return _ok(id, result: {
-            'tools': _toolDefinitions(),
-          });
+          return _ok(id, result: {'tools': _toolDefinitions()});
 
         case mcp.McpProtocol.methodCallTool:
           final name = (params['name'] ?? '').toString();
@@ -131,15 +129,14 @@ class ImageSearchMcpServerEngine {
   }
 
   Map<String, dynamic> _ok(dynamic id, {required Map<String, dynamic> result}) {
-    return {
-      'jsonrpc': '2.0',
-      if (id != null) 'id': id,
-      'result': result,
-    };
+    return {'jsonrpc': '2.0', if (id != null) 'id': id, 'result': result};
   }
 
-  Map<String, dynamic> _error(dynamic id,
-      {required int code, required String message}) {
+  Map<String, dynamic> _error(
+    dynamic id, {
+    required int code,
+    required String message,
+  }) {
     return {
       'jsonrpc': '2.0',
       if (id != null) 'id': id,
@@ -150,20 +147,20 @@ class ImageSearchMcpServerEngine {
   Map<String, dynamic> _noop() => {'jsonrpc': '2.0'};
 
   static Map<String, dynamic> _okResult(String text) => {
-        'content': [
-          {'type': 'text', 'text': text}
-        ],
-        'isStreaming': false,
-        'isError': false,
-      };
+    'content': [
+      {'type': 'text', 'text': text},
+    ],
+    'isStreaming': false,
+    'isError': false,
+  };
 
   static Map<String, dynamic> _errResult(String message) => {
-        'content': [
-          {'type': 'text', 'text': message}
-        ],
-        'isStreaming': false,
-        'isError': true,
-      };
+    'content': [
+      {'type': 'text', 'text': message},
+    ],
+    'isStreaming': false,
+    'isError': true,
+  };
 
   static String _query(Map<String, dynamic> args) =>
       (args['query'] ?? '').toString().trim();
@@ -172,9 +169,7 @@ class ImageSearchMcpServerEngine {
   // Tool implementation
   // -------------------------------------------------------------------------
 
-  Future<Map<String, dynamic>> _imageSearch(
-    Map<String, dynamic> args,
-  ) async {
+  Future<Map<String, dynamic>> _imageSearch(Map<String, dynamic> args) async {
     try {
       final query = _query(args);
       if (query.isEmpty) return _errResult('Error: query is required.');
@@ -220,8 +215,8 @@ class ImageSearchMcpServerEngine {
         final why = ddgRaw.isNotEmpty
             ? 'all DuckDuckGo and Wikimedia candidates failed validation'
             : (ddgError ?? '').isNotEmpty
-                ? 'DuckDuckGo failed ($ddgError)'
-                : 'no results';
+            ? 'DuckDuckGo failed ($ddgError)'
+            : 'no results';
         return _errResult(
           'Image search failed: no usable image found ($why). '
           'Try a more specific query.',
@@ -275,9 +270,7 @@ class ImageSearchMcpServerEngine {
           'iiurlwidth': '480', // request a thumb sized URL
         },
       );
-      final resp = await client
-          .get(uri)
-          .timeout(const Duration(seconds: 8));
+      final resp = await client.get(uri).timeout(const Duration(seconds: 8));
       if (resp.statusCode != 200) {
         throw Exception('Wikimedia API HTTP ${resp.statusCode}');
       }
@@ -318,10 +311,13 @@ class ImageSearchMcpServerEngine {
   ) async {
     final client = _httpClient ?? http.Client();
     try {
-      final results = await Future.wait(
-        [for (final hit in candidates) _validateHit(client, hit)],
-      );
-      return [for (final hit in results) if (hit != null) hit];
+      final results = await Future.wait([
+        for (final hit in candidates) _validateHit(client, hit),
+      ]);
+      return [
+        for (final hit in results)
+          if (hit != null) hit,
+      ];
     } finally {
       if (_httpClient == null) client.close();
     }
@@ -465,7 +461,8 @@ class ImageSearchMcpServerEngine {
             },
             'max_results': {
               'type': 'integer',
-              'description': 'Maximum number of results to request (1-15, '
+              'description':
+                  'Maximum number of results to request (1-15, '
                   'default 10). Only the first 5 candidates are HTTP-validated '
                   'before being returned.',
             },
@@ -503,8 +500,10 @@ class ImageSearchHit {
 }
 
 /// Signature for pluggable DuckDuckGo image search (tests / providers).
-typedef ImageSearchFetcher =
-    Future<List<Map<String, dynamic>>> Function(String query, int maxResults);
+typedef ImageSearchFetcher = Future<List<Map<String, dynamic>>> Function(
+  String query,
+  int maxResults,
+);
 
 /// Clamp the `max_results` tool argument to a safe range (1-15, default 10).
 /// Accepts int, num, or stringified numbers defensively.

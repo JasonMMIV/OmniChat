@@ -496,8 +496,9 @@ class ChatboxImporter {
     required Set<String> skipMessageIds,
   }) {
     final sessionsListRaw = root['chat-sessions-list'];
-    final sessionsList =
-        sessionsListRaw is List ? sessionsListRaw : const <dynamic>[];
+    final sessionsList = sessionsListRaw is List
+        ? sessionsListRaw
+        : const <dynamic>[];
 
     // `__exported_at` is a good fallback timestamp base when message timestamps are missing.
     final exportedAt =

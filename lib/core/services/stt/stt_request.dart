@@ -39,7 +39,10 @@ http.MultipartRequest _buildMultipartRequest({
   required Uint8List wav,
   required int sampleRate,
 }) {
-  final uri = resolveSttEndpoint(raw: service.configuredEndpoint, kind: service.kind);
+  final uri = resolveSttEndpoint(
+    raw: service.configuredEndpoint,
+    kind: service.kind,
+  );
   final request = http.MultipartRequest('POST', uri);
   final language = service.resolvedLanguage;
 

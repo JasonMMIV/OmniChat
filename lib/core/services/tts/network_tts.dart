@@ -88,7 +88,10 @@ abstract class TtsServiceOptions {
           enabled: enabled,
           name: name.isEmpty ? 'Gemini TTS' : name,
           apiKey: (json['apiKey'] ?? '').toString(),
-          baseUrl: (json['baseUrl'] ?? 'https://generativelanguage.googleapis.com/v1beta').toString(),
+          baseUrl:
+              (json['baseUrl'] ??
+                      'https://generativelanguage.googleapis.com/v1beta')
+                  .toString(),
           model: (json['model'] ?? 'gemini-2.5-flash-preview-tts').toString(),
           voiceName: (json['voiceName'] ?? 'Kore').toString(),
         );
@@ -108,7 +111,8 @@ abstract class TtsServiceOptions {
           enabled: enabled,
           name: name.isEmpty ? 'MiniMax TTS' : name,
           apiKey: (json['apiKey'] ?? '').toString(),
-          baseUrl: (json['baseUrl'] ?? 'https://api.minimaxi.com/v1').toString(),
+          baseUrl: (json['baseUrl'] ?? 'https://api.minimaxi.com/v1')
+              .toString(),
           model: (json['model'] ?? 'speech-2.6-turbo').toString(),
           voiceId: (json['voiceId'] ?? 'female-shaonv').toString(),
           emotion: (json['emotion'] ?? 'calm').toString(),
@@ -120,7 +124,8 @@ abstract class TtsServiceOptions {
           enabled: enabled,
           name: name.isEmpty ? 'Qwen TTS' : name,
           apiKey: (json['apiKey'] ?? '').toString(),
-          baseUrl: (json['baseUrl'] ?? 'https://dashscope.aliyuncs.com/api/v1').toString(),
+          baseUrl: (json['baseUrl'] ?? 'https://dashscope.aliyuncs.com/api/v1')
+              .toString(),
           model: (json['model'] ?? 'qwen3-tts-flash').toString(),
           voice: (json['voice'] ?? 'Cherry').toString(),
           languageType: (json['languageType'] ?? 'Auto').toString(),
@@ -131,7 +136,8 @@ abstract class TtsServiceOptions {
           enabled: enabled,
           name: name.isEmpty ? 'Groq TTS' : name,
           apiKey: (json['apiKey'] ?? '').toString(),
-          baseUrl: (json['baseUrl'] ?? 'https://api.groq.com/openai/v1').toString(),
+          baseUrl: (json['baseUrl'] ?? 'https://api.groq.com/openai/v1')
+              .toString(),
           model: (json['model'] ?? 'canopylabs/orpheus-v1-english').toString(),
           voice: (json['voice'] ?? 'austin').toString(),
         );
@@ -162,7 +168,8 @@ abstract class TtsServiceOptions {
           enabled: enabled,
           name: name.isEmpty ? 'MiMo TTS' : name,
           apiKey: (json['apiKey'] ?? '').toString(),
-          baseUrl: (json['baseUrl'] ?? 'https://api.xiaomimimo.com/v1').toString(),
+          baseUrl: (json['baseUrl'] ?? 'https://api.xiaomimimo.com/v1')
+              .toString(),
           model: (json['model'] ?? 'mimo-v2-tts').toString(),
           voice: (json['voice'] ?? 'mimo_default').toString(),
         );
@@ -184,7 +191,11 @@ abstract class TtsServiceOptions {
 double _toDouble(dynamic v, double def) {
   if (v == null) return def;
   if (v is num) return v.toDouble();
-  try { return double.parse(v.toString()); } catch (_) { return def; }
+  try {
+    return double.parse(v.toString());
+  } catch (_) {
+    return def;
+  }
 }
 
 class OpenAiTtsOptions extends TtsServiceOptions {
@@ -204,15 +215,15 @@ class OpenAiTtsOptions extends TtsServiceOptions {
 
   @override
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'enabled': enabled,
-        'name': name,
-        'kind': 'openai',
-        'apiKey': apiKey,
-        'baseUrl': baseUrl,
-        'model': model,
-        'voice': voice,
-      };
+    'id': id,
+    'enabled': enabled,
+    'name': name,
+    'kind': 'openai',
+    'apiKey': apiKey,
+    'baseUrl': baseUrl,
+    'model': model,
+    'voice': voice,
+  };
 }
 
 class GeminiTtsOptions extends TtsServiceOptions {
@@ -232,15 +243,15 @@ class GeminiTtsOptions extends TtsServiceOptions {
 
   @override
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'enabled': enabled,
-        'name': name,
-        'kind': 'gemini',
-        'apiKey': apiKey,
-        'baseUrl': baseUrl,
-        'model': model,
-        'voiceName': voiceName,
-      };
+    'id': id,
+    'enabled': enabled,
+    'name': name,
+    'kind': 'gemini',
+    'apiKey': apiKey,
+    'baseUrl': baseUrl,
+    'model': model,
+    'voiceName': voiceName,
+  };
 }
 
 class AzureTtsOptions extends TtsServiceOptions {
@@ -261,15 +272,15 @@ class AzureTtsOptions extends TtsServiceOptions {
 
   @override
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'enabled': enabled,
-        'name': name,
-        'kind': 'azure',
-        'apiKey': apiKey,
-        'baseUrl': baseUrl,
-        'language': language,
-        'voice': voice,
-      };
+    'id': id,
+    'enabled': enabled,
+    'name': name,
+    'kind': 'azure',
+    'apiKey': apiKey,
+    'baseUrl': baseUrl,
+    'language': language,
+    'voice': voice,
+  };
 }
 
 class MiniMaxTtsOptions extends TtsServiceOptions {
@@ -293,17 +304,17 @@ class MiniMaxTtsOptions extends TtsServiceOptions {
 
   @override
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'enabled': enabled,
-        'name': name,
-        'kind': 'minimax',
-        'apiKey': apiKey,
-        'baseUrl': baseUrl,
-        'model': model,
-        'voiceId': voiceId,
-        'emotion': emotion,
-        'speed': speed,
-      };
+    'id': id,
+    'enabled': enabled,
+    'name': name,
+    'kind': 'minimax',
+    'apiKey': apiKey,
+    'baseUrl': baseUrl,
+    'model': model,
+    'voiceId': voiceId,
+    'emotion': emotion,
+    'speed': speed,
+  };
 }
 
 class QwenTtsOptions extends TtsServiceOptions {
@@ -325,16 +336,16 @@ class QwenTtsOptions extends TtsServiceOptions {
 
   @override
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'enabled': enabled,
-        'name': name,
-        'kind': 'qwen',
-        'apiKey': apiKey,
-        'baseUrl': baseUrl,
-        'model': model,
-        'voice': voice,
-        'languageType': languageType,
-      };
+    'id': id,
+    'enabled': enabled,
+    'name': name,
+    'kind': 'qwen',
+    'apiKey': apiKey,
+    'baseUrl': baseUrl,
+    'model': model,
+    'voice': voice,
+    'languageType': languageType,
+  };
 }
 
 class GroqTtsOptions extends TtsServiceOptions {
@@ -354,15 +365,15 @@ class GroqTtsOptions extends TtsServiceOptions {
 
   @override
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'enabled': enabled,
-        'name': name,
-        'kind': 'groq',
-        'apiKey': apiKey,
-        'baseUrl': baseUrl,
-        'model': model,
-        'voice': voice,
-      };
+    'id': id,
+    'enabled': enabled,
+    'name': name,
+    'kind': 'groq',
+    'apiKey': apiKey,
+    'baseUrl': baseUrl,
+    'model': model,
+    'voice': voice,
+  };
 }
 
 class XaiTtsOptions extends TtsServiceOptions {
@@ -382,15 +393,15 @@ class XaiTtsOptions extends TtsServiceOptions {
 
   @override
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'enabled': enabled,
-        'name': name,
-        'kind': 'xai',
-        'apiKey': apiKey,
-        'baseUrl': baseUrl,
-        'voiceId': voiceId,
-        'language': language,
-      };
+    'id': id,
+    'enabled': enabled,
+    'name': name,
+    'kind': 'xai',
+    'apiKey': apiKey,
+    'baseUrl': baseUrl,
+    'voiceId': voiceId,
+    'language': language,
+  };
 }
 
 class ElevenLabsTtsOptions extends TtsServiceOptions {
@@ -413,16 +424,16 @@ class ElevenLabsTtsOptions extends TtsServiceOptions {
 
   @override
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'enabled': enabled,
-        'name': name,
-        'kind': 'elevenlabs',
-        'apiKey': apiKey,
-        'baseUrl': baseUrl,
-        'modelId': modelId,
-        'voiceId': voiceId,
-        'outputFormat': outputFormat,
-      };
+    'id': id,
+    'enabled': enabled,
+    'name': name,
+    'kind': 'elevenlabs',
+    'apiKey': apiKey,
+    'baseUrl': baseUrl,
+    'modelId': modelId,
+    'voiceId': voiceId,
+    'outputFormat': outputFormat,
+  };
 }
 
 class MimoTtsOptions extends TtsServiceOptions {
@@ -442,15 +453,15 @@ class MimoTtsOptions extends TtsServiceOptions {
 
   @override
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'enabled': enabled,
-        'name': name,
-        'kind': 'mimo',
-        'apiKey': apiKey,
-        'baseUrl': baseUrl,
-        'model': model,
-        'voice': voice,
-      };
+    'id': id,
+    'enabled': enabled,
+    'name': name,
+    'kind': 'mimo',
+    'apiKey': apiKey,
+    'baseUrl': baseUrl,
+    'model': model,
+    'voice': voice,
+  };
 }
 
 class NetworkTtsResult {
@@ -477,7 +488,12 @@ class NetworkTtsService {
         case NetworkTtsKind.azure:
           return _azureSpeech(options as AzureTtsOptions, text, c, cancelled);
         case NetworkTtsKind.minimax:
-          return _miniMaxSpeech(options as MiniMaxTtsOptions, text, c, cancelled);
+          return _miniMaxSpeech(
+            options as MiniMaxTtsOptions,
+            text,
+            c,
+            cancelled,
+          );
         case NetworkTtsKind.qwen:
           return _qwenSpeech(options as QwenTtsOptions, text, c, cancelled);
         case NetworkTtsKind.groq:
@@ -485,19 +501,35 @@ class NetworkTtsService {
         case NetworkTtsKind.xai:
           return _xaiSpeech(options as XaiTtsOptions, text, c, cancelled);
         case NetworkTtsKind.elevenlabs:
-          return _elevenLabsSpeech(options as ElevenLabsTtsOptions, text, c, cancelled);
+          return _elevenLabsSpeech(
+            options as ElevenLabsTtsOptions,
+            text,
+            c,
+            cancelled,
+          );
         case NetworkTtsKind.mimo:
           return _mimoSpeech(options as MimoTtsOptions, text, c, cancelled);
       }
     } finally {
       if (client == null) {
-        try { c.close(); } catch (_) {}
+        try {
+          c.close();
+        } catch (_) {}
       }
     }
   }
 
-  static Future<NetworkTtsResult> _openAiSpeech(OpenAiTtsOptions opt, String text, http.Client c, FutureOr<bool> Function()? cancelled) async {
-    final uri = Uri.parse(opt.baseUrl.endsWith('/') ? '${opt.baseUrl}audio/speech' : '${opt.baseUrl}/audio/speech');
+  static Future<NetworkTtsResult> _openAiSpeech(
+    OpenAiTtsOptions opt,
+    String text,
+    http.Client c,
+    FutureOr<bool> Function()? cancelled,
+  ) async {
+    final uri = Uri.parse(
+      opt.baseUrl.endsWith('/')
+          ? '${opt.baseUrl}audio/speech'
+          : '${opt.baseUrl}/audio/speech',
+    );
     final body = jsonEncode({
       'model': opt.model,
       'input': text,
@@ -514,32 +546,44 @@ class NetworkTtsService {
     }
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       final text = await resp.stream.bytesToString();
-      throw Exception('OpenAI TTS failed: ${resp.statusCode} ${resp.reasonPhrase} $text');
+      throw Exception(
+        'OpenAI TTS failed: ${resp.statusCode} ${resp.reasonPhrase} $text',
+      );
     }
     final bytes = await resp.stream.toBytes();
-    return NetworkTtsResult(bytes: Uint8List.fromList(bytes), mime: 'audio/mpeg');
+    return NetworkTtsResult(
+      bytes: Uint8List.fromList(bytes),
+      mime: 'audio/mpeg',
+    );
   }
 
-  static Future<NetworkTtsResult> _geminiSpeech(GeminiTtsOptions opt, String text, http.Client c, FutureOr<bool> Function()? cancelled) async {
-    final uri = Uri.parse(opt.baseUrl.endsWith('/')
-        ? '${opt.baseUrl}models/${opt.model}:generateContent'
-        : '${opt.baseUrl}/models/${opt.model}:generateContent');
+  static Future<NetworkTtsResult> _geminiSpeech(
+    GeminiTtsOptions opt,
+    String text,
+    http.Client c,
+    FutureOr<bool> Function()? cancelled,
+  ) async {
+    final uri = Uri.parse(
+      opt.baseUrl.endsWith('/')
+          ? '${opt.baseUrl}models/${opt.model}:generateContent'
+          : '${opt.baseUrl}/models/${opt.model}:generateContent',
+    );
     final body = jsonEncode({
       'contents': [
         {
           'role': 'user',
           'parts': [
-            {'text': text}
-          ]
-        }
+            {'text': text},
+          ],
+        },
       ],
       'generationConfig': {
         'responseModalities': ['AUDIO'],
         'speechConfig': {
           'voiceConfig': {
-            'prebuiltVoiceConfig': {'voiceName': opt.voiceName}
-          }
-        }
+            'prebuiltVoiceConfig': {'voiceName': opt.voiceName},
+          },
+        },
       },
       'model': opt.model,
     });
@@ -554,7 +598,9 @@ class NetworkTtsService {
     }
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       final text = await resp.stream.bytesToString();
-      throw Exception('Gemini TTS failed: ${resp.statusCode} ${resp.reasonPhrase} $text');
+      throw Exception(
+        'Gemini TTS failed: ${resp.statusCode} ${resp.reasonPhrase} $text',
+      );
     }
     final textResp = await resp.stream.bytesToString();
     final jsonObj = jsonDecode(textResp) as Map<String, dynamic>;
@@ -562,7 +608,8 @@ class NetworkTtsService {
     if (candidates.isEmpty) {
       throw Exception('Gemini TTS: empty candidates');
     }
-    final parts = (((candidates[0] as Map)['content'] as Map)['parts'] as List?);
+    final parts =
+        (((candidates[0] as Map)['content'] as Map)['parts'] as List?);
     if (parts == null || parts.isEmpty) {
       throw Exception('Gemini TTS: empty audio parts');
     }
@@ -667,21 +714,28 @@ class NetworkTtsService {
     }
   }
 
-  static Future<NetworkTtsResult> _miniMaxSpeech(MiniMaxTtsOptions opt, String text, http.Client c, FutureOr<bool> Function()? cancelled) async {
-    final uri = Uri.parse(opt.baseUrl.endsWith('/') ? '${opt.baseUrl}t2a_v2' : '${opt.baseUrl}/t2a_v2');
+  static Future<NetworkTtsResult> _miniMaxSpeech(
+    MiniMaxTtsOptions opt,
+    String text,
+    http.Client c,
+    FutureOr<bool> Function()? cancelled,
+  ) async {
+    final uri = Uri.parse(
+      opt.baseUrl.endsWith('/')
+          ? '${opt.baseUrl}t2a_v2'
+          : '${opt.baseUrl}/t2a_v2',
+    );
     final body = jsonEncode({
       'model': opt.model,
       'text': text,
       'stream': true,
       'output_format': 'hex',
-      'stream_options': {
-        'exclude_aggregated_audio': true,
-      },
+      'stream_options': {'exclude_aggregated_audio': true},
       'voice_setting': {
         'voice_id': opt.voiceId,
         'emotion': opt.emotion,
         'speed': opt.speed,
-      }
+      },
     });
 
     final req = http.Request('POST', uri)
@@ -693,60 +747,86 @@ class NetworkTtsService {
     final resp = await c.send(req);
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       final txt = await resp.stream.bytesToString();
-      throw Exception('MiniMax TTS failed: ${resp.statusCode} ${resp.reasonPhrase} $txt');
+      throw Exception(
+        'MiniMax TTS failed: ${resp.statusCode} ${resp.reasonPhrase} $txt',
+      );
     }
 
     final controller = StreamController<List<int>>();
     final buf = BytesBuilder(copy: false);
     // Parse SSE line-by-line
     final completer = Completer<void>();
-    final sub = resp.stream.listen((chunk) {
-      controller.add(chunk);
-    }, onDone: () {
-      controller.close();
-    }, onError: (e, st) {
-      controller.addError(e, st);
-      controller.close();
-    });
+    final sub = resp.stream.listen(
+      (chunk) {
+        controller.add(chunk);
+      },
+      onDone: () {
+        controller.close();
+      },
+      onError: (e, st) {
+        controller.addError(e, st);
+        controller.close();
+      },
+    );
 
-    final transformer = const Utf8Decoder().bind(controller.stream).transform(const LineSplitter());
-    transformer.listen((line) {
-      if (cancelled != null) {
-        // best-effort cancellation gate
-      }
-      if (!line.startsWith('data:')) return;
-      final dataStr = line.substring(5).trim();
-      if (dataStr == '[DONE]') return;
-      try {
-        final obj = jsonDecode(dataStr) as Map<String, dynamic>;
-        final data = obj['data'] as Map<String, dynamic>?;
-        final audioHex = (data?['audio'] ?? '').toString();
-        if (audioHex.isEmpty) return;
-        buf.add(_hexToBytes(audioHex));
-      } catch (_) {
-        // ignore malformed lines
-      }
-    }, onDone: () {
-      if (!completer.isCompleted) completer.complete();
-    }, onError: (e, st) {
-      if (!completer.isCompleted) completer.completeError(e, st);
-    });
+    final transformer = const Utf8Decoder()
+        .bind(controller.stream)
+        .transform(const LineSplitter());
+    transformer.listen(
+      (line) {
+        if (cancelled != null) {
+          // best-effort cancellation gate
+        }
+        if (!line.startsWith('data:')) return;
+        final dataStr = line.substring(5).trim();
+        if (dataStr == '[DONE]') return;
+        try {
+          final obj = jsonDecode(dataStr) as Map<String, dynamic>;
+          final data = obj['data'] as Map<String, dynamic>?;
+          final audioHex = (data?['audio'] ?? '').toString();
+          if (audioHex.isEmpty) return;
+          buf.add(_hexToBytes(audioHex));
+        } catch (_) {
+          // ignore malformed lines
+        }
+      },
+      onDone: () {
+        if (!completer.isCompleted) completer.complete();
+      },
+      onError: (e, st) {
+        if (!completer.isCompleted) completer.completeError(e, st);
+      },
+    );
 
     await completer.future;
-    try { await sub.cancel(); } catch (_) {}
+    try {
+      await sub.cancel();
+    } catch (_) {}
 
     final bytes = buf.takeBytes();
-    return NetworkTtsResult(bytes: Uint8List.fromList(bytes), mime: 'audio/mpeg', sampleRate: 32000);
+    return NetworkTtsResult(
+      bytes: Uint8List.fromList(bytes),
+      mime: 'audio/mpeg',
+      sampleRate: 32000,
+    );
   }
 
-  static Future<NetworkTtsResult> _elevenLabsSpeech(ElevenLabsTtsOptions opt, String text, http.Client c, FutureOr<bool> Function()? cancelled) async {
-    final base = opt.baseUrl.endsWith('/') ? opt.baseUrl.substring(0, opt.baseUrl.length - 1) : opt.baseUrl;
-    final outputFmt = (opt.outputFormat.isEmpty) ? 'mp3_44100_128' : opt.outputFormat;
-    final uri = Uri.parse('$base/v1/text-to-speech/${opt.voiceId}?output_format=$outputFmt');
-    final body = jsonEncode({
-      'text': text,
-      'model_id': opt.modelId,
-    });
+  static Future<NetworkTtsResult> _elevenLabsSpeech(
+    ElevenLabsTtsOptions opt,
+    String text,
+    http.Client c,
+    FutureOr<bool> Function()? cancelled,
+  ) async {
+    final base = opt.baseUrl.endsWith('/')
+        ? opt.baseUrl.substring(0, opt.baseUrl.length - 1)
+        : opt.baseUrl;
+    final outputFmt = (opt.outputFormat.isEmpty)
+        ? 'mp3_44100_128'
+        : opt.outputFormat;
+    final uri = Uri.parse(
+      '$base/v1/text-to-speech/${opt.voiceId}?output_format=$outputFmt',
+    );
+    final body = jsonEncode({'text': text, 'model_id': opt.modelId});
     final req = http.Request('POST', uri)
       ..headers['xi-api-key'] = opt.apiKey
       ..headers['Content-Type'] = 'application/json'
@@ -757,7 +837,9 @@ class NetworkTtsService {
     }
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       final txt = await resp.stream.bytesToString();
-      throw Exception('ElevenLabs TTS failed: ${resp.statusCode} ${resp.reasonPhrase} $txt');
+      throw Exception(
+        'ElevenLabs TTS failed: ${resp.statusCode} ${resp.reasonPhrase} $txt',
+      );
     }
     final bytes = await resp.stream.toBytes();
     // Determine mime based on output format
@@ -765,22 +847,32 @@ class NetworkTtsService {
     final mime = lower.startsWith('mp3_')
         ? 'audio/mpeg'
         : lower.startsWith('pcm_')
-            ? 'audio/wav' // we don't convert PCM to WAV here; default to mp3
-            : lower.startsWith('opus_')
-                ? 'audio/ogg'
-                : 'application/octet-stream';
+        ? 'audio/wav' // we don't convert PCM to WAV here; default to mp3
+        : lower.startsWith('opus_')
+        ? 'audio/ogg'
+        : 'application/octet-stream';
     return NetworkTtsResult(bytes: Uint8List.fromList(bytes), mime: mime);
   }
 
-  static Future<NetworkTtsResult> _qwenSpeech(QwenTtsOptions opt, String text, http.Client c, FutureOr<bool> Function()? cancelled) async {
-    final uri = Uri.parse(opt.baseUrl.endsWith('/') ? '${opt.baseUrl}services/aigc/text-to-speech/synthesis' : '${opt.baseUrl}/services/aigc/text-to-speech/synthesis');
+  static Future<NetworkTtsResult> _qwenSpeech(
+    QwenTtsOptions opt,
+    String text,
+    http.Client c,
+    FutureOr<bool> Function()? cancelled,
+  ) async {
+    final uri = Uri.parse(
+      opt.baseUrl.endsWith('/')
+          ? '${opt.baseUrl}services/aigc/text-to-speech/synthesis'
+          : '${opt.baseUrl}/services/aigc/text-to-speech/synthesis',
+    );
     final body = jsonEncode({
       'model': opt.model,
       'input': {'text': text},
       'parameters': {
         'voice': opt.voice,
-        if (opt.languageType.isNotEmpty && opt.languageType != 'Auto') 'language_type': opt.languageType,
-      }
+        if (opt.languageType.isNotEmpty && opt.languageType != 'Auto')
+          'language_type': opt.languageType,
+      },
     });
     final req = http.Request('POST', uri)
       ..headers['Authorization'] = 'Bearer ${opt.apiKey}'
@@ -790,14 +882,28 @@ class NetworkTtsService {
     if (cancelled != null && await cancelled()) throw _Cancelled();
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       final txt = await resp.stream.bytesToString();
-      throw Exception('Qwen TTS failed: ${resp.statusCode} ${resp.reasonPhrase} $txt');
+      throw Exception(
+        'Qwen TTS failed: ${resp.statusCode} ${resp.reasonPhrase} $txt',
+      );
     }
     final bytes = await resp.stream.toBytes();
-    return NetworkTtsResult(bytes: Uint8List.fromList(bytes), mime: 'audio/mpeg');
+    return NetworkTtsResult(
+      bytes: Uint8List.fromList(bytes),
+      mime: 'audio/mpeg',
+    );
   }
 
-  static Future<NetworkTtsResult> _groqSpeech(GroqTtsOptions opt, String text, http.Client c, FutureOr<bool> Function()? cancelled) async {
-    final uri = Uri.parse(opt.baseUrl.endsWith('/') ? '${opt.baseUrl}audio/speech' : '${opt.baseUrl}/audio/speech');
+  static Future<NetworkTtsResult> _groqSpeech(
+    GroqTtsOptions opt,
+    String text,
+    http.Client c,
+    FutureOr<bool> Function()? cancelled,
+  ) async {
+    final uri = Uri.parse(
+      opt.baseUrl.endsWith('/')
+          ? '${opt.baseUrl}audio/speech'
+          : '${opt.baseUrl}/audio/speech',
+    );
     final body = jsonEncode({
       'model': opt.model,
       'input': text,
@@ -812,18 +918,33 @@ class NetworkTtsService {
     if (cancelled != null && await cancelled()) throw _Cancelled();
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       final txt = await resp.stream.bytesToString();
-      throw Exception('Groq TTS failed: ${resp.statusCode} ${resp.reasonPhrase} $txt');
+      throw Exception(
+        'Groq TTS failed: ${resp.statusCode} ${resp.reasonPhrase} $txt',
+      );
     }
     final bytes = await resp.stream.toBytes();
-    return NetworkTtsResult(bytes: Uint8List.fromList(bytes), mime: 'audio/mpeg');
+    return NetworkTtsResult(
+      bytes: Uint8List.fromList(bytes),
+      mime: 'audio/mpeg',
+    );
   }
 
-  static Future<NetworkTtsResult> _xaiSpeech(XaiTtsOptions opt, String text, http.Client c, FutureOr<bool> Function()? cancelled) async {
-    final uri = Uri.parse(opt.baseUrl.endsWith('/') ? '${opt.baseUrl}audio/speech' : '${opt.baseUrl}/audio/speech');
+  static Future<NetworkTtsResult> _xaiSpeech(
+    XaiTtsOptions opt,
+    String text,
+    http.Client c,
+    FutureOr<bool> Function()? cancelled,
+  ) async {
+    final uri = Uri.parse(
+      opt.baseUrl.endsWith('/')
+          ? '${opt.baseUrl}audio/speech'
+          : '${opt.baseUrl}/audio/speech',
+    );
     final body = jsonEncode({
       'input': text,
       'voice': opt.voiceId,
-      if (opt.language.isNotEmpty && opt.language != 'auto') 'language': opt.language,
+      if (opt.language.isNotEmpty && opt.language != 'auto')
+        'language': opt.language,
     });
     final req = http.Request('POST', uri)
       ..headers['Authorization'] = 'Bearer ${opt.apiKey}'
@@ -833,14 +954,28 @@ class NetworkTtsService {
     if (cancelled != null && await cancelled()) throw _Cancelled();
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       final txt = await resp.stream.bytesToString();
-      throw Exception('xAI TTS failed: ${resp.statusCode} ${resp.reasonPhrase} $txt');
+      throw Exception(
+        'xAI TTS failed: ${resp.statusCode} ${resp.reasonPhrase} $txt',
+      );
     }
     final bytes = await resp.stream.toBytes();
-    return NetworkTtsResult(bytes: Uint8List.fromList(bytes), mime: 'audio/mpeg');
+    return NetworkTtsResult(
+      bytes: Uint8List.fromList(bytes),
+      mime: 'audio/mpeg',
+    );
   }
 
-  static Future<NetworkTtsResult> _mimoSpeech(MimoTtsOptions opt, String text, http.Client c, FutureOr<bool> Function()? cancelled) async {
-    final uri = Uri.parse(opt.baseUrl.endsWith('/') ? '${opt.baseUrl}audio/speech' : '${opt.baseUrl}/audio/speech');
+  static Future<NetworkTtsResult> _mimoSpeech(
+    MimoTtsOptions opt,
+    String text,
+    http.Client c,
+    FutureOr<bool> Function()? cancelled,
+  ) async {
+    final uri = Uri.parse(
+      opt.baseUrl.endsWith('/')
+          ? '${opt.baseUrl}audio/speech'
+          : '${opt.baseUrl}/audio/speech',
+    );
     final body = jsonEncode({
       'model': opt.model,
       'input': text,
@@ -854,10 +989,15 @@ class NetworkTtsService {
     if (cancelled != null && await cancelled()) throw _Cancelled();
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
       final txt = await resp.stream.bytesToString();
-      throw Exception('MiMo TTS failed: ${resp.statusCode} ${resp.reasonPhrase} $txt');
+      throw Exception(
+        'MiMo TTS failed: ${resp.statusCode} ${resp.reasonPhrase} $txt',
+      );
     }
     final bytes = await resp.stream.toBytes();
-    return NetworkTtsResult(bytes: Uint8List.fromList(bytes), mime: 'audio/mpeg');
+    return NetworkTtsResult(
+      bytes: Uint8List.fromList(bytes),
+      mime: 'audio/mpeg',
+    );
   }
 }
 
@@ -867,9 +1007,9 @@ Duration? _azureRetryAfterDelay(String? value) {
   final seconds = int.tryParse(raw);
   if (seconds != null && seconds >= 0) return Duration(seconds: seconds);
   try {
-    final delay = HttpDate.parse(
-      raw,
-    ).toUtc().difference(DateTime.now().toUtc());
+    final delay = HttpDate.parse(raw)
+        .toUtc()
+        .difference(DateTime.now().toUtc());
     return delay.isNegative ? Duration.zero : delay;
   } catch (_) {
     return null;

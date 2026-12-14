@@ -545,7 +545,8 @@ class DatabaseInstallationGate {
       // `walBytes` was measured before the first probe; a small main file with
       // a large post-crash WAL still makes a deep scan read every frame.
       await db.verifyHealthy(
-        deep: probe.sizeBytes + walBytes <=
+        deep:
+            probe.sizeBytes + walBytes <=
             AppDatabase.startupDeepCheckLimitBytes,
       );
       final meta = await ChatRepository(db).readMigrationMeta();

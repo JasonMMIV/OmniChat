@@ -49,19 +49,25 @@ class FakeSettingsProvider implements SettingsProvider {
 
 void main() {
   group('SttLocaleResolver.resolve', () {
-    test('explicit system STT locale takes priority over auto matching', () async {
-      final stt = FakeSpeechToText([LocaleName('zh_TW', 'Chinese (Taiwan)')]);
-      final settings = FakeSettingsProvider(
-        appLocale: const Locale('en', 'US'),
-        isFollowingSystemLocale: true,
-        systemSttLocaleId: 'en_US',
-      );
+    test(
+      'explicit system STT locale takes priority over auto matching',
+      () async {
+        final stt = FakeSpeechToText([LocaleName('zh_TW', 'Chinese (Taiwan)')]);
+        final settings = FakeSettingsProvider(
+          appLocale: const Locale('en', 'US'),
+          isFollowingSystemLocale: true,
+          systemSttLocaleId: 'en_US',
+        );
 
-      final resolver = SttLocaleResolver(speechToText: stt, settings: settings);
-      final locale = await resolver.resolve();
+        final resolver = SttLocaleResolver(
+          speechToText: stt,
+          settings: settings,
+        );
+        final locale = await resolver.resolve();
 
-      expect(locale, 'en_US');
-    });
+        expect(locale, 'en_US');
+      },
+    );
 
     test('explicit override wins over app-language auto matching', () async {
       final stt = FakeSpeechToText([LocaleName('zh_CN', 'Chinese (China)')]);
@@ -91,25 +97,31 @@ void main() {
       expect(locale, 'en_US');
     });
 
-    test('cache invalidates when system STT locale changes mid-session', () async {
-      final stt = FakeSpeechToText([LocaleName('zh_CN', 'Chinese (China)')]);
-      final settings = FakeSettingsProvider(
-        appLocale: const Locale('en', 'US'),
-        isFollowingSystemLocale: true,
-        systemSttLocaleId: null,
-      );
+    test(
+      'cache invalidates when system STT locale changes mid-session',
+      () async {
+        final stt = FakeSpeechToText([LocaleName('zh_CN', 'Chinese (China)')]);
+        final settings = FakeSettingsProvider(
+          appLocale: const Locale('en', 'US'),
+          isFollowingSystemLocale: true,
+          systemSttLocaleId: null,
+        );
 
-      final resolver = SttLocaleResolver(speechToText: stt, settings: settings);
-      final first = await resolver.resolve();
-      // 自動模式：清單中無 en 語言 → forced fallback 構造標籤
-      expect(first, 'en-US');
+        final resolver = SttLocaleResolver(
+          speechToText: stt,
+          settings: settings,
+        );
+        final first = await resolver.resolve();
+        // 自動模式：清單中無 en 語言 → forced fallback 構造標籤
+        expect(first, 'en-US');
 
-      // User changes the system STT locale in settings; the same resolver
-      // instance must pick up the new value instead of serving the cache.
-      settings.systemSttLocaleId = 'zh_CN';
-      final second = await resolver.resolve();
-      expect(second, 'zh_CN');
-    });
+        // User changes the system STT locale in settings; the same resolver
+        // instance must pick up the new value instead of serving the cache.
+        settings.systemSttLocaleId = 'zh_CN';
+        final second = await resolver.resolve();
+        expect(second, 'zh_CN');
+      },
+    );
 
     test('empty system locale list falls back to a constructed tag', () async {
       final stt = FakeSpeechToText([]);
@@ -125,23 +137,28 @@ void main() {
       expect(locale, 'ja-JP');
     });
 
-    test('fallback constructs zh-TW for Traditional app locale with empty list',
-        () async {
-      final stt = FakeSpeechToText([]);
-      final settings = FakeSettingsProvider(
-        appLocale: const Locale.fromSubtags(
-          languageCode: 'zh',
-          scriptCode: 'Hant',
-        ),
-        isFollowingSystemLocale: false,
-        systemSttLocaleId: null,
-      );
+    test(
+      'fallback constructs zh-TW for Traditional app locale with empty list',
+      () async {
+        final stt = FakeSpeechToText([]);
+        final settings = FakeSettingsProvider(
+          appLocale: const Locale.fromSubtags(
+            languageCode: 'zh',
+            scriptCode: 'Hant',
+          ),
+          isFollowingSystemLocale: false,
+          systemSttLocaleId: null,
+        );
 
-      final resolver = SttLocaleResolver(speechToText: stt, settings: settings);
-      final locale = await resolver.resolve();
+        final resolver = SttLocaleResolver(
+          speechToText: stt,
+          settings: settings,
+        );
+        final locale = await resolver.resolve();
 
-      expect(locale, 'zh-TW');
-    });
+        expect(locale, 'zh-TW');
+      },
+    );
 
     test('locales() exceptions degrade to the fallback tag', () async {
       final stt = FakeSpeechToText([])..throwOnLocales = true;

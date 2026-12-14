@@ -31,7 +31,11 @@ Future<SettingsProvider> _loadedProvider() async {
   return sp;
 }
 
-Future<void> _pumpMd(WidgetTester tester, SettingsProvider sp, String text) async {
+Future<void> _pumpMd(
+  WidgetTester tester,
+  SettingsProvider sp,
+  String text,
+) async {
   await tester.pumpWidget(
     ChangeNotifierProvider.value(
       value: sp,
@@ -68,24 +72,39 @@ class _FakeSvgHttpBaseClient extends http.BaseClient {
       Stream<List<int>>.value(bytes),
       statusCode,
       contentLength: length,
-      headers: <String, String>{'content-type': contentType, 'content-length': '$length'},
+      headers: <String, String>{
+        'content-type': contentType,
+        'content-length': '$length',
+      },
     );
   }
 }
 
-Future<void> _pumpPlantUml(WidgetTester tester, {required String code, required _FakeSvgHttpBaseClient client}) async {
+Future<void> _pumpPlantUml(
+  WidgetTester tester, {
+  required String code,
+  required _FakeSvgHttpBaseClient client,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       home: Scaffold(
         body: SingleChildScrollView(
-          child: PlantUMLBlock(code: code, guard: SsrfGuard(allowPrivateHosts: true), httpClientFactory: () => client),
+          child: PlantUMLBlock(
+            code: code,
+            guard: SsrfGuard(allowPrivateHosts: true),
+            httpClientFactory: () => client,
+          ),
         ),
       ),
     ),
   );
-  for (var i = 0; i < 20 && find.byIcon(Lucide.ImageOff).evaluate().isEmpty; i++) {
+  for (
+    var i = 0;
+    i < 20 && find.byIcon(Lucide.ImageOff).evaluate().isEmpty;
+    i++
+  ) {
     await tester.pump(const Duration(milliseconds: 10));
   }
 }
@@ -105,13 +124,20 @@ class _FakeSvgHttpClient implements HttpClient {
   Future<HttpClientRequest> getUrl(Uri url) async => _FakeSvgRequest();
 
   @override
-  Future<HttpClientRequest> openUrl(String method, Uri url) async => _FakeSvgRequest();
+  Future<HttpClientRequest> openUrl(String method, Uri url) async =>
+      _FakeSvgRequest();
 
   @override
-  Future<HttpClientRequest> get(String host, int port, String path) async => _FakeSvgRequest();
+  Future<HttpClientRequest> get(String host, int port, String path) async =>
+      _FakeSvgRequest();
 
   @override
-  Future<HttpClientRequest> open(String method, String host, int port, String path) async => _FakeSvgRequest();
+  Future<HttpClientRequest> open(
+    String method,
+    String host,
+    int port,
+    String path,
+  ) async => _FakeSvgRequest();
 }
 
 class _FakeSvgRequest implements HttpClientRequest {
@@ -156,7 +182,8 @@ class _FakeSvgResponse extends Stream<List<int>> implements HttpClientResponse {
   String get reasonPhrase => 'OK';
 
   @override
-  HttpClientResponseCompressionState get compressionState => HttpClientResponseCompressionState.notCompressed;
+  HttpClientResponseCompressionState get compressionState =>
+      HttpClientResponseCompressionState.notCompressed;
 
   @override
   StreamSubscription<List<int>> listen(
@@ -165,9 +192,12 @@ class _FakeSvgResponse extends Stream<List<int>> implements HttpClientResponse {
     void Function()? onDone,
     bool? cancelOnError,
   }) {
-    return Stream<List<int>>.value(
-      _bytes,
-    ).listen(onData, onError: onError, onDone: onDone, cancelOnError: cancelOnError);
+    return Stream<List<int>>.value(_bytes).listen(
+      onData,
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    );
   }
 }
 
@@ -232,7 +262,10 @@ void main() {
     await _pumpPlantUml(
       tester,
       code: '${_puml}oversized',
-      client: _FakeSvgHttpBaseClient(body: '<svg/>', contentLength: 2 * 1024 * 1024 + 1),
+      client: _FakeSvgHttpBaseClient(
+        body: '<svg/>',
+        contentLength: 2 * 1024 * 1024 + 1,
+      ),
     );
 
     expect(tester.takeException(), isNull);
@@ -243,7 +276,10 @@ void main() {
     await _pumpPlantUml(
       tester,
       code: '${_puml}html',
-      client: _FakeSvgHttpBaseClient(body: '<html>not an svg</html>', contentType: 'text/html'),
+      client: _FakeSvgHttpBaseClient(
+        body: '<html>not an svg</html>',
+        contentType: 'text/html',
+      ),
     );
 
     expect(tester.takeException(), isNull);

@@ -242,7 +242,8 @@ class BatchSttSession implements SttSession {
         throw SttTranscriptionException(
           provider: provider,
           statusCode: streamed.statusCode,
-          message: '$provider returned HTTP ${streamed.statusCode}: '
+          message:
+              '$provider returned HTTP ${streamed.statusCode}: '
               '${_truncate(body)}',
         );
       }

@@ -14,12 +14,12 @@ import 'package:OmniChat/l10n/app_localizations.dart';
 /// 記錄 pause/resume 呼叫的假 session（不建立真實連線）。
 class _FakeSession extends LiveApiSession {
   _FakeSession()
-      : super(
-          apiKey: 'AIza-test',
-          model: 'gemini-3.1-flash-live-preview',
-          voice: 'Kore',
-          baseUrl: 'wss://example.com/ws',
-        );
+    : super(
+        apiKey: 'AIza-test',
+        model: 'gemini-3.1-flash-live-preview',
+        voice: 'Kore',
+        baseUrl: 'wss://example.com/ws',
+      );
 
   int pauseCount = 0;
   int resumeCount = 0;
@@ -120,8 +120,9 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
   });
 
-  testWidgets('LiveCall 啟動時啟動 call mode；結束按鈕釋放 focus 與 call mode',
-      (tester) async {
+  testWidgets('LiveCall 啟動時啟動 call mode；結束按鈕釋放 focus 與 call mode', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
       'voice_call_mode_v1': 'liveApi',
       'live_api_key_v1': 'AIza-test',
@@ -146,8 +147,9 @@ void main() {
     expect(find.byType(LiveCallScreen), findsNothing);
   });
 
-  testWidgets('route dispose（返回）釋放 call mode 與停用 audio session',
-      (tester) async {
+  testWidgets('route dispose（返回）釋放 call mode 與停用 audio session', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
       'voice_call_mode_v1': 'liveApi',
       'live_api_key_v1': 'AIza-test',
@@ -218,8 +220,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('字幕優先序：模型回覆 > 使用者轉錄 > 上一個完成的模型回合',
-      (tester) async {
+  testWidgets('字幕優先序：模型回覆 > 使用者轉錄 > 上一個完成的模型回合', (tester) async {
     SharedPreferences.setMockInitialValues({
       'voice_call_mode_v1': 'liveApi',
       'live_api_key_v1': 'AIza-test',
@@ -265,8 +266,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('lifecycle paused/resumed 接到 session.pause/resume',
-      (tester) async {
+  testWidgets('lifecycle paused/resumed 接到 session.pause/resume', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
       'voice_call_mode_v1': 'liveApi',
       'live_api_key_v1': 'AIza-test',

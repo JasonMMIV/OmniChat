@@ -268,10 +268,15 @@ class _WorkspacePopoverState extends State<_WorkspacePopover>
     );
 
     final width = 380.0.clamp(280.0, screen.width - 24.0);
-    final top = (widget.anchorRect.bottom + 6.0).clamp(0.0, screen.height - 100.0);
+    final top = (widget.anchorRect.bottom + 6.0).clamp(
+      0.0,
+      screen.height - 100.0,
+    );
     final maxHeight = (screen.height - top - 24.0).clamp(200.0, 560.0);
-    final right = (screen.width - widget.anchorRect.right - 4.0)
-        .clamp(12.0, screen.width - width - 12.0);
+    final right = (screen.width - widget.anchorRect.right - 4.0).clamp(
+      12.0,
+      screen.width - width - 12.0,
+    );
 
     return Stack(
       children: [
@@ -490,10 +495,7 @@ class _GlassPanel extends StatelessWidget {
               ),
             ],
           ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: child,
-          ),
+          child: Material(type: MaterialType.transparency, child: child),
         ),
       ),
     );

@@ -636,9 +636,9 @@ class LegacyRetirementService {
   }
 
   Future<List<LegacyArtifact>> _inventory() async {
-    final expected = chatHiveFiles(
-      directory,
-    ).map((file) => p.basename(file.path)).toSet();
+    final expected = chatHiveFiles(directory)
+        .map((file) => p.basename(file.path))
+        .toSet();
     final artifacts = <LegacyArtifact>[];
     for (final name in expected) {
       final file = File(p.join(directory.path, name));

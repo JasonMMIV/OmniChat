@@ -9,7 +9,8 @@ import 'package:OmniChat/core/services/chat/tool_replay.dart';
 void main() {
   group('spawn_subagent replay & L0 JSON-aware pruning', () {
     test('a large persisted result passes through buildToolReplayPairs without 2k pre-compaction', () {
-      final summary = '<subagent_summary>\nHEAD_${'a' * 24000}_TAIL\n</subagent_summary>';
+      final summary =
+          '<subagent_summary>\nHEAD_${'a' * 24000}_TAIL\n</subagent_summary>';
       final content = jsonEncode({
         'type': 'subagent_result',
         'status': 'max_steps',
@@ -39,7 +40,12 @@ void main() {
       expect(pairs.single.content, isNot(contains('replay_truncated')));
 
       final messages = <Map<String, dynamic>>[
-        {'role': 'tool', 'name': spawnSubagentToolName, 'tool_call_id': 'call_1', 'content': pairs.single.content},
+        {
+          'role': 'tool',
+          'name': spawnSubagentToolName,
+          'tool_call_id': 'call_1',
+          'content': pairs.single.content,
+        },
       ];
       applyToolResultMiddlePrune(messages);
       final pruned = messages.single['content'] as String;

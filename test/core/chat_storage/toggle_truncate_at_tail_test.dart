@@ -43,47 +43,49 @@ void main() {
     }
   });
 
-  test('toggle moves the boundary to the tail without renaming the chat',
-      () async {
-    final service = ChatService(storage: storage);
-    await service.init();
-    addTearDown(service.close);
+  test(
+    'toggle moves the boundary to the tail without renaming the chat',
+    () async {
+      final service = ChatService(storage: storage);
+      await service.init();
+      addTearDown(service.close);
 
-    final conversation = await service.createConversation(title: '舊標題');
-    await service.addMessage(
-      conversationId: conversation.id,
-      role: 'user',
-      content: 'first',
-    );
-    await service.addMessage(
-      conversationId: conversation.id,
-      role: 'assistant',
-      content: 'answer',
-    );
+      final conversation = await service.createConversation(title: '舊標題');
+      await service.addMessage(
+        conversationId: conversation.id,
+        role: 'user',
+        content: 'first',
+      );
+      await service.addMessage(
+        conversationId: conversation.id,
+        role: 'assistant',
+        content: 'answer',
+      );
 
-    final isolated = await service.toggleTruncateAtTail(conversation.id);
+      final isolated = await service.toggleTruncateAtTail(conversation.id);
 
-    expect(isolated, isNotNull);
-    expect(isolated!.truncateIndex, 2);
-    expect(
-      isolated.title,
-      '舊標題',
-      reason: '隔離上下文 must not rewrite the conversation title',
-    );
-    expect(isolated.isContextIsolated, isTrue);
-    expect(
-      service.getMessages(conversation.id).map((m) => m.content),
-      orderedEquals(['first', 'answer']),
-      reason: 'the messages stay — only the API context boundary moves',
-    );
+      expect(isolated, isNotNull);
+      expect(isolated!.truncateIndex, 2);
+      expect(
+        isolated.title,
+        '舊標題',
+        reason: '隔離上下文 must not rewrite the conversation title',
+      );
+      expect(isolated.isContextIsolated, isTrue);
+      expect(
+        service.getMessages(conversation.id).map((m) => m.content),
+        orderedEquals(['first', 'answer']),
+        reason: 'the messages stay — only the API context boundary moves',
+      );
 
-    final restored = await service.toggleTruncateAtTail(conversation.id);
+      final restored = await service.toggleTruncateAtTail(conversation.id);
 
-    expect(restored!.truncateIndex, -1);
-    expect(restored.title, '舊標題');
-    expect(restored.isContextIsolated, isFalse);
-    expect(service.getMessages(conversation.id), hasLength(2));
-  });
+      expect(restored!.truncateIndex, -1);
+      expect(restored.title, '舊標題');
+      expect(restored.isContextIsolated, isFalse);
+      expect(service.getMessages(conversation.id), hasLength(2));
+    },
+  );
 
   test('draft conversations toggle the same way', () async {
     final service = ChatService(storage: storage);

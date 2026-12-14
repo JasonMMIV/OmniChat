@@ -45,12 +45,15 @@ void main() {
       expect(await ProviderManager.getBalance(cfg), '');
     });
 
-    test('a custom name that merely mentions OpenCode keeps its own defaults', () {
-      final cfg = ProviderConfig.defaultsFor('OpenCode Proxy');
-      expect(cfg.baseUrl, isNot('https://opencode.ai/zen/v1'));
-      expect(cfg.balanceApiPath, '/user/info');
-      expect(cfg.balanceResultKey, 'data.available_balance');
-    });
+    test(
+      'a custom name that merely mentions OpenCode keeps its own defaults',
+      () {
+        final cfg = ProviderConfig.defaultsFor('OpenCode Proxy');
+        expect(cfg.baseUrl, isNot('https://opencode.ai/zen/v1'));
+        expect(cfg.balanceApiPath, '/user/info');
+        expect(cfg.balanceResultKey, 'data.available_balance');
+      },
+    );
 
     test('other providers keep their balance settings', () {
       final openRouter = ProviderConfig.defaultsFor('OpenRouter');

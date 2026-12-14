@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../icons/lucide_adapter.dart';
 import '../../../core/providers/instruction_injection_provider.dart';
 import '../../../l10n/app_localizations.dart';
@@ -11,10 +12,7 @@ import '../../../core/services/haptics.dart';
 /// This widget shows a list of instruction injection prompts that can be
 /// toggled on/off for the current assistant.
 class InstructionInjectionSheet extends StatelessWidget {
-  const InstructionInjectionSheet({
-    super.key,
-    required this.assistantId,
-  });
+  const InstructionInjectionSheet({super.key, required this.assistantId});
 
   final String? assistantId;
 
@@ -56,12 +54,18 @@ class InstructionInjectionSheet extends StatelessWidget {
                         children: [
                           Text(
                             l10n.instructionInjectionTitle,
-                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             l10n.instructionInjectionSheetSubtitle,
-                            style: TextStyle(fontSize: 12, color: cs.onSurface.withOpacity(0.6)),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: cs.onSurface.withOpacity(0.6),
+                            ),
                           ),
                         ],
                       ),
@@ -77,7 +81,9 @@ class InstructionInjectionSheet extends StatelessWidget {
                       ? Center(
                           child: Text(
                             l10n.instructionInjectionEmptyMessage,
-                            style: TextStyle(color: cs.onSurface.withOpacity(0.6)),
+                            style: TextStyle(
+                              color: cs.onSurface.withOpacity(0.6),
+                            ),
                           ),
                         )
                       : ListView.separated(
@@ -91,14 +97,19 @@ class InstructionInjectionSheet extends StatelessWidget {
                             final active = activeIds.contains(item.id);
                             return IosCardPress(
                               borderRadius: BorderRadius.circular(14),
-                              baseColor: Theme.of(ctx).brightness == Brightness.dark
+                              baseColor:
+                                  Theme.of(ctx).brightness == Brightness.dark
                                   ? Colors.white10
                                   : Colors.white.withOpacity(0.96),
                               duration: const Duration(milliseconds: 260),
                               onTap: () async {
                                 Haptics.light();
-                                final prov = ctx.read<InstructionInjectionProvider>();
-                                await prov.toggleActiveId(item.id, assistantId: assistantId);
+                                final prov = ctx
+                                    .read<InstructionInjectionProvider>();
+                                await prov.toggleActiveId(
+                                  item.id,
+                                  assistantId: assistantId,
+                                );
                               },
                               padding: const EdgeInsets.all(12),
                               child: Row(
@@ -108,18 +119,25 @@ class InstructionInjectionSheet extends StatelessWidget {
                                     width: 42,
                                     height: 42,
                                     decoration: BoxDecoration(
-                                      color: Theme.of(ctx).brightness == Brightness.dark
+                                      color:
+                                          Theme.of(ctx).brightness ==
+                                              Brightness.dark
                                           ? Colors.white10
                                           : const Color(0xFFF2F3F5),
                                       borderRadius: BorderRadius.circular(10),
                                     ),
                                     alignment: Alignment.center,
-                                    child: Icon(Lucide.Layers, size: 20, color: cs.primary),
+                                    child: Icon(
+                                      Lucide.Layers,
+                                      size: 20,
+                                      color: cs.primary,
+                                    ),
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         Row(
@@ -129,7 +147,9 @@ class InstructionInjectionSheet extends StatelessWidget {
                                                 displayTitle,
                                                 style: TextStyle(
                                                   fontWeight: FontWeight.w700,
-                                                  color: active ? cs.primary : cs.onSurface,
+                                                  color: active
+                                                      ? cs.primary
+                                                      : cs.onSurface,
                                                 ),
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
@@ -137,7 +157,11 @@ class InstructionInjectionSheet extends StatelessWidget {
                                             ),
                                             if (active) ...[
                                               const SizedBox(width: 6),
-                                              Icon(Lucide.Check, size: 16, color: cs.primary),
+                                              Icon(
+                                                Lucide.Check,
+                                                size: 16,
+                                                color: cs.primary,
+                                              ),
                                             ],
                                           ],
                                         ),
@@ -148,7 +172,9 @@ class InstructionInjectionSheet extends StatelessWidget {
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
                                             fontSize: 13,
-                                            color: cs.onSurface.withOpacity(0.72),
+                                            color: cs.onSurface.withOpacity(
+                                              0.72,
+                                            ),
                                           ),
                                         ),
                                       ],
@@ -158,7 +184,8 @@ class InstructionInjectionSheet extends StatelessWidget {
                               ),
                             );
                           },
-                          separatorBuilder: (_, __) => const SizedBox(height: 10),
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 10),
                         ),
                 ),
               ),

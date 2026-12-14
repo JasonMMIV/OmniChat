@@ -35,7 +35,13 @@ void main() {
     expect(style.backgroundColor, const Color(0xFF0000FF));
     expect(style.fontWeight, FontWeight.w700);
     expect(style.fontStyle, FontStyle.italic);
-    expect(style.decoration, TextDecoration.combine(const [TextDecoration.underline, TextDecoration.lineThrough]));
+    expect(
+      style.decoration,
+      TextDecoration.combine(const [
+        TextDecoration.underline,
+        TextDecoration.lineThrough,
+      ]),
+    );
   });
 
   test('composites translucent backgrounds and ignores invalid values', () {
@@ -69,7 +75,9 @@ void main() {
     expect(style!.color, isNot(const Color(0xFFFFFFFF)));
     final foreground = style.color!.computeLuminance();
     final background = const Color(0xFFFFFFFF).computeLuminance();
-    final ratio = (math.max(foreground, background) + 0.05) / (math.min(foreground, background) + 0.05);
+    final ratio =
+        (math.max(foreground, background) + 0.05) /
+        (math.min(foreground, background) + 0.05);
     expect(ratio, greaterThanOrEqualTo(4.5));
   });
 }

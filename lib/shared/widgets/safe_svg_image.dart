@@ -28,7 +28,9 @@ bool isSafeSvgText(String svg) {
       .replaceAll(RegExp(r'<!--[\s\S]*?-->'), '')
       .replaceAll(RegExp(r'<style\b[\s\S]*?</style>'), '');
   if (!RegExp(r'<svg\b').hasMatch(structural)) return false;
-  if (structural.contains('<script') || structural.contains('<foreignobject') || structural.contains('<iframe')) {
+  if (structural.contains('<script') ||
+      structural.contains('<foreignobject') ||
+      structural.contains('<iframe')) {
     return false;
   }
   if (RegExp(r'\son[a-z]+\s*=').hasMatch(structural)) return false;
@@ -40,7 +42,9 @@ bool isSafeSvgText(String svg) {
   // not. Capture the target so an optional quote cannot backtrack into a
   // non-fragment match.
   final urlStarts = RegExp(r'url\(').allMatches(structural).length;
-  final urlMatches = RegExp(r'''url\(\s*(?:['"]\s*)?([^)"'\s]*)\s*['"]?\s*\)''').allMatches(structural).toList();
+  final urlMatches = RegExp(r'''url\(\s*(?:['"]\s*)?([^)"'\s]*)\s*['"]?\s*\)''')
+      .allMatches(structural)
+      .toList();
   if (urlStarts != urlMatches.length) return false;
   for (final match in urlMatches) {
     final reference = match.group(1) ?? '';
@@ -49,7 +53,9 @@ bool isSafeSvgText(String svg) {
   // Cheap structural caps before handing the source to the parser.
   var elements = 0;
   var depth = 0;
-  for (final match in RegExp(r'<\s*(/?)\s*([a-z][\w:-]*)([^>]*)>').allMatches(structural)) {
+  for (final match in RegExp(
+    r'<\s*(/?)\s*([a-z][\w:-]*)([^>]*)>',
+  ).allMatches(structural)) {
     final closing = match.group(1) == '/';
     if (closing) {
       if (depth > 0) depth--;
@@ -65,7 +71,9 @@ bool isSafeSvgText(String svg) {
   final rootTag = RegExp(r'<svg\b[^>]*>').firstMatch(structural)?.group(0);
   if (rootTag != null) {
     double? dimension(String name) {
-      final match = RegExp('(?<![\\w-])$name\\s*=\\s*["\']\\s*([0-9]*\\.?[0-9]+)').firstMatch(rootTag);
+      final match = RegExp(
+        '(?<![\\w-])$name\\s*=\\s*["\']\\s*([0-9]*\\.?[0-9]+)',
+      ).firstMatch(rootTag);
       return double.tryParse(match?.group(1) ?? '');
     }
 
@@ -81,13 +89,17 @@ bool isSafeSvgText(String svg) {
     if (viewBox != null) {
       final viewWidth = double.tryParse(viewBox.group(3) ?? '')?.abs();
       final viewHeight = double.tryParse(viewBox.group(4) ?? '')?.abs();
-      if (viewWidth != null && viewHeight != null && viewWidth * viewHeight > 4096 * 1024) {
+      if (viewWidth != null &&
+          viewHeight != null &&
+          viewWidth * viewHeight > 4096 * 1024) {
         return false;
       }
     }
   }
   var pathChars = 0;
-  for (final match in RegExp(r'''<path\b[^>]*\bd\s*=\s*["']([^"']*)["']''').allMatches(structural)) {
+  for (final match in RegExp(
+    r'''<path\b[^>]*\bd\s*=\s*["']([^"']*)["']''',
+  ).allMatches(structural)) {
     pathChars += match.group(1)?.length ?? 0;
     if (pathChars > 256 * 1024) return false;
   }
@@ -140,7 +152,8 @@ class SafeSvgImage extends StatefulWidget {
 }
 
 class _SafeSvgImageState extends State<SafeSvgImage> {
-  static final Map<String, Future<String?>> _cache = <String, Future<String?>>{};
+  static final Map<String, Future<String?>> _cache =
+      <String, Future<String?>>{};
   static const int _cacheLimit = 8;
 
   late Future<String?> _svg;
@@ -154,7 +167,8 @@ class _SafeSvgImageState extends State<SafeSvgImage> {
   @override
   void didUpdateWidget(covariant SafeSvgImage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.source != widget.source || oldWidget.byteLimit != widget.byteLimit) {
+    if (oldWidget.source != widget.source ||
+        oldWidget.byteLimit != widget.byteLimit) {
       _svg = _load();
     }
   }
@@ -216,7 +230,9 @@ class _SafeSvgImageState extends State<SafeSvgImage> {
 
     try {
       final uri = raw.startsWith('file://') ? Uri.tryParse(raw) : null;
-      final file = uri != null && uri.host.isEmpty ? File(uri.toFilePath()) : File(SandboxPathResolver.fix(raw));
+      final file = uri != null && uri.host.isEmpty
+          ? File(uri.toFilePath())
+          : File(SandboxPathResolver.fix(raw));
       final length = await file.length();
       if (length <= 0 || length > widget.effectiveByteLimit) return null;
       final bytes = await file.readAsBytes();
@@ -267,13 +283,17 @@ class _SafeSvgImageState extends State<SafeSvgImage> {
         final status = response.statusCode;
         if (status >= 300 && status < 400) {
           final location = response.headers['location'];
-          await response.stream.drain<void>().timeout(const Duration(seconds: 3));
+          await response.stream.drain<void>().timeout(
+            const Duration(seconds: 3),
+          );
           if (location == null || location.isEmpty) return null;
           uri = uri.resolve(location);
           continue;
         }
         if (status != 200) {
-          await response.stream.drain<void>().timeout(const Duration(seconds: 3));
+          await response.stream.drain<void>().timeout(
+            const Duration(seconds: 3),
+          );
           return null;
         }
         // Many static hosts serve `.svg` as text/plain or octet-stream; only
@@ -281,21 +301,31 @@ class _SafeSvgImageState extends State<SafeSvgImage> {
         // pre-scan is the authoritative check.
         final contentType = response.headers['content-type']?.toLowerCase();
         final mime = contentType?.split(';').first.trim();
-        if (mime != null && ((mime.startsWith('image/') && mime != 'image/svg+xml') || mime == 'text/html')) {
-          await response.stream.drain<void>().timeout(const Duration(seconds: 3));
+        if (mime != null &&
+            ((mime.startsWith('image/') && mime != 'image/svg+xml') ||
+                mime == 'text/html')) {
+          await response.stream.drain<void>().timeout(
+            const Duration(seconds: 3),
+          );
           return null;
         }
 
-        final contentLength = int.tryParse(response.headers['content-length'] ?? '');
-        if (contentLength != null && contentLength > widget.effectiveByteLimit) {
-          await response.stream.drain<void>().timeout(const Duration(seconds: 3));
+        final contentLength = int.tryParse(
+          response.headers['content-length'] ?? '',
+        );
+        if (contentLength != null &&
+            contentLength > widget.effectiveByteLimit) {
+          await response.stream.drain<void>().timeout(
+            const Duration(seconds: 3),
+          );
           return null;
         }
 
         final bytes = <int>[];
         final stream = response.stream.timeout(widget.timeout);
         await for (final chunk in stream) {
-          if (bytes.length + chunk.length > widget.effectiveByteLimit) return null;
+          if (bytes.length + chunk.length > widget.effectiveByteLimit)
+            return null;
           bytes.addAll(chunk);
         }
         return _decodeUtf8(bytes);
@@ -317,7 +347,10 @@ class _SafeSvgImageState extends State<SafeSvgImage> {
             (requestedWidth != null && requestedWidth.isFinite
                     ? requestedWidth.clamp(1.0, SafeSvgImage.maxDimension)
                     : (constraints.maxWidth.isFinite
-                          ? constraints.maxWidth.clamp(1.0, SafeSvgImage.maxDimension)
+                          ? constraints.maxWidth.clamp(
+                              1.0,
+                              SafeSvgImage.maxDimension,
+                            )
                           : SafeSvgImage.maxDimension))
                 .toDouble();
         final requestedHeight = widget.height;
@@ -333,13 +366,18 @@ class _SafeSvgImageState extends State<SafeSvgImage> {
                   const SizedBox(
                     height: 64,
                     child: Center(
-                      child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
                     ),
                   );
             }
             final svg = snapshot.data;
             if (svg == null) {
-              return widget.errorBuilder?.call(context) ?? const Icon(Icons.broken_image);
+              return widget.errorBuilder?.call(context) ??
+                  const Icon(Icons.broken_image);
             }
             return SvgParseGuard(
               svg: svg,
@@ -360,11 +398,16 @@ class _SafeSvgImageState extends State<SafeSvgImage> {
                       const SizedBox(
                         height: 64,
                         child: Center(
-                          child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                          child: SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
                         ),
                       ),
                   errorBuilder: (errorContext, _, __) =>
-                      widget.errorBuilder?.call(errorContext) ?? const Icon(Icons.broken_image),
+                      widget.errorBuilder?.call(errorContext) ??
+                      const Icon(Icons.broken_image),
                 ),
               ),
             );

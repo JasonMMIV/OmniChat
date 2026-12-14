@@ -248,22 +248,23 @@ void main() {
       expect(position.extentAfter, 0);
     });
 
-    testWidgets('holds the layout pin for the settle window and then releases', (
-      tester,
-    ) async {
-      await pumpHarness(tester);
-      autoFollow.jumpTo(autoFollow.position.maxScrollExtent);
-      await tester.pump();
+    testWidgets(
+      'holds the layout pin for the settle window and then releases',
+      (tester) async {
+        await pumpHarness(tester);
+        autoFollow.jumpTo(autoFollow.position.maxScrollExtent);
+        await tester.pump();
 
-      scrollCtrl.stickToBottomAfterGeneration();
-      expect(autoFollow.hasActiveLayoutPositioningRequest, isTrue);
+        scrollCtrl.stickToBottomAfterGeneration();
+        expect(autoFollow.hasActiveLayoutPositioningRequest, isTrue);
 
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(autoFollow.hasActiveLayoutPositioningRequest, isTrue);
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(autoFollow.hasActiveLayoutPositioningRequest, isTrue);
 
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(autoFollow.hasActiveLayoutPositioningRequest, isFalse);
-    });
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(autoFollow.hasActiveLayoutPositioningRequest, isFalse);
+      },
+    );
 
     testWidgets('keeps pinning when a single frame grows past the snap band', (
       tester,
@@ -303,7 +304,10 @@ void main() {
       // Well past the settle window, the user-scroll idle timer and the nav
       // button timer: the pin must not come back on its own.
       await tester.pump(const Duration(milliseconds: 2500));
-      expect(autoFollow.position.pixels, lessThan(autoFollow.position.maxScrollExtent));
+      expect(
+        autoFollow.position.pixels,
+        lessThan(autoFollow.position.maxScrollExtent),
+      );
       expect(autoFollow.position.extentAfter, greaterThan(0));
     });
 

@@ -72,14 +72,12 @@ void main() {
     );
 
     expect(surface, MarkdownSurface.fromColorScheme(cs));
-    expect(
-      surface == surface.copyWith(isTranslucent: true),
-      isFalse,
-    );
+    expect(surface == surface.copyWith(isTranslucent: true), isFalse);
   });
 
-  testWidgets('scoped ink and subtle shadow reach markdown body text',
-      (tester) async {
+  testWidgets('scoped ink and subtle shadow reach markdown body text', (
+    tester,
+  ) async {
     final sp = await _loadedProvider();
     const onSurface = Color(0xFF123456);
     const surface = MarkdownSurface(

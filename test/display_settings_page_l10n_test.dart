@@ -52,10 +52,12 @@ void main() {
   });
 
   testWidgets('display settings follow app language: zh_Hant', (tester) async {
-    await tester.pumpWidget(_host(
-      const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
-      SettingsProvider(),
-    ));
+    await tester.pumpWidget(
+      _host(
+        const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+        SettingsProvider(),
+      ),
+    );
     await tester.pumpAndSettle();
 
     await _scrollTo(tester, '顯示系統匣圖示');

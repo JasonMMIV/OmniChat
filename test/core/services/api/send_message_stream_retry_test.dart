@@ -22,7 +22,7 @@ import 'package:OmniChat/core/services/api/chat_api_service.dart';
 import 'package:OmniChat/core/services/api/transient_stream_error.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-  /// Per-test scenario the server should implement.
+/// Per-test scenario the server should implement.
 enum _Scenario {
   /// Always return a successful OpenAI-style SSE response with one
   /// 'ok' content delta and a `stop` finish reason.
@@ -82,7 +82,9 @@ class _RetryLoopFixture {
   Future<void> _handle(HttpRequest request) async {
     requestCount++;
     // ignore: avoid_print
-    print('[fixture] handle hit, requestCount=$requestCount scenario=$scenario');
+    print(
+      '[fixture] handle hit, requestCount=$requestCount scenario=$scenario',
+    );
     switch (scenario) {
       case _Scenario.success:
         await _writeSuccess(request, text: 'ok');
@@ -124,40 +126,29 @@ class _RetryLoopFixture {
     );
     request.response.write(
       'data: ${jsonEncode({
-            'choices': [
-              {
-                'index': 0,
-                'delta': {'role': 'assistant', 'content': text},
-                'finish_reason': null,
-              },
-            ],
-            'object': 'chat.completion.chunk',
-          })}\n\n',
+        'choices': [
+          {
+            'index': 0,
+            'delta': {'role': 'assistant', 'content': text},
+            'finish_reason': null,
+          },
+        ],
+        'object': 'chat.completion.chunk',
+      })}\n\n',
     );
     request.response.write(
       'data: ${jsonEncode({
-            'choices': [
-              {
-                'index': 0,
-                'delta': {},
-                'finish_reason': 'stop',
-              },
-            ],
-            'usage': {
-              'prompt_tokens': 1,
-              'completion_tokens': 1,
-              'total_tokens': 2,
-            },
-          })}\n\n',
+        'choices': [
+          {'index': 0, 'delta': {}, 'finish_reason': 'stop'},
+        ],
+        'usage': {'prompt_tokens': 1, 'completion_tokens': 1, 'total_tokens': 2},
+      })}\n\n',
     );
     request.response.write('data: [DONE]\n\n');
     await request.response.close();
   }
 
-  Future<void> _writeError(
-    HttpRequest request, {
-    required int status,
-  }) async {
+  Future<void> _writeError(HttpRequest request, {required int status}) async {
     request.response.statusCode = status;
     request.response.headers.contentType = ContentType.json;
     request.response.write(jsonEncode({'error': 'mock failure'}));
@@ -173,14 +164,14 @@ class _RetryLoopFixture {
     );
     request.response.write(
       'data: ${jsonEncode({
-            'choices': [
-              {
-                'index': 0,
-                'delta': {'content': 'partial'},
-                'finish_reason': null,
-              },
-            ],
-          })}\n\n',
+        'choices': [
+          {
+            'index': 0,
+            'delta': {'content': 'partial'},
+            'finish_reason': null,
+          },
+        ],
+      })}\n\n',
     );
     // Force-close without [DONE] / finish_reason.
     await request.response.close();
@@ -201,19 +192,17 @@ class _RetryLoopFixture {
     );
     request.response.write(
       'data: ${jsonEncode({
-            'choices': [
-              {
-                'index': 0,
-                'delta': {'content': 'first-attempt'},
-                'finish_reason': null,
-              },
-            ],
-          })}\n\n',
+        'choices': [
+          {
+            'index': 0,
+            'delta': {'content': 'first-attempt'},
+            'finish_reason': null,
+          },
+        ],
+      })}\n\n',
     );
     // Write garbage bytes then close abruptly.
-    request.response.add(
-      Uint8List.fromList(utf8.encode('partial-garbage')),
-    );
+    request.response.add(Uint8List.fromList(utf8.encode('partial-garbage')));
     await request.response.close();
   }
 
@@ -229,31 +218,23 @@ class _RetryLoopFixture {
     );
     request.response.write(
       'data: ${jsonEncode({
-            'choices': [
-              {
-                'index': 0,
-                'delta': {'role': 'assistant', 'content': 'partial-answer'},
-                'finish_reason': null,
-              },
-            ],
-            'object': 'chat.completion.chunk',
-          })}\n\n',
+        'choices': [
+          {
+            'index': 0,
+            'delta': {'role': 'assistant', 'content': 'partial-answer'},
+            'finish_reason': null,
+          },
+        ],
+        'object': 'chat.completion.chunk',
+      })}\n\n',
     );
     request.response.write(
       'data: ${jsonEncode({
-            'choices': [
-              {
-                'index': 0,
-                'delta': {},
-                'finish_reason': 'length',
-              },
-            ],
-            'usage': {
-              'prompt_tokens': 1,
-              'completion_tokens': 1,
-              'total_tokens': 2,
-            },
-          })}\n\n',
+        'choices': [
+          {'index': 0, 'delta': {}, 'finish_reason': 'length'},
+        ],
+        'usage': {'prompt_tokens': 1, 'completion_tokens': 1, 'total_tokens': 2},
+      })}\n\n',
     );
     request.response.write('data: [DONE]\n\n');
     await request.response.close();
@@ -270,24 +251,15 @@ class _RetryLoopFixture {
     );
     request.response.write(
       'data: ${jsonEncode({
-            'choices': [
-              {
-                'index': 0,
-                'delta': {},
-                'finish_reason': 'length',
-              },
-            ],
-            'usage': {
-              'prompt_tokens': 1,
-              'completion_tokens': 1,
-              'total_tokens': 2,
-            },
-          })}\n\n',
+        'choices': [
+          {'index': 0, 'delta': {}, 'finish_reason': 'length'},
+        ],
+        'usage': {'prompt_tokens': 1, 'completion_tokens': 1, 'total_tokens': 2},
+      })}\n\n',
     );
     request.response.write('data: [DONE]\n\n');
     await request.response.close();
   }
-
 }
 
 void main() {
@@ -303,171 +275,152 @@ void main() {
   });
 
   ProviderConfig buildConfig() => ProviderConfig(
-        id: 'test',
-        enabled: true,
-        name: 'test',
-        apiKey: 'test-key',
-        baseUrl: fix.baseUrl,
-        providerType: ProviderKind.openai,
-        models: const ['gpt-test'],
-      );
+    id: 'test',
+    enabled: true,
+    name: 'test',
+    apiKey: 'test-key',
+    baseUrl: fix.baseUrl,
+    providerType: ProviderKind.openai,
+    models: const ['gpt-test'],
+  );
 
   group('sendMessageStream L1 retry', () {
-    test(
-      'succeeds on first attempt with no retry chunk',
-      () async {
-        fix.scenario = _Scenario.success;
-        final chunks = await ChatApiService.sendMessageStream(
-          config: buildConfig(),
-          modelId: 'gpt-test',
-          messages: const [
-            {'role': 'user', 'content': 'hi'}
-          ],
-          requestId: 'req-success',
-        ).toList();
+    test('succeeds on first attempt with no retry chunk', () async {
+      fix.scenario = _Scenario.success;
+      final chunks = await ChatApiService.sendMessageStream(
+        config: buildConfig(),
+        modelId: 'gpt-test',
+        messages: const [
+          {'role': 'user', 'content': 'hi'},
+        ],
+        requestId: 'req-success',
+      ).toList();
 
-        final retryChunks = chunks
-            .where((c) => c.errorKind != null && c.attempt != null)
-            .toList();
-        expect(retryChunks, isEmpty);
-        // Stream ends with an isDone chunk.
-        expect(chunks.last.isDone, isTrue);
-        // The 'ok' content was streamed mid-flight.
-        final visible = chunks
-            .where((c) => c.content.isNotEmpty)
-            .map((c) => c.content)
-            .join();
-        expect(visible, contains('ok'));
-        // Yielded tracker is cleared after the request finishes.
-        expect(
-          ChatApiService.debugHasYielded('req-success'),
-          isFalse,
-        );
-        expect(fix.requestCount, 1);
-      },
-    );
+      final retryChunks = chunks
+          .where((c) => c.errorKind != null && c.attempt != null)
+          .toList();
+      expect(retryChunks, isEmpty);
+      // Stream ends with an isDone chunk.
+      expect(chunks.last.isDone, isTrue);
+      // The 'ok' content was streamed mid-flight.
+      final visible = chunks
+          .where((c) => c.content.isNotEmpty)
+          .map((c) => c.content)
+          .join();
+      expect(visible, contains('ok'));
+      // Yielded tracker is cleared after the request finishes.
+      expect(ChatApiService.debugHasYielded('req-success'), isFalse);
+      expect(fix.requestCount, 1);
+    });
 
-    test(
-      'retries once on transient 500 then succeeds',
-      () async {
-        fix.scenario = _Scenario.failThenSuccess;
-        fix.failCount = 1;
-        fix.failStatus = HttpStatus.internalServerError;
-        final chunks = await ChatApiService.sendMessageStream(
-          config: buildConfig(),
-          modelId: 'gpt-test',
-          messages: const [
-            {'role': 'user', 'content': 'hi'}
-          ],
-          requestId: 'req-retry-1',
-        ).toList();
+    test('retries once on transient 500 then succeeds', () async {
+      fix.scenario = _Scenario.failThenSuccess;
+      fix.failCount = 1;
+      fix.failStatus = HttpStatus.internalServerError;
+      final chunks = await ChatApiService.sendMessageStream(
+        config: buildConfig(),
+        modelId: 'gpt-test',
+        messages: const [
+          {'role': 'user', 'content': 'hi'},
+        ],
+        requestId: 'req-retry-1',
+      ).toList();
 
-        // Exactly one retry chunk with attempt=1.
-        final retryChunks = chunks
-            .where((c) => c.errorKind != null && c.attempt != null)
-            .toList();
-        expect(retryChunks, hasLength(1));
-        expect(retryChunks.first.attempt, 1);
-        expect(retryChunks.first.errorKind, 'transient_retry');
-        // The second attempt's content is present.
-        final visible = chunks
-            .where((c) => c.content.isNotEmpty)
-            .map((c) => c.content)
-            .join();
-        expect(visible, contains('ok'));
-        expect(fix.requestCount, 2);
-      },
-      timeout: const Timeout(Duration(seconds: 15)),
-    );
+      // Exactly one retry chunk with attempt=1.
+      final retryChunks = chunks
+          .where((c) => c.errorKind != null && c.attempt != null)
+          .toList();
+      expect(retryChunks, hasLength(1));
+      expect(retryChunks.first.attempt, 1);
+      expect(retryChunks.first.errorKind, 'transient_retry');
+      // The second attempt's content is present.
+      final visible = chunks
+          .where((c) => c.content.isNotEmpty)
+          .map((c) => c.content)
+          .join();
+      expect(visible, contains('ok'));
+      expect(fix.requestCount, 2);
+    }, timeout: const Timeout(Duration(seconds: 15)));
 
-    test(
-      'exhausts 3 retries and raises retries_exhausted',
-      () async {
-        fix.scenario = _Scenario.allFail;
-        fix.failStatus = HttpStatus.serviceUnavailable;
+    test('exhausts 3 retries and raises retries_exhausted', () async {
+      fix.scenario = _Scenario.allFail;
+      fix.failStatus = HttpStatus.serviceUnavailable;
 
-        Object? caught;
-        final done = Completer<void>();
-        final sub = ChatApiService.sendMessageStream(
-          config: buildConfig(),
-          modelId: 'gpt-test',
-          messages: const [
-            {'role': 'user', 'content': 'hi'}
-          ],
-          requestId: 'req-exhaust',
-        ).listen(
-          (_) {},
-          onError: (Object e) {
-            caught = e;
-            if (!done.isCompleted) done.complete();
-          },
-          cancelOnError: true,
-        );
-        await done.future;
-        await sub.cancel();
+      Object? caught;
+      final done = Completer<void>();
+      final sub =
+          ChatApiService.sendMessageStream(
+            config: buildConfig(),
+            modelId: 'gpt-test',
+            messages: const [
+              {'role': 'user', 'content': 'hi'},
+            ],
+            requestId: 'req-exhaust',
+          ).listen(
+            (_) {},
+            onError: (Object e) {
+              caught = e;
+              if (!done.isCompleted) done.complete();
+            },
+            cancelOnError: true,
+          );
+      await done.future;
+      await sub.cancel();
 
-        // 1 initial + 3 retries = 4 attempts.
-        expect(fix.requestCount, 4);
-        expect(caught, isA<TransientStreamError>());
-        final err = caught! as TransientStreamError;
-        expect(err.isRetriesExhausted, isTrue);
-        expect(err.attempts, 4);
-        expect(err.originalMessage, contains('503'));
-        expect(
-          ChatApiService.debugHasYielded('req-exhaust'),
-          isFalse,
-        );
-      },
-      timeout: const Timeout(Duration(seconds: 15)),
-    );
+      // 1 initial + 3 retries = 4 attempts.
+      expect(fix.requestCount, 4);
+      expect(caught, isA<TransientStreamError>());
+      final err = caught! as TransientStreamError;
+      expect(err.isRetriesExhausted, isTrue);
+      expect(err.attempts, 4);
+      expect(err.originalMessage, contains('503'));
+      expect(ChatApiService.debugHasYielded('req-exhaust'), isFalse);
+    }, timeout: const Timeout(Duration(seconds: 15)));
 
-    test(
-      'silent stream interruption after partial content still retries (safe — no usage block)',
-      () async {
-        // Silent interruption is a CLOSED but uncharged request — the
-        // SSE body ended before `[DONE]` / usage, so the provider
-        // never billed for the partial content. Retrying here is safe
-        // and keeps a mid-stream proxy drop visible to the user.
-        // The retry budget (4 attempts) is still respected.
-        fix.scenario = _Scenario.silentInterrupt;
+    test('silent stream interruption after partial content still retries (safe — no usage block)', () async {
+      // Silent interruption is a CLOSED but uncharged request — the
+      // SSE body ended before `[DONE]` / usage, so the provider
+      // never billed for the partial content. Retrying here is safe
+      // and keeps a mid-stream proxy drop visible to the user.
+      // The retry budget (4 attempts) is still respected.
+      fix.scenario = _Scenario.silentInterrupt;
 
-        Object? caught;
-        final chunks = <ChatStreamChunk>[];
-        final done = Completer<void>();
-        final sub = ChatApiService.sendMessageStream(
-          config: buildConfig(),
-          modelId: 'gpt-test',
-          messages: const [
-            {'role': 'user', 'content': 'hi'}
-          ],
-          requestId: 'req-silent',
-        ).listen(
-          chunks.add,
-          onError: (Object e) {
-            caught = e;
-            if (!done.isCompleted) done.complete();
-          },
-          cancelOnError: true,
-        );
-        await done.future;
-        await sub.cancel();
+      Object? caught;
+      final chunks = <ChatStreamChunk>[];
+      final done = Completer<void>();
+      final sub =
+          ChatApiService.sendMessageStream(
+            config: buildConfig(),
+            modelId: 'gpt-test',
+            messages: const [
+              {'role': 'user', 'content': 'hi'},
+            ],
+            requestId: 'req-silent',
+          ).listen(
+            chunks.add,
+            onError: (Object e) {
+              caught = e;
+              if (!done.isCompleted) done.complete();
+            },
+            cancelOnError: true,
+          );
+      await done.future;
+      await sub.cancel();
 
-        // 1 initial + 3 retries — all detect the same silent
-        // interruption, then the budget is exhausted.
-        expect(fix.requestCount, 4);
-        expect(caught, isA<TransientStreamError>());
-        final err = caught! as TransientStreamError;
-        expect(err.isRetriesExhausted, isTrue);
-        // Retry chunks should have been yielded — the chat-action
-        // layer uses these to surface the inline "重試中… 1/3" indicator.
-        final retryChunks = chunks
-            .where((c) => c.errorKind != null && c.attempt != null)
-            .toList();
-        expect(retryChunks, hasLength(3));
-        expect(retryChunks.first.errorKind, 'silent_interrupt_retry');
-      },
-      timeout: const Timeout(Duration(seconds: 15)),
-    );
+      // 1 initial + 3 retries — all detect the same silent
+      // interruption, then the budget is exhausted.
+      expect(fix.requestCount, 4);
+      expect(caught, isA<TransientStreamError>());
+      final err = caught! as TransientStreamError;
+      expect(err.isRetriesExhausted, isTrue);
+      // Retry chunks should have been yielded — the chat-action
+      // layer uses these to surface the inline "重試中… 1/3" indicator.
+      final retryChunks = chunks
+          .where((c) => c.errorKind != null && c.attempt != null)
+          .toList();
+      expect(retryChunks, hasLength(3));
+      expect(retryChunks.first.errorKind, 'silent_interrupt_retry');
+    }, timeout: const Timeout(Duration(seconds: 15)));
 
     test(
       'silent_interrupt after partial content triggers safe retry',
@@ -484,21 +437,22 @@ void main() {
         Object? caught;
         final chunks = <ChatStreamChunk>[];
         final done = Completer<void>();
-        final sub = ChatApiService.sendMessageStream(
-          config: buildConfig(),
-          modelId: 'gpt-test',
-          messages: const [
-            {'role': 'user', 'content': 'hi'}
-          ],
-          requestId: 'req-yield-then-drop',
-        ).listen(
-          chunks.add,
-          onError: (Object e) {
-            caught = e;
-            if (!done.isCompleted) done.complete();
-          },
-          cancelOnError: true,
-        );
+        final sub =
+            ChatApiService.sendMessageStream(
+              config: buildConfig(),
+              modelId: 'gpt-test',
+              messages: const [
+                {'role': 'user', 'content': 'hi'},
+              ],
+              requestId: 'req-yield-then-drop',
+            ).listen(
+              chunks.add,
+              onError: (Object e) {
+                caught = e;
+                if (!done.isCompleted) done.complete();
+              },
+              cancelOnError: true,
+            );
         await done.future;
         await sub.cancel();
 
@@ -525,37 +479,34 @@ void main() {
       timeout: const Timeout(Duration(seconds: 15)),
     );
 
-    test(
-      'terminal 4xx (400) does not retry',
-      () async {
-        fix.scenario = _Scenario.allFail;
-        fix.failStatus = HttpStatus.badRequest;
+    test('terminal 4xx (400) does not retry', () async {
+      fix.scenario = _Scenario.allFail;
+      fix.failStatus = HttpStatus.badRequest;
 
-        Object? caught;
-        final done = Completer<void>();
-        final sub = ChatApiService.sendMessageStream(
-          config: buildConfig(),
-          modelId: 'gpt-test',
-          messages: const [
-            {'role': 'user', 'content': 'hi'}
-          ],
-          requestId: 'req-400',
-        ).listen(
-          (_) {},
-          onError: (Object e) {
-            caught = e;
-            if (!done.isCompleted) done.complete();
-          },
-          cancelOnError: true,
-        );
-        await done.future;
-        await sub.cancel();
-        // Exactly one attempt — 400 is terminal, no retry.
-        expect(fix.requestCount, 1);
-        expect(caught, isNot(isA<TransientStreamError>()));
-      },
-      timeout: const Timeout(Duration(seconds: 10)),
-    );
+      Object? caught;
+      final done = Completer<void>();
+      final sub =
+          ChatApiService.sendMessageStream(
+            config: buildConfig(),
+            modelId: 'gpt-test',
+            messages: const [
+              {'role': 'user', 'content': 'hi'},
+            ],
+            requestId: 'req-400',
+          ).listen(
+            (_) {},
+            onError: (Object e) {
+              caught = e;
+              if (!done.isCompleted) done.complete();
+            },
+            cancelOnError: true,
+          );
+      await done.future;
+      await sub.cancel();
+      // Exactly one attempt — 400 is terminal, no retry.
+      expect(fix.requestCount, 1);
+      expect(caught, isNot(isA<TransientStreamError>()));
+    }, timeout: const Timeout(Duration(seconds: 10)));
 
     test(
       "'length' finish after visible output does NOT retry (clean completion)",
@@ -571,7 +522,7 @@ void main() {
           config: buildConfig(),
           modelId: 'gpt-test',
           messages: const [
-            {'role': 'user', 'content': 'hi'}
+            {'role': 'user', 'content': 'hi'},
           ],
           requestId: 'req-length-visible',
         ).toList();
@@ -594,32 +545,28 @@ void main() {
       timeout: const Timeout(Duration(seconds: 15)),
     );
 
-    test(
-      "'length' finish with NO visible output is not retried (output-limit, terminal-ish)",
-      () async {
-        // Regression for P1: a `length` finish with no visible output
-        // maps to outputLimitRecovery — a user-visible limit, NOT a
-        // silent interruption. The L1 loop must not burn retries on it.
-        fix.scenario = _Scenario.lengthNoOutput;
+    test("'length' finish with NO visible output is not retried (output-limit, terminal-ish)", () async {
+      // Regression for P1: a `length` finish with no visible output
+      // maps to outputLimitRecovery — a user-visible limit, NOT a
+      // silent interruption. The L1 loop must not burn retries on it.
+      fix.scenario = _Scenario.lengthNoOutput;
 
-        final chunks = await ChatApiService.sendMessageStream(
-          config: buildConfig(),
-          modelId: 'gpt-test',
-          messages: const [
-            {'role': 'user', 'content': 'hi'}
-          ],
-          requestId: 'req-length-noout',
-        ).toList();
+      final chunks = await ChatApiService.sendMessageStream(
+        config: buildConfig(),
+        modelId: 'gpt-test',
+        messages: const [
+          {'role': 'user', 'content': 'hi'},
+        ],
+        requestId: 'req-length-noout',
+      ).toList();
 
-        final retryChunks = chunks
-            .where((c) => c.errorKind != null && c.attempt != null)
-            .toList();
-        expect(retryChunks, isEmpty);
-        expect(fix.requestCount, 1);
-        // Stream completes normally (the isDone chunk is still emitted).
-        expect(chunks.last.isDone, isTrue);
-      },
-      timeout: const Timeout(Duration(seconds: 15)),
-    );
+      final retryChunks = chunks
+          .where((c) => c.errorKind != null && c.attempt != null)
+          .toList();
+      expect(retryChunks, isEmpty);
+      expect(fix.requestCount, 1);
+      // Stream completes normally (the isDone chunk is still emitted).
+      expect(chunks.last.isDone, isTrue);
+    }, timeout: const Timeout(Duration(seconds: 15)));
   });
 }

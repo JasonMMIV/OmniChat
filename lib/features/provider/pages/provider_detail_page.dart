@@ -1,15 +1,21 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+
 import '../../../utils/brand_assets.dart';
+
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/gestures.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/providers/settings_provider.dart';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
+
 import '../../../icons/lucide_adapter.dart';
 import '../../../core/providers/model_provider.dart';
 import '../../../core/providers/assistant_provider.dart';
@@ -17,7 +23,9 @@ import '../../model/widgets/model_detail_sheet.dart';
 import '../../model/widgets/model_select_sheet.dart';
 import '../../model/widgets/model_tag_wrap.dart';
 import '../widgets/share_provider_sheet.dart';
+
 import 'package:flutter_slidable/flutter_slidable.dart';
+
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/snackbar.dart';
 import '../../../shared/widgets/ios_checkbox.dart';
@@ -1898,9 +1906,8 @@ class _ProviderDetailPageState extends State<ProviderDetailPage> {
                 children: [
                   Expanded(
                     child: Text(
-                      AppLocalizations.of(
-                        context,
-                      )!.providerDetailPageProviderTypeTitle,
+                      AppLocalizations.of(context)!
+                          .providerDetailPageProviderTypeTitle,
                       style: TextStyle(fontSize: 15, color: c),
                     ),
                   ),
@@ -2978,9 +2985,8 @@ class _ProviderDetailPageState extends State<ProviderDetailPage> {
                                             return Container(
                                               decoration: BoxDecoration(
                                                 color:
-                                                    Theme.of(
-                                                          context,
-                                                        ).brightness ==
+                                                    Theme.of(context)
+                                                            .brightness ==
                                                         Brightness.dark
                                                     ? Colors.white10
                                                     : const Color(0xFFF2F3F5),
@@ -3270,11 +3276,7 @@ class _ProviderDetailPageState extends State<ProviderDetailPage> {
                                                                               );
                                                                           if (added) {
                                                                             list.removeWhere(
-                                                                              (
-                                                                                e,
-                                                                              ) =>
-                                                                                  e ==
-                                                                                  m.id,
+                                                                              (e) => e == m.id,
                                                                             );
                                                                           } else {
                                                                             list.add(
@@ -3303,12 +3305,8 @@ class _ProviderDetailPageState extends State<ProviderDetailPage> {
                                                                               24,
                                                                           color:
                                                                               added
-                                                                              ? cs.onSurface.withValues(
-                                                                                  alpha: 0.7,
-                                                                                )
-                                                                              : cs.onSurface.withValues(
-                                                                                  alpha: 0.7,
-                                                                                ),
+                                                                              ? cs.onSurface.withValues(alpha: 0.7)
+                                                                              : cs.onSurface.withValues(alpha: 0.7),
                                                                         ),
                                                                       ),
                                                                     ],
@@ -3979,10 +3977,7 @@ ModelInfo _effectiveFor(
     providerKey,
     defaultName: providerDisplayName,
   );
-  return ModelRegistry.applyOverride(
-    base,
-    cfg.modelOverrides[base.id] as Map?,
-  );
+  return ModelRegistry.applyOverride(base, cfg.modelOverrides[base.id] as Map?);
 }
 
 // Using flutter_slidable for reliable swipe actions with confirm + undo.

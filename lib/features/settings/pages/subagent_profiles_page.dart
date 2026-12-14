@@ -29,7 +29,8 @@ class SubagentProfilesPage extends StatelessWidget {
     final profiles = SubagentProfiles.visibleForPlatform(
       settings.subagentProfiles,
     );
-    final showBrowserUseCard = PlatformUtils.isDesktop &&
+    final showBrowserUseCard =
+        PlatformUtils.isDesktop &&
         profiles.any((profile) => profile.hasScopedMcp);
 
     return Scaffold(
@@ -710,9 +711,10 @@ class _SubagentProfileEditorPageState
     final hint = switch (_toolAccessMode) {
       _SubagentToolAccessMode.all => l10n.subagentProfileToolsAllHint,
       _SubagentToolAccessMode.custom => l10n.subagentProfileToolsCustomHint,
-      _SubagentToolAccessMode.none => scopedOnly
-          ? l10n.subagentProfileToolsScopedOnlyHint
-          : l10n.subagentProfileToolsNoneHint,
+      _SubagentToolAccessMode.none =>
+        scopedOnly
+            ? l10n.subagentProfileToolsScopedOnlyHint
+            : l10n.subagentProfileToolsNoneHint,
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

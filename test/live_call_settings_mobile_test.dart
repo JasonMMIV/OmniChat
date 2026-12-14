@@ -74,8 +74,9 @@ void main() {
     LiveApiModelsService.invalidateCache();
   });
 
-  testWidgets('mobile model list selection saves to SettingsProvider',
-      (tester) async {
+  testWidgets('mobile model list selection saves to SettingsProvider', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
       'voice_call_mode_v1': 'liveApi',
       'live_api_key_v1': 'AIza-test',
@@ -101,8 +102,9 @@ void main() {
     expect(find.text('gemini-3.5-live-translate-preview'), findsOneWidget);
   });
 
-  testWidgets('mobile manual model input saves to SettingsProvider',
-      (tester) async {
+  testWidgets('mobile manual model input saves to SettingsProvider', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
       'voice_call_mode_v1': 'liveApi',
       'live_api_key_v1': 'AIza-test',
@@ -130,8 +132,9 @@ void main() {
     expect(find.text('gemini-2.0-flash-live-preview'), findsOneWidget);
   });
 
-  testWidgets('selected model persists after reopening the settings page',
-      (tester) async {
+  testWidgets('selected model persists after reopening the settings page', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({
       'voice_call_mode_v1': 'liveApi',
       'live_api_key_v1': 'AIza-test',

@@ -41,18 +41,20 @@ void main() {
       expect(r!.source, 'stream-interrupted');
     });
 
-    test("finishReason='unknown' + usage → null (provider quirk, not interrupted)",
-        () {
-      final r = classifyStreamEndRecovery(
-        aborted: false,
-        finishReason: 'unknown',
-        hasUsage: true,
-        receivedReasoning: false,
-        yieldedText: false,
-        yieldedToolCall: false,
-      );
-      expect(r, isNull);
-    });
+    test(
+      "finishReason='unknown' + usage → null (provider quirk, not interrupted)",
+      () {
+        final r = classifyStreamEndRecovery(
+          aborted: false,
+          finishReason: 'unknown',
+          hasUsage: true,
+          receivedReasoning: false,
+          yieldedText: false,
+          yieldedToolCall: false,
+        );
+        expect(r, isNull);
+      },
+    );
 
     test('yieldedText + any finishReason → null (visible completion)', () {
       final r = classifyStreamEndRecovery(
@@ -117,18 +119,21 @@ void main() {
       expect(r, isNull);
     });
 
-    test("UPPERCASE 'MAX_TOKENS' with no visible output → outputLimitRecovery", () {
-      final r = classifyStreamEndRecovery(
-        aborted: false,
-        finishReason: 'MAX_TOKENS',
-        hasUsage: true,
-        receivedReasoning: false,
-        yieldedText: false,
-        yieldedToolCall: false,
-      );
-      expect(r, isNotNull);
-      expect(r!.source, 'output-limit');
-    });
+    test(
+      "UPPERCASE 'MAX_TOKENS' with no visible output → outputLimitRecovery",
+      () {
+        final r = classifyStreamEndRecovery(
+          aborted: false,
+          finishReason: 'MAX_TOKENS',
+          hasUsage: true,
+          receivedReasoning: false,
+          yieldedText: false,
+          yieldedToolCall: false,
+        );
+        expect(r, isNotNull);
+        expect(r!.source, 'output-limit');
+      },
+    );
 
     test("UPPERCASE 'UNKNOWN' + no usage → streamInterruptedRecovery", () {
       final r = classifyStreamEndRecovery(
@@ -143,16 +148,19 @@ void main() {
       expect(r!.source, 'stream-interrupted');
     });
 
-    test("UPPERCASE 'UNKNOWN' + usage → null (provider quirk, not interrupted)", () {
-      final r = classifyStreamEndRecovery(
-        aborted: false,
-        finishReason: 'UNKNOWN',
-        hasUsage: true,
-        receivedReasoning: false,
-        yieldedText: false,
-        yieldedToolCall: false,
-      );
-      expect(r, isNull);
-    });
+    test(
+      "UPPERCASE 'UNKNOWN' + usage → null (provider quirk, not interrupted)",
+      () {
+        final r = classifyStreamEndRecovery(
+          aborted: false,
+          finishReason: 'UNKNOWN',
+          hasUsage: true,
+          receivedReasoning: false,
+          yieldedText: false,
+          yieldedToolCall: false,
+        );
+        expect(r, isNull);
+      },
+    );
   });
 }

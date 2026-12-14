@@ -35,16 +35,18 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  test('uniqueModels preserves first-occurrence order and drops duplicates',
-      () {
-    expect(ProviderConfig.uniqueModels(['a', 'b', 'a', 'c', 'b']), [
-      'a',
-      'b',
-      'c',
-    ]);
-    expect(ProviderConfig.uniqueModels([]), isEmpty);
-    expect(ProviderConfig.uniqueModels(['x', 'y']), ['x', 'y']);
-  });
+  test(
+    'uniqueModels preserves first-occurrence order and drops duplicates',
+    () {
+      expect(ProviderConfig.uniqueModels(['a', 'b', 'a', 'c', 'b']), [
+        'a',
+        'b',
+        'c',
+      ]);
+      expect(ProviderConfig.uniqueModels([]), isEmpty);
+      expect(ProviderConfig.uniqueModels(['x', 'y']), ['x', 'y']);
+    },
+  );
 
   test('fromJson deduplicates persisted models', () {
     final cfg = ProviderConfig.fromJson({

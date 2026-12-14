@@ -74,8 +74,10 @@ void main() {
       expect(resolveContextWindowTokens('gpt-5'), 272_000);
       expect(resolveContextWindowTokens('claude-sonnet-4-5'), 200_000);
       // Learned windows are endpoint facts and always win.
-      expect(resolveContextWindowTokens('claude-sonnet-4-5', learned: 150_000),
-          150_000);
+      expect(
+        resolveContextWindowTokens('claude-sonnet-4-5', learned: 150_000),
+        150_000,
+      );
       // Catalog miss keeps the optimistic 1M fallback.
       expect(
         resolveContextWindowTokens('totally-unknown-model'),
@@ -304,8 +306,7 @@ void main() {
       for (var i = 0; i < 24; i++) {
         messages.add(msg('user', 'u$i${'x' * 20000}'));
         messages.add(
-          msg('assistant', 'a$i',
-              promptTokens: i == 23 ? 160_000 : null),
+          msg('assistant', 'a$i', promptTokens: i == 23 ? 160_000 : null),
         );
       }
       messages.add(msg('user', 'live'));
@@ -328,33 +329,42 @@ void main() {
       expect(messages.length - result.boundaryIndex, 2);
     });
 
-    test('tail budget stops the walk: boundary lands within budget of tail', () {
-      final messages = <ChatMessage>[
-        for (var i = 0; i < 40; i++) ...[
-          msg('user', 'u$i'),
-          msg('assistant', 'm$i${'y' * 30000}',
-              promptTokens: i == 39 ? 200_000 : null),
-        ],
-        msg('user', 'live'),
-      ];
-      final result = evaluateCompactionTrigger(
-        messages: messages,
-        measuredPromptTokens: 200_000,
-        modelId: 'claude-sonnet-4-5',
-        learnedWindowTokens: null,
-        estimateMessageTokens: (m) => (m.content.length / charsPerToken).ceil(),
-        hasToolEvents: (_) => false,
-      );
-      expect(result.overTrigger, isTrue);
-      final tail = messages.sublist(result.boundaryIndex);
-      final tailTokens = tail.fold<int>(
-          0, (sum, m) => sum + (m.content.length / charsPerToken).ceil());
-      // Tail ≈ one 10k-token assistant message + the live prompt; never the
-      // whole history.
-      expect(tailTokens, lessThanOrEqualTo(10_000 + 3001 + 1));
-      expect(tailTokens, greaterThan(0));
-      expect(tail.last.role, 'user');
-    });
+    test(
+      'tail budget stops the walk: boundary lands within budget of tail',
+      () {
+        final messages = <ChatMessage>[
+          for (var i = 0; i < 40; i++) ...[
+            msg('user', 'u$i'),
+            msg(
+              'assistant',
+              'm$i${'y' * 30000}',
+              promptTokens: i == 39 ? 200_000 : null,
+            ),
+          ],
+          msg('user', 'live'),
+        ];
+        final result = evaluateCompactionTrigger(
+          messages: messages,
+          measuredPromptTokens: 200_000,
+          modelId: 'claude-sonnet-4-5',
+          learnedWindowTokens: null,
+          estimateMessageTokens: (m) =>
+              (m.content.length / charsPerToken).ceil(),
+          hasToolEvents: (_) => false,
+        );
+        expect(result.overTrigger, isTrue);
+        final tail = messages.sublist(result.boundaryIndex);
+        final tailTokens = tail.fold<int>(
+          0,
+          (sum, m) => sum + (m.content.length / charsPerToken).ceil(),
+        );
+        // Tail ≈ one 10k-token assistant message + the live prompt; never the
+        // whole history.
+        expect(tailTokens, lessThanOrEqualTo(10_000 + 3001 + 1));
+        expect(tailTokens, greaterThan(0));
+        expect(tail.last.role, 'user');
+      },
+    );
 
     test('tailMaxPairs caps tool-bearing assistant rounds', () {
       // One user prompt followed by many tool-bearing assistant messages
@@ -362,8 +372,12 @@ void main() {
       final messages = <ChatMessage>[
         msg('user', 'root'),
         for (var i = 0; i < 30; i++)
-          msg('assistant', 'work$i',
-              id: 'a$i', promptTokens: i == 29 ? 300_000 : null),
+          msg(
+            'assistant',
+            'work$i',
+            id: 'a$i',
+            promptTokens: i == 29 ? 300_000 : null,
+          ),
         msg('user', 'live'),
       ];
       final result = evaluateCompactionTrigger(

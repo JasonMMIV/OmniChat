@@ -91,7 +91,8 @@ Future<Map<String, dynamic>> runBuiltInLiveTool(
           'error': 'search_web requires settings to resolve the search service',
         };
       }
-      final exec = searchExecutor ??
+      final exec =
+          searchExecutor ??
           ((q) => SearchToolService.executeSearch(q, settings));
       final String raw;
       try {
@@ -102,9 +103,7 @@ Future<Map<String, dynamic>> runBuiltInLiveTool(
       try {
         final decoded = jsonDecode(raw);
         if (decoded is Map<String, dynamic>) return decoded;
-        return <String, dynamic>{
-          'error': 'search returned unexpected data',
-        };
+        return <String, dynamic>{'error': 'search returned unexpected data'};
       } catch (_) {
         // 非 JSON 的錯誤文字（如網路例外）原樣回傳，模型仍能理解
         return <String, dynamic>{'error': raw};

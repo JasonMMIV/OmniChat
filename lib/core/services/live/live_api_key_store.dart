@@ -10,7 +10,7 @@ import '../logging/flutter_logger.dart';
 /// （`live_api_key_v1`）遷移：寫入 secure storage 後刪除舊值，避免明文殘留。
 class LiveApiKeyStore {
   LiveApiKeyStore({FlutterSecureStorage? secureStorage})
-      : _secure = secureStorage ?? const FlutterSecureStorage();
+    : _secure = secureStorage ?? const FlutterSecureStorage();
 
   /// secure storage 的 key（不與其他欄位共用）。
   static const String secureKey = 'live_api_key_secure_v1';

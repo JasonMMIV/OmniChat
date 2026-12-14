@@ -14,13 +14,12 @@ TodoListParseResult parse(
   int maxItems = todoMaxItems,
   int maxItemChars = todoMaxItemChars,
   int maxTotalChars = todoMaxTotalChars,
-}) =>
-    parseTodoListInput(
-      raw,
-      maxItems: maxItems,
-      maxItemChars: maxItemChars,
-      maxTotalChars: maxTotalChars,
-    );
+}) => parseTodoListInput(
+  raw,
+  maxItems: maxItems,
+  maxItemChars: maxItemChars,
+  maxTotalChars: maxTotalChars,
+);
 
 void main() {
   group('parseTodoListInput · rejection keeps the old plan', () {
@@ -82,17 +81,13 @@ void main() {
 
     test('stringified garbage is invalid', () {
       expect(parse('{not json').isValid, isFalse);
-      expect(parse('{not json').invalidItems.single.reason,
-          'unparseable_json');
+      expect(parse('{not json').invalidItems.single.reason, 'unparseable_json');
     });
   });
 
   group('parseTodoListInput · lenient coercion (Anybuff coerceToArray)', () {
     test('single object is wrapped into an array', () {
-      final result = parse({
-        'content': 'Only step',
-        'status': 'in_progress',
-      });
+      final result = parse({'content': 'Only step', 'status': 'in_progress'});
       expect(result.isValid, isTrue);
       expect(result.coerced, isTrue);
       expect(result.changed, isTrue);
@@ -112,9 +107,7 @@ void main() {
     });
 
     test('stringified single JSON object parses', () {
-      final result = parse(
-        jsonEncode({'content': 'A', 'status': 'pending'}),
-      );
+      final result = parse(jsonEncode({'content': 'A', 'status': 'pending'}));
       expect(result.isValid, isTrue);
       expect(result.items.single.content, 'A');
     });
@@ -192,8 +185,7 @@ void main() {
   group('parseTodoListInput · caps (§2.2.2)', () {
     test('more than maxItems truncates + truncated flag (still valid)', () {
       final result = parse([
-        for (var i = 0; i < 51; i++)
-          {'content': 't$i', 'status': 'pending'},
+        for (var i = 0; i < 51; i++) {'content': 't$i', 'status': 'pending'},
       ]);
       expect(result.isValid, isTrue);
       expect(result.items.length, todoMaxItems);
@@ -225,13 +217,9 @@ void main() {
     });
 
     test('custom caps are honored', () {
-      final result = parse(
-        [
-          for (var i = 0; i < 5; i++)
-            {'content': 't$i', 'status': 'pending'},
-        ],
-        maxItems: 2,
-      );
+      final result = parse([
+        for (var i = 0; i < 5; i++) {'content': 't$i', 'status': 'pending'},
+      ], maxItems: 2);
       expect(result.items.length, 2);
       expect(result.truncated, isTrue);
     });
@@ -244,8 +232,11 @@ void main() {
         {'content': 'B', 'status': 'in_progress'},
       ]);
       expect(result.isValid, isTrue);
-      expect(result.changed, isFalse,
-          reason: '§2.2.3: advisory warnings never flip changed');
+      expect(
+        result.changed,
+        isFalse,
+        reason: '§2.2.3: advisory warnings never flip changed',
+      );
       expect(result.warnings, isEmpty);
       expect(result.advisoryWarnings, isNotEmpty);
     });
@@ -265,18 +256,18 @@ void main() {
 
   group('lenient UI rebuild for legacy cards', () {
     test('dropInvalidItems keeps the valid entries of a mixed list', () {
-      final result = parseTodoListInput(
-        [
-          {'content': 'kept', 'status': 'pending'},
-          {'content': '   ', 'status': 'pending'},
-          {'content': 'also kept', 'status': 'completed'},
-        ],
-        dropInvalidItems: true,
-      );
+      final result = parseTodoListInput([
+        {'content': 'kept', 'status': 'pending'},
+        {'content': '   ', 'status': 'pending'},
+        {'content': 'also kept', 'status': 'completed'},
+      ], dropInvalidItems: true);
       expect(result.isValid, isTrue);
       expect(result.items.map((t) => t.content), ['kept', 'also kept']);
-      expect(result.changed, isTrue,
-          reason: 'dropping invalid items changes the list');
+      expect(
+        result.changed,
+        isTrue,
+        reason: 'dropping invalid items changes the list',
+      );
       expect(result.warnings.any((w) => w.contains('dropped')), isTrue);
     });
 
@@ -407,9 +398,7 @@ void main() {
 
     test('compact snapshot (no items key) reports hasItems=false', () {
       final content = buildTodoResultContent(
-        items: const [
-          TodoItem(content: 'A', status: todoStatusPending),
-        ],
+        items: const [TodoItem(content: 'A', status: todoStatusPending)],
         changed: false,
         cleared: false,
       );
@@ -471,9 +460,7 @@ void main() {
       final summary = buildTodoCompactionSummary(
         TodoState(
           hasExplicitState: true,
-          items: const [
-            TodoItem(content: 'A', status: todoStatusCompleted),
-          ],
+          items: const [TodoItem(content: 'A', status: todoStatusCompleted)],
         ),
       );
       expect(summary, contains('(all done!)'));
@@ -538,8 +525,10 @@ void main() {
       final items = const [TodoItem(content: 'A', status: 'pending')];
       expect(todoStateHashId(items), todoStateHashId(items));
       expect(todoStateHashId(items), startsWith('todo_state_'));
-      expect(todoStateHashId(items, seed: 'conv1'),
-          isNot(todoStateHashId(items, seed: 'conv2')));
+      expect(
+        todoStateHashId(items, seed: 'conv1'),
+        isNot(todoStateHashId(items, seed: 'conv2')),
+      );
       expect(todoStateHashId(const []), isNot(todoStateHashId(items)));
     });
   });

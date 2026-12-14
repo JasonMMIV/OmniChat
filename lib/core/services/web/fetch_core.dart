@@ -176,7 +176,8 @@ class FetchCore {
   /// User-Agent but omit Accept / Accept-Language / Fetch Metadata headers.
   static const Map<String, String> _browserHeaders = <String, String>{
     'User-Agent': browserUserAgent,
-    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,'
+    'Accept':
+        'text/html,application/xhtml+xml,application/xml;q=0.9,'
         'image/avif,image/webp,*/*;q=0.8',
     'Accept-Language': 'zh-TW,zh;q=0.9,en;q=0.8',
     'Cache-Control': 'no-cache',
@@ -261,8 +262,11 @@ class FetchCore {
     for (var redirects = 0; redirects <= maxRedirects; redirects++) {
       final block = await _guard.check(currentUrl);
       if (block != null) {
-        throw FetchException('blocked_private_address', block.reason,
-            uri: currentUrl);
+        throw FetchException(
+          'blocked_private_address',
+          block.reason,
+          uri: currentUrl,
+        );
       }
 
       final response = await _sendWithRetry(
@@ -361,7 +365,10 @@ class FetchCore {
         );
       }
 
-      final bytes = await _readBounded(response, contentType: response.headers['content-type']);
+      final bytes = await _readBounded(
+        response,
+        contentType: response.headers['content-type'],
+      );
       return await _route(
         originalUrl: request.url,
         finalUrl: currentUrl,
@@ -416,8 +423,7 @@ class FetchCore {
       final retryAfter = _parseRetryAfter(streamed.headers['retry-after']);
       await _drain(streamed);
       final base = _retryDelays[attempt];
-      final jitter =
-          0.8 + _random.nextDouble() * 0.4; // ±20%
+      final jitter = 0.8 + _random.nextDouble() * 0.4; // ±20%
       final delay = retryAfter ?? base * jitter;
       attempt++;
       await _sleep(delay);
@@ -857,9 +863,7 @@ class FetchCore {
       return (value: text, truncated: false);
     }
     var end = maxExtractedChars;
-    if (end > 0 &&
-        end < text.length &&
-        _isLowSurrogate(text.codeUnitAt(end))) {
+    if (end > 0 && end < text.length && _isLowSurrogate(text.codeUnitAt(end))) {
       end--;
     }
     return (value: text.substring(0, end), truncated: true);

@@ -1,12 +1,15 @@
 import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'background/background_run_monitor.dart';
 
 class NotificationService {
-  static final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
+  static final FlutterLocalNotificationsPlugin _plugin =
+      FlutterLocalNotificationsPlugin();
   static bool _inited = false;
+
   /// `getNotificationAppLaunchDetails` keeps reporting the launch payload for
   /// the whole process; without this guard every HomePage rebuild/remount
   /// would re-open the same conversation from a cold-start tap.
@@ -27,14 +30,23 @@ class NotificationService {
     if (_inited) return;
 
     // Android initialization
-    const AndroidInitializationSettings androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
-    const InitializationSettings init = InitializationSettings(android: androidInit);
+    const AndroidInitializationSettings androidInit =
+        AndroidInitializationSettings('@mipmap/ic_launcher');
+    const InitializationSettings init = InitializationSettings(
+      android: androidInit,
+    );
     // P2-2: a tap on the completion notification asks the chat page to open
     // the conversation that finished (payload = conversation id).
-    await _plugin.initialize(init, onDidReceiveNotificationResponse: _onResponse);
+    await _plugin.initialize(
+      init,
+      onDidReceiveNotificationResponse: _onResponse,
+    );
 
     // Create channel
-    final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
     if (android != null) {
       await android.createNotificationChannel(_channel);
       // Runtime notification permission (Android 13+) should be requested by app UI if needed
@@ -45,7 +57,10 @@ class NotificationService {
   /// Ensure Android 13+ notifications permission is granted (no-op on lower versions/other platforms).
   static Future<bool> ensureAndroidNotificationsPermission() async {
     if (!_isAndroidSupported) return true;
-    final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
     if (android == null) return true;
     try {
       final enabled = await android.areNotificationsEnabled();

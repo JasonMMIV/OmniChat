@@ -6,51 +6,57 @@ import 'package:OmniChat/core/services/agent/subagent_scheduler.dart';
 
 void main() {
   group('GlobalSemaphore abort race', () {
-    test('an aborted waiter is never granted after the holder releases', () async {
-      final gate = GlobalSemaphore();
-      final held = await gate.acquire(limit: 1);
-      expect(held, isNotNull);
+    test(
+      'an aborted waiter is never granted after the holder releases',
+      () async {
+        final gate = GlobalSemaphore();
+        final held = await gate.acquire(limit: 1);
+        expect(held, isNotNull);
 
-      final abort = Completer<void>();
-      var isAborted = false;
-      final waiter = gate.acquire(
-        limit: 1,
-        abort: abort.future,
-        isAborted: () => isAborted,
-      );
-      isAborted = true;
-      abort.complete();
-      held!.release();
+        final abort = Completer<void>();
+        var isAborted = false;
+        final waiter = gate.acquire(
+          limit: 1,
+          abort: abort.future,
+          isAborted: () => isAborted,
+        );
+        isAborted = true;
+        abort.complete();
+        held!.release();
 
-      expect(await waiter, isNull);
-      expect(gate.inUse, 0);
-      expect(gate.waiting, 0);
-    });
+        expect(await waiter, isNull);
+        expect(gate.inUse, 0);
+        expect(gate.waiting, 0);
+      },
+    );
   });
 
   group('WorkspaceRwLock abort race', () {
-    test('an aborted writer never takes the lock or leaks the bucket', () async {
-      final lock = WorkspaceRwLock();
-      final held = await lock.acquire(bucket: 'w', write: true);
-      expect(held, isNotNull);
+    test(
+      'an aborted writer never takes the lock or leaks the bucket',
+      () async {
+        final lock = WorkspaceRwLock();
+        final held = await lock.acquire(bucket: 'w', write: true);
+        expect(held, isNotNull);
 
-      final abort = Completer<void>();
-      var isAborted = false;
-      final waiter = lock.acquire(
-        bucket: 'w',
-        write: true,
-        abort: abort.future,
-        isAborted: () => isAborted,
-      );
-      isAborted = true;
-      abort.complete();
-      held!.release();
+        final abort = Completer<void>();
+        var isAborted = false;
+        final waiter = lock.acquire(
+          bucket: 'w',
+          write: true,
+          abort: abort.future,
+          isAborted: () => isAborted,
+        );
+        isAborted = true;
+        abort.complete();
+        held!.release();
 
-      expect(await waiter, isNull);
-      expect(lock.isWriteLocked('w'), isFalse);
-      expect(lock.readersFor('w'), 0);
-      expect(lock.bucketCount, 0);
-    });
+        expect(await waiter, isNull);
+        expect(lock.isWriteLocked('w'), isFalse);
+        expect(lock.readersFor('w'), 0);
+        expect(lock.bucketCount, 0);
+      },
+    );
   });
 
   group('SubagentExecutionScheduler abort', () {

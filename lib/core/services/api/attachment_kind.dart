@@ -97,8 +97,7 @@ bool shouldExtractAttachmentText({
   required String mime,
   required String name,
   required Set<String> nativePaths,
-}) =>
-    !nativePaths.contains(path) && attachmentHasExtractableText(mime, name);
+}) => !nativePaths.contains(path) && attachmentHasExtractableText(mime, name);
 
 /// Map an attachment MIME (or extension when the MIME is generic) to the
 /// canonical MIME used on the wire.

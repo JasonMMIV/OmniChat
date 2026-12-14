@@ -2,7 +2,12 @@ import 'markdown_alert.dart';
 
 /// Parsed `:::type [title="..."]` block.
 class MarkdownDirective {
-  const MarkdownDirective({required this.kind, required this.body, required this.closed, this.title});
+  const MarkdownDirective({
+    required this.kind,
+    required this.body,
+    required this.closed,
+    this.title,
+  });
 
   /// Null when the name is unknown; children are still preserved.
   final MarkdownAlertKind? kind;
@@ -14,10 +19,16 @@ class MarkdownDirective {
   final bool closed;
 }
 
-final RegExp _opening = RegExp(r'^:::[ \t]*([A-Za-z][\w-]*)[ \t]*(?:title="([^"]*)")?[ \t]*$', caseSensitive: false);
+final RegExp _opening = RegExp(
+  r'^:::[ \t]*([A-Za-z][\w-]*)[ \t]*(?:title="([^"]*)")?[ \t]*$',
+  caseSensitive: false,
+);
 
 MarkdownDirective? parseMarkdownDirective(String text) {
-  final normalized = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').trim();
+  final normalized = text
+      .replaceAll('\r\n', '\n')
+      .replaceAll('\r', '\n')
+      .trim();
   if (normalized.isEmpty) return null;
 
   final lines = normalized.split('\n');

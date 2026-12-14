@@ -1,5 +1,7 @@
 import 'dart:math';
+
 import 'package:flutter/material.dart';
+
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/api/chat_api_service.dart';
 
@@ -86,25 +88,39 @@ class GreetingService {
   ];
 
   /// Returns a time-of-day appropriate preset greeting for given locale or languageCode.
-  static String getPresetGreeting({DateTime? time, Locale? locale, String? languageCode}) {
+  static String getPresetGreeting({
+    DateTime? time,
+    Locale? locale,
+    String? languageCode,
+  }) {
     final now = time ?? DateTime.now();
     final hour = now.hour;
 
     final lang = languageCode ?? locale?.languageCode ?? 'zh';
     final script = locale?.scriptCode ?? '';
     final country = locale?.countryCode ?? '';
-    final isZhHant = lang == 'zh' && (script == 'Hant' || country == 'TW' || country == 'HK');
+    final isZhHant =
+        lang == 'zh' &&
+        (script == 'Hant' || country == 'TW' || country == 'HK');
     final isEn = lang == 'en';
 
     final List<String> pool;
     if (hour >= 5 && hour < 12) {
-      pool = isEn ? _morningGreetingsEn : (isZhHant ? _morningGreetingsZhHant : _morningGreetingsZhHans);
+      pool = isEn
+          ? _morningGreetingsEn
+          : (isZhHant ? _morningGreetingsZhHant : _morningGreetingsZhHans);
     } else if (hour >= 12 && hour < 18) {
-      pool = isEn ? _afternoonGreetingsEn : (isZhHant ? _afternoonGreetingsZhHant : _afternoonGreetingsZhHans);
+      pool = isEn
+          ? _afternoonGreetingsEn
+          : (isZhHant ? _afternoonGreetingsZhHant : _afternoonGreetingsZhHans);
     } else if (hour >= 18 && hour < 23) {
-      pool = isEn ? _eveningGreetingsEn : (isZhHant ? _eveningGreetingsZhHant : _eveningGreetingsZhHans);
+      pool = isEn
+          ? _eveningGreetingsEn
+          : (isZhHant ? _eveningGreetingsZhHant : _eveningGreetingsZhHans);
     } else {
-      pool = isEn ? _nightGreetingsEn : (isZhHant ? _nightGreetingsZhHant : _nightGreetingsZhHans);
+      pool = isEn
+          ? _nightGreetingsEn
+          : (isZhHant ? _nightGreetingsZhHant : _nightGreetingsZhHans);
     }
     final rand = Random(now.day * 100 + hour);
     return pool[rand.nextInt(pool.length)];
@@ -119,7 +135,10 @@ class GreetingService {
 
   /// Triggers background fetching of AI greeting if configured.
   /// Generates once per App launch session unless [force] is true.
-  static Future<void> fetchAiGreetingInBackground(SettingsProvider settings, {bool force = false}) async {
+  static Future<void> fetchAiGreetingInBackground(
+    SettingsProvider settings, {
+    bool force = false,
+  }) async {
     if (settings.newChatTextType != 'aiGreeting') return;
     if (!force && _hasFetchedThisSession) return;
     if (_isFetching) return;
@@ -127,7 +146,8 @@ class GreetingService {
     _isFetching = true;
 
     try {
-      final providerKey = settings.greetingModelProvider ?? settings.currentModelProvider;
+      final providerKey =
+          settings.greetingModelProvider ?? settings.currentModelProvider;
       final modelId = settings.greetingModelId ?? settings.currentModelId;
 
       if (providerKey == null || modelId == null) return;
@@ -143,7 +163,9 @@ class GreetingService {
       ).timeout(const Duration(seconds: 12));
 
       var text = result.trim();
-      text = text.replaceAll(RegExp(r'''^["'「』『」“”]+|["'「』『」“”]+$'''), '').trim();
+      text = text
+          .replaceAll(RegExp(r'''^["'「』『」“”]+|["'「』『」“”]+$'''), '')
+          .trim();
       text = text.replaceAll('\n', ' ').trim();
       if (text.isNotEmpty) {
         await settings.setNewChatCachedAiGreeting(text);

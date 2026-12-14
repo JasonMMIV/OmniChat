@@ -18,33 +18,33 @@ import 'package:OmniChat/features/home/services/message_builder_service.dart';
 import 'build_api_messages_compaction_test.dart' show ToolEventChatService;
 
 Map<String, dynamic> _call(String id, int i) => {
-      'id': '${id}_$i',
-      'type': 'function',
-      'function': {'name': 'file_read', 'arguments': '{"path":"a.txt"}'},
-    };
+  'id': '${id}_$i',
+  'type': 'function',
+  'function': {'name': 'file_read', 'arguments': '{"path":"a.txt"}'},
+};
 
 /// A replayed tool-call assistant block followed by [count] tool results.
 List<Map<String, dynamic>> _toolPair(String id, int count) => [
-      {
-        'role': 'assistant',
-        'content': '\n\n',
-        'tool_calls': [for (var i = 0; i < count; i++) _call(id, i)],
-      },
-      for (var i = 0; i < count; i++)
-        {
-          'role': 'tool',
-          'name': 'file_read',
-          'tool_call_id': '${id}_$i',
-          'content': 'result $i',
-        },
-    ];
+  {
+    'role': 'assistant',
+    'content': '\n\n',
+    'tool_calls': [for (var i = 0; i < count; i++) _call(id, i)],
+  },
+  for (var i = 0; i < count; i++)
+    {
+      'role': 'tool',
+      'name': 'file_read',
+      'tool_call_id': '${id}_$i',
+      'content': 'result $i',
+    },
+];
 
 Assistant _assistantWithLimit(int limit) => Assistant(
-      id: 'test-assistant',
-      name: 'Test Assistant',
-      contextMessageSize: limit,
-      limitContextMessages: true,
-    );
+  id: 'test-assistant',
+  name: 'Test Assistant',
+  contextMessageSize: limit,
+  limitContextMessages: true,
+);
 
 void main() {
   group('applyContextLimit pairing safety', () {
@@ -92,7 +92,10 @@ void main() {
         {'role': 'system', 'content': 'sys'},
         {'role': 'user', 'content': 'u0'},
         {'role': 'assistant', 'content': 'a0'},
-        ..._toolPair('c1', 1), // ends the list: only dangling results would remain
+        ..._toolPair(
+          'c1',
+          1,
+        ), // ends the list: only dangling results would remain
       ];
       MessageBuilderService(
         chatService: ToolEventChatService(const {}),
@@ -174,8 +177,7 @@ void main() {
     });
   });
 
-  test('end-to-end: trimmed request must pass the transport pairing guard',
-      () {
+  test('end-to-end: trimmed request must pass the transport pairing guard', () {
     // Assemble the same shape the DeepSeek regression produced: a long
     // replayed history, a context-limit cut that would start mid-pair,
     // then the chat-completions transport entry. The full pipeline must

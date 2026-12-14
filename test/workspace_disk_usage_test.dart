@@ -7,9 +7,7 @@ void main() {
   late Directory workspace;
 
   setUp(() async {
-    workspace = await Directory.systemTemp.createTemp(
-      'omnichat_disk_usage_',
-    );
+    workspace = await Directory.systemTemp.createTemp('omnichat_disk_usage_');
   });
 
   tearDown(() async {
@@ -25,9 +23,8 @@ void main() {
       '${workspace.path}/${WorkspaceDiskUsageService.excludedDirectoryName}',
     );
     await appState.create();
-    await File(
-      '${appState.path}/state.db',
-    ).writeAsBytes(List<int>.filled(4096, 1));
+    await File('${appState.path}/state.db')
+        .writeAsBytes(List<int>.filled(4096, 1));
 
     final usage = await WorkspaceDiskUsageService.measure(workspace.path);
 

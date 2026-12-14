@@ -1,13 +1,19 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+
 import '../../../shared/widgets/ios_switch.dart';
+
 import 'package:provider/provider.dart';
+
 import '../../../core/providers/model_provider.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../icons/lucide_adapter.dart';
+
 import 'package:file_picker/file_picker.dart';
+
 import '../../../l10n/app_localizations.dart';
 import '../../../core/services/haptics.dart';
 import '../../../core/services/auth/provider_oauth_service.dart';

@@ -40,11 +40,7 @@ void main() {
     for (final path in _arbFiles) {
       final map = _read(path);
       for (final key in _requiredKeys) {
-        expect(
-          map[key],
-          isA<String>(),
-          reason: '$path is missing $key',
-        );
+        expect(map[key], isA<String>(), reason: '$path is missing $key');
       }
     }
   });

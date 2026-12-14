@@ -138,9 +138,8 @@ class ExaMcpSearchService extends SearchService<ExaMcpOptions>
 
   WebFetchPage _parsePage(String text) {
     final normalized = text.replaceAll('\r\n', '\n').trim();
-    final header = RegExp(
-      r'^#[ \t]*(.*)\nURL:[ \t]*(\S+)[ \t]*(?:\n|$)',
-    ).firstMatch(normalized);
+    final header = RegExp(r'^#[ \t]*(.*)\nURL:[ \t]*(\S+)[ \t]*(?:\n|$)')
+        .firstMatch(normalized);
     if (header == null) {
       // Quota and crawl errors come back as plain text without isError.
       throw StateError(normalized.isEmpty ? 'no content returned' : normalized);

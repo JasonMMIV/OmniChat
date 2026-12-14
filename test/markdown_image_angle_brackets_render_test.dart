@@ -51,10 +51,7 @@ void main() {
 
       final image = tester.widget<Image>(find.byType(Image).first);
       expect(image.image, isA<NetworkImage>());
-      expect(
-        (image.image as NetworkImage).url,
-        'https://example.com/a.jpg',
-      );
+      expect((image.image as NetworkImage).url, 'https://example.com/a.jpg');
     },
   );
 }

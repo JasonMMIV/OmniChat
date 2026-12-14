@@ -45,9 +45,7 @@ Future<SettingsProvider> _loadedSettings({
 FetchCore _core(http.Client client) => FetchCore(
   client: client,
   guard: SsrfGuard(
-    lookup: (host) async => <InternetAddress>[
-      InternetAddress('93.184.216.34'),
-    ],
+    lookup: (host) async => <InternetAddress>[InternetAddress('93.184.216.34')],
   ),
   sleep: (_) async {},
 );
@@ -160,20 +158,14 @@ void main() {
         'invalid_arguments',
       );
       expect(
-        (await run({
-          'url': 'https://example.com',
-          'max_length': 0,
-        }))['error'],
+        (await run({'url': 'https://example.com', 'max_length': 0}))['error'],
         'invalid_arguments',
       );
     });
 
     test('negative start_index is invalid_arguments', () async {
       expect(
-        (await run({
-          'url': 'https://example.com',
-          'start_index': -1,
-        }))['error'],
+        (await run({'url': 'https://example.com', 'start_index': -1}))['error'],
         'invalid_arguments',
       );
     });
@@ -229,10 +221,7 @@ void main() {
       expect(third, contains('Showing: 10000-11999'));
       expect(third, isNot(contains('Next start_index')));
 
-      expect(
-        _window(first) + _window(second) + _window(third),
-        content,
-      );
+      expect(_window(first) + _window(second) + _window(third), content);
     });
 
     test('start_index past the end returns no_more_content', () async {
@@ -303,9 +292,7 @@ void main() {
           }
         }
         collected.write(window);
-        final match = RegExp(
-          r'Next start_index: (\d+)',
-        ).firstMatch(text);
+        final match = RegExp(r'Next start_index: (\d+)').firstMatch(text);
         if (match == null) break;
         start = int.parse(match.group(1)!);
       }
@@ -359,10 +346,7 @@ void main() {
 
     test('POST is never cached', () async {
       expect(
-        await runTwice(<String, dynamic>{
-          'method': 'POST',
-          'body': '{}',
-        }),
+        await runTwice(<String, dynamic>{'method': 'POST', 'body': '{}'}),
         2,
       );
     });
@@ -469,30 +453,33 @@ void main() {
   });
 
   group('bot challenges', () {
-    test('403 Cloudflare challenge becomes bot_challenge without body', () async {
-      final settings = await _loadedSettings();
-      final tool = WebFetchTool(
-        settings: settings,
-        core: _core(
-          MockClient(
-            (request) async => http.Response(
-              '<html><script src="https://challenges.cloudflare.com/turnstile/v0/api.js">'
-              '</script><p>Verify you are human</p></html>',
-              403,
-              headers: {'content-type': 'text/html'},
+    test(
+      '403 Cloudflare challenge becomes bot_challenge without body',
+      () async {
+        final settings = await _loadedSettings();
+        final tool = WebFetchTool(
+          settings: settings,
+          core: _core(
+            MockClient(
+              (request) async => http.Response(
+                '<html><script src="https://challenges.cloudflare.com/turnstile/v0/api.js">'
+                '</script><p>Verify you are human</p></html>',
+                403,
+                headers: {'content-type': 'text/html'},
+              ),
             ),
           ),
-        ),
-        cache: FetchCache(),
-      );
-      final text = await tool.execute({'url': 'https://example.com/cf'});
-      final error = jsonDecode(text) as Map<String, dynamic>;
-      expect(error['error'], 'bot_challenge');
-      expect(error['challenge'], 'Cloudflare');
-      expect(error['status'], 403);
-      expect(error['instruction'], contains('Do not retry this URL'));
-      expect(error.containsKey('body'), isFalse);
-    });
+          cache: FetchCache(),
+        );
+        final text = await tool.execute({'url': 'https://example.com/cf'});
+        final error = jsonDecode(text) as Map<String, dynamic>;
+        expect(error['error'], 'bot_challenge');
+        expect(error['challenge'], 'Cloudflare');
+        expect(error['status'], 403);
+        expect(error['instruction'], contains('Do not retry this URL'));
+        expect(error.containsKey('body'), isFalse);
+      },
+    );
 
     test('raw challenge keeps the body and adds a Challenge header', () async {
       final settings = await _loadedSettings();
@@ -540,26 +527,29 @@ void main() {
       expect((error['body'] as String).length, lessThanOrEqualTo(512));
     });
 
-    test('no_readable_content points at JavaScript or a bot challenge', () async {
-      final settings = await _loadedSettings();
-      final tool = WebFetchTool(
-        settings: settings,
-        core: _core(
-          MockClient(
-            (request) async => http.Response(
-              '<html><body><div> </div></body></html>',
-              200,
-              headers: {'content-type': 'text/html'},
+    test(
+      'no_readable_content points at JavaScript or a bot challenge',
+      () async {
+        final settings = await _loadedSettings();
+        final tool = WebFetchTool(
+          settings: settings,
+          core: _core(
+            MockClient(
+              (request) async => http.Response(
+                '<html><body><div> </div></body></html>',
+                200,
+                headers: {'content-type': 'text/html'},
+              ),
             ),
           ),
-        ),
-        cache: FetchCache(),
-      );
-      final text = await tool.execute({'url': 'https://example.com/empty'});
-      final error = jsonDecode(text) as Map<String, dynamic>;
-      expect(error['error'], 'no_readable_content');
-      expect(error['instruction'], contains('JavaScript'));
-    });
+          cache: FetchCache(),
+        );
+        final text = await tool.execute({'url': 'https://example.com/empty'});
+        final error = jsonDecode(text) as Map<String, dynamic>;
+        expect(error['error'], 'no_readable_content');
+        expect(error['instruction'], contains('JavaScript'));
+      },
+    );
   });
 
   group('aliases and binary', () {
@@ -578,10 +568,9 @@ void main() {
         ),
         cache: FetchCache(),
       );
-      final text = await tool.execute(
-        {'url': 'https://example.com/raw'},
-        invokedName: 'fetch_html',
-      );
+      final text = await tool.execute({
+        'url': 'https://example.com/raw',
+      }, invokedName: 'fetch_html');
       expect(text, contains('<nav>raw nav</nav>'));
     });
 

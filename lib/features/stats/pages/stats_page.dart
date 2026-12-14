@@ -653,9 +653,8 @@ class _CustomRangeSheetState extends State<_CustomRangeSheet> {
               const SizedBox(width: 8),
               FilledButton(
                 onPressed: () {
-                  Navigator.of(
-                    context,
-                  ).pop(DateTimeRange(start: _startDate, end: _endDate));
+                  Navigator.of(context)
+                      .pop(DateTimeRange(start: _startDate, end: _endDate));
                 },
                 child: Text(l10n.statsPageCustomRangeApply),
               ),

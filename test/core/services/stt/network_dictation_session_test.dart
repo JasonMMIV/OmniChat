@@ -104,9 +104,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(session.chunks.single, [1, 2]);
 
-    session.transcriptCtrl.add(
-      const SttTranscriptUpdate(finalText: 'hello'),
-    );
+    session.transcriptCtrl.add(const SttTranscriptUpdate(finalText: 'hello'));
     await Future<void>.delayed(Duration.zero);
     expect(updates.last.finalText, 'hello');
     expect(updates.last.isTranscribing, isTrue);

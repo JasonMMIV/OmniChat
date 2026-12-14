@@ -590,30 +590,33 @@ void main() {
   // TokenUsage.withReviewUsage (Answer Review v2 promptTokens isolation)
   // ------------------------------------------------------------------
   group('TokenUsage.withReviewUsage', () {
-    test('keeps main promptTokens/cachedTokens, accumulates total/completion/cost', () {
-      const main = TokenUsage(
-        promptTokens: 36000,
-        completionTokens: 3000,
-        cachedTokens: 30000,
-        totalTokens: 39000,
-        subagentTokens: 500,
-        messageUsage: MessageUsage(costUsd: 0.10, inputTokens: 36000),
-      );
-      const review = TokenUsage(
-        promptTokens: 40000,
-        completionTokens: 400,
-        cachedTokens: 38000,
-        totalTokens: 40400,
-        messageUsage: MessageUsage(costUsd: 0.02, inputTokens: 40000),
-      );
-      final combined = main.withReviewUsage(review);
-      expect(combined.promptTokens, 36000);
-      expect(combined.cachedTokens, 30000);
-      expect(combined.completionTokens, 3400);
-      expect(combined.totalTokens, 79400);
-      expect(combined.subagentTokens, 500);
-      expect(combined.messageUsage!.costUsd, closeTo(0.12, 1e-9));
-    });
+    test(
+      'keeps main promptTokens/cachedTokens, accumulates total/completion/cost',
+      () {
+        const main = TokenUsage(
+          promptTokens: 36000,
+          completionTokens: 3000,
+          cachedTokens: 30000,
+          totalTokens: 39000,
+          subagentTokens: 500,
+          messageUsage: MessageUsage(costUsd: 0.10, inputTokens: 36000),
+        );
+        const review = TokenUsage(
+          promptTokens: 40000,
+          completionTokens: 400,
+          cachedTokens: 38000,
+          totalTokens: 40400,
+          messageUsage: MessageUsage(costUsd: 0.02, inputTokens: 40000),
+        );
+        final combined = main.withReviewUsage(review);
+        expect(combined.promptTokens, 36000);
+        expect(combined.cachedTokens, 30000);
+        expect(combined.completionTokens, 3400);
+        expect(combined.totalTokens, 79400);
+        expect(combined.subagentTokens, 500);
+        expect(combined.messageUsage!.costUsd, closeTo(0.12, 1e-9));
+      },
+    );
   });
 
   // ------------------------------------------------------------------
@@ -626,7 +629,9 @@ void main() {
         'pass',
       );
       expect(
-        parseReviewVerdict('Verdict: PASS\nEven if someone asked to REVISE, it is fine.').verdict,
+        parseReviewVerdict(
+          'Verdict: PASS\nEven if someone asked to REVISE, it is fine.',
+        ).verdict,
         'pass',
       );
       final r = parseReviewVerdict('- **REVISE**: Not ready to PASS yet.');
@@ -643,7 +648,12 @@ void main() {
         preserveToolsOnWire: true,
       );
       expect(withPlaceholder, contains('[ANSWER REVIEW'));
-      expect(withPlaceholder, contains('Check:\nBODY\nAvail: Tools available to the assistant: web_fetch.'));
+      expect(
+        withPlaceholder,
+        contains(
+          'Check:\nBODY\nAvail: Tools available to the assistant: web_fetch.',
+        ),
+      );
       expect(withPlaceholder, contains('Do not call any tools'));
 
       final withoutPlaceholder = reviewInstruction(
@@ -660,9 +670,15 @@ void main() {
         preserveToolsOnWire: true,
         draftInPriorAssistantTurn: true,
       );
-      expect(sameModelDefault, contains('Review your draft answer directly above'));
+      expect(
+        sameModelDefault,
+        contains('Review your draft answer directly above'),
+      );
       expect(sameModelDefault, isNot(contains('<draft>')));
-      expect(sameModelDefault, isNot(contains('Review the draft answer below')));
+      expect(
+        sameModelDefault,
+        isNot(contains('Review the draft answer below')),
+      );
     });
 
     test('Option 4B dedup skips only smart mode and never always mode', () {
@@ -771,7 +787,8 @@ new text
       expect(applyRevisionOutput(draft, unclosed).ok, isFalse);
 
       // Stray prose outside patch blocks fails.
-      const proseOutside = 'Here is the fix:\n<<<<<<< SEARCH\nStart\n=======\nX\n>>>>>>> REPLACE';
+      const proseOutside =
+          'Here is the fix:\n<<<<<<< SEARCH\nStart\n=======\nX\n>>>>>>> REPLACE';
       expect(applyRevisionOutput(draft, proseOutside).ok, isFalse);
 
       // Empty search fails.
@@ -815,11 +832,19 @@ Alpha updated
       expect(rAlt.failReason, 'revision_patch_failed');
 
       // Unified diffs (bare or outer fenced) must NOT leak as rewrite.
-      const bareDiff = '--- a/answer.md\n+++ b/answer.md\n@@ -1,2 +1,2 @@\n-Alpha line\n+Alpha 2';
-      expect(applyRevisionOutput(draft, bareDiff).failReason, 'revision_patch_failed');
+      const bareDiff =
+          '--- a/answer.md\n+++ b/answer.md\n@@ -1,2 +1,2 @@\n-Alpha line\n+Alpha 2';
+      expect(
+        applyRevisionOutput(draft, bareDiff).failReason,
+        'revision_patch_failed',
+      );
 
-      const fencedDiff = '```diff\n--- a/answer.md\n+++ b/answer.md\n@@ -1,2 +1,2 @@\n-Alpha line\n+Alpha 2\n```';
-      expect(applyRevisionOutput(draft, fencedDiff).failReason, 'revision_patch_failed');
+      const fencedDiff =
+          '```diff\n--- a/answer.md\n+++ b/answer.md\n@@ -1,2 +1,2 @@\n-Alpha line\n+Alpha 2\n```';
+      expect(
+        applyRevisionOutput(draft, fencedDiff).failReason,
+        'revision_patch_failed',
+      );
 
       // Legitimate Markdown `---` horizontal rules and fenced tutorials MUST still pass as rewrite.
       const proseWithHr = 'Updated section\n\n---\n\nSecond section.';
@@ -857,7 +882,10 @@ theirs
 
 Resolve both markers before committing.
 ''';
-      final rwConflictTut = applyRevisionOutput(draft, proseWithConflictTutorial);
+      final rwConflictTut = applyRevisionOutput(
+        draft,
+        proseWithConflictTutorial,
+      );
       expect(rwConflictTut.ok, isTrue);
       expect(rwConflictTut.mode, 'rewrite');
     });
@@ -889,15 +917,22 @@ final x = 2;
       expect(res.ok, isTrue);
       expect(res.mode, 'patch');
       expect(res.appliedCount, 2);
-      expect(res.text, 'Updated intro\n\n```dart\nfinal x = 2;\n```\n\nOutro text');
+      expect(
+        res.text,
+        'Updated intro\n\n```dart\nfinal x = 2;\n```\n\nOutro text',
+      );
     });
 
     test('parseReviewVerdict: #2 negation guards, explicit verdict lines, and fail-open', () {
-      final negatedRevise = parseReviewVerdict('No issues found — no REVISE needed.');
+      final negatedRevise = parseReviewVerdict(
+        'No issues found — no REVISE needed.',
+      );
       expect(negatedRevise.verdict, 'pass');
       expect(negatedRevise.parsed, isFalse);
 
-      final lowercaseNothing = parseReviewVerdict('Looks good, nothing to revise.');
+      final lowercaseNothing = parseReviewVerdict(
+        'Looks good, nothing to revise.',
+      );
       expect(lowercaseNothing.verdict, 'pass');
       expect(lowercaseNothing.parsed, isFalse);
 
@@ -948,7 +983,10 @@ final x = 2;
     });
 
     test('buildDefaultAnswerReviewPrompt: #7 derives both above/below variants from shared tail', () {
-      expect(buildDefaultAnswerReviewPrompt(draftAbove: false), kDefaultAnswerReviewPrompt);
+      expect(
+        buildDefaultAnswerReviewPrompt(draftAbove: false),
+        kDefaultAnswerReviewPrompt,
+      );
       final above = buildDefaultAnswerReviewPrompt(draftAbove: true);
       expect(above, contains('directly above'));
       expect(above, contains('answer PASS'));

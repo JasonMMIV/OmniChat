@@ -213,20 +213,17 @@ void main() {
         isFalse,
       );
       expect(
-        catalog
-            .lookup(modelId: 'claude-sonnet-4-5')!
-            .temperatureSupported,
+        catalog.lookup(modelId: 'claude-sonnet-4-5')!.temperatureSupported,
         isTrue,
       );
     });
 
     test('reasoning_options effort / toggle / budget bounds', () {
-      final luna =
-          catalog.lookup(modelId: 'gpt-5.6-luna', providerId: 'openai')!;
-      expect(
-        luna.efforts,
-        {'none', 'low', 'medium', 'high', 'xhigh', 'max'},
-      );
+      final luna = catalog.lookup(
+        modelId: 'gpt-5.6-luna',
+        providerId: 'openai',
+      )!;
+      expect(luna.efforts, {'none', 'low', 'medium', 'high', 'xhigh', 'max'});
       expect(luna.hasToggle, isFalse);
       expect(luna.budgetMin, 1024);
       expect(luna.budgetMax, 64000);
@@ -260,7 +257,10 @@ void main() {
         catalog.windowTokens('gpt-5.6-luna', providerId: 'openai'),
         272000,
       );
-      expect(catalog.outputTokens('gpt-5.6-luna', providerId: 'openai'), 128000);
+      expect(
+        catalog.outputTokens('gpt-5.6-luna', providerId: 'openai'),
+        128000,
+      );
     });
 
     test('context is used when input is absent', () {
@@ -282,15 +282,15 @@ void main() {
 
   group('provider id resolution', () {
     test('explicit provider id', () {
-      expect(
-        resolveCatalogProviderId(providerId: 'openrouter'),
-        'openrouter',
-      );
+      expect(resolveCatalogProviderId(providerId: 'openrouter'), 'openrouter');
     });
 
     test('display name', () {
       expect(
-        resolveCatalogProviderId(providerId: 'MyKey', providerName: 'Anthropic'),
+        resolveCatalogProviderId(
+          providerId: 'MyKey',
+          providerName: 'Anthropic',
+        ),
         'anthropic',
       );
     });
@@ -308,15 +308,24 @@ void main() {
 
     test('transport defaults', () {
       expect(
-        resolveCatalogProviderId(providerId: 'my-claude', providerType: 'claude'),
+        resolveCatalogProviderId(
+          providerId: 'my-claude',
+          providerType: 'claude',
+        ),
         'anthropic',
       );
       expect(
-        resolveCatalogProviderId(providerId: 'my-openai', providerType: 'openai'),
+        resolveCatalogProviderId(
+          providerId: 'my-openai',
+          providerType: 'openai',
+        ),
         'openai',
       );
       expect(
-        resolveCatalogProviderId(providerId: 'my-google', providerType: 'google'),
+        resolveCatalogProviderId(
+          providerId: 'my-google',
+          providerType: 'google',
+        ),
         'google',
       );
     });
@@ -339,7 +348,8 @@ void main() {
   });
 
   group('pruning', () {
-    test('keeps consumed fields and drops the rest', () {      const raw = '''
+    test('keeps consumed fields and drops the rest', () {
+      const raw = '''
       {
         "openai": {
           "api": "https://api.openai.com/v1",
@@ -584,59 +594,64 @@ void main() {
           );
         }
       }
-      expect(
-        modelCount,
-        greaterThan(1000),
-        reason: 'snapshot looks truncated',
-      );
+      expect(modelCount, greaterThan(1000), reason: 'snapshot looks truncated');
     });
 
-    test('known models expose type/input/output/abilities/token limits', () async {
-      final raw = await rootBundle.loadString(
-        'assets/model_catalog/models_dev.json',
-      );
-      final real = ModelCatalog.fromJsonString(pruneCatalogJson(raw));
-      ModelCatalog.instance = real;
+    test(
+      'known models expose type/input/output/abilities/token limits',
+      () async {
+        final raw = await rootBundle.loadString(
+          'assets/model_catalog/models_dev.json',
+        );
+        final real = ModelCatalog.fromJsonString(pruneCatalogJson(raw));
+        ModelCatalog.instance = real;
 
-      // Provider-scoped lookups: the same id also exists on aggregators, the
-      // ladder only guarantees the official entry for the hinted provider.
-      final claude = real.lookup(providerId: 'anthropic', modelId: 'claude-sonnet-4-5')!;
-      expect(claude.context, 200000);
-      expect(claude.output, 64000);
-      expect(claude.toolCall, isTrue);
-      expect(claude.reasoning, isTrue);
-      expect(claude.inputModalities, containsAll(['text', 'image', 'pdf']));
+        // Provider-scoped lookups: the same id also exists on aggregators, the
+        // ladder only guarantees the official entry for the hinted provider.
+        final claude = real.lookup(
+          providerId: 'anthropic',
+          modelId: 'claude-sonnet-4-5',
+        )!;
+        expect(claude.context, 200000);
+        expect(claude.output, 64000);
+        expect(claude.toolCall, isTrue);
+        expect(claude.reasoning, isTrue);
+        expect(claude.inputModalities, containsAll(['text', 'image', 'pdf']));
 
-      final gemini = real.lookup(providerId: 'google', modelId: 'gemini-2.5-pro')!;
-      expect(gemini.context, 1048576);
-      expect(gemini.output, 65536);
-      expect(
-        gemini.inputModalities,
-        containsAll(['text', 'image', 'audio', 'video', 'pdf']),
-      );
+        final gemini = real.lookup(
+          providerId: 'google',
+          modelId: 'gemini-2.5-pro',
+        )!;
+        expect(gemini.context, 1048576);
+        expect(gemini.output, 65536);
+        expect(
+          gemini.inputModalities,
+          containsAll(['text', 'image', 'audio', 'video', 'pdf']),
+        );
 
-      final gpt5 = real.lookup(providerId: 'openai', modelId: 'gpt-5')!;
-      expect(gpt5.context, 400000);
-      expect(gpt5.input, 272000);
-      expect(gpt5.output, 128000);
-      expect(gpt5.toolCall, isTrue);
+        final gpt5 = real.lookup(providerId: 'openai', modelId: 'gpt-5')!;
+        expect(gpt5.context, 400000);
+        expect(gpt5.input, 272000);
+        expect(gpt5.output, 128000);
+        expect(gpt5.toolCall, isTrue);
 
-      // End-to-end: whatever entry the global ladder resolves, the
-      // projection the UI consumes carries its facts verbatim.
-      final picked = real.lookup(modelId: 'gemini-2.5-pro')!;
-      final info = ModelRegistry.infer(
-        ModelInfo(id: 'gemini-2.5-pro', displayName: 'gemini-2.5-pro'),
-      );
-      expect(info.contextWindow, picked.context);
-      expect(info.maxOutput, picked.output);
-      final pickedMods = picked.inputModalities
-          .map(ModelRegistry.modalityFromCatalogValue)
-          .whereType<Modality>();
-      expect(pickedMods, isNotEmpty);
-      for (final mod in pickedMods) {
-        expect(info.input, contains(mod), reason: 'missing $mod');
-      }
-      expect(info.abilities, containsAll([ModelAbility.tool]));
-    });
+        // End-to-end: whatever entry the global ladder resolves, the
+        // projection the UI consumes carries its facts verbatim.
+        final picked = real.lookup(modelId: 'gemini-2.5-pro')!;
+        final info = ModelRegistry.infer(
+          ModelInfo(id: 'gemini-2.5-pro', displayName: 'gemini-2.5-pro'),
+        );
+        expect(info.contextWindow, picked.context);
+        expect(info.maxOutput, picked.output);
+        final pickedMods = picked.inputModalities
+            .map(ModelRegistry.modalityFromCatalogValue)
+            .whereType<Modality>();
+        expect(pickedMods, isNotEmpty);
+        for (final mod in pickedMods) {
+          expect(info.input, contains(mod), reason: 'missing $mod');
+        }
+        expect(info.abilities, containsAll([ModelAbility.tool]));
+      },
+    );
   });
 }

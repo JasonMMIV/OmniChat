@@ -54,10 +54,7 @@ Future<void> deleteDirectoryWithRetry(
 /// `upload/`, `images/`, `avatars/`) and swaps them into place only after the
 /// archive has been fully extracted and verified.
 class FileRestoreStager {
-  FileRestoreStager({
-    required this.appDataDirectory,
-    required this.restoreId,
-  });
+  FileRestoreStager({required this.appDataDirectory, required this.restoreId});
 
   /// Test seam: fail after the first extracted file.
   static bool debugFailOnFileCopy = false;
@@ -91,7 +88,10 @@ class FileRestoreStager {
         final normalized = entry.name.replaceAll('\\', '/');
         final parts = normalized
             .split('/')
-            .where((segment) => segment.isNotEmpty && segment != '.' && segment != '..')
+            .where(
+              (segment) =>
+                  segment.isNotEmpty && segment != '.' && segment != '..',
+            )
             .toList();
         if (parts.length < 2) continue;
         final top = parts.first;

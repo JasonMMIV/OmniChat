@@ -67,9 +67,7 @@ McpToolCallText extractMcpCallOutput(mcp.CallToolResult res) {
       if (c is mcp.ImageContent) {
         final data = (c.data ?? '').toString();
         if (data.isNotEmpty) {
-          images.add(
-            McpImagePayload(mimeType: c.mimeType, base64: data),
-          );
+          images.add(McpImagePayload(mimeType: c.mimeType, base64: data));
           continue;
         }
         final url = (c.url ?? '').toString();

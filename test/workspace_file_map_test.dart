@@ -157,14 +157,14 @@ void main() {
           await _write(ws, 'f_$i.txt', 'x');
         }
 
-      final map = await WorkspaceFileMap.build(workspacePath: ws.path);
-      expect(map, contains('(250 files'));
-      expect(map, contains('(+50 more files not shown)'));
-      final renderedEntries = map
-          .split('\n')
-          .where((line) => line.startsWith('- '))
-          .length;
-      expect(renderedEntries, WorkspaceFileMap.maxEntries);
+        final map = await WorkspaceFileMap.build(workspacePath: ws.path);
+        expect(map, contains('(250 files'));
+        expect(map, contains('(+50 more files not shown)'));
+        final renderedEntries = map
+            .split('\n')
+            .where((line) => line.startsWith('- '))
+            .length;
+        expect(renderedEntries, WorkspaceFileMap.maxEntries);
       },
     );
 

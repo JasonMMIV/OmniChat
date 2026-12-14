@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/model_provider.dart';
 import '../../../icons/lucide_adapter.dart';
@@ -8,11 +9,7 @@ class ProviderBalanceText extends StatefulWidget {
   final String providerKey;
   final TextStyle? style;
 
-  const ProviderBalanceText({
-    super.key,
-    required this.providerKey,
-    this.style,
-  });
+  const ProviderBalanceText({super.key, required this.providerKey, this.style});
 
   @override
   State<ProviderBalanceText> createState() => _ProviderBalanceTextState();
@@ -21,7 +18,7 @@ class ProviderBalanceText extends StatefulWidget {
 class _ProviderBalanceTextState extends State<ProviderBalanceText> {
   static final Map<String, String> _balanceCache = {};
   static final Map<String, DateTime> _lastFetch = {};
-  
+
   String _balance = '~';
   bool _loading = false;
 
@@ -42,14 +39,16 @@ class _ProviderBalanceTextState extends State<ProviderBalanceText> {
   Future<void> _fetchBalance() async {
     final sp = context.read<SettingsProvider>();
     final cfg = sp.getProviderConfig(widget.providerKey);
-    
-    // We don't check balanceEnabled here anymore because BaseProvider subclasses 
+
+    // We don't check balanceEnabled here anymore because BaseProvider subclasses
     // handle it now, and we want to allow custom overrides to show even if not 'default' enabled.
-    
+
     // Check cache (valid for 5 minutes)
     final cached = _balanceCache[widget.providerKey];
     final last = _lastFetch[widget.providerKey];
-    if (cached != null && last != null && DateTime.now().difference(last).inMinutes < 5) {
+    if (cached != null &&
+        last != null &&
+        DateTime.now().difference(last).inMinutes < 5) {
       if (mounted) setState(() => _balance = cached);
       return;
     }
@@ -86,10 +85,12 @@ class _ProviderBalanceTextState extends State<ProviderBalanceText> {
     final cfg = sp.getProviderConfig(widget.providerKey);
     if (cfg.balanceEnabled != true) return const SizedBox.shrink();
 
-    final style = widget.style ?? TextStyle(
-      fontSize: 12,
-      color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6),
-    );
+    final style =
+        widget.style ??
+        TextStyle(
+          fontSize: 12,
+          color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6),
+        );
 
     String displayBalance = _balance;
     if (_loading && (_balance == '~' || _balance.isEmpty)) {

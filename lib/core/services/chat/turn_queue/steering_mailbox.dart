@@ -21,11 +21,7 @@ library;
 
 /// One pending steering injection.
 class SteeringEntry {
-  SteeringEntry({
-    required this.pushId,
-    required this.text,
-    this.echoMessageId,
-  });
+  SteeringEntry({required this.pushId, required this.text, this.echoMessageId});
 
   /// Stable id of this push (diagnostics/tests only).
   final String pushId;
@@ -64,10 +60,7 @@ class SteeringMailbox {
   /// Re-activating with a different token drops entries left by the previous
   /// run — a stale run must never inject into (or leak into) the new segment.
   void activate(String conversationId, String ownerToken) {
-    final box = _byConversation.putIfAbsent(
-      conversationId,
-      () => _Mailbox(),
-    );
+    final box = _byConversation.putIfAbsent(conversationId, () => _Mailbox());
     if (box.ownerToken != ownerToken) {
       box.entries.clear();
       box.ownerToken = ownerToken;

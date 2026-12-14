@@ -13,9 +13,7 @@ import 'package:OmniChat/core/services/web/ssrf_guard.dart';
 FetchCore _core(http.Client client) => FetchCore(
   client: client,
   guard: SsrfGuard(
-    lookup: (host) async => <InternetAddress>[
-      InternetAddress('93.184.216.34'),
-    ],
+    lookup: (host) async => <InternetAddress>[InternetAddress('93.184.216.34')],
   ),
   sleep: (_) async {},
 );
@@ -37,9 +35,8 @@ void main() {
           headers: {'content-type': 'text/html; charset=utf-8'},
         );
       });
-      final result = await _core(client).fetch(
-        FetchRequest(url: Uri.parse('https://example.com/page')),
-      );
+      final result = await _core(client)
+          .fetch(FetchRequest(url: Uri.parse('https://example.com/page')));
       expect(result.content, contains('Article body'));
       expect(result.content, isNot(contains('menu menu')));
       expect(result.content, isNot(contains('footer footer')));
@@ -56,9 +53,8 @@ void main() {
           headers: {'content-type': 'text/plain; charset=big5'},
         );
       });
-      final result = await _core(client).fetch(
-        FetchRequest(url: Uri.parse('https://example.com/big5')),
-      );
+      final result = await _core(client)
+          .fetch(FetchRequest(url: Uri.parse('https://example.com/big5')));
       expect(result.charset, 'big5');
       expect(result.content, '繁體中文');
     });
@@ -71,9 +67,8 @@ void main() {
           headers: {'content-type': 'application/json'},
         ),
       );
-      final result = await _core(client).fetch(
-        FetchRequest(url: Uri.parse('https://example.com/api')),
-      );
+      final result = await _core(client)
+          .fetch(FetchRequest(url: Uri.parse('https://example.com/api')));
       expect(result.content, contains('\n'));
       expect(result.content, contains('  "a": 1'));
     });
@@ -86,9 +81,8 @@ void main() {
           headers: {'content-type': 'application/rss+xml'},
         ),
       );
-      final result = await _core(client).fetch(
-        FetchRequest(url: Uri.parse('https://example.com/feed.xml')),
-      );
+      final result = await _core(client)
+          .fetch(FetchRequest(url: Uri.parse('https://example.com/feed.xml')));
       expect(result.content, contains('<rss>'));
       expect(result.content, contains('<title>Feed</title>'));
     });
@@ -101,9 +95,8 @@ void main() {
           headers: {'content-type': 'text/markdown'},
         ),
       );
-      final result = await _core(client).fetch(
-        FetchRequest(url: Uri.parse('https://example.com/readme.md')),
-      );
+      final result = await _core(client)
+          .fetch(FetchRequest(url: Uri.parse('https://example.com/readme.md')));
       expect(result.content, '# Body');
     });
 
@@ -116,17 +109,17 @@ void main() {
         ),
       );
       final result = await _core(client).fetch(
-        FetchRequest(
-          url: Uri.parse('https://example.com/raw'),
-          raw: true,
-        ),
+        FetchRequest(url: Uri.parse('https://example.com/raw'), raw: true),
       );
       expect(result.content, contains('<nav>raw nav</nav>'));
     });
 
     test('large HTML is still extracted (background isolate path)', () async {
       final paragraph = '<p>${'Large article paragraph. ' * 3000}</p>';
-      expect(paragraph.length, greaterThan(FetchCore.computeIsolateThresholdChars));
+      expect(
+        paragraph.length,
+        greaterThan(FetchCore.computeIsolateThresholdChars),
+      );
       final client = MockClient(
         (request) async => http.Response(
           '<html><head><title>Big</title></head><body>$paragraph</body></html>',
@@ -134,9 +127,8 @@ void main() {
           headers: {'content-type': 'text/html; charset=utf-8'},
         ),
       );
-      final result = await _core(client).fetch(
-        FetchRequest(url: Uri.parse('https://example.com/big.html')),
-      );
+      final result = await _core(client)
+          .fetch(FetchRequest(url: Uri.parse('https://example.com/big.html')));
       expect(result.content, contains('Large article paragraph.'));
       expect(result.metadata.title, 'Big');
     });
@@ -150,9 +142,8 @@ void main() {
         ),
       );
       await expectLater(
-        _core(client).fetch(
-          FetchRequest(url: Uri.parse('https://example.com/a.png')),
-        ),
+        _core(client)
+            .fetch(FetchRequest(url: Uri.parse('https://example.com/a.png'))),
         throwsA(
           isA<FetchException>().having(
             (e) => e.code,
@@ -174,9 +165,8 @@ void main() {
         ),
       );
       await expectLater(
-        _core(client).fetch(
-          FetchRequest(url: Uri.parse('https://example.com/waf')),
-        ),
+        _core(client)
+            .fetch(FetchRequest(url: Uri.parse('https://example.com/waf'))),
         throwsA(
           isA<FetchException>()
               .having((e) => e.code, 'code', 'bot_challenge')
@@ -196,9 +186,8 @@ void main() {
         ),
       );
       await expectLater(
-        _core(client).fetch(
-          FetchRequest(url: Uri.parse('https://example.com/reddit')),
-        ),
+        _core(client)
+            .fetch(FetchRequest(url: Uri.parse('https://example.com/reddit'))),
         throwsA(
           isA<FetchException>()
               .having((e) => e.code, 'code', 'bot_challenge')
@@ -217,9 +206,8 @@ void main() {
         ),
       );
       await expectLater(
-        _core(client).fetch(
-          FetchRequest(url: Uri.parse('https://example.com/cf')),
-        ),
+        _core(client)
+            .fetch(FetchRequest(url: Uri.parse('https://example.com/cf'))),
         throwsA(
           isA<FetchException>()
               .having((e) => e.code, 'code', 'bot_challenge')
@@ -238,9 +226,9 @@ void main() {
         ),
       );
       await expectLater(
-        _core(client).fetch(
-          FetchRequest(url: Uri.parse('https://example.com/hashcash')),
-        ),
+        _core(
+          client,
+        ).fetch(FetchRequest(url: Uri.parse('https://example.com/hashcash'))),
         throwsA(
           isA<FetchException>()
               .having((e) => e.code, 'code', 'bot_challenge')
@@ -259,9 +247,9 @@ void main() {
         ),
       );
       await expectLater(
-        _core(client).fetch(
-          FetchRequest(url: Uri.parse('https://example.com/reddit-403')),
-        ),
+        _core(
+          client,
+        ).fetch(FetchRequest(url: Uri.parse('https://example.com/reddit-403'))),
         throwsA(
           isA<FetchException>()
               .having((e) => e.code, 'code', 'bot_challenge')
@@ -279,9 +267,9 @@ void main() {
         ),
       );
       await expectLater(
-        _core(client).fetch(
-          FetchRequest(url: Uri.parse('https://example.com/forbidden')),
-        ),
+        _core(
+          client,
+        ).fetch(FetchRequest(url: Uri.parse('https://example.com/forbidden'))),
         throwsA(
           isA<FetchException>()
               .having((e) => e.code, 'code', 'http_error')
@@ -304,9 +292,8 @@ void main() {
           headers: {'content-type': 'text/html; charset=utf-8'},
         ),
       );
-      final result = await _core(client).fetch(
-        FetchRequest(url: Uri.parse('https://example.com/article')),
-      );
+      final result = await _core(client)
+          .fetch(FetchRequest(url: Uri.parse('https://example.com/article')));
       expect(result.content, contains('Cloudflare Turnstile'));
     });
 
@@ -319,10 +306,7 @@ void main() {
         ),
       );
       final result = await _core(client).fetch(
-        FetchRequest(
-          url: Uri.parse('https://example.com/reddit'),
-          raw: true,
-        ),
+        FetchRequest(url: Uri.parse('https://example.com/reddit'), raw: true),
       );
       expect(result.challenge, 'Reddit');
       expect(result.content, contains('raw body'));
@@ -387,11 +371,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request);
         if (requests.length == 1) {
-          return http.Response(
-            '',
-            303,
-            headers: {'location': '/next'},
-          );
+          return http.Response('', 303, headers: {'location': '/next'});
         }
         return http.Response(
           'done',
@@ -451,9 +431,8 @@ void main() {
         );
       });
       await expectLater(
-        _core(client).fetch(
-          FetchRequest(url: Uri.parse('https://example.com/go')),
-        ),
+        _core(client)
+            .fetch(FetchRequest(url: Uri.parse('https://example.com/go'))),
         throwsA(
           isA<FetchException>().having(
             (e) => e.code,
@@ -469,16 +448,11 @@ void main() {
       var count = 0;
       final client = MockClient((request) async {
         count++;
-        return http.Response(
-          '',
-          302,
-          headers: {'location': '/loop'},
-        );
+        return http.Response('', 302, headers: {'location': '/loop'});
       });
       await expectLater(
-        _core(client).fetch(
-          FetchRequest(url: Uri.parse('https://example.com/loop')),
-        ),
+        _core(client)
+            .fetch(FetchRequest(url: Uri.parse('https://example.com/loop'))),
         throwsA(
           isA<FetchException>().having(
             (e) => e.code,
@@ -532,9 +506,8 @@ void main() {
         ),
       );
       await expectLater(
-        _core(client).fetch(
-          FetchRequest(url: Uri.parse('https://example.com/big')),
-        ),
+        _core(client)
+            .fetch(FetchRequest(url: Uri.parse('https://example.com/big'))),
         throwsA(
           isA<FetchException>().having(
             (e) => e.code,
@@ -556,9 +529,8 @@ void main() {
           headers: {'content-type': 'text/plain'},
         );
       });
-      final result = await _core(client).fetch(
-        FetchRequest(url: Uri.parse('https://example.com/retry')),
-      );
+      final result = await _core(client)
+          .fetch(FetchRequest(url: Uri.parse('https://example.com/retry')));
       expect(attempts, 2);
       expect(result.content, 'ok');
     });
@@ -572,9 +544,8 @@ void main() {
         ),
       );
       await expectLater(
-        _core(client).fetch(
-          FetchRequest(url: Uri.parse('https://example.com/missing')),
-        ),
+        _core(client)
+            .fetch(FetchRequest(url: Uri.parse('https://example.com/missing'))),
         throwsA(
           isA<FetchException>()
               .having((e) => e.code, 'code', 'http_error')
@@ -599,9 +570,8 @@ void main() {
           headers: {'content-type': 'application/pdf'},
         ),
       );
-      final result = await _core(client).fetch(
-        FetchRequest(url: Uri.parse('https://example.com/doc.pdf')),
-      );
+      final result = await _core(client)
+          .fetch(FetchRequest(url: Uri.parse('https://example.com/doc.pdf')));
       expect(result.content, contains('--- Page 1 ---'));
       expect(result.content, contains('Hello PDF'));
     });
@@ -614,9 +584,8 @@ void main() {
           headers: {'content-type': 'application/pdf'},
         ),
       );
-      final result = await _core(client).fetch(
-        FetchRequest(url: Uri.parse('https://example.com/scan.pdf')),
-      );
+      final result = await _core(client)
+          .fetch(FetchRequest(url: Uri.parse('https://example.com/scan.pdf')));
       expect(result.content, contains('no extractable text'));
       expect(result.content, contains('scanned images'));
     });

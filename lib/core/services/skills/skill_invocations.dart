@@ -92,8 +92,8 @@ class SkillInvocations {
       // separator — `[ \t]+` may span several (e.g. `/skill  name`).
       final keywordStart =
           match.start < text.length && RegExp(r'\s').hasMatch(text[match.start])
-              ? match.start + 1
-              : match.start;
+          ? match.start + 1
+          : match.start;
       if (!SkillParser.isValidSkillName(rawName)) continue;
       out.add(
         SkillInvocation(

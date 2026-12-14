@@ -1,13 +1,19 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 
 class MarkdownPreviewHtmlBuilder {
   static String? _templateCache;
 
-  static Future<String> buildFromMarkdown(BuildContext context, String markdown) async {
+  static Future<String> buildFromMarkdown(
+    BuildContext context,
+    String markdown,
+  ) async {
     final cs = Theme.of(context).colorScheme;
-    final template = _templateCache ??= await rootBundle.loadString('assets/html/mark.html');
+    final template = _templateCache ??= await rootBundle.loadString(
+      'assets/html/mark.html',
+    );
     return template
         .replaceAll('{{BASE_HREF}}', '../')
         .replaceAll('{{MARKDOWN_BASE64}}', base64Encode(utf8.encode(markdown)))
@@ -16,7 +22,10 @@ class MarkdownPreviewHtmlBuilder {
         .replaceAll('{{SURFACE_COLOR}}', _toCssHex(cs.surface))
         .replaceAll('{{ON_SURFACE_COLOR}}', _toCssHex(cs.onSurface))
         .replaceAll('{{SURFACE_VARIANT_COLOR}}', _toCssHex(cs.surfaceVariant))
-        .replaceAll('{{ON_SURFACE_VARIANT_COLOR}}', _toCssHex(cs.onSurfaceVariant))
+        .replaceAll(
+          '{{ON_SURFACE_VARIANT_COLOR}}',
+          _toCssHex(cs.onSurfaceVariant),
+        )
         .replaceAll('{{PRIMARY_COLOR}}', _toCssHex(cs.primary))
         .replaceAll('{{OUTLINE_COLOR}}', _toCssHex(cs.outline))
         .replaceAll('{{OUTLINE_VARIANT_COLOR}}', _toCssHex(cs.outlineVariant));

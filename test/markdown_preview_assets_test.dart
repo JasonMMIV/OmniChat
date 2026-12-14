@@ -33,15 +33,22 @@ void main() {
     expect(pluginIndex, greaterThan(katexIndex));
 
     // A renamed/missing vendor file must fail here, not at runtime in WebView.
-    final refs = RegExp(r'(?:src|href)="(vendor/[^"]+)"').allMatches(html).map((m) => m.group(1)!).toSet();
+    final refs = RegExp(r'(?:src|href)="(vendor/[^"]+)"')
+        .allMatches(html)
+        .map((m) => m.group(1)!)
+        .toSet();
     expect(refs, isNotEmpty);
     for (final ref in refs) {
-      final file = ref == 'vendor/mermaid.min.js' ? File('assets/mermaid.min.js') : File('assets/html/$ref');
+      final file = ref == 'vendor/mermaid.min.js'
+          ? File('assets/mermaid.min.js')
+          : File('assets/html/$ref');
       expect(file.existsSync(), isTrue, reason: ref);
     }
   });
 
-  testWidgets('builder substitutes the base href and leaves no placeholders', (tester) async {
+  testWidgets('builder substitutes the base href and leaves no placeholders', (
+    tester,
+  ) async {
     final key = GlobalKey();
     await tester.pumpWidget(
       MaterialApp(
@@ -59,97 +66,118 @@ void main() {
     expect(html, isNot(contains(RegExp(r'\{\{[A-Z_]+\}\}'))));
   });
 
-  test('concurrent extraction is deduplicated and the marker is reused', () async {
-    final dir = await Directory.systemTemp.createTemp('omnichat_preview_assets_concurrent_');
-    addTearDown(() async {
-      try {
-        await dir.delete(recursive: true);
-      } catch (_) {}
-    });
+  test(
+    'concurrent extraction is deduplicated and the marker is reused',
+    () async {
+      final dir = await Directory.systemTemp.createTemp(
+        'omnichat_preview_assets_concurrent_',
+      );
+      addTearDown(() async {
+        try {
+          await dir.delete(recursive: true);
+        } catch (_) {}
+      });
 
-    final assets = MarkdownPreviewAssets.instance;
-    final results = await Future.wait(<Future<Directory>>[
-      assets.ensureExtracted(cacheDirectory: dir),
-      assets.ensureExtracted(cacheDirectory: dir),
-    ]);
-    expect(results.every((d) => d.path == dir.path), isTrue);
+      final assets = MarkdownPreviewAssets.instance;
+      final results = await Future.wait(<Future<Directory>>[
+        assets.ensureExtracted(cacheDirectory: dir),
+        assets.ensureExtracted(cacheDirectory: dir),
+      ]);
+      expect(results.every((d) => d.path == dir.path), isTrue);
 
-    final marker = File('${dir.path}/.ready');
-    expect(await marker.exists(), isTrue);
+      final marker = File('${dir.path}/.ready');
+      expect(await marker.exists(), isTrue);
 
-    // A sentinel survives only if the marker short-circuit really avoided a
-    // second extraction (timestamp equality is unreliable on FAT/Android).
-    final sentinel = File('${dir.path}/sentinel.txt');
-    await sentinel.writeAsString('keep');
-    await assets.ensureExtracted(cacheDirectory: dir);
-    expect(await sentinel.exists(), isTrue);
-  });
+      // A sentinel survives only if the marker short-circuit really avoided a
+      // second extraction (timestamp equality is unreliable on FAT/Android).
+      final sentinel = File('${dir.path}/sentinel.txt');
+      await sentinel.writeAsString('keep');
+      await assets.ensureExtracted(cacheDirectory: dir);
+      expect(await sentinel.exists(), isTrue);
+    },
+  );
 
-  test('vendor bundle extracts once and hosts previews in isolated dirs', () async {
-    final dir = await Directory.systemTemp.createTemp('omnichat_preview_assets_');
-    addTearDown(() async {
-      try {
-        await dir.delete(recursive: true);
-      } catch (_) {}
-    });
+  test(
+    'vendor bundle extracts once and hosts previews in isolated dirs',
+    () async {
+      final dir = await Directory.systemTemp.createTemp(
+        'omnichat_preview_assets_',
+      );
+      addTearDown(() async {
+        try {
+          await dir.delete(recursive: true);
+        } catch (_) {}
+      });
 
-    final assets = MarkdownPreviewAssets.instance;
-    final extracted = await assets.ensureExtracted(cacheDirectory: dir);
-    expect(extracted.path, dir.path);
+      final assets = MarkdownPreviewAssets.instance;
+      final extracted = await assets.ensureExtracted(cacheDirectory: dir);
+      expect(extracted.path, dir.path);
 
-    for (final name in <String>[
-      'vendor/markdown-it.min.js',
-      'vendor/markdown-it-task-lists.min.js',
-      'vendor/markdown-it-katex.min.js',
-      'vendor/katex.min.js',
-      'vendor/katex.min.css',
-      'vendor/highlight.min.js',
-      'vendor/mermaid.min.js',
-      'vendor/purify.min.js',
-      'vendor/base64.min.js',
-      'vendor/atom-one-dark.min.css',
-      'vendor/fonts/KaTeX_Main-Regular.woff2',
-    ]) {
-      final file = File('${dir.path}/$name');
-      expect(await file.exists(), isTrue, reason: name);
-      expect(await file.length(), greaterThan(0), reason: name);
-    }
+      for (final name in <String>[
+        'vendor/markdown-it.min.js',
+        'vendor/markdown-it-task-lists.min.js',
+        'vendor/markdown-it-katex.min.js',
+        'vendor/katex.min.js',
+        'vendor/katex.min.css',
+        'vendor/highlight.min.js',
+        'vendor/mermaid.min.js',
+        'vendor/purify.min.js',
+        'vendor/base64.min.js',
+        'vendor/atom-one-dark.min.css',
+        'vendor/fonts/KaTeX_Main-Regular.woff2',
+      ]) {
+        final file = File('${dir.path}/$name');
+        expect(await file.exists(), isTrue, reason: name);
+        expect(await file.length(), greaterThan(0), reason: name);
+      }
 
-    final html = await assets.writeHtml('<html>probe</html>', cacheDirectory: dir);
-    expect(await html.exists(), isTrue);
-    expect(html.parent.path, isNot(dir.path));
-    expect(p.basename(html.parent.path), startsWith('preview_'));
-    expect(html.uri.pathSegments.last, 'index.html');
-    expect(await html.readAsString(), '<html>probe</html>');
+      final html = await assets.writeHtml(
+        '<html>probe</html>',
+        cacheDirectory: dir,
+      );
+      expect(await html.exists(), isTrue);
+      expect(html.parent.path, isNot(dir.path));
+      expect(p.basename(html.parent.path), startsWith('preview_'));
+      expect(html.uri.pathSegments.last, 'index.html');
+      expect(await html.readAsString(), '<html>probe</html>');
 
-    await assets.deleteHtml(html);
-    expect(await html.exists(), isFalse);
-    expect(await html.parent.exists(), isFalse);
+      await assets.deleteHtml(html);
+      expect(await html.exists(), isFalse);
+      expect(await html.parent.exists(), isFalse);
 
-    final standaloneDir = await Directory.systemTemp.createTemp('omnichat_preview_standalone_');
-    addTearDown(() async {
-      try {
-        await standaloneDir.delete(recursive: true);
-      } catch (_) {}
-    });
-    final standalone = await assets.writeStandaloneHtml('<html>raw</html>', cacheDirectory: standaloneDir);
-    expect(standalone.parent.path, isNot(dir.path));
-    expect(await standalone.readAsString(), '<html>raw</html>');
-    await assets.deleteHtml(standalone);
-    expect(await standalone.exists(), isFalse);
+      final standaloneDir = await Directory.systemTemp.createTemp(
+        'omnichat_preview_standalone_',
+      );
+      addTearDown(() async {
+        try {
+          await standaloneDir.delete(recursive: true);
+        } catch (_) {}
+      });
+      final standalone = await assets.writeStandaloneHtml(
+        '<html>raw</html>',
+        cacheDirectory: standaloneDir,
+      );
+      expect(standalone.parent.path, isNot(dir.path));
+      expect(await standalone.readAsString(), '<html>raw</html>');
+      await assets.deleteHtml(standalone);
+      expect(await standalone.exists(), isFalse);
 
-    final firstExternal = await assets.writeExternalHtml('<html>one</html>', cacheDirectory: dir);
-    await assets.writeExternalHtml('<html>two</html>', cacheDirectory: dir);
-    final openDirs = dir
-        .listSync()
-        .whereType<Directory>()
-        .where((d) => p.basename(d.path).startsWith('open_'))
-        .toList();
-    expect(openDirs, hasLength(1));
-    final openFile = File('${openDirs.single.path}/index.html');
-    expect(await openFile.readAsString(), '<html>two</html>');
-    expect(await firstExternal.exists(), isFalse);
-    await assets.deleteHtml(openFile);
-    expect(await openFile.exists(), isFalse);
-  });
+      final firstExternal = await assets.writeExternalHtml(
+        '<html>one</html>',
+        cacheDirectory: dir,
+      );
+      await assets.writeExternalHtml('<html>two</html>', cacheDirectory: dir);
+      final openDirs = dir
+          .listSync()
+          .whereType<Directory>()
+          .where((d) => p.basename(d.path).startsWith('open_'))
+          .toList();
+      expect(openDirs, hasLength(1));
+      final openFile = File('${openDirs.single.path}/index.html');
+      expect(await openFile.readAsString(), '<html>two</html>');
+      expect(await firstExternal.exists(), isFalse);
+      await assets.deleteHtml(openFile);
+      expect(await openFile.exists(), isFalse);
+    },
+  );
 }

@@ -132,8 +132,9 @@ NativeInputPolicy resolveNativeInputPolicyForConfig(
   final override = rawOverride is Map ? rawOverride : null;
 
   var upstream = modelId;
-  final mapped =
-      (override?['apiModelId'] ?? override?['api_model_id'])?.toString().trim();
+  final mapped = (override?['apiModelId'] ?? override?['api_model_id'])
+      ?.toString()
+      .trim();
   if (mapped != null && mapped.isNotEmpty) upstream = mapped;
 
   final info = ModelRegistry.applyOverride(

@@ -17,9 +17,23 @@ class VoiceChatScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer5<ChatService, SettingsProvider, AssistantProvider, TtsProvider, UserProvider>(
+    return Consumer5<
+      ChatService,
+      SettingsProvider,
+      AssistantProvider,
+      TtsProvider,
+      UserProvider
+    >(
       builder:
-          (context, chatService, settings, assistantProvider, ttsProvider, userProvider, child) {
+          (
+            context,
+            chatService,
+            settings,
+            assistantProvider,
+            ttsProvider,
+            userProvider,
+            child,
+          ) {
             return VoiceChatScreenView(
               chatService: chatService,
               settings: settings,
@@ -119,7 +133,9 @@ class _VoiceChatScreenViewState extends State<VoiceChatScreenView> {
                 end: Alignment.bottomCenter,
                 colors: [
                   const Color(0xFF2C2C2C), // Gray-black at top
-                  const Color(0xFF1E1E1E), // Slightly lighter gray-black at bottom
+                  const Color(
+                    0xFF1E1E1E,
+                  ), // Slightly lighter gray-black at bottom
                 ],
               ),
             ),
@@ -133,7 +149,8 @@ class _VoiceChatScreenViewState extends State<VoiceChatScreenView> {
                 child: Row(
                   children: [
                     IconButton(
-                      onPressed: _endVoiceChat, // Task 2.7: 與中央停止鍵一致，走完整 cleanup
+                      onPressed:
+                          _endVoiceChat, // Task 2.7: 與中央停止鍵一致，走完整 cleanup
                       icon: Icon(Lucide.X, color: Colors.white),
                     ),
                     const Spacer(),
@@ -180,7 +197,8 @@ class _VoiceChatScreenViewState extends State<VoiceChatScreenView> {
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                  child: Center( // Use Center to keep subtitle centered
+                  child: Center(
+                    // Use Center to keep subtitle centered
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(
                         maxWidth: 600, // Limit max width for better readability on wide screens
@@ -232,7 +250,8 @@ class _VoiceChatScreenViewState extends State<VoiceChatScreenView> {
 
                     // Center: End voice chat button - no background, larger and bolder (calls full cleanup with navigation)
                     GestureDetector(
-                      onTap: _endVoiceChat, // Perform all cleanup and navigation
+                      onTap:
+                          _endVoiceChat, // Perform all cleanup and navigation
                       child: Container(
                         width: 80,
                         height: 80,

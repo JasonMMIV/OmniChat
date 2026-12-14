@@ -60,11 +60,7 @@ class MarkdownSurface {
   /// busy wallpapers without changing the ink color itself.
   List<Shadow> get bodyTextShadows => wantsBodyTextShadow
       ? const <Shadow>[
-          Shadow(
-            color: Color(0x33000000),
-            blurRadius: 3,
-            offset: Offset(0, 1),
-          ),
+          Shadow(color: Color(0x33000000), blurRadius: 3, offset: Offset(0, 1)),
         ]
       : const <Shadow>[];
 
@@ -97,12 +93,12 @@ class MarkdownSurface {
 
   @override
   int get hashCode => Object.hash(
-        surface,
-        onSurface,
-        onSurfaceVariant,
-        isTranslucent,
-        hasWallpaper,
-      );
+    surface,
+    onSurface,
+    onSurfaceVariant,
+    isTranslucent,
+    hasWallpaper,
+  );
 }
 
 /// Provides a [MarkdownSurface] to descendant Markdown renderers.

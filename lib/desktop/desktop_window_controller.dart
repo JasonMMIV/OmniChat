@@ -1,8 +1,10 @@
-import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/foundation.dart'
+    show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'window_size_manager.dart';
+
 import 'dart:async';
 
 /// Handles desktop window initialization and persistence (size/position/maximized).
@@ -55,7 +57,11 @@ class DesktopWindowController with WindowListener {
       // One IPC call for size + position (separate setSize/setPosition calls
       // used two and could jump twice on multi-DPI setups). The previous
       // `maximumSize` cap and window title are defaults and are not re-applied.
-      await windowManager.setBounds(null, position: savedPos, size: initialSize);
+      await windowManager.setBounds(
+        null,
+        position: savedPos,
+        size: initialSize,
+      );
     }
 
     if (isWindows) {

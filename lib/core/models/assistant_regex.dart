@@ -38,14 +38,14 @@ class AssistantRegex {
   }
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'pattern': pattern,
-        'replacement': replacement,
-        'scopes': scopes.map((e) => e.name).toList(),
-        'visualOnly': visualOnly,
-        'enabled': enabled,
-      };
+    'id': id,
+    'name': name,
+    'pattern': pattern,
+    'replacement': replacement,
+    'scopes': scopes.map((e) => e.name).toList(),
+    'visualOnly': visualOnly,
+    'enabled': enabled,
+  };
 
   static AssistantRegex fromJson(Map<String, dynamic> json) {
     final rawScopes = json['scopes'];
@@ -56,7 +56,9 @@ class AssistantRegex {
           .whereType<AssistantRegexScope>()
           .toList();
     } else if (rawScopes is String && rawScopes.isNotEmpty) {
-      scopes = <AssistantRegexScope>[AssistantRegexScopeX.fromName(rawScopes) ?? AssistantRegexScope.user];
+      scopes = <AssistantRegexScope>[
+        AssistantRegexScopeX.fromName(rawScopes) ?? AssistantRegexScope.user,
+      ];
     }
 
     return AssistantRegex(
@@ -77,7 +79,11 @@ class AssistantRegex {
     if (raw is List) {
       return raw
           .whereType<Map>()
-          .map((e) => AssistantRegex.fromJson(e.map((k, v) => MapEntry(k.toString(), v))))
+          .map(
+            (e) => AssistantRegex.fromJson(
+              e.map((k, v) => MapEntry(k.toString(), v)),
+            ),
+          )
           .toList();
     }
     return const <AssistantRegex>[];

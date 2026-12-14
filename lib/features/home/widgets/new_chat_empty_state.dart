@@ -1,6 +1,8 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/models/conversation.dart';
 import '../../../core/providers/assistant_provider.dart';
 import '../../../core/providers/settings_provider.dart';
@@ -13,10 +15,7 @@ import 'model_icon.dart';
 /// Renders customized Logo (Omnichat, Model, Custom image, or None)
 /// and Text (Preset Greetings, AI Greetings, Model Name, Custom, or None).
 class NewChatEmptyState extends StatefulWidget {
-  const NewChatEmptyState({
-    super.key,
-    this.currentConversation,
-  });
+  const NewChatEmptyState({super.key, this.currentConversation});
 
   final Conversation? currentConversation;
 
@@ -106,11 +105,19 @@ class _NewChatEmptyStateState extends State<NewChatEmptyState> {
               width: logoSize,
               height: logoSize,
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Image.asset('assets/app_icon.png', width: logoSize, height: logoSize),
+              errorBuilder: (_, __, ___) => Image.asset(
+                'assets/app_icon.png',
+                width: logoSize,
+                height: logoSize,
+              ),
             ),
           );
         } else {
-          logoWidget = Image.asset('assets/app_icon.png', width: logoSize, height: logoSize);
+          logoWidget = Image.asset(
+            'assets/app_icon.png',
+            width: logoSize,
+            height: logoSize,
+          );
         }
         break;
       case 'none':
@@ -127,7 +134,9 @@ class _NewChatEmptyStateState extends State<NewChatEmptyState> {
         textContent = GreetingService.getPresetGreeting(locale: locale);
         break;
       case 'aiGreeting':
-        textContent = (settings.newChatCachedAiGreeting != null && settings.newChatCachedAiGreeting!.isNotEmpty)
+        textContent =
+            (settings.newChatCachedAiGreeting != null &&
+                settings.newChatCachedAiGreeting!.isNotEmpty)
             ? settings.newChatCachedAiGreeting
             : GreetingService.getPresetGreeting(locale: locale);
         break;
@@ -143,7 +152,8 @@ class _NewChatEmptyStateState extends State<NewChatEmptyState> {
         break;
     }
 
-    if (logoWidget == null && (textContent == null || textContent.trim().isEmpty)) {
+    if (logoWidget == null &&
+        (textContent == null || textContent.trim().isEmpty)) {
       return const SizedBox.shrink();
     }
 
@@ -156,7 +166,8 @@ class _NewChatEmptyStateState extends State<NewChatEmptyState> {
           children: [
             if (logoWidget != null) ...[
               logoWidget,
-              if (textContent != null && textContent.trim().isNotEmpty) const SizedBox(height: 22),
+              if (textContent != null && textContent.trim().isNotEmpty)
+                const SizedBox(height: 22),
             ],
             if (textContent != null && textContent.trim().isNotEmpty)
               Text(

@@ -273,7 +273,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.textContaining('general · All tools'), findsOneWidget);
-      expect(find.textContaining('explore · Read-only · 7 tools'), findsOneWidget);
+      expect(
+        find.textContaining('explore · Read-only · 7 tools'),
+        findsOneWidget,
+      );
       expect(
         find.textContaining('no_tools_helper · Read-only · No tools'),
         findsOneWidget,

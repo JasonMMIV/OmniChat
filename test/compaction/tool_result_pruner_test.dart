@@ -10,10 +10,7 @@ void main() {
   group('pruneToolResultText', () {
     test('below threshold → unchanged (null)', () {
       expect(pruneToolResultText('short'), isNull);
-      expect(
-        pruneToolResultText('a' * toolResultPruneThresholdChars),
-        isNull,
-      );
+      expect(pruneToolResultText('a' * toolResultPruneThresholdChars), isNull);
     });
 
     test('above threshold → head + marker + tail', () {
@@ -43,16 +40,12 @@ void main() {
 
     test('surrogate-safe: does not split an emoji pair at the cut', () {
       // 4095 ascii chars then an emoji (surrogate pair) then padding.
-      final content =
-          '${'a' * (toolResultPruneHeadChars - 1)}😀${'b' * 5000}';
+      final content = '${'a' * (toolResultPruneHeadChars - 1)}😀${'b' * 5000}';
       final pruned = pruneToolResultText(content)!;
       final head = pruned.split(toolResultPruneMarker).first;
       // The cut backed off one code unit: the head ends before the emoji and
       // contains no lone surrogate.
-      expect(
-        head.codeUnits.any((c) => c >= 0xD800 && c <= 0xDFFF),
-        isFalse,
-      );
+      expect(head.codeUnits.any((c) => c >= 0xD800 && c <= 0xDFFF), isFalse);
     });
   });
 
@@ -66,8 +59,7 @@ void main() {
       ];
       applyToolResultMiddlePrune(messages);
       expect(messages[0]['content'], 'u' * 20_000); // untouched
-      expect((messages[1]['content'] as String).length,
-          lessThan(20_000));
+      expect((messages[1]['content'] as String).length, lessThan(20_000));
       expect(messages[1]['content'], contains(toolResultPruneMarker.trim()));
       expect(messages[2]['content'], 'a' * 20_000); // untouched
       expect(messages[3]['content'], 'small'); // untouched
@@ -81,7 +73,10 @@ void main() {
         'status': 'finished',
         'summary': '<subagent_summary>\n${'a' * 2000}\n</subagent_summary>',
       });
-      expect(shortJson.length, lessThanOrEqualTo(toolResultPruneThresholdChars));
+      expect(
+        shortJson.length,
+        lessThanOrEqualTo(toolResultPruneThresholdChars),
+      );
       expect(pruneToolResultText(shortJson), isNull);
     });
 
@@ -129,39 +124,42 @@ void main() {
       expect(pruneToolResultText(pruned), isNull);
     });
 
-    test('handles heavy JSON escaping within threshold and remains idempotent', () {
-      final raw = jsonEncode({
-        'type': 'subagent_result',
-        'status': 'finished',
-        'summary': '<subagent_summary>\n${'"' * 20000}\n</subagent_summary>',
-        'session_id': 'sess_esc',
-        'untrusted': true,
-      });
-      final pruned = pruneToolResultText(raw)!;
-      expect(pruned.length, lessThanOrEqualTo(toolResultPruneThresholdChars));
-      final decoded = jsonDecode(pruned) as Map<String, dynamic>;
-      expect(decoded['session_id'], 'sess_esc');
-      expect(decoded['summary'], startsWith('<subagent_summary>'));
-      expect(decoded['summary'], endsWith('</subagent_summary>'));
-      expect(pruneToolResultText(pruned), isNull);
-    });
+    test(
+      'handles heavy JSON escaping within threshold and remains idempotent',
+      () {
+        final raw = jsonEncode({
+          'type': 'subagent_result',
+          'status': 'finished',
+          'summary': '<subagent_summary>\n${'"' * 20000}\n</subagent_summary>',
+          'session_id': 'sess_esc',
+          'untrusted': true,
+        });
+        final pruned = pruneToolResultText(raw)!;
+        expect(pruned.length, lessThanOrEqualTo(toolResultPruneThresholdChars));
+        final decoded = jsonDecode(pruned) as Map<String, dynamic>;
+        expect(decoded['session_id'], 'sess_esc');
+        expect(decoded['summary'], startsWith('<subagent_summary>'));
+        expect(decoded['summary'], endsWith('</subagent_summary>'));
+        expect(pruneToolResultText(pruned), isNull);
+      },
+    );
 
-    test('surrogate-safe cut inside subagent summary avoids lone surrogates', () {
-      final inner = '${'a' * (toolResultPruneHeadChars - 1)}😀${'b' * 10000}';
-      final raw = jsonEncode({
-        'type': 'subagent_result',
-        'status': 'finished',
-        'summary': '<subagent_summary>\n$inner\n</subagent_summary>',
-      });
-      final pruned = pruneToolResultText(raw)!;
-      final decoded = jsonDecode(pruned) as Map<String, dynamic>;
-      final summary = decoded['summary'] as String;
-      final head = summary.split(toolResultPruneMarker).first;
-      expect(
-        head.codeUnits.any((c) => c >= 0xD800 && c <= 0xDFFF),
-        isFalse,
-      );
-    });
+    test(
+      'surrogate-safe cut inside subagent summary avoids lone surrogates',
+      () {
+        final inner = '${'a' * (toolResultPruneHeadChars - 1)}😀${'b' * 10000}';
+        final raw = jsonEncode({
+          'type': 'subagent_result',
+          'status': 'finished',
+          'summary': '<subagent_summary>\n$inner\n</subagent_summary>',
+        });
+        final pruned = pruneToolResultText(raw)!;
+        final decoded = jsonDecode(pruned) as Map<String, dynamic>;
+        final summary = decoded['summary'] as String;
+        final head = summary.split(toolResultPruneMarker).first;
+        expect(head.codeUnits.any((c) => c >= 0xD800 && c <= 0xDFFF), isFalse);
+      },
+    );
 
     test('caps oversized error while preserving short summary', () {
       final raw = jsonEncode({
@@ -180,10 +178,7 @@ void main() {
     });
 
     test('non-subagent_result JSON falls back to standard raw pruning', () {
-      final raw = jsonEncode({
-        'type': 'other_tool',
-        'data': 'x' * 12000,
-      });
+      final raw = jsonEncode({'type': 'other_tool', 'data': 'x' * 12000});
       final pruned = pruneToolResultText(raw)!;
       expect(pruned.length, lessThanOrEqualTo(toolResultPruneThresholdChars));
       expect(pruned, contains(toolResultPruneMarker.trim()));

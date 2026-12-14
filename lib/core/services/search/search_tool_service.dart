@@ -1,5 +1,7 @@
 import 'dart:convert';
+
 import 'package:uuid/uuid.dart';
+
 import 'search_service.dart';
 import 'search_dispatch.dart';
 import '../../providers/settings_provider.dart';
@@ -155,7 +157,9 @@ class SearchToolService {
         fallbackFromName: outcome.fallbackFrom?.name,
       );
     } catch (e) {
-      return SearchTraceResult(json: jsonEncode({'error': 'Search failed: $e'}));
+      return SearchTraceResult(
+        json: jsonEncode({'error': 'Search failed: $e'}),
+      );
     }
   }
 

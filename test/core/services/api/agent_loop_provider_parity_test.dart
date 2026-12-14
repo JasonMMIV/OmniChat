@@ -127,66 +127,60 @@ void main() {
       },
     );
 
-    test(
-      'kernel follow-up echoes the thinking block',
-      () async {
-        // P0-3: transport is single-round; the kernel echoes the thinking
-        // block on its follow-up assistant message.
-        await runAgentLoop(
-          messages: const [
-            {'role': 'user', 'content': 'read c.txt'},
-          ],
-          sendRound: (msgs) async => ChatApiService.sendMessageStream(
-            config: claudeConfig(),
-            modelId: 'claude-test',
-            messages: msgs,
-            stream: false,
-            requestId: 'kernel-claude',
-          ),
-          onToolCall: (call) async => 'FILE_BODY_42',
-        ).toList();
+    test('kernel follow-up echoes the thinking block', () async {
+      // P0-3: transport is single-round; the kernel echoes the thinking
+      // block on its follow-up assistant message.
+      await runAgentLoop(
+        messages: const [
+          {'role': 'user', 'content': 'read c.txt'},
+        ],
+        sendRound: (msgs) async => ChatApiService.sendMessageStream(
+          config: claudeConfig(),
+          modelId: 'claude-test',
+          messages: msgs,
+          stream: false,
+          requestId: 'kernel-claude',
+        ),
+        onToolCall: (call) async => 'FILE_BODY_42',
+      ).toList();
 
-        expect(fix.bodies, hasLength(2));
-        final followUp = fix.bodies[1];
-        final messages = (followUp['messages'] as List)
-            .cast<Map>()
-            .map((m) => m.cast<String, dynamic>())
-            .toList();
+      expect(fix.bodies, hasLength(2));
+      final followUp = fix.bodies[1];
+      final messages = (followUp['messages'] as List)
+          .cast<Map>()
+          .map((m) => m.cast<String, dynamic>())
+          .toList();
 
-        // Full golden shape: user turn, assistant (thinking + tool_use),
-        // user tool_result. Any converter drift fails here.
-        expect(messages, hasLength(3));
-        expect(messages[0]['role'], 'user');
-        expect(messages[1]['role'], 'assistant');
-        expect(
-          (messages[1]['content'] as List)
-              .map((b) => (b as Map).cast<String, dynamic>())
-              .toList(),
-          <Map<String, dynamic>>[
-            <String, dynamic>{
-              'type': 'thinking',
-              'thinking': 'let me think about the file',
-              'signature': 'sig_abc123',
-            },
-            <String, dynamic>{
-              'type': 'tool_use',
-              'id': 'toolu_1',
-              'name': 'file_read',
-              'input': <String, dynamic>{'path': 'c.txt'},
-            },
-          ],
-        );
-        expect(messages[2]['role'], 'user');
-        expect(
-          (messages[2]['content'] as List).single,
+      // Full golden shape: user turn, assistant (thinking + tool_use),
+      // user tool_result. Any converter drift fails here.
+      expect(messages, hasLength(3));
+      expect(messages[0]['role'], 'user');
+      expect(messages[1]['role'], 'assistant');
+      expect(
+        (messages[1]['content'] as List)
+            .map((b) => (b as Map).cast<String, dynamic>())
+            .toList(),
+        <Map<String, dynamic>>[
           <String, dynamic>{
-            'type': 'tool_result',
-            'tool_use_id': 'toolu_1',
-            'content': 'FILE_BODY_42',
+            'type': 'thinking',
+            'thinking': 'let me think about the file',
+            'signature': 'sig_abc123',
           },
-        );
-      },
-    );
+          <String, dynamic>{
+            'type': 'tool_use',
+            'id': 'toolu_1',
+            'name': 'file_read',
+            'input': <String, dynamic>{'path': 'c.txt'},
+          },
+        ],
+      );
+      expect(messages[2]['role'], 'user');
+      expect((messages[2]['content'] as List).single, <String, dynamic>{
+        'type': 'tool_result',
+        'tool_use_id': 'toolu_1',
+        'content': 'FILE_BODY_42',
+      });
+    });
   });
 
   group('Gemini thought-signature parity', () {
@@ -255,62 +249,53 @@ void main() {
       models: const ['gemini-3-test'],
     );
 
-    test(
-      'kernel follow-up carries the thought signature',
-      () async {
-        // P0-3: the transport is single-round; the kernel owns the follow-up
-        // and must re-attach the thought signature to the functionCall part.
-        await runAgentLoop(
-          messages: const [
-            {'role': 'user', 'content': 'read d.txt'},
-          ],
-          sendRound: (msgs) async => ChatApiService.sendMessageStream(
-            config: googleConfig(),
-            modelId: 'gemini-3-test',
-            messages: msgs,
-            stream: false,
-            requestId: 'kernel-gemini',
-          ),
-          onToolCall: (call) async => 'FILE_BODY_42',
-        ).toList();
+    test('kernel follow-up carries the thought signature', () async {
+      // P0-3: the transport is single-round; the kernel owns the follow-up
+      // and must re-attach the thought signature to the functionCall part.
+      await runAgentLoop(
+        messages: const [
+          {'role': 'user', 'content': 'read d.txt'},
+        ],
+        sendRound: (msgs) async => ChatApiService.sendMessageStream(
+          config: googleConfig(),
+          modelId: 'gemini-3-test',
+          messages: msgs,
+          stream: false,
+          requestId: 'kernel-gemini',
+        ),
+        onToolCall: (call) async => 'FILE_BODY_42',
+      ).toList();
 
-        expect(fix.bodies, hasLength(2));
-        final followUp = fix.bodies[1];
-        final contents = (followUp['contents'] as List)
-            .cast<Map>()
-            .map((m) => m.cast<String, dynamic>())
-            .toList();
-        final modelIndex = contents.indexWhere((m) => m['role'] == 'model');
-        expect(modelIndex, isNonNegative);
-        // Exact golden: functionCall (with its vendor id) + thought signature.
-        expect(
-          (contents[modelIndex]['parts'] as List).first,
-          <String, dynamic>{
-            'functionCall': <String, dynamic>{
-              'name': 'file_read',
-              'args': <String, dynamic>{'path': 'd.txt'},
-              'id': 'fc_1',
-            },
-            'thoughtSignature': 'sig_xyz789',
-          },
-        );
-        // The tool result is replayed as a functionResponse turn.
-        final functionResponse = contents.lastWhere(
-          (m) => (m['parts'] as List).any(
-            (p) => p is Map && p['functionResponse'] is Map,
-          ),
-        );
-        expect(
-          (functionResponse['parts'] as List).first,
-          <String, dynamic>{
-            'functionResponse': <String, dynamic>{
-              'name': 'file_read',
-              'response': <String, dynamic>{'result': 'FILE_BODY_42'},
-            },
-          },
-        );
-      },
-    );
+      expect(fix.bodies, hasLength(2));
+      final followUp = fix.bodies[1];
+      final contents = (followUp['contents'] as List)
+          .cast<Map>()
+          .map((m) => m.cast<String, dynamic>())
+          .toList();
+      final modelIndex = contents.indexWhere((m) => m['role'] == 'model');
+      expect(modelIndex, isNonNegative);
+      // Exact golden: functionCall (with its vendor id) + thought signature.
+      expect((contents[modelIndex]['parts'] as List).first, <String, dynamic>{
+        'functionCall': <String, dynamic>{
+          'name': 'file_read',
+          'args': <String, dynamic>{'path': 'd.txt'},
+          'id': 'fc_1',
+        },
+        'thoughtSignature': 'sig_xyz789',
+      });
+      // The tool result is replayed as a functionResponse turn.
+      final functionResponse = contents.lastWhere(
+        (m) => (m['parts'] as List).any(
+          (p) => p is Map && p['functionResponse'] is Map,
+        ),
+      );
+      expect((functionResponse['parts'] as List).first, <String, dynamic>{
+        'functionResponse': <String, dynamic>{
+          'name': 'file_read',
+          'response': <String, dynamic>{'result': 'FILE_BODY_42'},
+        },
+      });
+    });
   });
 
   group('Gemini system image-marker guard', () {
@@ -385,10 +370,9 @@ void main() {
                   (p['text'] ?? '').toString().contains('[File Workspace]'),
             ),
       );
-      expect(
-        (systemEntry['parts'] as List).single,
-        <String, dynamic>{'text': systemText},
-      );
+      expect((systemEntry['parts'] as List).single, <String, dynamic>{
+        'text': systemText,
+      });
       expect(
         contents.any(
           (m) => (m['parts'] as List).any(
@@ -470,61 +454,52 @@ void main() {
       models: const ['gpt-test'],
     );
 
-    test(
-      'kernel follow-up replays the raw output items',
-      () async {
-        // P0-3: the transport is single-round; the kernel owns the follow-up.
-        await runAgentLoop(
-          messages: const [
-            {'role': 'user', 'content': 'read r.txt'},
-          ],
-          sendRound: (msgs) async => ChatApiService.sendMessageStream(
-            config: responsesConfig(),
-            modelId: 'gpt-test',
-            messages: msgs,
-            stream: true,
-            requestId: 'kernel-responses',
-          ),
-          onToolCall: (call) async => 'FILE_BODY_42',
-        ).toList();
+    test('kernel follow-up replays the raw output items', () async {
+      // P0-3: the transport is single-round; the kernel owns the follow-up.
+      await runAgentLoop(
+        messages: const [
+          {'role': 'user', 'content': 'read r.txt'},
+        ],
+        sendRound: (msgs) async => ChatApiService.sendMessageStream(
+          config: responsesConfig(),
+          modelId: 'gpt-test',
+          messages: msgs,
+          stream: true,
+          requestId: 'kernel-responses',
+        ),
+        onToolCall: (call) async => 'FILE_BODY_42',
+      ).toList();
 
-        expect(fix.bodies, hasLength(2));
-        final followUpInput = (fix.bodies[1]['input'] as List)
-            .cast<Map>()
-            .map((i) => i.cast<String, dynamic>())
-            .toList();
+      expect(fix.bodies, hasLength(2));
+      final followUpInput = (fix.bodies[1]['input'] as List)
+          .cast<Map>()
+          .map((i) => i.cast<String, dynamic>())
+          .toList();
 
-        // Golden ordering: user turn → raw assistant `message` item →
-        // replayed `function_call` → tool `function_call_output`.
-        final messageIndex = followUpInput.indexWhere(
-          (i) => i['type'] == 'message',
-        );
-        final callIndex = followUpInput.indexWhere(
-          (i) => i['type'] == 'function_call' && i['call_id'] == 'call_r1',
-        );
-        final outputIndex = followUpInput.indexWhere(
-          (i) => i['type'] == 'function_call_output' && i['call_id'] == 'call_r1',
-        );
-        expect(messageIndex, isNonNegative);
-        expect(callIndex, greaterThan(messageIndex));
-        expect(outputIndex, greaterThan(callIndex));
+      // Golden ordering: user turn → raw assistant `message` item →
+      // replayed `function_call` → tool `function_call_output`.
+      final messageIndex = followUpInput.indexWhere(
+        (i) => i['type'] == 'message',
+      );
+      final callIndex = followUpInput.indexWhere(
+        (i) => i['type'] == 'function_call' && i['call_id'] == 'call_r1',
+      );
+      final outputIndex = followUpInput.indexWhere(
+        (i) => i['type'] == 'function_call_output' && i['call_id'] == 'call_r1',
+      );
+      expect(messageIndex, isNonNegative);
+      expect(callIndex, greaterThan(messageIndex));
+      expect(outputIndex, greaterThan(callIndex));
 
-        // The raw assistant message item is replayed verbatim.
-        final assistantItem = followUpInput[messageIndex];
-        expect(assistantItem['role'], 'assistant');
-        expect(
-          (assistantItem['content'] as List).first,
-          <String, dynamic>{
-            'type': 'output_text',
-            'text': 'let me read r.txt',
-          },
-        );
-        // The tool output carries the kernel's executed result.
-        expect(
-          followUpInput[outputIndex]['output'],
-          'FILE_BODY_42',
-        );
-      },
-    );
+      // The raw assistant message item is replayed verbatim.
+      final assistantItem = followUpInput[messageIndex];
+      expect(assistantItem['role'], 'assistant');
+      expect((assistantItem['content'] as List).first, <String, dynamic>{
+        'type': 'output_text',
+        'text': 'let me read r.txt',
+      });
+      // The tool output carries the kernel's executed result.
+      expect(followUpInput[outputIndex]['output'], 'FILE_BODY_42');
+    });
   });
 }

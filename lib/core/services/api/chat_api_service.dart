@@ -3561,9 +3561,9 @@ class ChatApiService {
                           ? (tc['function'] as Map)['arguments']
                           : null,
                       ((tc['function'] is Map)
-                              ? (tc['function'] as Map)['name']
-                              : null)
-                          ?.toString() ??
+                                  ? (tc['function'] as Map)['name']
+                                  : null)
+                              ?.toString() ??
                           '',
                     ).arguments,
                   ),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/model_provider.dart';
 import '../../../core/services/api/builtin_tools.dart';
@@ -501,25 +502,22 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.outlineVariant.withOpacity(0.4),
+                    color: Theme.of(context).colorScheme.outlineVariant
+                        .withOpacity(0.4),
                   ),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.outlineVariant.withOpacity(0.4),
+                    color: Theme.of(context).colorScheme.outlineVariant
+                        .withOpacity(0.4),
                   ),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.primary.withOpacity(0.5),
+                    color: Theme.of(context).colorScheme.primary
+                        .withOpacity(0.5),
                   ),
                 ),
                 suffixIconConstraints: const BoxConstraints(
@@ -564,25 +562,22 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.outlineVariant.withOpacity(0.4),
+                    color: Theme.of(context).colorScheme.outlineVariant
+                        .withOpacity(0.4),
                   ),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.outlineVariant.withOpacity(0.4),
+                    color: Theme.of(context).colorScheme.outlineVariant
+                        .withOpacity(0.4),
                   ),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.primary.withOpacity(0.5),
+                    color: Theme.of(context).colorScheme.primary
+                        .withOpacity(0.5),
                   ),
                 ),
               ),
@@ -622,8 +617,7 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
               const SizedBox(height: 6),
               _SegmentedMulti(
                 options: [
-                  for (final mod in Modality.values)
-                    modalityLabel(l10n, mod),
+                  for (final mod in Modality.values) modalityLabel(l10n, mod),
                 ],
                 isSelected: [
                   for (final mod in Modality.values) _input.contains(mod),
@@ -727,25 +721,22 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                           borderSide: BorderSide(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.outlineVariant.withOpacity(0.4),
+                            color: Theme.of(context).colorScheme.outlineVariant
+                                .withOpacity(0.4),
                           ),
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                           borderSide: BorderSide(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.outlineVariant.withOpacity(0.4),
+                            color: Theme.of(context).colorScheme.outlineVariant
+                                .withOpacity(0.4),
                           ),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                           borderSide: BorderSide(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.primary.withOpacity(0.5),
+                            color: Theme.of(context).colorScheme.primary
+                                .withOpacity(0.5),
                           ),
                         ),
                       ),
@@ -769,25 +760,22 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                           borderSide: BorderSide(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.outlineVariant.withOpacity(0.4),
+                            color: Theme.of(context).colorScheme.outlineVariant
+                                .withOpacity(0.4),
                           ),
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                           borderSide: BorderSide(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.outlineVariant.withOpacity(0.4),
+                            color: Theme.of(context).colorScheme.outlineVariant
+                                .withOpacity(0.4),
                           ),
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                           borderSide: BorderSide(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.primary.withOpacity(0.5),
+                            color: Theme.of(context).colorScheme.primary
+                                .withOpacity(0.5),
                           ),
                         ),
                       ),
@@ -1633,10 +1621,7 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
   ModelInfo _inferBase(String id) {
     final trimmed = id.trim();
     return ModelRegistry.infer(
-      ModelInfo(
-        id: trimmed.isEmpty ? 'custom' : trimmed,
-        displayName: trimmed,
-      ),
+      ModelInfo(id: trimmed.isEmpty ? 'custom' : trimmed, displayName: trimmed),
     );
   }
 
@@ -1837,9 +1822,8 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
       if (_reasoningWire != null &&
           _reasoningWire != ReasoningWire.auto &&
           (_reasoningWire == prev['reasoningWire'] ||
-              ReasoningWire.optionsFor(
-                _wireTransport,
-              ).contains(_reasoningWire)))
+              ReasoningWire.optionsFor(_wireTransport)
+                  .contains(_reasoningWire)))
         'reasoningWire': _reasoningWire,
     };
     // Only a change to a provider-owned field makes the model user-owned.
@@ -2324,25 +2308,22 @@ class _BodyRow extends StatelessWidget {
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                       borderSide: BorderSide(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.outlineVariant.withOpacity(0.4),
+                        color: Theme.of(context).colorScheme.outlineVariant
+                            .withOpacity(0.4),
                       ),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                       borderSide: BorderSide(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.outlineVariant.withOpacity(0.4),
+                        color: Theme.of(context).colorScheme.outlineVariant
+                            .withOpacity(0.4),
                       ),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
                       borderSide: BorderSide(
-                        color: Theme.of(
-                          context,
-                        ).colorScheme.primary.withOpacity(0.5),
+                        color: Theme.of(context).colorScheme.primary
+                            .withOpacity(0.5),
                       ),
                     ),
                   ),
@@ -2370,17 +2351,15 @@ class _BodyRow extends StatelessWidget {
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
                 borderSide: BorderSide(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.outlineVariant.withOpacity(0.4),
+                  color: Theme.of(context).colorScheme.outlineVariant
+                      .withOpacity(0.4),
                 ),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(14),
                 borderSide: BorderSide(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.outlineVariant.withOpacity(0.4),
+                  color: Theme.of(context).colorScheme.outlineVariant
+                      .withOpacity(0.4),
                 ),
               ),
               focusedBorder: OutlineInputBorder(

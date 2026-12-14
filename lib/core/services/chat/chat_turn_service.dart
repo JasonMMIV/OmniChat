@@ -159,8 +159,7 @@ class ChatTurnService {
     required Map<String, int> versionSelections,
     bool includeToolMessages = false,
     bool includeGeminiThoughtSignatures = false,
-    List<ContextCheckpoint> contextCheckpoints =
-        const <ContextCheckpoint>[],
+    List<ContextCheckpoint> contextCheckpoints = const <ContextCheckpoint>[],
   }) {
     // `<=` (not `<`): a boundary at the tail means "everything is isolated"
     // and must slice to empty — the same contract as MessageBuilderService.

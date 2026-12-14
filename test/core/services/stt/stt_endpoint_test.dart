@@ -10,10 +10,7 @@ void main() {
         raw: kDefaultOpenAiSttEndpoint,
         kind: NetworkSttKind.openaiWhisper,
       );
-      expect(
-        uri.toString(),
-        'https://api.openai.com/v1/audio/transcriptions',
-      );
+      expect(uri.toString(), 'https://api.openai.com/v1/audio/transcriptions');
     });
 
     test('keeps an existing full Groq endpoint', () {

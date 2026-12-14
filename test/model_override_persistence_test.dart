@@ -59,8 +59,9 @@ void main() {
     ModelCatalog.debugReset();
   });
 
-  testWidgets('saving model details preserves webSearch and webFetch maps',
-      (tester) async {
+  testWidgets('saving model details preserves webSearch and webFetch maps', (
+    tester,
+  ) async {
     final settings = _FakeSettings(
       ProviderConfig(
         id: 'provider',
@@ -78,9 +79,7 @@ void main() {
             'input': const <String>['text'],
             'output': const <String>['text'],
             'abilities': const <String>['tool'],
-            'builtInTools': const <String>[
-              BuiltInToolNames.webFetch,
-            ],
+            'builtInTools': const <String>[BuiltInToolNames.webFetch],
             'webSearch': <String, dynamic>{
               'toolVersion': 'web_search_20260209',
               'maxUses': 3,
@@ -135,17 +134,18 @@ void main() {
     expect((ov['webSearch'] as Map)['maxUses'], 3);
     expect(ov['webFetch'], isA<Map>());
     expect((ov['webFetch'] as Map)['maxContentTokens'], 12000);
-    expect(
-      (ov['webFetch'] as Map)['allowedDomains'],
-      const <String>['docs.example.com'],
-    );
+    expect((ov['webFetch'] as Map)['allowedDomains'], const <String>[
+      'docs.example.com',
+    ]);
     expect(
       (ov['builtInTools'] as List).contains(BuiltInToolNames.webFetch),
       isTrue,
     );
   });
 
-  testWidgets('basic tab lays out five input modalities at 360px', (tester) async {
+  testWidgets('basic tab lays out five input modalities at 360px', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
@@ -167,13 +167,7 @@ void main() {
             'apiModelId': 'model',
             'name': 'Model',
             'type': 'chat',
-            'input': const <String>[
-              'text',
-              'image',
-              'audio',
-              'video',
-              'pdf',
-            ],
+            'input': const <String>['text', 'image', 'audio', 'video', 'pdf'],
             'inputV': 2,
             'output': const <String>['text'],
             'abilities': const <String>['tool'],
@@ -221,10 +215,14 @@ void main() {
       const Offset(0, -150),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('model-context-window-field')),
-        findsOneWidget);
-    expect(find.byKey(const ValueKey('model-max-output-field')),
-        findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('model-context-window-field')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('model-max-output-field')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -288,10 +286,8 @@ void main() {
             builder: (context) => Scaffold(
               body: Center(
                 child: FilledButton(
-                  onPressed: () => showCreateModelSheet(
-                    context,
-                    providerKey: 'provider',
-                  ),
+                  onPressed: () =>
+                      showCreateModelSheet(context, providerKey: 'provider'),
                   child: const Text('create'),
                 ),
               ),
@@ -309,58 +305,58 @@ void main() {
       (settings.getProviderConfig('provider').modelOverrides['model'] as Map)
           .cast<String, dynamic>();
 
-  testWidgets('no-op save drops legacy spec keys that match the inferred base',
-      (tester) async {
+  testWidgets(
+    'no-op save drops legacy spec keys that match the inferred base',
+    (tester) async {
+      final settings = _FakeSettings(
+        _configWithOverrides(<String, dynamic>{
+          'model': <String, dynamic>{
+            'apiModelId': 'model',
+            'name': 'Model',
+            // Legacy: every spec section re-stored its inferred default.
+            'type': 'chat',
+            'input': const <String>['text'],
+            'inputV': 2,
+            'output': const <String>['text'],
+            'abilities': const <String>['tool', 'reasoning'],
+            // Unrelated keys must survive the auto-clean.
+            'builtInTools': const <String>[BuiltInToolNames.webFetch],
+          },
+        }),
+      );
+
+      await _pumpSheet(tester, settings);
+      expect(find.text('Save'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      final ov = _savedOverrides(settings);
+      // Nothing differs from the base → no spec key is written, and the
+      // legacy keys that re-stored the defaults are gone.
+      expect(ov.containsKey('type'), isFalse, reason: 'matches the base');
+      expect(ov.containsKey('input'), isFalse);
+      expect(ov.containsKey('inputV'), isFalse);
+      expect(ov.containsKey('output'), isFalse);
+      expect(ov.containsKey('abilities'), isFalse);
+      expect(ov.containsKey('contextWindow'), isFalse);
+      expect(ov.containsKey('maxOutput'), isFalse);
+      // Still carried through.
+      expect(ov['apiModelId'], 'model');
+      expect(ov['name'], 'Model');
+      expect(
+        (ov['builtInTools'] as List).contains(BuiltInToolNames.webFetch),
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets('editing only the type writes just the type override', (
+    tester,
+  ) async {
     final settings = _FakeSettings(
       _configWithOverrides(<String, dynamic>{
-        'model': <String, dynamic>{
-          'apiModelId': 'model',
-          'name': 'Model',
-          // Legacy: every spec section re-stored its inferred default.
-          'type': 'chat',
-          'input': const <String>['text'],
-          'inputV': 2,
-          'output': const <String>['text'],
-          'abilities': const <String>['tool', 'reasoning'],
-          // Unrelated keys must survive the auto-clean.
-          'builtInTools': const <String>[BuiltInToolNames.webFetch],
-        },
-      }),
-    );
-
-    await _pumpSheet(tester, settings);
-    expect(find.text('Save'), findsOneWidget);
-    await tester.tap(find.text('Save'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
-
-    final ov = _savedOverrides(settings);
-    // Nothing differs from the base → no spec key is written, and the
-    // legacy keys that re-stored the defaults are gone.
-    expect(ov.containsKey('type'), isFalse, reason: 'matches the base');
-    expect(ov.containsKey('input'), isFalse);
-    expect(ov.containsKey('inputV'), isFalse);
-    expect(ov.containsKey('output'), isFalse);
-    expect(ov.containsKey('abilities'), isFalse);
-    expect(ov.containsKey('contextWindow'), isFalse);
-    expect(ov.containsKey('maxOutput'), isFalse);
-    // Still carried through.
-    expect(ov['apiModelId'], 'model');
-    expect(ov['name'], 'Model');
-    expect(
-      (ov['builtInTools'] as List).contains(BuiltInToolNames.webFetch),
-      isTrue,
-    );
-  });
-
-  testWidgets('editing only the type writes just the type override',
-      (tester) async {
-    final settings = _FakeSettings(
-      _configWithOverrides(<String, dynamic>{
-        'model': <String, dynamic>{
-          'apiModelId': 'model',
-          'name': 'Model',
-        },
+        'model': <String, dynamic>{'apiModelId': 'model', 'name': 'Model'},
       }),
     );
 
@@ -384,82 +380,81 @@ void main() {
   });
 
   testWidgets(
-      'token limits follow defaults until edited; reset restores the base',
-      (tester) async {
-    // Tall viewport so the whole basic tab (token limits row included) is
-    // built without scrolling.
-    tester.view.physicalSize = const Size(400, 2400);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
+    'token limits follow defaults until edited; reset restores the base',
+    (tester) async {
+      // Tall viewport so the whole basic tab (token limits row included) is
+      // built without scrolling.
+      tester.view.physicalSize = const Size(400, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
 
-    final settings = _FakeSettings(
-      _configWithOverrides(<String, dynamic>{
-        'model': <String, dynamic>{
-          'apiModelId': 'model',
-          'name': 'Model',
-        },
-      }),
-    );
+      final settings = _FakeSettings(
+        _configWithOverrides(<String, dynamic>{
+          'model': <String, dynamic>{'apiModelId': 'model', 'name': 'Model'},
+        }),
+      );
 
-    await _pumpSheet(tester, settings);
+      await _pumpSheet(tester, settings);
 
-    // Prefilled from the catalog fixture (context 100000 / output 8000).
-    final ctxField = tester.widget<TextField>(
-      find.byKey(const ValueKey('model-context-window-field')),
-    );
-    expect(ctxField.controller!.text, '100000');
-    final outField = tester.widget<TextField>(
-      find.byKey(const ValueKey('model-max-output-field')),
-    );
-    expect(outField.controller!.text, '8000');
-    // Default state: no 自訂 capsule, no reset icon anywhere.
-    expect(find.text('Custom'), findsNothing);
-    expect(find.byIcon(Lucide.RotateCcw), findsNothing);
+      // Prefilled from the catalog fixture (context 100000 / output 8000).
+      final ctxField = tester.widget<TextField>(
+        find.byKey(const ValueKey('model-context-window-field')),
+      );
+      expect(ctxField.controller!.text, '100000');
+      final outField = tester.widget<TextField>(
+        find.byKey(const ValueKey('model-max-output-field')),
+      );
+      expect(outField.controller!.text, '8000');
+      // Default state: no 自訂 capsule, no reset icon anywhere.
+      expect(find.text('Custom'), findsNothing);
+      expect(find.byIcon(Lucide.RotateCcw), findsNothing);
 
-    // Editing one field flips only the token limits section to 自訂.
-    await tester.enterText(
-      find.byKey(const ValueKey('model-context-window-field')),
-      '50000',
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Custom'), findsOneWidget);
-    expect(find.byIcon(Lucide.RotateCcw), findsOneWidget);
+      // Editing one field flips only the token limits section to 自訂.
+      await tester.enterText(
+        find.byKey(const ValueKey('model-context-window-field')),
+        '50000',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Custom'), findsOneWidget);
+      expect(find.byIcon(Lucide.RotateCcw), findsOneWidget);
 
-    // The reset icon restores the inferred defaults and clears 自訂.
-    await tester.tap(find.byIcon(Lucide.RotateCcw));
-    await tester.pumpAndSettle();
-    expect(find.byIcon(Lucide.RotateCcw), findsNothing);
-    expect(find.text('Custom'), findsNothing);
-    final ctxFieldAfterReset = tester.widget<TextField>(
-      find.byKey(const ValueKey('model-context-window-field')),
-    );
-    expect(ctxFieldAfterReset.controller!.text, '100000');
+      // The reset icon restores the inferred defaults and clears 自訂.
+      await tester.tap(find.byIcon(Lucide.RotateCcw));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Lucide.RotateCcw), findsNothing);
+      expect(find.text('Custom'), findsNothing);
+      final ctxFieldAfterReset = tester.widget<TextField>(
+        find.byKey(const ValueKey('model-context-window-field')),
+      );
+      expect(ctxFieldAfterReset.controller!.text, '100000');
 
-    // A custom value is written; the untouched sibling stays absent.
-    await tester.enterText(
-      find.byKey(const ValueKey('model-context-window-field')),
-      '50000',
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Save'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
+      // A custom value is written; the untouched sibling stays absent.
+      await tester.enterText(
+        find.byKey(const ValueKey('model-context-window-field')),
+        '50000',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
 
-    final ov = _savedOverrides(settings);
-    expect(ov['contextWindow'], 50000);
-    expect(ov.containsKey('maxOutput'), isFalse);
-    // Spec siblings untouched → nothing else written.
-    expect(ov.containsKey('type'), isFalse);
-    expect(ov.containsKey('input'), isFalse);
-    expect(ov.containsKey('output'), isFalse);
-    expect(ov.containsKey('abilities'), isFalse);
-  });
+      final ov = _savedOverrides(settings);
+      expect(ov['contextWindow'], 50000);
+      expect(ov.containsKey('maxOutput'), isFalse);
+      // Spec siblings untouched → nothing else written.
+      expect(ov.containsKey('type'), isFalse);
+      expect(ov.containsKey('input'), isFalse);
+      expect(ov.containsKey('output'), isFalse);
+      expect(ov.containsKey('abilities'), isFalse);
+    },
+  );
 
-  testWidgets('spec source capsule is right-aligned in its section header',
-      (tester) async {
+  testWidgets('spec source capsule is right-aligned in its section header', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(400, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
@@ -476,8 +471,9 @@ void main() {
     await _pumpSheet(tester, settings);
 
     final label = find.text('Token limits');
-    final headerRow =
-        find.ancestor(of: label, matching: find.byType(Row)).first;
+    final headerRow = find
+        .ancestor(of: label, matching: find.byType(Row))
+        .first;
     final capsule = find.descendant(
       of: headerRow,
       matching: find.byKey(const ValueKey('spec-source-capsule')),
@@ -491,10 +487,7 @@ void main() {
       tester.getRect(capsule).right,
       moreOrLessEquals(rowRect.right, epsilon: 0.5),
     );
-    expect(
-      tester.getRect(capsule).left,
-      greaterThan(rowRect.center.dx),
-    );
+    expect(tester.getRect(capsule).left, greaterThan(rowRect.center.dx));
 
     // When custom, the reset icon takes the trailing edge and the capsule
     // stays immediately to its left.
@@ -508,8 +501,9 @@ void main() {
     expect(resetRect.right, greaterThan(rowRect.center.dx));
   });
 
-  testWidgets('zero token limits are treated as unset (no dead override)',
-      (tester) async {
+  testWidgets('zero token limits are treated as unset (no dead override)', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(400, 2400);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {

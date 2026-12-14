@@ -16,16 +16,15 @@ ChatMessage _assistant(
   String content = '',
   String? groupId,
   int version = 0,
-}) =>
-    ChatMessage(
-      id: id,
-      role: 'assistant',
-      content: content,
-      conversationId: 'conv1',
-      timestamp: DateTime(2026, 1, 1),
-      groupId: groupId,
-      version: version,
-    );
+}) => ChatMessage(
+  id: id,
+  role: 'assistant',
+  content: content,
+  conversationId: 'conv1',
+  timestamp: DateTime(2026, 1, 1),
+  groupId: groupId,
+  version: version,
+);
 
 Map<String, dynamic> _todoEvent({
   required Object? todos,
@@ -33,20 +32,16 @@ Map<String, dynamic> _todoEvent({
   String? content,
   String? approvalState,
   String? name = todoToolName,
-}) =>
-    <String, dynamic>{
-      'name': name,
-      'id': id ?? '',
-      'arguments': {'todos': todos},
-      'content': content,
-      if (approvalState != null) 'approvalState': approvalState,
-    };
+}) => <String, dynamic>{
+  'name': name,
+  'id': id ?? '',
+  'arguments': {'todos': todos},
+  'content': content,
+  if (approvalState != null) 'approvalState': approvalState,
+};
 
-String _canonicalContent(List<TodoItem> items) => buildTodoResultContent(
-      items: items,
-      changed: true,
-      cleared: false,
-    );
+String _canonicalContent(List<TodoItem> items) =>
+    buildTodoResultContent(items: items, changed: true, cleared: false);
 
 void main() {
   test('no events → null (never inject)', () {
@@ -98,9 +93,7 @@ void main() {
               {'content': 'A', 'status': 'pending'},
             ],
             content: buildTodoResultContent(
-              items: const [
-                TodoItem(content: 'A', status: todoStatusPending),
-              ],
+              items: const [TodoItem(content: 'A', status: todoStatusPending)],
               changed: false,
               cleared: false,
             ),
@@ -144,8 +137,7 @@ void main() {
             todos: [
               {'content': 'A', 'status': 'pending'},
             ],
-            content:
-                '{"type":"tool_error","error":"invalid_todos","tool":"write_todos"}',
+            content: '{"type":"tool_error","error":"invalid_todos","tool":"write_todos"}',
           ),
         ],
       },
@@ -171,8 +163,7 @@ void main() {
           _todoEvent(
             id: 'call_2',
             todos: null,
-            content:
-                '{"type":"tool_error","error":"invalid_todos","tool":"write_todos"}',
+            content: '{"type":"tool_error","error":"invalid_todos","tool":"write_todos"}',
           ),
         ],
       },
@@ -296,32 +287,32 @@ void main() {
     final v0 = _assistant('a1-v0', groupId: 'g1', version: 0);
     final v1 = _assistant('a1-v1', groupId: 'g1', version: 1);
     TodoState? project(List<ChatMessage> active) => projectTodoState(
-          activeMessages: active,
-          eventsByMessageId: {
-            'a1-v0': [
-              _todoEvent(
-                id: 'call_v0',
-                todos: [
-                  {'content': 'plan v0', 'status': 'pending'},
-                ],
-                content: _canonicalContent(const [
-                  TodoItem(content: 'plan v0', status: todoStatusPending),
-                ]),
-              ),
+      activeMessages: active,
+      eventsByMessageId: {
+        'a1-v0': [
+          _todoEvent(
+            id: 'call_v0',
+            todos: [
+              {'content': 'plan v0', 'status': 'pending'},
             ],
-            'a1-v1': [
-              _todoEvent(
-                id: 'call_v1',
-                todos: [
-                  {'content': 'plan v1', 'status': 'pending'},
-                ],
-                content: _canonicalContent(const [
-                  TodoItem(content: 'plan v1', status: todoStatusPending),
-                ]),
-              ),
+            content: _canonicalContent(const [
+              TodoItem(content: 'plan v0', status: todoStatusPending),
+            ]),
+          ),
+        ],
+        'a1-v1': [
+          _todoEvent(
+            id: 'call_v1',
+            todos: [
+              {'content': 'plan v1', 'status': 'pending'},
             ],
-          },
-        );
+            content: _canonicalContent(const [
+              TodoItem(content: 'plan v1', status: todoStatusPending),
+            ]),
+          ),
+        ],
+      },
+    );
 
     // Selected version 0 → v0's plan; the default (last) → v1's plan.
     expect(project([v0, v1])!.items.single.content, 'plan v1');

@@ -8,11 +8,15 @@ void main() {
   group('isMcpTransportFailure (Phase 1 §2.4)', () {
     test('JSON-RPC error responses keep the connection alive', () {
       expect(
-        isMcpTransportFailure(const mcp.McpError('invalid params', code: -32602)),
+        isMcpTransportFailure(
+          const mcp.McpError('invalid params', code: -32602),
+        ),
         isFalse,
       );
       expect(
-        isMcpTransportFailure(const mcp.McpError('method not found', code: -32601)),
+        isMcpTransportFailure(
+          const mcp.McpError('method not found', code: -32601),
+        ),
         isFalse,
       );
       expect(
@@ -27,11 +31,15 @@ void main() {
         isTrue,
       );
       expect(
-        isMcpTransportFailure(const mcp.McpError('Request timed out: tools/call')),
+        isMcpTransportFailure(
+          const mcp.McpError('Request timed out: tools/call'),
+        ),
         isTrue,
       );
       expect(
-        isMcpTransportFailure(const mcp.McpError('Failed to send request: closed')),
+        isMcpTransportFailure(
+          const mcp.McpError('Failed to send request: closed'),
+        ),
         isTrue,
       );
       expect(isMcpTransportFailure(Exception('socket closed')), isTrue);
@@ -39,15 +47,18 @@ void main() {
   });
 
   group('extractMcpCallOutput (Phase 1 §2.4)', () {
-    test('preserves isError text instead of reporting a connection failure', () {
-      final out = extractMcpCallOutput(
-        mcp.CallToolResult(<mcp.Content>[
-          mcp.TextContent(text: 'Element uid-3 not found'),
-        ], isError: true),
-      );
-      expect(out.text, 'Element uid-3 not found');
-      expect(out.images, isEmpty);
-    });
+    test(
+      'preserves isError text instead of reporting a connection failure',
+      () {
+        final out = extractMcpCallOutput(
+          mcp.CallToolResult(<mcp.Content>[
+            mcp.TextContent(text: 'Element uid-3 not found'),
+          ], isError: true),
+        );
+        expect(out.text, 'Element uid-3 not found');
+        expect(out.images, isEmpty);
+      },
+    );
 
     test('an empty isError result gets a standard message', () {
       final out = extractMcpCallOutput(
@@ -80,7 +91,10 @@ void main() {
     test('URL images keep the legacy marker', () {
       final out = extractMcpCallOutput(
         mcp.CallToolResult(<mcp.Content>[
-          mcp.ImageContent(url: 'https://example.com/a.png', mimeType: 'image/png'),
+          mcp.ImageContent(
+            url: 'https://example.com/a.png',
+            mimeType: 'image/png',
+          ),
         ]),
       );
       expect(out.text, '[image:https://example.com/a.png]');

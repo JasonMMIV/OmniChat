@@ -122,8 +122,7 @@ class _FakePlayer extends AudioPlayer {
   // async 派發：emitComplete 的 listener 內會同步呼叫 dispose()
   // （close controller），sync 派發會在 add 進行中拋
   // 「Cannot fire new event」，因此不用 sync: true。
-  final StreamController<void> _complete =
-      StreamController<void>.broadcast();
+  final StreamController<void> _complete = StreamController<void>.broadcast();
 
   Source? lastSource;
   bool disposed = false;
@@ -334,10 +333,7 @@ void main() {
     final audio =
         ((msg['realtimeInput'] as Map)['audio']) as Map<String, dynamic>;
     expect(audio['mimeType'], 'audio/pcm;rate=16000');
-    expect(
-      base64Decode(audio['data'] as String).length,
-      3200,
-    );
+    expect(base64Decode(audio['data'] as String).length, 3200);
     h.session.dispose();
     await h.pump();
   });
@@ -353,8 +349,7 @@ void main() {
 
     // mute → 送出 stream end
     await h.session.setMuted(true);
-    final endMsg =
-        jsonDecode(h.ws.sent.last as String) as Map<String, dynamic>;
+    final endMsg = jsonDecode(h.ws.sent.last as String) as Map<String, dynamic>;
     expect(
       ((endMsg['realtimeInput'] as Map)['audio_stream_end']),
       isA<Map<String, dynamic>>(),
@@ -464,19 +459,18 @@ void main() {
     h.sendAudio(3200);
     await h.pump();
     final msgs = h.ws.sent.cast<String>();
-    final audioMsgs =
-        msgs
-            .map(jsonDecode)
-            .whereType<Map<String, dynamic>>()
-            .where(
-              (m) =>
-                  (m['realtimeInput'] as Map?)?.containsKey('audio') ?? false,
-            )
-            .toList();
+    final audioMsgs = msgs
+        .map(jsonDecode)
+        .whereType<Map<String, dynamic>>()
+        .where(
+          (m) => (m['realtimeInput'] as Map?)?.containsKey('audio') ?? false,
+        )
+        .toList();
     expect(audioMsgs, isNotEmpty);
     final data =
         (((audioMsgs.last['realtimeInput'] as Map)['audio'])
-                as Map<String, dynamic>)['data'] as String;
+                as Map<String, dynamic>)['data']
+            as String;
     expect(base64Decode(data).length, 3200);
 
     h.session.dispose();
@@ -532,7 +526,10 @@ void main() {
     expect(h.recorder.lastConfig?.encoder, AudioEncoder.pcm16bits);
     // Android：record 的 focus loss 會暫停錄音且不恢復，
     // 必須設為 none 讓錄音器對 focus 變化免疫（由 call mode 集中管理 focus）。
-    expect(h.recorder.lastConfig?.audioInterruption, AudioInterruptionMode.none);
+    expect(
+      h.recorder.lastConfig?.audioInterruption,
+      AudioInterruptionMode.none,
+    );
     h.session.dispose();
     await h.pump();
   });
@@ -639,8 +636,7 @@ void main() {
     await h.pump();
   });
 
-  test('W0 計時預啟動：預備槽在目前槽完成前提前 resume，完成事件僅釋放',
-      () async {
+  test('W0 計時預啟動：預備槽在目前槽完成前提前 resume，完成事件僅釋放', () async {
     final h = _Harness(
       enableTimedPreStart: true,
       w0HandoffLead: const Duration(milliseconds: 50),
@@ -739,7 +735,8 @@ void main() {
     expect(audioMsgs, isNotEmpty);
     final data =
         (((audioMsgs.last['realtimeInput'] as Map)['audio'])
-                as Map<String, dynamic>)['data'] as String;
+                as Map<String, dynamic>)['data']
+            as String;
     expect(base64Decode(data).length, 3200);
 
     h.session.dispose();
@@ -801,8 +798,7 @@ void main() {
     await h.pump();
   });
 
-  test('ws error 訊息遮蔽 API Key（WebSocketException 含完整 uri）',
-      () async {
+  test('ws error 訊息遮蔽 API Key（WebSocketException 含完整 uri）', () async {
     final h = _Harness(maxReconnects: 0); // 直接進 error，避免退避 timer
     await h.activate();
 
@@ -819,8 +815,7 @@ void main() {
     await h.pump();
   });
 
-  test('pause() 停止 mic、送 stream end、背景不播放；resume() 重啟 mic',
-      () async {
+  test('pause() 停止 mic、送 stream end、背景不播放；resume() 重啟 mic', () async {
     final h = _Harness();
     await h.activate();
     final recorder1 = h.recorder;
@@ -1180,7 +1175,9 @@ void main() {
     expect(h.session.pendingToolCalls, hasLength(1));
 
     h.ws.push(<String, dynamic>{
-      'toolCallCancellation': <String, dynamic>{'ids': <String>['c1']},
+      'toolCallCancellation': <String, dynamic>{
+        'ids': <String>['c1'],
+      },
     });
     await h.pump();
     expect(h.session.pendingToolCalls, isEmpty);

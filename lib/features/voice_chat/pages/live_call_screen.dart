@@ -266,9 +266,7 @@ class _LiveCallScreenState extends State<LiveCallScreen>
                         width: 60,
                         height: 60,
                         child: Icon(
-                          session?.muted ?? false
-                              ? Lucide.MicOff
-                              : Lucide.Mic,
+                          session?.muted ?? false ? Lucide.MicOff : Lucide.Mic,
                           color: session?.muted ?? false
                               ? Colors.orange.shade300
                               : Colors.white,
@@ -315,11 +313,7 @@ class _LiveCallScreenState extends State<LiveCallScreen>
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(
-                      Lucide.MicOff,
-                      size: 64,
-                      color: Colors.red,
-                    ),
+                    const Icon(Lucide.MicOff, size: 64, color: Colors.red),
                     const SizedBox(height: 16),
                     Text(
                       l10n.voiceChatPermissionRequired,
@@ -461,18 +455,14 @@ class _LiveCallScreenState extends State<LiveCallScreen>
     final text = session == null
         ? ''
         : session.assistantPartial.trim().isNotEmpty
-            ? session.assistantPartial
-            : session.userPartial.trim().isNotEmpty
-                ? session.userPartial
-                : session.turns.isEmpty
-                    ? ''
-                    : session.turns.last;
+        ? session.assistantPartial
+        : session.userPartial.trim().isNotEmpty
+        ? session.userPartial
+        : session.turns.isEmpty
+        ? ''
+        : session.turns.last;
     if (text.isEmpty) {
-      return const Icon(
-        Lucide.AudioWaveform,
-        size: 32,
-        color: Colors.white38,
-      );
+      return const Icon(Lucide.AudioWaveform, size: 32, color: Colors.white38);
     }
     return Text(
       text,

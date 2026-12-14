@@ -396,17 +396,19 @@ void main() {
         databaseId: 'receipt-db',
         publishId: 'publish-old',
       );
-      await files
-          .writeJsonAtomically(files.installationReceipt, <String, dynamic>{
-            'format': 1,
-            'version': 1,
-            'databaseId': 'receipt-db',
-            'schemaVersion': currentChatSchemaVersion,
-            'source': 'fresh',
-            'state': 'complete_clean',
-            'installedAtUtc': DateTime.now().toUtc().toIso8601String(),
-            'appVersion': 'test',
-          });
+      await files.writeJsonAtomically(
+        files.installationReceipt,
+        <String, dynamic>{
+          'format': 1,
+          'version': 1,
+          'databaseId': 'receipt-db',
+          'schemaVersion': currentChatSchemaVersion,
+          'source': 'fresh',
+          'state': 'complete_clean',
+          'installedAtUtc': DateTime.now().toUtc().toIso8601String(),
+          'appVersion': 'test',
+        },
+      );
       final archive = await writeArchive(
         directory,
         chatsJson(

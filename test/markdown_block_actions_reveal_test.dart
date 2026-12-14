@@ -128,23 +128,22 @@ void main() {
     },
   );
 
-  testWidgets(
-    'tapping outside the code block hides the actions immediately',
-    (tester) async {
-      final sp = await _loadedProvider();
-      await _pumpMd(tester, sp, _codeMd);
+  testWidgets('tapping outside the code block hides the actions immediately', (
+    tester,
+  ) async {
+    final sp = await _loadedProvider();
+    await _pumpMd(tester, sp, _codeMd);
 
-      await tester.tap(find.byType(SelectableHighlightView));
-      await tester.pump();
-      expect(_actionsOpacity(tester, 'code-block-actions'), 1);
+    await tester.tap(find.byType(SelectableHighlightView));
+    await tester.pump();
+    expect(_actionsOpacity(tester, 'code-block-actions'), 1);
 
-      // Anywhere below the block is outside its TapRegion.
-      final block = tester.getRect(find.byType(HoverReveal));
-      await tester.tapAt(Offset(block.center.dx, block.bottom + 40));
-      await tester.pump();
-      expect(_actionsOpacity(tester, 'code-block-actions'), 0);
-    },
-  );
+    // Anywhere below the block is outside its TapRegion.
+    final block = tester.getRect(find.byType(HoverReveal));
+    await tester.tapAt(Offset(block.center.dx, block.bottom + 40));
+    await tester.pump();
+    expect(_actionsOpacity(tester, 'code-block-actions'), 0);
+  });
 
   testWidgets(
     'mermaid actions stay hidden until the pointer hovers the block',

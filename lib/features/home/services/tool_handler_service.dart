@@ -2112,7 +2112,10 @@ class ToolHandlerService {
     final seq = ++_subagentRunSeq;
     final runId = '${conversationId ?? 'subagent'}_subagent_$seq';
     final resolvedSessionId = session?.id ?? runId;
-    final budgets = (maxSteps: resolved.maxSteps, tokenBudget: resolved.tokenBudget);
+    final budgets = (
+      maxSteps: resolved.maxSteps,
+      tokenBudget: resolved.tokenBudget,
+    );
     final effectiveContextMode = resolved.contextMode;
     final resolvedChildTools = resolved.childTools;
     final readOnlyEffective = resolved.readOnlyEffective;
@@ -2320,8 +2323,8 @@ class ToolHandlerService {
                 'function': {
                   'name': '${ChromeDevToolsMcpSpec.toolPrefix}${entry.key}',
                   'description': () {
-                    final provided =
-                        (session.toolDescriptions[entry.key] ?? '').trim();
+                    final provided = (session.toolDescriptions[entry.key] ?? '')
+                        .trim();
                     return provided.isEmpty
                         ? 'Chrome DevTools: ${entry.key}'
                         : provided;
@@ -2445,7 +2448,8 @@ class ToolHandlerService {
       }
       final fullForkActive =
           canFullFork &&
-          (session != null || (forkMessages != null && forkMessages.isNotEmpty));
+          (session != null ||
+              (forkMessages != null && forkMessages.isNotEmpty));
       if (session != null && fullForkActive) {
         cachePrefixLength = session.messages.length;
       }
@@ -2683,8 +2687,7 @@ class ToolHandlerService {
       final transcript = outcome.transcriptMessages;
       final canStore =
           (!outcome.cancelled && outcome.error == null) || outcome.steps > 0;
-      final stored =
-          canStore && transcript != null && transcript.isNotEmpty;
+      final stored = canStore && transcript != null && transcript.isNotEmpty;
       if (stored) {
         store.put(
           SubagentSession(
@@ -2797,8 +2800,7 @@ class ToolHandlerService {
     // trace extras.
     final key = (messageId ?? '').trim();
     if (key.isEmpty) return;
-    final previous =
-        _subagentPersistQueues[key] ?? Future<void>.value();
+    final previous = _subagentPersistQueues[key] ?? Future<void>.value();
     final next = previous.then(
       (_) => _persistSubagentExtrasNow(
         messageId: messageId,

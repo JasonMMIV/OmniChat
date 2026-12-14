@@ -21,9 +21,7 @@ class _FakeSettings extends ChangeNotifier implements SettingsProvider {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Widget _sheet({
-  required bool isolated,
-}) {
+Widget _sheet({required bool isolated}) {
   return ChangeNotifierProvider<SettingsProvider>.value(
     value: _FakeSettings(),
     child: MaterialApp(
@@ -73,10 +71,7 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: const Scaffold(
-            body: ContextManagementSheet(
-              onCompress: null,
-              onClear: null,
-            ),
+            body: ContextManagementSheet(onCompress: null, onClear: null),
           ),
         ),
       ),

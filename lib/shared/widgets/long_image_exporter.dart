@@ -11,7 +11,11 @@ import 'package:path_provider/path_provider.dart';
 enum LongImageExportStage { rendering, stitching, encoding }
 
 class LongImageProgress {
-  const LongImageProgress({required this.stage, required this.current, required this.total});
+  const LongImageProgress({
+    required this.stage,
+    required this.current,
+    required this.total,
+  });
 
   final LongImageExportStage stage;
   final int current;
@@ -46,7 +50,9 @@ class LongImageExportResult {
   bool get wasDownscaled {
     final effective = effectivePixelRatio;
     final requested = requestedPixelRatio;
-    return effective != null && requested != null && effective + 0.01 < requested;
+    return effective != null &&
+        requested != null &&
+        effective + 0.01 < requested;
   }
 }
 
@@ -68,7 +74,11 @@ class LongImageSegmentedExportResult {
 }
 
 class LongImageTooLargeException implements Exception {
-  const LongImageTooLargeException({required this.widthPx, required this.heightPx, required this.maxPixels});
+  const LongImageTooLargeException({
+    required this.widthPx,
+    required this.heightPx,
+    required this.maxPixels,
+  });
 
   final int widthPx;
   final int heightPx;
@@ -135,7 +145,8 @@ class LongImageTilePlan {
     }
 
     var ratio = requestedPixelRatio;
-    final requestedPixels = width * height * requestedPixelRatio * requestedPixelRatio;
+    final requestedPixels =
+        width * height * requestedPixelRatio * requestedPixelRatio;
     if (requestedPixels > maxPixels) {
       final maxRatio = math.sqrt(maxPixels / (width * height));
       ratio = math.min(requestedPixelRatio, math.max(1.0, maxRatio));
@@ -145,7 +156,11 @@ class LongImageTilePlan {
     final widthPx = math.max(1, (width * ratio).floor());
     final heightPx = math.max(1, (height * ratio).floor());
     if (widthPx * heightPx > maxPixels) {
-      throw LongImageTooLargeException(widthPx: widthPx, heightPx: heightPx, maxPixels: maxPixels);
+      throw LongImageTooLargeException(
+        widthPx: widthPx,
+        heightPx: heightPx,
+        maxPixels: maxPixels,
+      );
     }
 
     // Capture at the effective ratio: capturing at the requested ratio would
@@ -166,7 +181,11 @@ class LongImageTilePlan {
   /// Absolute source/destination rects for one tile. Destination coordinates
   /// are derived from absolute positions (not cumulative heights) so rounding
   /// cannot introduce 1px seams or overlaps.
-  LongImageTileRects tileRectsFor({required int index, required double contentHeight, required double scrollOffset}) {
+  LongImageTileRects tileRectsFor({
+    required int index,
+    required double contentHeight,
+    required double scrollOffset,
+  }) {
     final tileStart = index * tileLogicalHeight;
     final withinTop = (tileStart - scrollOffset).clamp(0.0, tileLogicalHeight);
     final remaining = (contentHeight - tileStart).clamp(0.0, tileLogicalHeight);
@@ -221,7 +240,11 @@ class LongImageSegmentPlan {
     final heightPx = math.max(1, (height * requestedPixelRatio).floor());
     final maxPageHeight = math.max(1, maxPixelsPerPage ~/ widthPx);
     if (maxPageHeight < 64) {
-      throw LongImageTooLargeException(widthPx: widthPx, heightPx: heightPx, maxPixels: maxPixelsPerPage);
+      throw LongImageTooLargeException(
+        widthPx: widthPx,
+        heightPx: heightPx,
+        maxPixels: maxPixelsPerPage,
+      );
     }
     final pageHeightPx = math.min(heightPx, maxPageHeight);
     final pageCount = math.max(1, (heightPx / pageHeightPx).ceil());
@@ -251,7 +274,10 @@ class LongImageExporter {
     // Cap width and total pixels, not height: capping height makes very tall
     // exports extremely narrow (e.g. 1440x24000 -> 246px wide) and blurry when
     // the preview panel upscales them.
-    final scale = math.min(maxWidth / width, math.sqrt(maxPixels / (width * height)));
+    final scale = math.min(
+      maxWidth / width,
+      math.sqrt(maxPixels / (width * height)),
+    );
     if (scale >= 1) return null;
     final previewWidth = math.max(1, (width * scale).floor());
     var previewHeight = math.max(1, (height * scale).floor());
@@ -264,7 +290,10 @@ class LongImageExporter {
 
   /// Waits (bounded) for Flutter's ImageCache to finish pending images.
   /// Remote markdown images otherwise show up as blank tiles.
-  static Future<void> _waitForImages({required Duration timeout, bool Function()? isCancelled}) async {
+  static Future<void> _waitForImages({
+    required Duration timeout,
+    bool Function()? isCancelled,
+  }) async {
     final deadline = DateTime.now().add(timeout);
     while (DateTime.now().isBefore(deadline)) {
       if (isCancelled?.call() ?? false) return;
@@ -351,7 +380,9 @@ class LongImageExporter {
     final boundaryKey = GlobalKey();
     final contentKey = GlobalKey();
     final controller = ScrollController();
-    final viewportHeight = ValueNotifier<double>(LongImageTilePlan.maxTilePx / pixelRatio);
+    final viewportHeight = ValueNotifier<double>(
+      LongImageTilePlan.maxTilePx / pixelRatio,
+    );
     final freezeTickers = ValueNotifier<bool>(false);
 
     late OverlayEntry entry;
@@ -380,7 +411,8 @@ class LongImageExporter {
                       // before the tile capture loop.
                       child: ValueListenableBuilder<bool>(
                         valueListenable: freezeTickers,
-                        builder: (_, frozen, __) => TickerMode(enabled: !frozen, child: content),
+                        builder: (_, frozen, __) =>
+                            TickerMode(enabled: !frozen, child: content),
                       ),
                     ),
                   ),
@@ -403,10 +435,14 @@ class LongImageExporter {
       await Future<void>.delayed(const Duration(milliseconds: 500));
       // Total image-settle budget, shared across all tiles so a stuck remote
       // image cannot add 500 ms to every tile of a 100-tile export.
-      final imageSettleDeadline = DateTime.now().add(const Duration(seconds: 4));
+      final imageSettleDeadline = DateTime.now().add(
+        const Duration(seconds: 4),
+      );
       final preMeasureWait = imageSettleDeadline.difference(DateTime.now());
       await _waitForImages(
-        timeout: preMeasureWait > const Duration(seconds: 2) ? const Duration(seconds: 2) : preMeasureWait,
+        timeout: preMeasureWait > const Duration(seconds: 2)
+            ? const Duration(seconds: 2)
+            : preMeasureWait,
         isCancelled: isCancelled,
       );
       if (isCancelled?.call() ?? false) return null;
@@ -433,7 +469,9 @@ class LongImageExporter {
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }
 
-      final boundary = boundaryKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      final boundary =
+          boundaryKey.currentContext?.findRenderObject()
+              as RenderRepaintBoundary?;
       if (boundary == null) return null;
 
       final recorder = ui.PictureRecorder();
@@ -445,7 +483,9 @@ class LongImageExporter {
         if (isCancelled?.call() ?? false) return null;
 
         final tileStart = i * plan.tileLogicalHeight;
-        final maxScroll = controller.hasClients ? controller.position.maxScrollExtent : 0.0;
+        final maxScroll = controller.hasClients
+            ? controller.position.maxScrollExtent
+            : 0.0;
         final scrollOffset = math.min(tileStart, math.max(0.0, maxScroll));
         controller.jumpTo(scrollOffset);
         // jumpTo may not schedule a frame when the offset is unchanged (the
@@ -454,7 +494,10 @@ class LongImageExporter {
         await SchedulerBinding.instance.endOfFrame;
         await Future<void>.delayed(const Duration(milliseconds: 16));
         if (DateTime.now().isBefore(imageSettleDeadline)) {
-          await _waitForImages(timeout: imageSettleDeadline.difference(DateTime.now()), isCancelled: isCancelled);
+          await _waitForImages(
+            timeout: imageSettleDeadline.difference(DateTime.now()),
+            isCancelled: isCancelled,
+          );
         }
         if (isCancelled?.call() ?? false) return null;
 
@@ -474,22 +517,46 @@ class LongImageExporter {
         if (tile == null) return null;
         tileImages.add(tile);
 
-        final rects = plan.tileRectsFor(index: i, contentHeight: contentSize.height, scrollOffset: scrollOffset);
+        final rects = plan.tileRectsFor(
+          index: i,
+          contentHeight: contentSize.height,
+          scrollOffset: scrollOffset,
+        );
         if (rects.sourceHeight <= 0 || rects.destHeight <= 0) break;
 
-        final src = Rect.fromLTWH(0, rects.sourceTop.toDouble(), tile.width.toDouble(), rects.sourceHeight.toDouble());
-        final dst = Rect.fromLTWH(0, rects.destTop.toDouble(), plan.widthPx.toDouble(), rects.destHeight.toDouble());
+        final src = Rect.fromLTWH(
+          0,
+          rects.sourceTop.toDouble(),
+          tile.width.toDouble(),
+          rects.sourceHeight.toDouble(),
+        );
+        final dst = Rect.fromLTWH(
+          0,
+          rects.destTop.toDouble(),
+          plan.widthPx.toDouble(),
+          rects.destHeight.toDouble(),
+        );
         canvas.drawImageRect(tile, src, dst, paint);
         drawnPx = rects.destTop + rects.destHeight;
 
         onProgress?.call(
-          LongImageProgress(stage: LongImageExportStage.rendering, current: i + 1, total: plan.tileCount),
+          LongImageProgress(
+            stage: LongImageExportStage.rendering,
+            current: i + 1,
+            total: plan.tileCount,
+          ),
         );
       }
 
       if (drawnPx <= 0) return null;
       final picture = recorder.endRecording();
-      onProgress?.call(const LongImageProgress(stage: LongImageExportStage.stitching, current: 1, total: 1));
+      onProgress?.call(
+        const LongImageProgress(
+          stage: LongImageExportStage.stitching,
+          current: 1,
+          total: 1,
+        ),
+      );
 
       final finalHeight = math.min(drawnPx, plan.heightPx);
       try {
@@ -501,7 +568,13 @@ class LongImageExporter {
       // encoder. Drop them before encoding to cut the peak by ~one RGBA frame.
       _disposeTiles(tileImages);
 
-      onProgress?.call(const LongImageProgress(stage: LongImageExportStage.encoding, current: 0, total: 1));
+      onProgress?.call(
+        const LongImageProgress(
+          stage: LongImageExportStage.encoding,
+          current: 0,
+          total: 1,
+        ),
+      );
       final data = await composed.toByteData(format: ui.ImageByteFormat.png);
       if (data == null) return null;
       final dir = await getTemporaryDirectory();
@@ -512,15 +585,29 @@ class LongImageExporter {
       if (isCancelled?.call() ?? false) return null;
       File? previewFile;
       try {
-        final previewSize = previewSizeFor(width: composed.width, height: composed.height);
+        final previewSize = previewSizeFor(
+          width: composed.width,
+          height: composed.height,
+        );
         if (previewSize != null) {
-          previewFile = await _writePreviewPng(composed, dir.path, '$filePrefix-$stamp-preview.png', previewSize);
+          previewFile = await _writePreviewPng(
+            composed,
+            dir.path,
+            '$filePrefix-$stamp-preview.png',
+            previewSize,
+          );
         }
       } catch (_) {
         previewFile = null;
       }
 
-      onProgress?.call(const LongImageProgress(stage: LongImageExportStage.encoding, current: 1, total: 1));
+      onProgress?.call(
+        const LongImageProgress(
+          stage: LongImageExportStage.encoding,
+          current: 1,
+          total: 1,
+        ),
+      );
       return LongImageExportResult(
         file: file,
         previewFile: previewFile,
@@ -564,7 +651,9 @@ class LongImageExporter {
     final boundaryKey = GlobalKey();
     final contentKey = GlobalKey();
     final controller = ScrollController();
-    final viewportHeight = ValueNotifier<double>(LongImageTilePlan.maxTilePx / pixelRatio);
+    final viewportHeight = ValueNotifier<double>(
+      LongImageTilePlan.maxTilePx / pixelRatio,
+    );
     final freezeTickers = ValueNotifier<bool>(false);
 
     late OverlayEntry entry;
@@ -590,7 +679,8 @@ class LongImageExporter {
                       type: MaterialType.transparency,
                       child: ValueListenableBuilder<bool>(
                         valueListenable: freezeTickers,
-                        builder: (_, frozen, __) => TickerMode(enabled: !frozen, child: content),
+                        builder: (_, frozen, __) =>
+                            TickerMode(enabled: !frozen, child: content),
                       ),
                     ),
                   ),
@@ -613,10 +703,14 @@ class LongImageExporter {
       await WidgetsBinding.instance.endOfFrame;
       await Future<void>.delayed(const Duration(milliseconds: 500));
 
-      final imageSettleDeadline = DateTime.now().add(const Duration(seconds: 4));
+      final imageSettleDeadline = DateTime.now().add(
+        const Duration(seconds: 4),
+      );
       final preMeasureWait = imageSettleDeadline.difference(DateTime.now());
       await _waitForImages(
-        timeout: preMeasureWait > const Duration(seconds: 2) ? const Duration(seconds: 2) : preMeasureWait,
+        timeout: preMeasureWait > const Duration(seconds: 2)
+            ? const Duration(seconds: 2)
+            : preMeasureWait,
         isCancelled: isCancelled,
       );
       if (isCancelled?.call() ?? false) return null;
@@ -631,7 +725,8 @@ class LongImageExporter {
         width: width,
         height: contentSize.height,
         requestedPixelRatio: pixelRatio,
-        maxPixelsPerPage: maxPixelsPerPage ?? LongImageSegmentPlan.defaultPagePixels,
+        maxPixelsPerPage:
+            maxPixelsPerPage ?? LongImageSegmentPlan.defaultPagePixels,
       );
       final tileLogicalHeight = LongImageTilePlan.maxTilePx / plan.pixelRatio;
       if ((viewportHeight.value - tileLogicalHeight).abs() > 0.5) {
@@ -640,7 +735,9 @@ class LongImageExporter {
         await Future<void>.delayed(const Duration(milliseconds: 50));
       }
 
-      final boundary = boundaryKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      final boundary =
+          boundaryKey.currentContext?.findRenderObject()
+              as RenderRepaintBoundary?;
       if (boundary == null) return null;
 
       final dir = await getTemporaryDirectory();
@@ -651,12 +748,18 @@ class LongImageExporter {
         if (isCancelled?.call() ?? false) return null;
 
         final pageStartPx = page * plan.pageHeightPx;
-        final pageEndPx = math.min(plan.heightPx, pageStartPx + plan.pageHeightPx);
+        final pageEndPx = math.min(
+          plan.heightPx,
+          pageStartPx + plan.pageHeightPx,
+        );
         final pageHeightPx = pageEndPx - pageStartPx;
         if (pageHeightPx <= 0) break;
 
         final pageStartLogical = pageStartPx / plan.pixelRatio;
-        final pageEndLogical = math.min(pageEndPx / plan.pixelRatio, contentSize.height);
+        final pageEndLogical = math.min(
+          pageEndPx / plan.pixelRatio,
+          contentSize.height,
+        );
         final recorder = ui.PictureRecorder();
         final canvas = Canvas(recorder);
         var nextDestTop = 0;
@@ -669,15 +772,23 @@ class LongImageExporter {
         ) {
           if (isCancelled?.call() ?? false) return null;
 
-          final tileEnd = math.min(tileStart + tileLogicalHeight, pageEndLogical);
-          final maxScroll = controller.hasClients ? controller.position.maxScrollExtent : 0.0;
+          final tileEnd = math.min(
+            tileStart + tileLogicalHeight,
+            pageEndLogical,
+          );
+          final maxScroll = controller.hasClients
+              ? controller.position.maxScrollExtent
+              : 0.0;
           final scrollOffset = math.min(tileStart, math.max(0.0, maxScroll));
           controller.jumpTo(scrollOffset);
           SchedulerBinding.instance.scheduleFrame();
           await SchedulerBinding.instance.endOfFrame;
           await Future<void>.delayed(const Duration(milliseconds: 16));
           if (DateTime.now().isBefore(imageSettleDeadline)) {
-            await _waitForImages(timeout: imageSettleDeadline.difference(DateTime.now()), isCancelled: isCancelled);
+            await _waitForImages(
+              timeout: imageSettleDeadline.difference(DateTime.now()),
+              isCancelled: isCancelled,
+            );
           }
           if (isCancelled?.call() ?? false) return null;
 
@@ -695,18 +806,33 @@ class LongImageExporter {
           if (tile == null) return null;
           pageTiles.add(tile);
 
-          final sourceTop = ((tileStart - scrollOffset) * plan.pixelRatio).round();
-          final sourceBottom = ((tileEnd - scrollOffset) * plan.pixelRatio).round();
+          final sourceTop = ((tileStart - scrollOffset) * plan.pixelRatio)
+              .round();
+          final sourceBottom = ((tileEnd - scrollOffset) * plan.pixelRatio)
+              .round();
           final sourceHeight = sourceBottom - sourceTop;
-          final destBottom = math.min(pageHeightPx, math.max(0, ((tileEnd * plan.pixelRatio).round() - pageStartPx)));
+          final destBottom = math.min(
+            pageHeightPx,
+            math.max(0, ((tileEnd * plan.pixelRatio).round() - pageStartPx)),
+          );
           final destHeight = destBottom - nextDestTop;
           if (sourceHeight <= 0 || destHeight <= 0) {
             nextDestTop = destBottom;
             continue;
           }
 
-          final src = Rect.fromLTWH(0, sourceTop.toDouble(), tile.width.toDouble(), sourceHeight.toDouble());
-          final dst = Rect.fromLTWH(0, nextDestTop.toDouble(), plan.widthPx.toDouble(), destHeight.toDouble());
+          final src = Rect.fromLTWH(
+            0,
+            sourceTop.toDouble(),
+            tile.width.toDouble(),
+            sourceHeight.toDouble(),
+          );
+          final dst = Rect.fromLTWH(
+            0,
+            nextDestTop.toDouble(),
+            plan.widthPx.toDouble(),
+            destHeight.toDouble(),
+          );
           canvas.drawImageRect(tile, src, dst, paint);
           nextDestTop = destBottom;
         }
@@ -714,7 +840,11 @@ class LongImageExporter {
         if (nextDestTop <= 0) break;
         final picture = recorder.endRecording();
         onProgress?.call(
-          LongImageProgress(stage: LongImageExportStage.rendering, current: page + 1, total: plan.pageCount),
+          LongImageProgress(
+            stage: LongImageExportStage.rendering,
+            current: page + 1,
+            total: plan.pageCount,
+          ),
         );
         late final ui.Image composedPage;
         try {
@@ -725,11 +855,17 @@ class LongImageExporter {
         _disposeTiles(pageTiles);
 
         onProgress?.call(
-          LongImageProgress(stage: LongImageExportStage.encoding, current: page + 1, total: plan.pageCount),
+          LongImageProgress(
+            stage: LongImageExportStage.encoding,
+            current: page + 1,
+            total: plan.pageCount,
+          ),
         );
         final file = File('${dir.path}/$filePrefix-$stamp-${page + 1}.png');
         try {
-          final data = await composedPage.toByteData(format: ui.ImageByteFormat.png);
+          final data = await composedPage.toByteData(
+            format: ui.ImageByteFormat.png,
+          );
           if (data == null) return null;
           await file.writeAsBytes(data.buffer.asUint8List());
           files.add(file);

@@ -35,7 +35,12 @@ class BottomToolsSheet extends StatelessWidget {
     final bg = Theme.of(context).colorScheme.surface;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.8;
 
-    Widget roundedAction({IconData? icon, String? svgAsset, required String label, VoidCallback? onTap}) {
+    Widget roundedAction({
+      IconData? icon,
+      String? svgAsset,
+      required String label,
+      VoidCallback? onTap,
+    }) {
       final isDark = Theme.of(context).brightness == Brightness.dark;
       final cardColor = isDark ? Colors.white10 : const Color(0xFFF2F3F5);
       return Expanded(
@@ -55,11 +60,27 @@ class BottomToolsSheet extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (svgAsset != null)
-                    SvgPicture.asset(svgAsset, width: 24, height: 24, colorFilter: ColorFilter.mode(Theme.of(context).colorScheme.onSurface, BlendMode.srcIn))
+                    SvgPicture.asset(
+                      svgAsset,
+                      width: 24,
+                      height: 24,
+                      colorFilter: ColorFilter.mode(
+                        Theme.of(context).colorScheme.onSurface,
+                        BlendMode.srcIn,
+                      ),
+                    )
                   else
-                    Icon(icon ?? Lucide.Circle, size: 24, color: Theme.of(context).colorScheme.onSurface),
+                    Icon(
+                      icon ?? Lucide.Circle,
+                      size: 24,
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                   const SizedBox(height: 6),
-                  Text(label, style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis),
+                  Text(
+                    label,
+                    style: const TextStyle(fontSize: 13),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ],
               ),
             ),
@@ -121,12 +142,43 @@ class BottomToolsSheet extends StatelessWidget {
     );
   }
 
-  List<Widget> _buildActionRows(BuildContext context, AppLocalizations l10n, Widget Function({IconData? icon, String? svgAsset, required String label, VoidCallback? onTap}) roundedAction) {
+  List<Widget> _buildActionRows(
+    BuildContext context,
+    AppLocalizations l10n,
+    Widget Function({
+      IconData? icon,
+      String? svgAsset,
+      required String label,
+      VoidCallback? onTap,
+    })
+    roundedAction,
+  ) {
     final allActions = <DesktopContextMenuItem>[];
-    
-    if (onCamera != null) allActions.add(DesktopContextMenuItem(icon: Lucide.Camera, label: l10n.bottomToolsSheetCamera, onTap: onCamera));
-    if (onPhotos != null) allActions.add(DesktopContextMenuItem(icon: Lucide.Image, label: l10n.bottomToolsSheetPhotos, onTap: onPhotos));
-    if (onUpload != null) allActions.add(DesktopContextMenuItem(icon: Lucide.Paperclip, label: l10n.bottomToolsSheetUpload, onTap: onUpload));
+
+    if (onCamera != null)
+      allActions.add(
+        DesktopContextMenuItem(
+          icon: Lucide.Camera,
+          label: l10n.bottomToolsSheetCamera,
+          onTap: onCamera,
+        ),
+      );
+    if (onPhotos != null)
+      allActions.add(
+        DesktopContextMenuItem(
+          icon: Lucide.Image,
+          label: l10n.bottomToolsSheetPhotos,
+          onTap: onPhotos,
+        ),
+      );
+    if (onUpload != null)
+      allActions.add(
+        DesktopContextMenuItem(
+          icon: Lucide.Paperclip,
+          label: l10n.bottomToolsSheetUpload,
+          onTap: onUpload,
+        ),
+      );
 
     final rows = <Widget>[];
     for (int i = 0; i < allActions.length; i += 3) {
@@ -134,7 +186,14 @@ class BottomToolsSheet extends StatelessWidget {
       for (int j = 0; j < 3; j++) {
         if (i + j < allActions.length) {
           final a = allActions[i + j];
-          rowChildren.add(roundedAction(icon: a.icon, svgAsset: a.svgAsset, label: a.label, onTap: a.onTap));
+          rowChildren.add(
+            roundedAction(
+              icon: a.icon,
+              svgAsset: a.svgAsset,
+              label: a.label,
+              onTap: a.onTap,
+            ),
+          );
         } else {
           rowChildren.add(const Expanded(child: SizedBox()));
         }
@@ -153,7 +212,8 @@ class _LearningAndClearSection extends StatefulWidget {
   final List<DesktopContextMenuItem>? overflowItems;
 
   @override
-  State<_LearningAndClearSection> createState() => _LearningAndClearSectionState();
+  State<_LearningAndClearSection> createState() =>
+      _LearningAndClearSectionState();
 }
 
 class _LearningAndClearSectionState extends State<_LearningAndClearSection> {
@@ -181,17 +241,28 @@ class _LearningAndClearSectionState extends State<_LearningAndClearSection> {
         child: Row(
           children: [
             if (iconBuilder != null)
-              SizedBox(
+              SizedBox(width: 20, height: 20, child: iconBuilder(onColor))
+            else if (svgAsset != null)
+              SvgPicture.asset(
+                svgAsset,
                 width: 20,
                 height: 20,
-                child: iconBuilder(onColor),
+                colorFilter: ColorFilter.mode(onColor, BlendMode.srcIn),
               )
-            else if (svgAsset != null)
-              SvgPicture.asset(svgAsset, width: 20, height: 20, colorFilter: ColorFilter.mode(onColor, BlendMode.srcIn))
             else
               Icon(icon ?? Lucide.Circle, size: 20, color: onColor),
             const SizedBox(width: 10),
-            Expanded(child: Text(label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: onColor), overflow: TextOverflow.ellipsis)),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w500,
+                  color: onColor,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
             selected
                 ? Icon(Lucide.Check, size: 18, color: cs.primary)
                 : const SizedBox(width: 18),
@@ -207,11 +278,13 @@ class _LearningAndClearSectionState extends State<_LearningAndClearSection> {
     final provider = context.watch<InstructionInjectionProvider>();
     final settings = context.watch<SettingsProvider>();
     final items = provider.items;
-    final hasOcrModel = settings.ocrModelProvider != null && settings.ocrModelId != null;
+    final hasOcrModel =
+        settings.ocrModelProvider != null && settings.ocrModelId != null;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (widget.overflowItems != null && widget.overflowItems!.isNotEmpty) ...[
+        if (widget.overflowItems != null &&
+            widget.overflowItems!.isNotEmpty) ...[
           for (final item in widget.overflowItems!)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -248,13 +321,20 @@ class _LearningAndClearSectionState extends State<_LearningAndClearSection> {
                 label: items[i].title.trim().isEmpty
                     ? l10n.instructionInjectionDefaultTitle
                     : items[i].title,
-                selected: provider.isActive(items[i].id, assistantId: widget.assistantId),
+                selected: provider.isActive(
+                  items[i].id,
+                  assistantId: widget.assistantId,
+                ),
                 onTap: () async {
                   Haptics.light();
                   final p = context.read<InstructionInjectionProvider>();
-                  await p.toggleActiveId(items[i].id, assistantId: widget.assistantId);
+                  await p.toggleActiveId(
+                    items[i].id,
+                    assistantId: widget.assistantId,
+                  );
                 },
-                onLongPress: () => _editInstructionInjectionPrompt(context, items[i]),
+                onLongPress: () =>
+                    _editInstructionInjectionPrompt(context, items[i]),
               ),
             ),
         ],
@@ -317,7 +397,10 @@ class _InstructionInjectionListItem extends StatelessWidget {
   }
 }
 
-Future<void> _editInstructionInjectionPrompt(BuildContext context, InstructionInjection item) async {
+Future<void> _editInstructionInjectionPrompt(
+  BuildContext context,
+  InstructionInjection item,
+) async {
   final l10n = AppLocalizations.of(context)!;
   final cs = Theme.of(context).colorScheme;
   final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -335,41 +418,76 @@ Future<void> _editInstructionInjectionPrompt(BuildContext context, InstructionIn
     builder: (ctx) {
       return SafeArea(
         top: false,
-      child: Padding(
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          top: 12,
-          bottom: MediaQuery.viewInsetsOf(ctx).bottom + 16,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: cs.onSurface.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(999),
+        child: Padding(
+          padding: EdgeInsets.only(
+            left: 16,
+            right: 16,
+            top: 12,
+            bottom: MediaQuery.viewInsetsOf(ctx).bottom + 16,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: cs.onSurface.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            Center(
-              child: Text(
-                l10n.instructionInjectionEditTitle,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              const SizedBox(height: 12),
+              Center(
+                child: Text(
+                  l10n.instructionInjectionEditTitle,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            if (showNameField) ...[
+              const SizedBox(height: 16),
+              if (showNameField) ...[
+                TextField(
+                  controller: titleController,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    labelText: l10n.instructionInjectionNameLabel,
+                    filled: true,
+                    fillColor: isDark
+                        ? Colors.white10
+                        : const Color(0xFFF2F3F5),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.outlineVariant.withOpacity(0.4),
+                      ),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.outlineVariant.withOpacity(0.4),
+                      ),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                        color: cs.primary.withOpacity(0.5),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               TextField(
-                controller: titleController,
-                autofocus: true,
+                controller: controller,
+                maxLines: 8,
                 decoration: InputDecoration(
-                  labelText: l10n.instructionInjectionNameLabel,
+                  labelText: l10n.instructionInjectionPromptLabel,
+                  alignLabelWithHint: true,
                   filled: true,
                   fillColor: isDark ? Colors.white10 : const Color(0xFFF2F3F5),
                   border: OutlineInputBorder(
@@ -390,60 +508,36 @@ Future<void> _editInstructionInjectionPrompt(BuildContext context, InstructionIn
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
-            ],
-            TextField(
-              controller: controller,
-              maxLines: 8,
-              decoration: InputDecoration(
-                labelText: l10n.instructionInjectionPromptLabel,
-                alignLabelWithHint: true,
-                filled: true,
-                fillColor: isDark ? Colors.white10 : const Color(0xFFF2F3F5),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(
-                    color: cs.outlineVariant.withOpacity(0.4),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: _IosOutlineButton(
+                      label: l10n.quickPhraseCancelButton,
+                      onTap: () => Navigator.of(ctx).pop(),
+                    ),
                   ),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(
-                    color: cs.outlineVariant.withOpacity(0.4),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _IosFilledButton(
+                      label: l10n.quickPhraseSaveButton,
+                      onTap: () async {
+                        final newTitle = showNameField
+                            ? titleController.text.trim()
+                            : item.title;
+                        final updated = item.copyWith(
+                          title: newTitle,
+                          prompt: controller.text.trim(),
+                        );
+                        await ctx.read<InstructionInjectionProvider>().update(
+                          updated,
+                        );
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                      },
+                    ),
                   ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: cs.primary.withOpacity(0.5)),
-                ),
+                ],
               ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: _IosOutlineButton(
-                    label: l10n.quickPhraseCancelButton,
-                    onTap: () => Navigator.of(ctx).pop(),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _IosFilledButton(
-                    label: l10n.quickPhraseSaveButton,
-                    onTap: () async {
-                      final newTitle = showNameField ? titleController.text.trim() : item.title;
-                      final updated = item.copyWith(
-                        title: newTitle,
-                        prompt: controller.text.trim(),
-                      );
-                      await ctx.read<InstructionInjectionProvider>().update(updated);
-                      if (ctx.mounted) Navigator.of(ctx).pop();
-                    },
-                  ),
-                ),
-              ],
-            ),
             ],
           ),
         ),
@@ -474,7 +568,8 @@ class _IosOutlineButtonState extends State<_IosOutlineButton> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => _set(true),
-      onTapUp: (_) => Future.delayed(const Duration(milliseconds: 80), () => _set(false)),
+      onTapUp: (_) =>
+          Future.delayed(const Duration(milliseconds: 80), () => _set(false)),
       onTapCancel: () => _set(false),
       onTap: () {
         Haptics.soft();
@@ -527,7 +622,8 @@ class _IosFilledButtonState extends State<_IosFilledButton> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => _set(true),
-      onTapUp: (_) => Future.delayed(const Duration(milliseconds: 80), () => _set(false)),
+      onTapUp: (_) =>
+          Future.delayed(const Duration(milliseconds: 80), () => _set(false)),
       onTapCancel: () => _set(false),
       onTap: () {
         Haptics.soft();

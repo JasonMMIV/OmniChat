@@ -166,7 +166,8 @@ class SearchDispatcher {
     this.rateLimitedProviderInterval = const Duration(milliseconds: 1500),
     ProviderCooldown? cooldown,
   }) : _clock = clock ?? DateTime.now,
-       _cooldown = cooldown ??
+       _cooldown =
+           cooldown ??
            ProviderCooldown(
              clock: clock ?? DateTime.now,
              duration: cooldownDuration,
@@ -191,8 +192,7 @@ class SearchDispatcher {
   int _roundRobinCursor = 0;
 
   /// True while [candidateId] is rate-limit cooling down.
-  bool isInCooldown(String candidateId) =>
-      _cooldown.isCoolingDown(candidateId);
+  bool isInCooldown(String candidateId) => _cooldown.isCoolingDown(candidateId);
 
   /// Build the attempt order for one search.
   ///
@@ -245,10 +245,7 @@ class SearchDispatcher {
 
     SearchDispatchCandidate? firstTried;
     for (final candidate in ordered) {
-      final gate = _providerGates.putIfAbsent(
-        candidate.id,
-        _ProviderGate.new,
-      );
+      final gate = _providerGates.putIfAbsent(candidate.id, _ProviderGate.new);
       final lease = await gate.acquire();
       try {
         // The first candidate this dispatch reaches is the "originally

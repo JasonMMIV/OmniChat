@@ -90,10 +90,8 @@ class ScopedMcpSession {
 
   void touch() => _lastUsedAt = DateTime.now();
 
-  Future<mcp.CallToolResult> callRaw(
-    String name,
-    Map<String, dynamic> args,
-  ) => _callRaw(name, args);
+  Future<mcp.CallToolResult> callRaw(String name, Map<String, dynamic> args) =>
+      _callRaw(name, args);
 
   /// Idempotent: a stop path and the `finally` release can both fire.
   Future<void> dispose() {
@@ -235,8 +233,7 @@ class ScopedMcpPool {
       unawaited(() async {
         try {
           final session = await future;
-          if ((_waiters[key] ?? 0) == 0 &&
-              identical(_sessions[key], session)) {
+          if ((_waiters[key] ?? 0) == 0 && identical(_sessions[key], session)) {
             _sessions.remove(key);
             await _disposeSession(session);
           }
@@ -353,9 +350,7 @@ class ScopedMcpPool {
       );
     } catch (e) {
       await _evict(session);
-      throw ScopedMcpException(
-        'Browser MCP tool "$rawToolName" failed: $e',
-      );
+      throw ScopedMcpException('Browser MCP tool "$rawToolName" failed: $e');
     }
   }
 
@@ -390,7 +385,9 @@ class ScopedMcpPool {
   Future<void> _reapIdle() async {
     final now = DateTime.now();
     final stale = _sessions.values
-        .where((session) => now.difference(session.lastUsedAt) >= idleReapDuration)
+        .where(
+          (session) => now.difference(session.lastUsedAt) >= idleReapDuration,
+        )
         .toList(growable: false);
     for (final session in stale) {
       await _evict(session);
@@ -481,9 +478,8 @@ class _DefaultScopedMcpConnector implements ScopedMcpConnector {
       final descriptions = <String, String>{};
       for (final tool in tools) {
         schemas[tool.name] =
-            _schemaMap(tool.inputSchema) ?? const <String, dynamic>{
-              'type': 'object',
-            };
+            _schemaMap(tool.inputSchema) ??
+            const <String, dynamic>{'type': 'object'};
         final description = tool.description.trim();
         if (description.isNotEmpty) descriptions[tool.name] = description;
       }

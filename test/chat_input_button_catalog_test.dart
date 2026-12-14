@@ -9,10 +9,7 @@ void main() {
     });
 
     test('default order covers every catalog button exactly once', () {
-      expect(
-        chatInputButtonDefaultOrder.length,
-        chatInputButtonCatalog.length,
-      );
+      expect(chatInputButtonDefaultOrder.length, chatInputButtonCatalog.length);
       expect(
         chatInputButtonDefaultOrder.toSet(),
         chatInputButtonCatalog.map((s) => s.id).toSet(),
@@ -44,9 +41,11 @@ void main() {
     });
 
     test('applies a custom order and keeps the rest appended', () {
-      final result = chatInputButtonEffectiveOrder(
-        const ['ocr', 'voice', 'search'],
-      );
+      final result = chatInputButtonEffectiveOrder(const [
+        'ocr',
+        'voice',
+        'search',
+      ]);
       expect(result.take(3), ['ocr', 'voice', 'search']);
       final rest = chatInputButtonDefaultOrder
           .where((id) => !{'ocr', 'voice', 'search'}.contains(id))
@@ -63,17 +62,17 @@ void main() {
       ]) {
         final result = chatInputButtonEffectiveOrder(order);
         expect(result.toSet().length, result.length);
-        expect(
-          result.toSet(),
-          chatInputButtonCatalog.map((s) => s.id).toSet(),
-        );
+        expect(result.toSet(), chatInputButtonCatalog.map((s) => s.id).toSet());
       }
     });
 
     test('unknown ids in stored order are dropped', () {
-      final result = chatInputButtonEffectiveOrder(
-        const ['voice', 'bogus', 'ocr', 'bogus2'],
-      );
+      final result = chatInputButtonEffectiveOrder(const [
+        'voice',
+        'bogus',
+        'ocr',
+        'bogus2',
+      ]);
       expect(result.where((id) => id.startsWith('bogus')), isEmpty);
       expect(result.indexOf('voice'), lessThan(result.indexOf('ocr')));
     });

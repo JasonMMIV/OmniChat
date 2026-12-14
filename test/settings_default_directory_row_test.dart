@@ -46,9 +46,7 @@ void main() {
     const longPath =
         'C:\\Users\\developer\\Documents\\OmniChat\\workspace\\'
         'frontend feature branch';
-    await sp.setDefaultWorkspaceConfig(
-      const WorkspaceConfig.custom(longPath),
-    );
+    await sp.setDefaultWorkspaceConfig(const WorkspaceConfig.custom(longPath));
 
     // 模擬常見手機直向尺寸。
     tester.view.physicalSize = const Size(360, 740);

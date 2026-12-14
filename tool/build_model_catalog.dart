@@ -76,7 +76,8 @@ Future<void> main(List<String> args) async {
   stdout.writeln('Wrote $noticePath (extracted $date)');
 }
 
-String _notice(String date) => '''# models.dev catalog snapshot
+String _notice(String date) =>
+    '''# models.dev catalog snapshot
 
 - Source: $_sourceUrl
 - Extracted: $date

@@ -56,7 +56,8 @@ class NetworkDictationSession {
        _client = client ?? http.Client(),
        _sessionFactory =
            sessionFactory ??
-           ((service, client) => BatchSttSession(service: service, client: client));
+           ((service, client) =>
+               BatchSttSession(service: service, client: client));
 
   final SttServiceOptions service;
   final SttAudioCapture _capture;

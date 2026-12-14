@@ -27,30 +27,31 @@ class _FakeHttpClient extends http.BaseClient {
 }
 
 Map<String, Object> _apiRelease({String tag = 'v1.30.0'}) => {
-      'tag_name': tag,
-      'html_url': 'https://github.com/JasonMMIV/OmniChat/releases/tag/$tag',
-      'body': '### Changed\n- Faster agent runs\n- Fixed updater',
-      'published_at': '2026-12-01T08:00:00Z',
-      'assets': [
-        {
-          'name': 'OmniChat_windows_${tag}_setup.exe',
-          'browser_download_url':
-              'https://github.com/JasonMMIV/OmniChat/releases/download/$tag/OmniChat_windows_${tag}_setup.exe',
-        },
-        {
-          'name': 'OmniChat_${tag}_android.apk',
-          'browser_download_url':
-              'https://github.com/JasonMMIV/OmniChat/releases/download/$tag/OmniChat_${tag}_android.apk',
-        },
-        {
-          'name': 'OmniChat_windows_${tag}_setup.exe.sha1',
-          'browser_download_url':
-              'https://github.com/JasonMMIV/OmniChat/releases/download/$tag/OmniChat_windows_${tag}_setup.exe.sha1',
-        },
-      ],
-    };
+  'tag_name': tag,
+  'html_url': 'https://github.com/JasonMMIV/OmniChat/releases/tag/$tag',
+  'body': '### Changed\n- Faster agent runs\n- Fixed updater',
+  'published_at': '2026-12-01T08:00:00Z',
+  'assets': [
+    {
+      'name': 'OmniChat_windows_${tag}_setup.exe',
+      'browser_download_url':
+          'https://github.com/JasonMMIV/OmniChat/releases/download/$tag/OmniChat_windows_${tag}_setup.exe',
+    },
+    {
+      'name': 'OmniChat_${tag}_android.apk',
+      'browser_download_url':
+          'https://github.com/JasonMMIV/OmniChat/releases/download/$tag/OmniChat_${tag}_android.apk',
+    },
+    {
+      'name': 'OmniChat_windows_${tag}_setup.exe.sha1',
+      'browser_download_url':
+          'https://github.com/JasonMMIV/OmniChat/releases/download/$tag/OmniChat_windows_${tag}_setup.exe.sha1',
+    },
+  ],
+};
 
-String _atomFeed({String tag = 'v1.30.0'}) => '''<?xml version="1.0" encoding="UTF-8"?>
+String _atomFeed({String tag = 'v1.30.0'}) =>
+    '''<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
   <entry>
     <id>tag:github.com,2008:Repository/1/$tag</id>
@@ -66,8 +67,7 @@ void main() {
   });
 
   UpdateProvider providerWith(http.Client client) =>
-      UpdateProvider(client: client)
-        ..debugCurrentVersionOverride = '1.29.1';
+      UpdateProvider(client: client)..debugCurrentVersionOverride = '1.29.1';
 
   test('UpdateRelease.fromGitHubJson selects platform assets by name', () {
     final release = UpdateRelease.fromGitHubJson(_apiRelease());
@@ -108,9 +108,7 @@ void main() {
     expect(release.androidApkUrl, isNull);
   });
 
-  test(
-      'checkForUpdates stores a newer release and persists the throttle timestamp',
-      () async {
+  test('checkForUpdates stores a newer release and persists the throttle timestamp', () async {
     final client = _FakeHttpClient(
       (url) => http.Response(jsonEncode(_apiRelease()), 200),
     );
@@ -124,16 +122,18 @@ void main() {
     expect(prefs.getInt(kUpdateLastCheckPref), greaterThan(0));
   });
 
-  test('checkForUpdates clears availability when the running build is current',
-      () async {
-    final client = _FakeHttpClient(
-      (url) => http.Response(jsonEncode(_apiRelease(tag: 'v1.29.1')), 200),
-    );
-    final provider = providerWith(client);
-    await provider.checkForUpdates();
-    expect(provider.available, isNull);
-    expect(provider.error, isNull);
-  });
+  test(
+    'checkForUpdates clears availability when the running build is current',
+    () async {
+      final client = _FakeHttpClient(
+        (url) => http.Response(jsonEncode(_apiRelease(tag: 'v1.29.1')), 200),
+      );
+      final provider = providerWith(client);
+      await provider.checkForUpdates();
+      expect(provider.available, isNull);
+      expect(provider.error, isNull);
+    },
+  );
 
   test('falls back to the Atom feed when the API is rate-limited', () async {
     final client = _FakeHttpClient((url) {

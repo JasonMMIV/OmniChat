@@ -46,9 +46,7 @@ class WorkspaceDiskUsageService {
     final root = Directory(workspacePath);
     if (!await root.exists()) return null;
 
-    final excludedPath = p.normalize(
-      p.join(root.path, excludedDirectoryName),
-    );
+    final excludedPath = p.normalize(p.join(root.path, excludedDirectoryName));
     final pending = <Directory>[root];
     var totalBytes = 0;
     var fileCount = 0;

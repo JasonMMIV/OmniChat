@@ -97,7 +97,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     expect(controller.value.storage[13], lessThan(0));
 
-    final handleFinder = find.byKey(const ValueKey('image-preview-sheet-handle'));
+    final handleFinder = find.byKey(
+      const ValueKey('image-preview-sheet-handle'),
+    );
 
     // The sheet route no longer handles drag-to-dismiss directly, so the
     // handle must still move the sheet and eventually dismiss it.

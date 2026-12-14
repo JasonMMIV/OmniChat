@@ -222,17 +222,19 @@ void main() {
   );
   test('a recorded missing database pauses for explicit recovery', () async {
     final files = ChatDatabaseFiles(directory);
-    await files
-        .writeJsonAtomically(files.installationReceipt, <String, dynamic>{
-          'format': 1,
-          'version': 1,
-          'databaseId': 'lost-database',
-          'schemaVersion': 1,
-          'source': 'hive',
-          'state': 'complete_clean',
-          'installedAtUtc': DateTime.now().toUtc().toIso8601String(),
-          'appVersion': 'test',
-        });
+    await files.writeJsonAtomically(
+      files.installationReceipt,
+      <String, dynamic>{
+        'format': 1,
+        'version': 1,
+        'databaseId': 'lost-database',
+        'schemaVersion': 1,
+        'source': 'hive',
+        'state': 'complete_clean',
+        'installedAtUtc': DateTime.now().toUtc().toIso8601String(),
+        'appVersion': 'test',
+      },
+    );
     final hiveFile = File('${directory.path}/messages.hive');
     await hiveFile.writeAsBytes(<int>[0xde, 0xad, 0xbe, 0xef]);
     final hiveBefore = await hiveFile.readAsBytes();

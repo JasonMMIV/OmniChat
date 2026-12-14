@@ -93,9 +93,6 @@ void main() {
     expect(upload.inferMimeByExtension('voice.wav'), 'audio/wav');
     expect(upload.inferMimeByExtension('voice.m4a'), 'audio/mp4');
     expect(upload.inferMimeByExtension('voice.flac'), 'audio/flac');
-    expect(
-      upload.inferMimeByExtension('blob.bin'),
-      'application/octet-stream',
-    );
+    expect(upload.inferMimeByExtension('blob.bin'), 'application/octet-stream');
   });
 }

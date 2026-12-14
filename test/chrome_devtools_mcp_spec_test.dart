@@ -41,10 +41,7 @@ void main() {
         path: r'C:\Chrome\chrome.exe',
         label: 'Chrome',
       );
-      const edge = RenderBrowser(
-        path: r'C:\Edge\msedge.exe',
-        label: 'Edge',
-      );
+      const edge = RenderBrowser(path: r'C:\Edge\msedge.exe', label: 'Edge');
 
       expect(
         ChromeDevToolsMcpSpec.buildMcpArgs(browser: chrome),
@@ -93,11 +90,7 @@ void main() {
         sourceEnv: const <String, String>{},
       );
       expect(windows.command, 'cmd');
-      expect(windows.arguments.take(3).toList(), <String>[
-        '/c',
-        'npx',
-        '-y',
-      ]);
+      expect(windows.arguments.take(3).toList(), <String>['/c', 'npx', '-y']);
 
       final posix = ChromeDevToolsMcpSpec.buildLaunchSpec(
         isWindows: false,

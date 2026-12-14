@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../../../core/providers/settings_provider.dart';
+
 import 'package:provider/provider.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:uuid/uuid.dart';
+
 import '../../../core/services/search/search_service.dart';
 import '../../../core/services/search/search_dispatch.dart';
 import '../../../core/services/web/provider_adapters.dart';

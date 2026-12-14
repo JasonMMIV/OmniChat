@@ -244,7 +244,8 @@ class SkillParser {
   /// Escapes [value] as a safe YAML scalar: JSON double-quoted when the text
   /// contains YAML-special characters or line breaks, bare otherwise.
   static String yamlScalar(String value) {
-    final needsQuote = value.isEmpty ||
+    final needsQuote =
+        value.isEmpty ||
         _yamlSpecialChars.hasMatch(value) ||
         value.contains('\n') ||
         value.contains('\r') ||
@@ -262,7 +263,8 @@ class SkillParser {
   // YAML-special scalar characters (quoted explicitly so the regex is
   // readable): colon, hash, brackets, braces, and the YAML indicator set.
   static final RegExp _yamlSpecialChars = RegExp(
-    r'["\\#:<>[\]{}&*!|>%@`''~]',
+    r'["\\#:<>[\]{}&*!|>%@`'
+    '~]',
   );
 
   /// Strips a YAML inline comment (` # ...`) from an unquoted scalar value.
@@ -302,9 +304,7 @@ class SkillParser {
           .replaceAll('\\\\', '\\');
     }
     if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) {
-      return value
-          .substring(1, value.length - 1)
-          .replaceAll("''", "'");
+      return value.substring(1, value.length - 1).replaceAll("''", "'");
     }
     return value;
   }

@@ -12,11 +12,10 @@ import '../../../l10n/app_localizations.dart';
 /// static for the process lifetime.
 Set<String>? _cachedDefaultTitles;
 
-Set<String> defaultConversationTitles() =>
-    _cachedDefaultTitles ??= <String>{
-      for (final locale in AppLocalizations.supportedLocales)
-        lookupAppLocalizations(locale).titleForLocale,
-    };
+Set<String> defaultConversationTitles() => _cachedDefaultTitles ??= <String>{
+  for (final locale in AppLocalizations.supportedLocales)
+    lookupAppLocalizations(locale).titleForLocale,
+};
 
 /// Whether [title] is still an auto-generated candidate: empty, or any
 /// locale's default "New Chat" string. User-renamed titles are never

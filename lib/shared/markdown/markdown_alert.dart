@@ -3,7 +3,11 @@ enum MarkdownAlertKind { note, tip, important, warning, caution }
 
 /// Parsed `> [!NOTE]` blockquote content.
 class MarkdownAlert {
-  const MarkdownAlert({required this.kind, required this.body, this.customTitle});
+  const MarkdownAlert({
+    required this.kind,
+    required this.body,
+    this.customTitle,
+  });
 
   final MarkdownAlertKind kind;
 
@@ -14,12 +18,18 @@ class MarkdownAlert {
   final String body;
 }
 
-final RegExp _alertMarker = RegExp(r'^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(.*)$', caseSensitive: false);
+final RegExp _alertMarker = RegExp(
+  r'^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(.*)$',
+  caseSensitive: false,
+);
 
 /// Parses the text inside a blockquote. The caller is responsible for
 /// stripping the `>` prefixes first.
 MarkdownAlert? parseMarkdownAlert(String text) {
-  final normalized = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').trim();
+  final normalized = text
+      .replaceAll('\r\n', '\n')
+      .replaceAll('\r', '\n')
+      .trim();
   if (normalized.isEmpty) return null;
 
   final lines = normalized.split('\n');

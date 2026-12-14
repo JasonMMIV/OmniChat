@@ -6,9 +6,11 @@ import '../services/instruction_injection_store.dart';
 class InstructionInjectionProvider with ChangeNotifier {
   List<InstructionInjection> _items = const <InstructionInjection>[];
   bool _initialized = false;
-  Map<String, List<String>> _activeIdsByAssistant = const <String, List<String>>{};
+  Map<String, List<String>> _activeIdsByAssistant =
+      const <String, List<String>>{};
 
-  List<InstructionInjection> get items => List<InstructionInjection>.unmodifiable(_items);
+  List<InstructionInjection> get items =>
+      List<InstructionInjection>.unmodifiable(_items);
   List<String> get activeIds => activeIdsFor(null);
 
   List<String> activeIdsFor(String? assistantId) {
@@ -16,11 +18,14 @@ class InstructionInjectionProvider with ChangeNotifier {
     if (_activeIdsByAssistant.containsKey(key)) {
       return List<String>.unmodifiable(_activeIdsByAssistant[key]!);
     }
-    final fallback = _activeIdsByAssistant[InstructionInjectionStore.assistantKey(null)] ?? const <String>[];
+    final fallback =
+        _activeIdsByAssistant[InstructionInjectionStore.assistantKey(null)] ??
+        const <String>[];
     return List<String>.unmodifiable(fallback);
   }
 
-  bool isActive(String id, {String? assistantId}) => activeIdsFor(assistantId).contains(id);
+  bool isActive(String id, {String? assistantId}) =>
+      activeIdsFor(assistantId).contains(id);
 
   List<InstructionInjection> get actives => activesFor(null);
 
@@ -51,7 +56,8 @@ class InstructionInjectionProvider with ChangeNotifier {
   Future<void> loadAll() async {
     try {
       _items = await InstructionInjectionStore.getAll();
-      _activeIdsByAssistant = await InstructionInjectionStore.getActiveIdsByAssistant();
+      _activeIdsByAssistant =
+          await InstructionInjectionStore.getActiveIdsByAssistant();
       notifyListeners();
     } catch (e) {
       debugPrint('Failed to load instruction injections: $e');

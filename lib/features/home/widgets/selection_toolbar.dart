@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import 'dart:ui' as ui;
+
 import '../../../l10n/app_localizations.dart';
 import '../../../icons/lucide_adapter.dart';
 import '../../../core/services/haptics.dart';
@@ -95,9 +97,15 @@ class _GlassCapsuleButtonState extends State<GlassCapsuleButton> {
     final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     // Glass background, match providers' capsule taste
-    final glassBase = isDark ? Colors.black.withOpacity(0.06) : Colors.white.withOpacity(0.65);
-    final overlay = isDark ? Colors.black.withOpacity(0.06) : Colors.black.withOpacity(0.05);
-    final tileColor = _pressed ? Color.alphaBlend(overlay, glassBase) : glassBase;
+    final glassBase = isDark
+        ? Colors.black.withOpacity(0.06)
+        : Colors.white.withOpacity(0.65);
+    final overlay = isDark
+        ? Colors.black.withOpacity(0.06)
+        : Colors.black.withOpacity(0.05);
+    final tileColor = _pressed
+        ? Color.alphaBlend(overlay, glassBase)
+        : glassBase;
     final borderColor = cs.outlineVariant.withOpacity(isDark ? 0.35 : 0.40);
 
     return GestureDetector(
@@ -132,7 +140,11 @@ class _GlassCapsuleButtonState extends State<GlassCapsuleButton> {
                   const SizedBox(width: 6),
                   Text(
                     widget.label,
-                    style: TextStyle(color: widget.color, fontSize: 14, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      color: widget.color,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ],
               ),
@@ -173,9 +185,15 @@ class _GlassCircleButtonSmallState extends State<GlassCircleButtonSmall> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final glassBase = isDark ? Colors.black.withOpacity(0.06) : Colors.white.withOpacity(0.06);
-    final overlay = isDark ? Colors.white.withOpacity(0.06) : Colors.black.withOpacity(0.05);
-    final tileColor = _pressed ? Color.alphaBlend(overlay, glassBase) : glassBase;
+    final glassBase = isDark
+        ? Colors.black.withOpacity(0.06)
+        : Colors.white.withOpacity(0.06);
+    final overlay = isDark
+        ? Colors.white.withOpacity(0.06)
+        : Colors.black.withOpacity(0.05);
+    final tileColor = _pressed
+        ? Color.alphaBlend(overlay, glassBase)
+        : glassBase;
     final borderColor = cs.outlineVariant.withOpacity(isDark ? 0.10 : 0.10);
 
     final child = SizedBox(

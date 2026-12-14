@@ -11,8 +11,8 @@ class ProviderSessionClient extends http.BaseClient {
   ProviderSessionClient({
     required http.Client inner,
     required Map<String, String> headers,
-  })  : _inner = inner,
-        _headers = Map<String, String>.unmodifiable(headers);
+  }) : _inner = inner,
+       _headers = Map<String, String>.unmodifiable(headers);
 
   final http.Client _inner;
   final Map<String, String> _headers;

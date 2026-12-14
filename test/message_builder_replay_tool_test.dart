@@ -75,13 +75,7 @@ void main() {
       );
       final conversation = Conversation(title: 't', id: 'c1');
       final messages = [
-        _msg(
-          'assistant',
-          'hello',
-          'c1',
-          id: 'a1',
-          providerId: 'gemini',
-        ),
+        _msg('assistant', 'hello', 'c1', id: 'a1', providerId: 'gemini'),
       ];
 
       final nonGoogle = service.buildApiMessages(

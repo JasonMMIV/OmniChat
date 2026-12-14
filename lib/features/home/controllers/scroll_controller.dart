@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
@@ -125,10 +126,10 @@ class ChatScrollController {
     required VoidCallback onStateChanged,
     required bool Function() getAutoScrollEnabled,
     required int Function() getAutoScrollIdleSeconds,
-  })  : _scrollController = scrollController,
-        _onStateChanged = onStateChanged,
-        _getAutoScrollEnabled = getAutoScrollEnabled,
-        _getAutoScrollIdleSeconds = getAutoScrollIdleSeconds {
+  }) : _scrollController = scrollController,
+       _onStateChanged = onStateChanged,
+       _getAutoScrollEnabled = getAutoScrollEnabled,
+       _getAutoScrollIdleSeconds = getAutoScrollIdleSeconds {
     _scrollController.addListener(_onScrollControllerChanged);
     final controller = _scrollController;
     if (controller is ChatAutoFollowScrollController) {
@@ -244,7 +245,8 @@ class ChatScrollController {
       final autoScrollEnabled = _getAutoScrollEnabled();
 
       // Detect user scrolling
-      if (_scrollController.position.userScrollDirection != ScrollDirection.idle) {
+      if (_scrollController.position.userScrollDirection !=
+          ScrollDirection.idle) {
         _isUserScrolling = true;
         _autoStickToBottom = false;
         // A held pin must not outlive the gesture that interrupted it: the
@@ -275,7 +277,8 @@ class ChatScrollController {
       final atBottom = isNearBottom(24);
       if (!atBottom) {
         _autoStickToBottom = false;
-      } else if (!_isUserScrolling && (autoScrollEnabled || _autoStickToBottom)) {
+      } else if (!_isUserScrolling &&
+          (autoScrollEnabled || _autoStickToBottom)) {
         _autoStickToBottom = true;
       }
       final shouldShow = !atBottom;
@@ -289,12 +292,15 @@ class ChatScrollController {
   /// Reset the auto-hide timer for navigation buttons.
   void _resetNavButtonsHideTimer() {
     _navButtonsHideTimer?.cancel();
-    _navButtonsHideTimer = Timer(const Duration(milliseconds: _navButtonsHideDelayMs), () {
-      if (_showNavButtons) {
-        _showNavButtons = false;
-        _onStateChanged();
-      }
-    });
+    _navButtonsHideTimer = Timer(
+      const Duration(milliseconds: _navButtonsHideDelayMs),
+      () {
+        if (_showNavButtons) {
+          _showNavButtons = false;
+          _onStateChanged();
+        }
+      },
+    );
   }
 
   /// Show navigation buttons manually (e.g., when user taps a button).
@@ -343,14 +349,21 @@ class ChatScrollController {
   }) {
     _isUserScrolling = false;
     _userScrollTimer?.cancel();
-    WidgetsBinding.instance.addPostFrameCallback((_) => scrollToBottom(animate: animate));
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => scrollToBottom(animate: animate),
+    );
     Future.delayed(postSwitchDelay, () => scrollToBottom(animate: animate));
   }
 
   /// Ensure scroll reaches bottom even after widget tree transitions.
   void scrollToBottomSoon({bool animate = true}) {
-    WidgetsBinding.instance.addPostFrameCallback((_) => scrollToBottom(animate: animate));
-    Future.delayed(const Duration(milliseconds: 120), () => scrollToBottom(animate: animate));
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => scrollToBottom(animate: animate),
+    );
+    Future.delayed(
+      const Duration(milliseconds: 120),
+      () => scrollToBottom(animate: animate),
+    );
   }
 
   /// Auto-scroll to bottom if conditions are met.
@@ -489,7 +502,11 @@ class ChatScrollController {
       if (!doAnimate || (streaming && distance < 24)) {
         pos.jumpTo(max);
       } else {
-        final durationMs = distance < 36 ? 120 : distance < 140 ? 180 : 240;
+        final durationMs = distance < 36
+            ? 120
+            : distance < 140
+            ? 180
+            : 240;
         await pos.animateTo(
           max,
           duration: Duration(milliseconds: durationMs),
@@ -518,7 +535,11 @@ class ChatScrollController {
       if (animate) {
         final pos = _scrollController.position;
         final distance = pos.pixels;
-        final durationMs = distance < 200 ? 150 : distance < 800 ? 220 : 300;
+        final durationMs = distance < 200
+            ? 150
+            : distance < 800
+            ? 220
+            : 300;
         pos.animateTo(
           0.0,
           duration: Duration(milliseconds: durationMs),
@@ -552,7 +573,8 @@ class ChatScrollController {
 
       // Determine anchor index: prefer last jumped user; otherwise bottom-most visible item
       int? anchor;
-      if (_lastJumpUserMessageId != null && idxById.containsKey(_lastJumpUserMessageId)) {
+      if (_lastJumpUserMessageId != null &&
+          idxById.containsKey(_lastJumpUserMessageId)) {
         anchor = idxById[_lastJumpUserMessageId!];
       } else {
         final (listTop, listBottom) = getViewportBounds();
@@ -646,7 +668,8 @@ class ChatScrollController {
 
       // Determine anchor index: prefer last jumped user; otherwise top-most visible item
       int? anchor;
-      if (_lastJumpUserMessageId != null && idxById.containsKey(_lastJumpUserMessageId)) {
+      if (_lastJumpUserMessageId != null &&
+          idxById.containsKey(_lastJumpUserMessageId)) {
         anchor = idxById[_lastJumpUserMessageId!];
       } else {
         final (listTop, listBottom) = getViewportBounds();
@@ -754,7 +777,10 @@ class ChatScrollController {
       final pos0 = _scrollController.position;
       final denom = (messages.length - 1).clamp(1, 1 << 30);
       final ratio = tIndex / denom;
-      final coarse = (pos0.maxScrollExtent * ratio).clamp(0.0, pos0.maxScrollExtent);
+      final coarse = (pos0.maxScrollExtent * ratio).clamp(
+        0.0,
+        pos0.maxScrollExtent,
+      );
       _scrollController.jumpTo(coarse);
       await WidgetsBinding.instance.endOfFrame;
       final tCtxAfterCoarse = messageKeys[targetId]?.currentContext;

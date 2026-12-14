@@ -46,7 +46,8 @@ class StreamRecovery {
 /// marker. Equivalent to AnyBuff's `STREAM_INTERRUPTED_RECOVERY`.
 const StreamRecovery streamInterruptedRecovery = StreamRecovery(
   source: 'stream-interrupted',
-  message: 'The connection dropped while the response was streaming, '
+  message:
+      'The connection dropped while the response was streaming, '
       'so the output above may be cut off mid-thought.',
 );
 
@@ -55,7 +56,8 @@ const StreamRecovery streamInterruptedRecovery = StreamRecovery(
 /// `OUTPUT_LIMIT_RECOVERY`.
 const StreamRecovery outputLimitRecovery = StreamRecovery(
   source: 'output-limit',
-  message: 'The response hit its output token limit while still reasoning, '
+  message:
+      'The response hit its output token limit while still reasoning, '
       'so no answer was produced.',
 );
 
@@ -64,7 +66,8 @@ const StreamRecovery outputLimitRecovery = StreamRecovery(
 /// `REASONING_ONLY_RECOVERY`.
 const StreamRecovery reasoningOnlyRecovery = StreamRecovery(
   source: 'output-limit',
-  message: 'The response ended after reasoning without producing an answer '
+  message:
+      'The response ended after reasoning without producing an answer '
       'or tool call.',
 );
 

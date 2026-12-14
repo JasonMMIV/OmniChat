@@ -6,7 +6,12 @@ import 'package:flutter/material.dart';
 /// `text-decoration` (`underline`, `line-through`, `overline`). Unknown
 /// properties and values are ignored; no layout/positioning properties are
 /// accepted.
-TextStyle? applyInlineCssStyle(TextStyle base, String? declarations, {Color? surface, Color? ink}) {
+TextStyle? applyInlineCssStyle(
+  TextStyle base,
+  String? declarations, {
+  Color? surface,
+  Color? ink,
+}) {
   if (declarations == null || declarations.trim().isEmpty) return null;
 
   var style = base;
@@ -31,7 +36,11 @@ TextStyle? applyInlineCssStyle(TextStyle base, String? declarations, {Color? sur
       case 'background-color':
         final color = parseCssColor(rawValue);
         if (color != null && color.a > 0) {
-          style = style.copyWith(backgroundColor: surface != null ? Color.alphaBlend(color, surface) : color);
+          style = style.copyWith(
+            backgroundColor: surface != null
+                ? Color.alphaBlend(color, surface)
+                : color,
+          );
           changed = true;
         }
       case 'font-weight':
@@ -60,7 +69,12 @@ TextStyle? applyInlineCssStyle(TextStyle base, String? declarations, {Color? sur
 
 /// Applies `<font color="...">`; other font attributes are intentionally
 /// ignored.
-TextStyle? applyFontColor(TextStyle base, String? value, {Color? surface, Color? ink}) {
+TextStyle? applyFontColor(
+  TextStyle base,
+  String? value, {
+  Color? surface,
+  Color? ink,
+}) {
   final color = parseCssColor(value);
   if (color == null || color.a == 0) return null;
   return base.copyWith(
@@ -72,7 +86,8 @@ Color _readableColor(Color color, {Color? surface, Color? ink}) {
   if (surface == null) return color;
   final opaque = color.withValues(alpha: 1);
   if (_contrastRatio(opaque, surface) >= 4.5) return opaque;
-  final target = ink ?? (surface.computeLuminance() > 0.5 ? Colors.black : Colors.white);
+  final target =
+      ink ?? (surface.computeLuminance() > 0.5 ? Colors.black : Colors.white);
   for (var step = 1; step <= 10; step++) {
     final candidate = Color.lerp(opaque, target, step / 10)!;
     if (_contrastRatio(candidate, surface) >= 4.5) return candidate;
@@ -174,7 +189,11 @@ FontStyle? _parseFontStyle(String raw) {
 }
 
 TextDecoration? _parseTextDecoration(String raw) {
-  final tokens = raw.toLowerCase().split(RegExp(r'\s+')).where((token) => token.isNotEmpty).toSet();
+  final tokens = raw
+      .toLowerCase()
+      .split(RegExp(r'\s+'))
+      .where((token) => token.isNotEmpty)
+      .toSet();
   if (tokens.contains('none')) return TextDecoration.none;
   final decorations = <TextDecoration>[
     if (tokens.contains('underline')) TextDecoration.underline,

@@ -33,18 +33,21 @@ void main() {
     expect(sp.longImageTilingEnabled, isTrue);
   });
 
-  test('setLongImageTilingEnabled persists across provider instances', () async {
-    final sp = await _loadedProvider();
-    expect(sp.longImageTilingEnabled, isTrue);
+  test(
+    'setLongImageTilingEnabled persists across provider instances',
+    () async {
+      final sp = await _loadedProvider();
+      expect(sp.longImageTilingEnabled, isTrue);
 
-    await sp.setLongImageTilingEnabled(false);
-    expect(sp.longImageTilingEnabled, isFalse);
+      await sp.setLongImageTilingEnabled(false);
+      expect(sp.longImageTilingEnabled, isFalse);
 
-    final sp2 = await _loadedProvider();
-    expect(sp2.longImageTilingEnabled, isFalse);
+      final sp2 = await _loadedProvider();
+      expect(sp2.longImageTilingEnabled, isFalse);
 
-    await sp2.setLongImageTilingEnabled(true);
-    final sp3 = await _loadedProvider();
-    expect(sp3.longImageTilingEnabled, isTrue);
-  });
+      await sp2.setLongImageTilingEnabled(true);
+      final sp3 = await _loadedProvider();
+      expect(sp3.longImageTilingEnabled, isTrue);
+    },
+  );
 }

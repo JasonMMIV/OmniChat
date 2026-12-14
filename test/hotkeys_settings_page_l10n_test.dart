@@ -48,9 +48,9 @@ void main() {
   });
 
   testWidgets('hotkeys page follows app language: zh_Hant', (tester) async {
-    await tester.pumpWidget(_host(
-      const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
-    ));
+    await tester.pumpWidget(
+      _host(const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant')),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('快捷鍵'), findsNWidgets(2));

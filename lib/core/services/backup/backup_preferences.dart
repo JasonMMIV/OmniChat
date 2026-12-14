@@ -86,13 +86,9 @@ class SharedPreferencesAsync {
   /// §3 Phase 1c). Absent keys are recorded as null so a rollback can remove
   /// them again. Unlike [snapshot], no local-only filtering applies: these
   /// are explicit importer keys.
-  static Future<Map<String, Object?>> captureKeys(
-    Iterable<String> keys,
-  ) async {
+  static Future<Map<String, Object?>> captureKeys(Iterable<String> keys) async {
     final prefs = await SharedPreferences.getInstance();
-    return <String, Object?>{
-      for (final key in keys) key: prefs.get(key),
-    };
+    return <String, Object?>{for (final key in keys) key: prefs.get(key)};
   }
 
   /// Restores a [captureKeys] snapshot: null removes the key, other values

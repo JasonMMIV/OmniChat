@@ -72,7 +72,8 @@ void main() {
       (seen!.arguments as Map<Object?, Object?>)['sessionId'],
       'session-2',
     );
-  });  test('a native timeout stays an OAuth timeout', () async {
+  });
+  test('a native timeout stays an OAuth timeout', () async {
     const channel = MethodChannel('test.oauth.timeout');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
@@ -97,7 +98,9 @@ void main() {
     );
   });
 
-  test('a request completed outside the native window is never accepted', () async {
+  test(
+    'a request completed outside the native window is never accepted',
+    () async {
       const channel = MethodChannel('test.oauth.invalid');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {

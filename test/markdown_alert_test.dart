@@ -21,7 +21,9 @@ void main() {
   });
 
   test('keeps an optional custom title and the full body', () {
-    final alert = parseMarkdownAlert('[!WARNING] Back up first\n\nLine one\n\n- item');
+    final alert = parseMarkdownAlert(
+      '[!WARNING] Back up first\n\nLine one\n\n- item',
+    );
     expect(alert, isNotNull);
     expect(alert!.kind, MarkdownAlertKind.warning);
     expect(alert.customTitle, 'Back up first');
