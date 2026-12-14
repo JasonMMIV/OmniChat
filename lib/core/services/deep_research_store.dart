@@ -201,8 +201,9 @@ Synthesize your reasoning and research into a clear final response adapted to th
   }
 
   static Future<String> getPrompt() async {
-    if (_promptCache != null && _promptCache!.trim().isNotEmpty)
+    if (_promptCache != null && _promptCache!.trim().isNotEmpty) {
       return _promptCache!;
+    }
     final prefs = await SharedPreferences.getInstance();
     final p = prefs.getString(_promptKey);
     _promptCache = (p == null || p.trim().isEmpty) ? defaultPrompt : p;

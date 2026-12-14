@@ -1224,8 +1224,9 @@ class ChatApiService {
   static Future<bool> _isValidRemoteImageUrl(String url) async {
     try {
       final uri = Uri.tryParse(url);
-      if (uri == null || !(uri.isScheme('http') || uri.isScheme('https')))
+      if (uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) {
         return false;
+      }
       final client = http.Client();
       try {
         final resp = await client.head(uri).timeout(const Duration(seconds: 5));
@@ -2153,8 +2154,9 @@ class ChatApiService {
               Map<String, dynamic> ws = const <String, dynamic>{};
               try {
                 final ov = config.modelOverrides[modelId];
-                if (ov is Map && ov['webSearch'] is Map)
+                if (ov is Map && ov['webSearch'] is Map) {
                   ws = (ov['webSearch'] as Map).cast<String, dynamic>();
+                }
               } catch (_) {}
               final usePreview =
                   (ws['preview'] == true) ||
@@ -2170,11 +2172,13 @@ class ChatApiService {
                   ),
                 };
               }
-              if (ws['user_location'] is Map)
+              if (ws['user_location'] is Map) {
                 entry['user_location'] = (ws['user_location'] as Map)
                     .cast<String, dynamic>();
-              if (usePreview && ws['search_context_size'] is String)
+              }
+              if (usePreview && ws['search_context_size'] is String) {
                 entry['search_context_size'] = ws['search_context_size'];
+              }
               toolsList.add(entry);
             }
           }
@@ -2246,8 +2250,9 @@ class ChatApiService {
           'Content-Type': 'application/json',
         };
         headers.addAll(_customHeaders(config, modelId));
-        if (extraHeaders != null && extraHeaders.isNotEmpty)
+        if (extraHeaders != null && extraHeaders.isNotEmpty) {
           headers.addAll(extraHeaders);
+        }
         final extra = _customBody(config, modelId);
         if (extra.isNotEmpty) (body as Map<String, dynamic>).addAll(extra);
         if (extraBody != null && extraBody.isNotEmpty) {
@@ -2454,8 +2459,9 @@ class ChatApiService {
           'Content-Type': 'application/json',
         };
         headers.addAll(_customHeaders(config, modelId));
-        if (extraHeaders != null && extraHeaders.isNotEmpty)
+        if (extraHeaders != null && extraHeaders.isNotEmpty) {
           headers.addAll(extraHeaders);
+        }
         final extra = _customBody(config, modelId);
         if (extra.isNotEmpty) (body as Map<String, dynamic>).addAll(extra);
         if (extraBody != null && extraBody.isNotEmpty) {
@@ -2556,8 +2562,9 @@ class ChatApiService {
           if (proj.isNotEmpty) headers['X-Goog-User-Project'] = proj;
         }
         headers.addAll(_customHeaders(config, modelId));
-        if (extraHeaders != null && extraHeaders.isNotEmpty)
+        if (extraHeaders != null && extraHeaders.isNotEmpty) {
           headers.addAll(extraHeaders);
+        }
         final extra = _customBody(config, modelId);
         if (extra.isNotEmpty) (body as Map<String, dynamic>).addAll(extra);
         if (extraBody != null && extraBody.isNotEmpty) {
@@ -3402,8 +3409,9 @@ class ChatApiService {
       final List<Map<String, dynamic>> toolList = [];
       if (tools != null && tools.isNotEmpty) {
         for (final t in tools) {
-          if (t is Map<String, dynamic>)
+          if (t is Map<String, dynamic>) {
             toolList.add(Map<String, dynamic>.from(t));
+          }
         }
       }
 
@@ -4026,8 +4034,9 @@ class ChatApiService {
     };
     // Merge custom headers (override takes precedence)
     headers.addAll(_customHeaders(config, modelId));
-    if (extraHeaders != null && extraHeaders.isNotEmpty)
+    if (extraHeaders != null && extraHeaders.isNotEmpty) {
       headers.addAll(extraHeaders);
+    }
     request.headers.addAll(headers);
     // Ask for usage in streaming for chat-completions compatible hosts (when supported)
     if (stream && config.useResponseApi != true) {
@@ -4223,8 +4232,9 @@ class ChatApiService {
           Map<String, dynamic>? c0;
           try {
             final choices = lastObj['choices'] as List?;
-            if (choices != null && choices.isNotEmpty)
+            if (choices != null && choices.isNotEmpty) {
               c0 = (choices.first as Map).cast<String, dynamic>();
+            }
           } catch (_) {}
           if (c0 == null) {
             // Non-stream legacy tool loop completion — a full JSON response
@@ -4347,8 +4357,9 @@ class ChatApiService {
                     final u2 = iu['url'];
                     if (u2 is String) url = u2;
                   }
-                  if (url != null && url.isNotEmpty)
+                  if (url != null && url.isNotEmpty) {
                     buf.write('\n\n![image](' + url + ')');
+                  }
                 }
               }
               content = buf.toString();
@@ -4524,8 +4535,9 @@ class ChatApiService {
                   idx,
                   () => {'call_id': '', 'name': '', 'args': ''},
                 );
-                if (delta.isNotEmpty)
+                if (delta.isNotEmpty) {
                   entry['args'] = (entry['args'] ?? '') + delta;
+                }
               } catch (_) {}
             } else if (type == 'response.output_item.done') {
               try {
@@ -4562,8 +4574,9 @@ class ChatApiService {
                   () => {'name': name, 'args': ''},
                 );
                 if (name.isNotEmpty) entry['name'] = name;
-                if (argsDelta.isNotEmpty)
+                if (argsDelta.isNotEmpty) {
                   entry['args'] = (entry['args'] ?? '') + argsDelta;
+                }
               }
             } else if (type == 'response.completed') {
               final u = json['response']?['usage'];
@@ -4812,8 +4825,9 @@ class ChatApiService {
                       final t =
                           (it['text'] ?? it['delta'] ?? '') as String? ?? '';
                       if (t.isNotEmpty &&
-                          (it['type'] == null || it['type'] == 'text'))
+                          (it['type'] == null || it['type'] == 'text')) {
                         sb.write(t);
+                      }
                     }
                   }
                   deltaContent = sb.toString();
@@ -4849,8 +4863,10 @@ class ChatApiService {
                   if (dc is List) {
                     for (final it in dc) {
                       if (it is Map &&
-                          (it['type'] == 'image_url' || it['type'] == 'image'))
+                          (it['type'] == 'image_url' ||
+                              it['type'] == 'image')) {
                         imageItems.add(it);
+                      }
                     }
                   }
                   final singleImage = delta['image_url'];
@@ -4872,8 +4888,9 @@ class ChatApiService {
                         final u2 = iu['url'];
                         if (u2 is String) url = u2;
                       }
-                      if (url != null && url.isNotEmpty)
+                      if (url != null && url.isNotEmpty) {
                         buf.write('\n\n![image](' + url + ')');
+                      }
                     }
                     if (buf.isNotEmpty) content = content + buf.toString();
                   }
@@ -4894,8 +4911,9 @@ class ChatApiService {
                     );
                     if (id != null) entry['id'] = id;
                     if (name != null && name.isNotEmpty) entry['name'] = name;
-                    if (argsDelta != null && argsDelta.isNotEmpty)
+                    if (argsDelta != null && argsDelta.isNotEmpty) {
                       entry['args'] = (entry['args'] ?? '') + argsDelta;
+                    }
                   }
                 }
               }
@@ -4920,8 +4938,9 @@ class ChatApiService {
                     if (it is Map) {
                       final t = (it['text'] ?? '') as String? ?? '';
                       if (t.isNotEmpty &&
-                          (it['type'] == null || it['type'] == 'text'))
+                          (it['type'] == null || it['type'] == 'text')) {
                         sb.write(t);
+                      }
                     }
                   }
                   messageContent = sb.toString();
@@ -4948,8 +4967,9 @@ class ChatApiService {
                   final List<dynamic> imageItems = <dynamic>[];
                   for (final it in mc) {
                     if (it is Map &&
-                        (it['type'] == 'image_url' || it['type'] == 'image'))
+                        (it['type'] == 'image_url' || it['type'] == 'image')) {
                       imageItems.add(it);
+                    }
                   }
                   if (imageItems.isNotEmpty) {
                     final buf = StringBuffer();
@@ -4963,8 +4983,9 @@ class ChatApiService {
                         final u2 = iu['url'];
                         if (u2 is String) url = u2;
                       }
-                      if (url != null && url.isNotEmpty)
+                      if (url != null && url.isNotEmpty) {
                         buf.write('\n\n![image](' + url + ')');
+                      }
                     }
                     if (buf.isNotEmpty) content = content + buf.toString();
                   }
@@ -5394,8 +5415,9 @@ class ChatApiService {
 
     // Collect final tools list: client + server + built-in web_search
     final List<Map<String, dynamic>> allTools = [];
-    if (anthropicTools != null && anthropicTools.isNotEmpty)
+    if (anthropicTools != null && anthropicTools.isNotEmpty) {
       allTools.addAll(anthropicTools);
+    }
     if (tools != null && tools.isNotEmpty) {
       for (final t in tools) {
         if (t is Map &&
@@ -5430,19 +5452,23 @@ class ChatApiService {
           'name': 'code_execution',
         });
       }
-      if (ws['max_uses'] is int && (ws['max_uses'] as int) > 0)
+      if (ws['max_uses'] is int && (ws['max_uses'] as int) > 0) {
         entry['max_uses'] = ws['max_uses'];
-      if (ws['allowed_domains'] is List)
+      }
+      if (ws['allowed_domains'] is List) {
         entry['allowed_domains'] = List<String>.from(
           (ws['allowed_domains'] as List).map((e) => e.toString()),
         );
-      if (ws['blocked_domains'] is List)
+      }
+      if (ws['blocked_domains'] is List) {
         entry['blocked_domains'] = List<String>.from(
           (ws['blocked_domains'] as List).map((e) => e.toString()),
         );
-      if (ws['user_location'] is Map)
+      }
+      if (ws['user_location'] is Map) {
         entry['user_location'] = (ws['user_location'] as Map)
             .cast<String, dynamic>();
+      }
       allTools.add(entry);
     }
 
@@ -5496,8 +5522,9 @@ class ChatApiService {
       'Accept': stream ? 'text/event-stream' : 'application/json',
     };
     baseHeaders.addAll(_customHeaders(config, modelId));
-    if (extraHeaders != null && extraHeaders.isNotEmpty)
+    if (extraHeaders != null && extraHeaders.isNotEmpty) {
       baseHeaders.addAll(extraHeaders);
+    }
     final claudeFetchToolType = BuiltInToolsHelper.claudeBuiltInFetchToolType(
       cfg: config,
       modelId: modelId,
@@ -5618,8 +5645,9 @@ class ChatApiService {
         if (thinking != null) 'thinking': thinking,
         if (outputConfig != null) 'output_config': outputConfig,
       };
-      if (extraClaude.isNotEmpty)
+      if (extraClaude.isNotEmpty) {
         (body as Map<String, dynamic>).addAll(extraClaude);
+      }
       if (extraBody != null && extraBody.isNotEmpty) {
         extraBody.forEach((k, v) {
           (body as Map<String, dynamic>)[k] = (v is String)
@@ -5949,8 +5977,9 @@ class ChatApiService {
                 // Keep the server result block for pause_turn continuation.
                 assistantBlocks.add(Map<String, dynamic>.from(cb));
                 Map<String, dynamic> args = const <String, dynamic>{};
-                if (_srvArgs.containsKey(toolUseId))
+                if (_srvArgs.containsKey(toolUseId)) {
                   args = _srvArgs[toolUseId]!;
+                }
                 final payload = jsonEncode({
                   'items': items,
                   if ((errorCode ?? '').isNotEmpty) 'error': errorCode,
@@ -6107,8 +6136,9 @@ class ChatApiService {
                       id,
                       () => {'name': '', 'args': ''},
                     );
-                    if (argsDelta.isNotEmpty)
+                    if (argsDelta.isNotEmpty) {
                       entry['args'] = (entry['args'] ?? '') + argsDelta;
+                    }
                   }
                 } else if (delta['type'] == 'input_json_delta') {
                   final idxRaw = obj['index'];
@@ -6245,8 +6275,9 @@ class ChatApiService {
             } else if (type == 'message_stop') {
               // Flush remaining text
               final t = textBuf.toString();
-              if (t.isNotEmpty)
+              if (t.isNotEmpty) {
                 assistantBlocks.add({'type': 'text', 'text': t});
+              }
               messageStopped = true;
             }
           } catch (_) {
@@ -6257,8 +6288,9 @@ class ChatApiService {
       }
 
       // Merge usage across rounds for final token count
-      if (usage != null)
+      if (usage != null) {
         totalUsage = (totalUsage ?? const TokenUsage()).accumulate(usage!);
+      }
 
       // If no client tool calls, decide whether to continue (pause_turn/server tool) or finalize
       if (_anthToolUse.isEmpty) {
@@ -6653,10 +6685,11 @@ class ChatApiService {
           if (params != null) d['parameters'] = _cleanSchemaForGemini(params);
           decls.add(d);
         }
-        if (decls.isNotEmpty)
+        if (decls.isNotEmpty) {
           geminiTools = [
             {'function_declarations': decls},
           ];
+        }
       }
 
       final headers = <String, String>{'Content-Type': 'application/json'};
@@ -6680,10 +6713,12 @@ class ChatApiService {
         toolsArr.add({'code_execution': {}});
       } else if (builtIns.contains(BuiltInToolNames.search) ||
           (webFetchEnabled && builtIns.contains(BuiltInToolNames.urlContext))) {
-        if (builtIns.contains(BuiltInToolNames.search))
+        if (builtIns.contains(BuiltInToolNames.search)) {
           toolsArr.add({'google_search': {}});
-        if (webFetchEnabled && builtIns.contains(BuiltInToolNames.urlContext))
+        }
+        if (webFetchEnabled && builtIns.contains(BuiltInToolNames.urlContext)) {
           toolsArr.add({'url_context': {}});
+        }
       } else if (geminiTools != null) {
         toolsArr.addAll(geminiTools);
       }
@@ -7097,10 +7132,11 @@ class ChatApiService {
         }
         decls.add(d);
       }
-      if (decls.isNotEmpty)
+      if (decls.isNotEmpty) {
         geminiTools = [
           {'function_declarations': decls},
         ];
+      }
     }
     // Built-in tools and function_declarations (MCP) are mutually exclusive in Gemini API
     // code_execution = exclusive mode (cannot coexist with anything)
@@ -7110,10 +7146,12 @@ class ChatApiService {
       toolsArr.add({'code_execution': {}});
     } else if (builtIns.contains(BuiltInToolNames.search) ||
         (webFetchEnabled && builtIns.contains(BuiltInToolNames.urlContext))) {
-      if (builtIns.contains(BuiltInToolNames.search))
+      if (builtIns.contains(BuiltInToolNames.search)) {
         toolsArr.add({'google_search': {}});
-      if (webFetchEnabled && builtIns.contains(BuiltInToolNames.urlContext))
+      }
+      if (webFetchEnabled && builtIns.contains(BuiltInToolNames.urlContext)) {
         toolsArr.add({'url_context': {}});
+      }
     } else if (geminiTools != null) {
       toolsArr.addAll(geminiTools);
     }
@@ -7207,8 +7245,9 @@ class ChatApiService {
         }
       }
       headers.addAll(_customHeaders(config, modelId));
-      if (extraHeaders != null && extraHeaders.isNotEmpty)
+      if (extraHeaders != null && extraHeaders.isNotEmpty) {
         headers.addAll(extraHeaders);
+      }
       request.headers.addAll(headers);
       final extra = _customBody(config, modelId);
       if (extra.isNotEmpty) (body as Map<String, dynamic>).addAll(extra);
@@ -7415,11 +7454,12 @@ class ChatApiService {
                               e['k'] == partThoughtSigKey &&
                               e['v'] == partThoughtSigVal,
                         );
-                        if (!exists)
+                        if (!exists) {
                           responseImageThoughtSigs.add({
                             'k': partThoughtSigKey,
                             'v': partThoughtSigVal,
                           });
+                        }
                       }
                       _bufferInlineImageChunk(mime, data);
                     }
@@ -7453,11 +7493,12 @@ class ChatApiService {
                                 e['k'] == partThoughtSigKey &&
                                 e['v'] == partThoughtSigVal,
                           );
-                          if (!exists)
+                          if (!exists) {
                             responseImageThoughtSigs.add({
                               'k': partThoughtSigKey,
                               'v': partThoughtSigVal,
                             });
+                          }
                         }
                         _bufferInlineImageChunk(mime, b64);
                       } catch (_) {}
@@ -7797,8 +7838,9 @@ class ChatApiService {
     if (config.vertexAI == true) {
       try {
         final token = await _maybeVertexAccessToken(config);
-        if (token != null && token.isNotEmpty)
+        if (token != null && token.isNotEmpty) {
           req.headers['Authorization'] = 'Bearer $token';
+        }
       } catch (_) {}
       final proj = (config.projectId ?? '').trim();
       if (proj.isNotEmpty) req.headers['X-Goog-User-Project'] = proj;

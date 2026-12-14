@@ -96,8 +96,9 @@ class DropboxAuthService {
         if (code != null) {
           if (!completer.isCompleted) completer.complete(code);
         } else {
-          if (!completer.isCompleted)
+          if (!completer.isCompleted) {
             completer.completeError(Exception('Authorization failed: $error'));
+          }
         }
       } else {
         request.response.statusCode = HttpStatus.notFound;

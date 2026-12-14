@@ -506,8 +506,9 @@ class _AboutPageState extends State<AboutPage> {
                                       onTap: () async {
                                         if (!context
                                             .read<SettingsProvider>()
-                                            .hapticsGlobalEnabled)
+                                            .hapticsGlobalEnabled) {
                                           return;
+                                        }
                                         try {
                                           final can =
                                               await HF.Haptics.canVibrate();
@@ -525,8 +526,9 @@ class _AboutPageState extends State<AboutPage> {
                                     onTap: () async {
                                       if (!context
                                           .read<SettingsProvider>()
-                                          .hapticsGlobalEnabled)
+                                          .hapticsGlobalEnabled) {
                                         return;
+                                      }
                                       try {
                                         final can =
                                             await HF.Haptics.canVibrate();
@@ -934,8 +936,9 @@ class _TactileRowState extends State<_TactileRow> {
           ? null
           : () {
               if (widget.haptics &&
-                  context.read<SettingsProvider>().hapticsOnListItemTap)
+                  context.read<SettingsProvider>().hapticsOnListItemTap) {
                 Haptics.soft();
+              }
               widget.onTap!.call();
             },
       child: widget.pressedScale == 1.0

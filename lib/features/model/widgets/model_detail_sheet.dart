@@ -254,10 +254,11 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
             ? (ov['name'] as String)
             : _nameCtrl.text;
         final t = (ov['type'] as String?) ?? '';
-        if (t == 'embedding')
+        if (t == 'embedding') {
           _type = ModelType.embedding;
-        else if (t == 'chat')
+        } else if (t == 'chat') {
           _type = ModelType.chat;
+        }
         // Shared parser + legacy migration (multimodal plan §7 F7): unknown
         // values are skipped, and a pre-multimodal override's implicit
         // `text,image` list must not hide the catalog's audio/pdf/video.
@@ -1740,17 +1741,20 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
       builtInSet.remove(BuiltInToolNames.codeExecution);
       builtInSet.remove(BuiltInToolNames.youtube);
       if (_googleUrlContextTool) builtInSet.add(BuiltInToolNames.urlContext);
-      if (_googleCodeExecutionTool)
+      if (_googleCodeExecutionTool) {
         builtInSet.add(BuiltInToolNames.codeExecution);
+      }
       if (_googleYoutubeTool) builtInSet.add(BuiltInToolNames.youtube);
     } else if (_providerKind == ProviderKind.openai ||
         _providerKind == ProviderKind.neuralwatt) {
       builtInSet.remove(BuiltInToolNames.codeInterpreter);
       builtInSet.remove(BuiltInToolNames.imageGeneration);
-      if (_openaiCodeInterpreterTool)
+      if (_openaiCodeInterpreterTool) {
         builtInSet.add(BuiltInToolNames.codeInterpreter);
-      if (_openaiImageGenerationTool)
+      }
+      if (_openaiImageGenerationTool) {
         builtInSet.add(BuiltInToolNames.imageGeneration);
+      }
     }
     // Carry the reasoning override across saves. Stored data is loaded into
     // _reasoningOverride at init, so null here means either "never had one"
@@ -2593,8 +2597,9 @@ class _SegTabBar extends StatelessWidget {
               ),
             ),
           );
-          if (index != tabs.length - 1)
+          if (index != tabs.length - 1) {
             children.add(const SizedBox(width: gap));
+          }
         }
 
         return Container(

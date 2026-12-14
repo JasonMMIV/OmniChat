@@ -444,8 +444,9 @@ class MyApp extends StatelessWidget {
 
               // Apply user-selected app font to theme text styles and app bar
               ThemeData _applyAppFont(ThemeData base) {
-                if (effectiveAppFont == null || effectiveAppFont.isEmpty)
+                if (effectiveAppFont == null || effectiveAppFont.isEmpty) {
                   return base;
+                }
                 TextStyle? _f(TextStyle? s) =>
                     s?.copyWith(fontFamily: effectiveAppFont);
                 TextTheme _apply(TextTheme t) => t.copyWith(

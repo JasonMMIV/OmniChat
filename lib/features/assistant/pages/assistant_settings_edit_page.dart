@@ -2839,9 +2839,10 @@ extension _AssistantAvatarActions on _BasicSettingsTabState {
                       autofocus: true,
                       onChanged: (v) => setLocal(() => value = v),
                       onSubmitted: (_) {
-                        if (validGrapheme(value))
+                        if (validGrapheme(value)) {
                           Navigator.of(ctx)
                               .pop(value.characters.take(1).toString());
+                        }
                       },
                       decoration: InputDecoration(
                         hintText: l10n.assistantEditEmojiDialogHint,
@@ -3127,8 +3128,9 @@ extension _AssistantAvatarActions on _BasicSettingsTabState {
                       } catch (_) {}
                     }
                     if (applied) {
-                      if (Navigator.of(ctx).canPop())
+                      if (Navigator.of(ctx).canPop()) {
                         Navigator.of(ctx).pop(false);
+                      }
                     } else {
                       showAppSnackBar(
                         context,
@@ -4839,10 +4841,11 @@ class _McpTab extends StatelessWidget {
         return _TactileRow(
           onTap: () async {
             final set = a.mcpServerIds.toSet();
-            if (isSelected)
+            if (isSelected) {
               set.remove(s.id);
-            else
+            } else {
               set.add(s.id);
+            }
             await context.read<AssistantProvider>().updateAssistant(
               a.copyWith(mcpServerIds: set.toList()),
             );
@@ -4929,10 +4932,11 @@ class _McpTab extends StatelessWidget {
                       value: isSelected,
                       onChanged: (v) async {
                         final set = a.mcpServerIds.toSet();
-                        if (v)
+                        if (v) {
                           set.add(s.id);
-                        else
+                        } else {
                           set.remove(s.id);
+                        }
                         await context.read<AssistantProvider>().updateAssistant(
                           a.copyWith(mcpServerIds: set.toList()),
                         );
@@ -6239,8 +6243,9 @@ class _TactileRowState extends State<_TactileRow> {
           ? null
           : () {
               if (widget.haptics &&
-                  context.read<SettingsProvider>().hapticsOnListItemTap)
+                  context.read<SettingsProvider>().hapticsOnListItemTap) {
                 Haptics.soft();
+              }
               // Close IME when tapping segmented/tab rows or list items
               FocusManager.instance.primaryFocus?.unfocus();
               widget.onTap!.call();
@@ -7506,8 +7511,9 @@ class _DesktopAssistantBasicPaneState
                       } catch (_) {}
                     }
                     if (applied) {
-                      if (Navigator.of(ctx).canPop())
+                      if (Navigator.of(ctx).canPop()) {
                         Navigator.of(ctx).pop(false);
+                      }
                     } else {
                       showAppSnackBar(
                         context,

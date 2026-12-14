@@ -220,8 +220,9 @@ class CherryImporter {
       for (final m in entry.value) {
         final files = (m['files'] as List?) ?? const <dynamic>[];
         for (final rf in files) {
-          if (rf is Map && rf['id'] != null)
+          if (rf is Map && rf['id'] != null) {
             usedFileIds.add(rf['id'].toString());
+          }
         }
       }
     }
@@ -811,8 +812,9 @@ class CherryImporter {
     List<dynamic> existing = const <dynamic>[];
     try {
       final raw = prefs.getString(_assistantsKey);
-      if (raw != null && raw.isNotEmpty)
+      if (raw != null && raw.isNotEmpty) {
         existing = jsonDecode(raw) as List<dynamic>;
+      }
     } catch (_) {}
     final byId = <String, Map<String, dynamic>>{
       for (final e in existing)
@@ -829,8 +831,9 @@ class CherryImporter {
         final incPrompt = (a['systemPrompt'] as String?)?.trim() ?? '';
         if (incPrompt.isNotEmpty) local['systemPrompt'] = incPrompt;
         // Update model fields if provided
-        if (a['chatModelProvider'] != null)
+        if (a['chatModelProvider'] != null) {
           local['chatModelProvider'] = a['chatModelProvider'];
+        }
         if (a['chatModelId'] != null) local['chatModelId'] = a['chatModelId'];
       }
     }

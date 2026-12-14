@@ -155,7 +155,7 @@ class BottomToolsSheet extends StatelessWidget {
   ) {
     final allActions = <DesktopContextMenuItem>[];
 
-    if (onCamera != null)
+    if (onCamera != null) {
       allActions.add(
         DesktopContextMenuItem(
           icon: Lucide.Camera,
@@ -163,7 +163,8 @@ class BottomToolsSheet extends StatelessWidget {
           onTap: onCamera,
         ),
       );
-    if (onPhotos != null)
+    }
+    if (onPhotos != null) {
       allActions.add(
         DesktopContextMenuItem(
           icon: Lucide.Image,
@@ -171,7 +172,8 @@ class BottomToolsSheet extends StatelessWidget {
           onTap: onPhotos,
         ),
       );
-    if (onUpload != null)
+    }
+    if (onUpload != null) {
       allActions.add(
         DesktopContextMenuItem(
           icon: Lucide.Paperclip,
@@ -179,6 +181,7 @@ class BottomToolsSheet extends StatelessWidget {
           onTap: onUpload,
         ),
       );
+    }
 
     final rows = <Widget>[];
     for (int i = 0; i < allActions.length; i += 3) {

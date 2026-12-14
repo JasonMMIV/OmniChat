@@ -1119,7 +1119,7 @@ class _MultiKeyManagerPageState extends State<MultiKeyManagerPage> {
       final k = toTest[i];
       final ok = await _testSingleKey(base, modelId, k);
       final idx = out.indexWhere((e) => e.id == k.id);
-      if (idx >= 0)
+      if (idx >= 0) {
         out[idx] = k.copyWith(
           status: ok ? ApiKeyStatus.active : ApiKeyStatus.error,
           usage: k.usage.copyWith(
@@ -1132,6 +1132,7 @@ class _MultiKeyManagerPageState extends State<MultiKeyManagerPage> {
           lastError: ok ? null : 'Test failed',
           updatedAt: DateTime.now().millisecondsSinceEpoch,
         );
+      }
       // Small delay between tests for UX
       await Future.delayed(const Duration(milliseconds: 120));
     }
@@ -1183,8 +1184,9 @@ class _TactileScaleState extends State<_TactileScale> {
       onTap: widget.onTap == null
           ? null
           : () {
-              if (context.read<SettingsProvider>().hapticsOnListItemTap)
+              if (context.read<SettingsProvider>().hapticsOnListItemTap) {
                 Haptics.soft();
+              }
               widget.onTap!.call();
             },
       child: AnimatedScale(

@@ -1413,12 +1413,13 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
     final l10n = AppLocalizations.of(context)!;
     final file = File(record.path);
     if (!await file.exists()) {
-      if (mounted)
+      if (mounted) {
         showAppSnackBar(
           context,
           message: l10n.chatMessageWidgetFileNotFound(record.fileName),
           type: NotificationType.error,
         );
+      }
       return;
     }
     if (Platform.isWindows) {
@@ -1487,12 +1488,13 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
     final l10n = AppLocalizations.of(context)!;
     final file = File(record.path);
     if (!await file.exists()) {
-      if (mounted)
+      if (mounted) {
         showAppSnackBar(
           context,
           message: l10n.chatMessageWidgetFileNotFound(record.fileName),
           type: NotificationType.error,
         );
+      }
       return;
     }
     try {
@@ -1515,12 +1517,13 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
         );
       }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         showAppSnackBar(
           context,
           message: l10n.messageExportSheetExportFailed('$e'),
           type: NotificationType.error,
         );
+      }
     }
   }
 

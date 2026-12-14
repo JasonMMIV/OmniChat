@@ -39,8 +39,9 @@ class QuickPhraseMenu extends StatelessWidget {
     // Clamp within screen margins
     if (left.isNaN || !left.isFinite) left = margin;
     if (left < margin) left = margin;
-    if (left + menuWidth > size.width - margin)
+    if (left + menuWidth > size.width - margin) {
       left = size.width - menuWidth - margin;
+    }
 
     // Place menu above input bar + keyboard with a small gap
     final double bottom = 72 + 12 + 38;

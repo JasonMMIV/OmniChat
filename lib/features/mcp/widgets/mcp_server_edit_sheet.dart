@@ -1056,8 +1056,9 @@ class _TactileRowState extends State<_TactileRow> {
       onTap: widget.onTap == null
           ? null
           : () {
-              if (context.read<SettingsProvider>().hapticsOnListItemTap)
+              if (context.read<SettingsProvider>().hapticsOnListItemTap) {
                 Haptics.soft();
+              }
               widget.onTap!.call();
               Future.delayed(const Duration(milliseconds: 120), () {
                 if (mounted) _set(false);
@@ -1249,8 +1250,9 @@ class _SegChoiceBar extends StatelessWidget {
               ),
             ),
           );
-          if (index != labels.length - 1)
+          if (index != labels.length - 1) {
             children.add(const SizedBox(width: gap));
+          }
         }
 
         return Container(
@@ -1374,8 +1376,9 @@ class _SegTabBar extends StatelessWidget {
               ),
             ),
           );
-          if (index != tabs.length - 1)
+          if (index != tabs.length - 1) {
             children.add(const SizedBox(width: gap));
+          }
         }
 
         return Container(

@@ -912,8 +912,9 @@ class McpProvider extends ChangeNotifier {
             final s = McpServerConfig.fromJson(m);
             if (s.transport != McpTransportType.stdio &&
                 s.transport != McpTransportType.inmemory &&
-                s.url.trim().isEmpty)
+                s.url.trim().isEmpty) {
               continue;
+            }
             next.add(s);
           } catch (_) {}
         }
@@ -939,8 +940,9 @@ class McpProvider extends ChangeNotifier {
               final s = McpServerConfig.fromJson(m);
               if (s.transport != McpTransportType.stdio &&
                   s.transport != McpTransportType.inmemory &&
-                  s.url.trim().isEmpty)
+                  s.url.trim().isEmpty) {
                 continue;
+              }
               next.add(s);
             } catch (_) {}
           }
@@ -1366,13 +1368,16 @@ class McpProvider extends ChangeNotifier {
         args.putIfAbsent('filter', () => '0');
         args.putIfAbsent('location', () => 'us');
         // If tbs/filter are present but empty, coerce to '0'
-        if ((args['tbs'] is String) && (args['tbs'] as String).isEmpty)
+        if ((args['tbs'] is String) && (args['tbs'] as String).isEmpty) {
           args['tbs'] = '0';
-        if ((args['filter'] is String) && (args['filter'] as String).isEmpty)
+        }
+        if ((args['filter'] is String) && (args['filter'] as String).isEmpty) {
           args['filter'] = '0';
+        }
         if ((args['location'] is String) &&
-            (args['location'] as String).toLowerCase() == 'global')
+            (args['location'] as String).toLowerCase() == 'global') {
           args['location'] = 'us';
+        }
         final so = (args['scrapeOptions'] is Map)
             ? (args['scrapeOptions'] as Map).cast<String, dynamic>()
             : <String, dynamic>{};

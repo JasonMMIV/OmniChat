@@ -244,8 +244,9 @@ class _TagsManagerBodyState extends State<_TagsManagerBody> {
                           widget.assistantId,
                           t.id,
                         );
-                        if (widget.isDialog && context.mounted)
+                        if (widget.isDialog && context.mounted) {
                           Navigator.of(context).pop();
+                        }
                       },
                       onRename: () => _renameTag(context, t.id, t.name),
                       onDelete: () => _deleteTag(context, t.id),

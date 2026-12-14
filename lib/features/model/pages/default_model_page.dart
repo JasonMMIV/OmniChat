@@ -34,15 +34,17 @@ class DefaultModelPage extends StatelessWidget {
       String? fbModel,
     }) {
       // If not explicitly set, use current model text
-      if (providerKey == null || modelId == null)
+      if (providerKey == null || modelId == null) {
         return l10n.defaultModelPageUseCurrentModel;
+      }
       try {
         final cfg = settings.getProviderConfig(providerKey);
         final ov = cfg.modelOverrides[modelId] as Map?;
         if (ov != null) {
           final overrideName = (ov['name'] as String?)?.trim();
-          if (overrideName != null && overrideName.isNotEmpty)
+          if (overrideName != null && overrideName.isNotEmpty) {
             return overrideName;
+          }
           final apiId = (ov['apiModelId'] ?? ov['api_model_id'])
               ?.toString()
               .trim();
@@ -1496,8 +1498,9 @@ class _TactileRowState extends State<_TactileRow> {
           ? null
           : () {
               if (widget.haptics &&
-                  context.read<SettingsProvider>().hapticsOnListItemTap)
+                  context.read<SettingsProvider>().hapticsOnListItemTap) {
                 Haptics.soft();
+              }
               widget.onTap!.call();
             },
       child: widget.builder(_pressed),

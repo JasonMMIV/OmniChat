@@ -1476,8 +1476,9 @@ class _HomePageState extends State<HomePage>
         final showSetting = context
             .watch<SettingsProvider>()
             .showMessageNavButtons;
-        if (!showSetting || _controller.messages.isEmpty)
+        if (!showSetting || _controller.messages.isEmpty) {
           return const SizedBox.shrink();
+        }
         return ScrollNavButtonsPanel(
           visible: _controller.scrollCtrl.showNavButtons,
           miniMapKey: _scrollMiniMapKey,

@@ -331,13 +331,13 @@ class _ShortcutEditorState extends State<_ShortcutEditor> {
 
           // Map some punctuation/letters
           String? keyToken;
-          if (key == LogicalKeyboardKey.comma)
+          if (key == LogicalKeyboardKey.comma) {
             keyToken = 'comma';
-          else if (key == LogicalKeyboardKey.bracketLeft)
+          } else if (key == LogicalKeyboardKey.bracketLeft) {
             keyToken = 'bracketleft';
-          else if (key == LogicalKeyboardKey.bracketRight)
+          } else if (key == LogicalKeyboardKey.bracketRight) {
             keyToken = 'bracketright';
-          else if (key.keyLabel.length == 1) {
+          } else if (key.keyLabel.length == 1) {
             final ch = key.keyLabel.toLowerCase();
             if (RegExp(r'^[a-z0-9]$').hasMatch(ch)) {
               if (RegExp(r'^[a-z]$').hasMatch(ch)) {
@@ -427,8 +427,9 @@ class _ShortcutEditorState extends State<_ShortcutEditor> {
               case 'bracketright':
                 return ']';
               default:
-                if (_key!.startsWith('key') && _key!.length == 4)
+                if (_key!.startsWith('key') && _key!.length == 4) {
                   return _key!.substring(3).toUpperCase();
+                }
                 return _key!.toUpperCase();
             }
           }();

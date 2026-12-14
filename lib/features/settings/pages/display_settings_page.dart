@@ -99,8 +99,9 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
                   final settings = ctx.watch<SettingsProvider>();
                   String labelFor(Locale l) {
                     if (l.languageCode == 'zh') {
-                      if ((l.scriptCode ?? '').toLowerCase() == 'hant')
+                      if ((l.scriptCode ?? '').toLowerCase() == 'hant') {
                         return l10n.languageDisplayTraditionalChinese;
+                      }
                       return l10n.displaySettingsPageLanguageChineseLabel;
                     }
                     return l10n.displaySettingsPageLanguageEnglishLabel;
@@ -408,8 +409,9 @@ class _DisplaySettingsPageState extends State<DisplaySettingsPage> {
                   label: l10n.displaySettingsPageTrayMinimizeOnCloseTitle,
                   value: sp.desktopShowTray && sp.desktopMinimizeToTrayOnClose,
                   onChanged: (v) {
-                    if (!sp.desktopShowTray)
+                    if (!sp.desktopShowTray) {
                       return; // disabled while tray is hidden
+                    }
                     context
                         .read<SettingsProvider>()
                         .setDesktopMinimizeToTrayOnClose(v);
@@ -1341,8 +1343,9 @@ class _TactileRowState extends State<_TactileRow> {
           ? null
           : () {
               if (widget.haptics &&
-                  context.read<SettingsProvider>().hapticsOnListItemTap)
+                  context.read<SettingsProvider>().hapticsOnListItemTap) {
                 Haptics.soft();
+              }
               widget.onTap!.call();
             },
       child: widget.builder(_pressed),

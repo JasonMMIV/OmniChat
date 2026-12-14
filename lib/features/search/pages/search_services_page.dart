@@ -930,16 +930,19 @@ class _SearchServicesPageState extends State<SearchServicesPage> {
     final l10n = AppLocalizations.of(context)!;
     if (service is BingLocalOptions) return null;
     // ignore: deprecated_member_use_from_same_package
-    if (service is DuckDuckGoOptions)
+    if (service is DuckDuckGoOptions) {
       return l10n.searchServicesPageConfiguredStatus;
-    if (service is TavilyOptions)
+    }
+    if (service is TavilyOptions) {
       return service.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (service is ExaOptions)
+    }
+    if (service is ExaOptions) {
       return service.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
+    }
     if (service is AnySearchOptions || service is ExaMcpOptions) {
       return l10n.searchServicesPageNoKeyRequiredStatus;
     }
@@ -958,77 +961,95 @@ class _SearchServicesPageState extends State<SearchServicesPage> {
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
     }
-    if (service is ZhipuOptions)
+    if (service is ZhipuOptions) {
       return service.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (service is SearXNGOptions)
+    }
+    if (service is SearXNGOptions) {
       return service.url.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageUrlRequiredStatus;
-    if (service is LinkUpOptions)
+    }
+    if (service is LinkUpOptions) {
       return service.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (service is BraveOptions)
+    }
+    if (service is BraveOptions) {
       return service.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (service is GoogleOptions)
+    }
+    if (service is GoogleOptions) {
       return service.apiKey.isNotEmpty && service.searchEngineId.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (service is MetasoOptions)
+    }
+    if (service is MetasoOptions) {
       return service.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (service is OllamaOptions)
+    }
+    if (service is OllamaOptions) {
       return service.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (service is JinaOptions)
+    }
+    if (service is JinaOptions) {
       return service.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (service is BochaOptions)
+    }
+    if (service is BochaOptions) {
       return service.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (service is TinyfishOptions)
+    }
+    if (service is TinyfishOptions) {
       return service.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (service is DoubaoOptions)
+    }
+    if (service is DoubaoOptions) {
       return service.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (service is StepFunOptions)
+    }
+    if (service is StepFunOptions) {
       return service.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (service is FirecrawlOptions)
+    }
+    if (service is FirecrawlOptions) {
       return l10n.searchServicesPageConfiguredStatus;
-    if (service is QueritOptions)
+    }
+    if (service is QueritOptions) {
       return service.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (service is SerperOptions)
+    }
+    if (service is SerperOptions) {
       return service.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (service is GrokOptions)
+    }
+    if (service is GrokOptions) {
       return service.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
+    }
     if (service is ArxivOptions) return l10n.searchServicesPageConfiguredStatus;
-    if (service is PubMedOptions)
+    if (service is PubMedOptions) {
       return service.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageNoKeyRequiredStatus;
-    if (service is SemanticScholarOptions)
+    }
+    if (service is SemanticScholarOptions) {
       return service.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageNoKeyRequiredStatus;
+    }
     return null;
   }
 
@@ -2938,8 +2959,9 @@ class _TactileRowState extends State<_TactileRow> {
           ? null
           : () {
               if (widget.haptics &&
-                  context.read<SettingsProvider>().hapticsOnListItemTap)
+                  context.read<SettingsProvider>().hapticsOnListItemTap) {
                 Haptics.soft();
+              }
               widget.onTap!.call();
             },
       child: widget.builder(_pressed),

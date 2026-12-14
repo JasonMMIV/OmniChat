@@ -3131,8 +3131,10 @@ class _ProviderDetailPageState extends State<ProviderDetailPage> {
                                                                     (m) => m.id,
                                                                   )
                                                                   .toList();
-                                                              if (toAdd.isEmpty)
+                                                              if (toAdd
+                                                                  .isEmpty) {
                                                                 return;
+                                                              }
                                                               final set =
                                                                   old.models
                                                                       .toSet()
@@ -4143,8 +4145,9 @@ class _TactileRowState extends State<_TactileRow> {
           ? null
           : () {
               if (widget.haptics &&
-                  context.read<SettingsProvider>().hapticsOnListItemTap)
+                  context.read<SettingsProvider>().hapticsOnListItemTap) {
                 Haptics.soft();
+              }
               widget.onTap!.call();
             },
       child: AnimatedScale(

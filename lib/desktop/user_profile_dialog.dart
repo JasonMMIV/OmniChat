@@ -497,8 +497,9 @@ class _UserProfileDialogBodyState extends State<_UserProfileDialogBody> {
                       } catch (_) {}
                     }
                     if (applied) {
-                      if (Navigator.of(ctx).canPop())
+                      if (Navigator.of(ctx).canPop()) {
                         Navigator.of(ctx).pop(false);
+                      }
                     } else {
                       showAppSnackBar(
                         context,

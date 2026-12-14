@@ -114,8 +114,9 @@ abstract class BuiltInToolsHelper {
         // OpenAI requires Responses API, or Grok models
         if (isOpenRouterProvider(cfg)) return cfg?.useResponseApi != true;
         if (useResponseApi) return true;
-        if (modelId != null && modelId.toLowerCase().contains('grok'))
+        if (modelId != null && modelId.toLowerCase().contains('grok')) {
           return true;
+        }
         return false;
     }
   }
@@ -267,8 +268,9 @@ abstract class BuiltInToolsHelper {
   static Set<String> _builtInToolsFor(ProviderConfig cfg, String modelId) {
     try {
       final ov = cfg.modelOverrides[modelId];
-      if (ov is Map)
+      if (ov is Map) {
         return BuiltInToolNames.parseAndNormalize(ov['builtInTools']);
+      }
     } catch (_) {}
     return const <String>{};
   }

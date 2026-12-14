@@ -1294,8 +1294,9 @@ class HomePageController extends ChangeNotifier {
       final content = input.text.trim();
       if (content.isEmpty &&
           input.imagePaths.isEmpty &&
-          input.documents.isEmpty)
+          input.documents.isEmpty) {
         return;
+      }
 
       final targetMsg = _editingMessage!;
       _editingMessage = null;
@@ -1340,8 +1341,11 @@ class HomePageController extends ChangeNotifier {
     }
 
     final content = input.text.trim();
-    if (content.isEmpty && input.imagePaths.isEmpty && input.documents.isEmpty)
+    if (content.isEmpty &&
+        input.imagePaths.isEmpty &&
+        input.documents.isEmpty) {
       return;
+    }
     if (currentConversation == null) await _createNewConversation();
 
     // Queue-first composer (F8): while the conversation is generating, Enter

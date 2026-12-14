@@ -396,8 +396,9 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
                                     (a, b) =>
                                         b.updatedAt.compareTo(a.updatedAt),
                                   );
-                            if (candidates.isNotEmpty)
+                            if (candidates.isNotEmpty) {
                               nextId = candidates.first.id;
+                            }
                           }
                         } catch (_) {}
                         final targetId = await showAssistantMoveSelector(
@@ -2380,9 +2381,10 @@ extension on _SideDrawerState {
                       autofocus: true,
                       onChanged: (v) => setLocal(() => value = v),
                       onSubmitted: (_) {
-                        if (validGrapheme(value))
+                        if (validGrapheme(value)) {
                           Navigator.of(ctx)
                               .pop(value.characters.take(1).toString());
+                        }
                       },
                       decoration: InputDecoration(
                         hintText: l10n.sideDrawerEmojiDialogHint,

@@ -207,8 +207,9 @@ class ContextCompressionService extends ChangeNotifier {
         if (_disposed || _cancelledStarting.contains(conversation.id)) {
           return const CompressionOutcome(errorKey: 'cancelled');
         }
-        if (job.cancelled)
+        if (job.cancelled) {
           return const CompressionOutcome(errorKey: 'cancelled');
+        }
 
         final cfg = settings.getProviderConfig(model.providerKey);
         final window = await _resolveWindow(
@@ -264,8 +265,9 @@ class ContextCompressionService extends ChangeNotifier {
           ),
           onStage: (stage) => _setStage(conversation.id, stage),
         );
-        if (job.cancelled)
+        if (job.cancelled) {
           return const CompressionOutcome(errorKey: 'cancelled');
+        }
         if (!result.ok) {
           return CompressionOutcome(
             errorKey: result.errorKey ?? 'failed',

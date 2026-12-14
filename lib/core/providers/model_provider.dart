@@ -417,10 +417,12 @@ class ModelRegistry {
     if (videoInput.hasMatch(id) && !inMods.contains(Modality.video)) {
       inMods.add(Modality.video);
     }
-    if (tool.hasMatch(id) && !ab.contains(ModelAbility.tool))
+    if (tool.hasMatch(id) && !ab.contains(ModelAbility.tool)) {
       ab.add(ModelAbility.tool);
-    if (reasoning.hasMatch(id) && !ab.contains(ModelAbility.reasoning))
+    }
+    if (reasoning.hasMatch(id) && !ab.contains(ModelAbility.reasoning)) {
       ab.add(ModelAbility.reasoning);
+    }
     return base.copyWith(input: inMods, output: outMods, abilities: ab);
   }
 }
@@ -533,8 +535,9 @@ class OpenAIProvider extends BaseProvider {
 
   @override
   Future<String> getBalance(ProviderConfig cfg) async {
-    if (cfg.balanceEnabled != true || (cfg.balanceApiPath ?? '').isEmpty)
+    if (cfg.balanceEnabled != true || (cfg.balanceApiPath ?? '').isEmpty) {
       return '';
+    }
     final key = ProviderManager._effectiveApiKey(cfg);
     final client = _Http.clientFor(cfg);
     try {
@@ -698,8 +701,9 @@ class GoogleProvider extends BaseProvider {
                     .toSet() ??
                 {};
             if (!(methods.contains('generateContent') ||
-                methods.contains('embedContent')))
+                methods.contains('embedContent'))) {
               continue;
+            }
             out.add(
               ModelRegistry.inferForProvider(
                 ModelInfo(

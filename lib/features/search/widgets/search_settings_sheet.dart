@@ -41,72 +41,88 @@ class _SearchSettingsSheet extends StatelessWidget {
     if (s is BingLocalOptions) return null;
     // ignore: deprecated_member_use_from_same_package
     if (s is DuckDuckGoOptions) return l10n.searchServicesPageConfiguredStatus;
-    if (s is TavilyOptions)
+    if (s is TavilyOptions) {
       return s.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (s is ExaOptions)
+    }
+    if (s is ExaOptions) {
       return s.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (s is ZhipuOptions)
+    }
+    if (s is ZhipuOptions) {
       return s.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (s is SearXNGOptions)
+    }
+    if (s is SearXNGOptions) {
       return s.url.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageUrlRequiredStatus;
-    if (s is LinkUpOptions)
+    }
+    if (s is LinkUpOptions) {
       return s.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (s is BraveOptions)
+    }
+    if (s is BraveOptions) {
       return s.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (s is GoogleOptions)
+    }
+    if (s is GoogleOptions) {
       return s.apiKey.isNotEmpty && s.searchEngineId.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (s is MetasoOptions)
+    }
+    if (s is MetasoOptions) {
       return s.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (s is OllamaOptions)
+    }
+    if (s is OllamaOptions) {
       return s.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (s is JinaOptions)
+    }
+    if (s is JinaOptions) {
       return s.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (s is PerplexityOptions)
+    }
+    if (s is PerplexityOptions) {
       return s.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (s is BochaOptions)
+    }
+    if (s is BochaOptions) {
       return s.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (s is DoubaoOptions)
+    }
+    if (s is DoubaoOptions) {
       return s.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
-    if (s is StepFunOptions)
+    }
+    if (s is StepFunOptions) {
       return s.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageApiKeyRequiredStatus;
+    }
     if (s is FirecrawlOptions) return l10n.searchServicesPageConfiguredStatus;
     if (s is ArxivOptions) return l10n.searchServicesPageConfiguredStatus;
-    if (s is PubMedOptions)
+    if (s is PubMedOptions) {
       return s.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageNoKeyRequiredStatus;
-    if (s is SemanticScholarOptions)
+    }
+    if (s is SemanticScholarOptions) {
       return s.apiKey.isNotEmpty
           ? l10n.searchServicesPageConfiguredStatus
           : l10n.searchServicesPageNoKeyRequiredStatus;
+    }
     return null;
   }
 
@@ -546,8 +562,9 @@ class _SearchSettingsSheet extends StatelessWidget {
                     baseColor: cs.surface,
                     duration: const Duration(milliseconds: 260),
                     onTap: () async {
-                      if (providerKey == null || (modelId ?? '').isEmpty)
+                      if (providerKey == null || (modelId ?? '').isEmpty) {
                         return;
+                      }
                       Haptics.light();
                       final bool v = !hasBuiltInSearch;
                       final mid = modelId!;
@@ -615,8 +632,10 @@ class _SearchSettingsSheet extends StatelessWidget {
                         IosSwitch(
                           value: hasBuiltInSearch,
                           onChanged: (v) async {
-                            if (providerKey == null || (modelId ?? '').isEmpty)
+                            if (providerKey == null ||
+                                (modelId ?? '').isEmpty) {
                               return;
+                            }
                             Haptics.light();
                             final mid = modelId!;
                             final overrides = Map<String, dynamic>.from(

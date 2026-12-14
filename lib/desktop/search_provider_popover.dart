@@ -231,8 +231,9 @@ class _SearchContent extends StatelessWidget {
         isClaude ||
         isOpenAIResponses ||
         isOpenRouter ||
-        isGrok))
+        isGrok)) {
       return false;
+    }
     final mid = modelId!.toLowerCase();
     if (isGrok) return true; // All Grok models assumed to support search
     if (isClaude) {

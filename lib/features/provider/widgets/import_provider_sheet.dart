@@ -440,8 +440,9 @@ Future<void> showImportProviderSheet(BuildContext context) async {
                                     }
                                   } catch (_) {}
                                 }
-                                if (code == null || code!.isEmpty)
+                                if (code == null || code!.isEmpty) {
                                   throw 'QR not detected';
+                                }
                                 final settings = ctx.read<SettingsProvider>();
                                 final results = <_ImportResult>[];
                                 final parts = code!
@@ -461,8 +462,9 @@ Future<void> showImportProviderSheet(BuildContext context) async {
                                       }
                                     } catch (_) {}
                                   }
-                                  if (results.isEmpty)
+                                  if (results.isEmpty) {
                                     throw 'Unsupported content';
+                                  }
                                 } else {
                                   final p = parts.first;
                                   if (p.startsWith('ai-provider:v1:')) {

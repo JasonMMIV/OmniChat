@@ -177,8 +177,9 @@ class ChatBackupRestorer {
         final settingsBytes = settingsEntry.readBytes();
         if (settingsBytes != null && settingsBytes.isNotEmpty) {
           final decodedSettings = jsonDecode(utf8.decode(settingsBytes));
-          if (decodedSettings is Map<String, dynamic>)
+          if (decodedSettings is Map<String, dynamic>) {
             settings = decodedSettings;
+          }
         }
       }
     } on ChatRestoreException {

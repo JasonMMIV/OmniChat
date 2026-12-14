@@ -52,15 +52,15 @@ class SharedPreferencesAsync {
       final k = entry.key;
       final v = entry.value;
       if (_localOnlyKeys.contains(k)) continue;
-      if (v is bool)
+      if (v is bool) {
         await prefs.setBool(k, v);
-      else if (v is int)
+      } else if (v is int) {
         await prefs.setInt(k, v);
-      else if (v is double)
+      } else if (v is double) {
         await prefs.setDouble(k, v);
-      else if (v is String)
+      } else if (v is String) {
         await prefs.setString(k, v);
-      else if (v is List) {
+      } else if (v is List) {
         await prefs.setStringList(k, v.whereType<String>().toList());
       }
     }
@@ -69,15 +69,15 @@ class SharedPreferencesAsync {
   Future<void> restoreSingle(String key, dynamic value) async {
     if (_localOnlyKeys.contains(key)) return;
     final prefs = await SharedPreferences.getInstance();
-    if (value is bool)
+    if (value is bool) {
       await prefs.setBool(key, value);
-    else if (value is int)
+    } else if (value is int) {
       await prefs.setInt(key, value);
-    else if (value is double)
+    } else if (value is double) {
       await prefs.setDouble(key, value);
-    else if (value is String)
+    } else if (value is String) {
       await prefs.setString(key, value);
-    else if (value is List) {
+    } else if (value is List) {
       await prefs.setStringList(key, value.whereType<String>().toList());
     }
   }

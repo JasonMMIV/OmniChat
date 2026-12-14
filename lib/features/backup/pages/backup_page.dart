@@ -663,15 +663,17 @@ class _BackupPageState extends State<BackupPage> {
                                 );
                                 list.sort((a, b) {
                                   if (a.lastModified != null &&
-                                      b.lastModified != null)
+                                      b.lastModified != null) {
                                     return b.lastModified!.compareTo(
                                       a.lastModified!,
                                     );
+                                  }
                                   if (a.lastModified == null &&
-                                      b.lastModified == null)
+                                      b.lastModified == null) {
                                     return b.displayName.compareTo(
                                       a.displayName,
                                     );
+                                  }
                                   if (a.lastModified == null) return 1;
                                   return -1;
                                 });
@@ -701,15 +703,17 @@ class _BackupPageState extends State<BackupPage> {
                                         );
                                     list.sort((a, b) {
                                       if (a.lastModified != null &&
-                                          b.lastModified != null)
+                                          b.lastModified != null) {
                                         return b.lastModified!.compareTo(
                                           a.lastModified!,
                                         );
+                                      }
                                       if (a.lastModified == null &&
-                                          b.lastModified == null)
+                                          b.lastModified == null) {
                                         return b.displayName.compareTo(
                                           a.displayName,
                                         );
+                                      }
                                       if (a.lastModified == null) return 1;
                                       return -1;
                                     });
@@ -846,15 +850,17 @@ class _BackupPageState extends State<BackupPage> {
                                 final list = await vm.listRemote();
                                 list.sort((a, b) {
                                   if (a.lastModified != null &&
-                                      b.lastModified != null)
+                                      b.lastModified != null) {
                                     return b.lastModified!.compareTo(
                                       a.lastModified!,
                                     );
+                                  }
                                   if (a.lastModified == null &&
-                                      b.lastModified == null)
+                                      b.lastModified == null) {
                                     return b.displayName.compareTo(
                                       a.displayName,
                                     );
+                                  }
                                   if (a.lastModified == null) return 1;
                                   return -1;
                                 });
@@ -880,15 +886,17 @@ class _BackupPageState extends State<BackupPage> {
                                     final list = await vm.deleteAndReload(item);
                                     list.sort((a, b) {
                                       if (a.lastModified != null &&
-                                          b.lastModified != null)
+                                          b.lastModified != null) {
                                         return b.lastModified!.compareTo(
                                           a.lastModified!,
                                         );
+                                      }
                                       if (a.lastModified == null &&
-                                          b.lastModified == null)
+                                          b.lastModified == null) {
                                         return b.displayName.compareTo(
                                           a.displayName,
                                         );
+                                      }
                                       if (a.lastModified == null) return 1;
                                       return -1;
                                     });
@@ -1271,8 +1279,9 @@ class _TactileRowState extends State<_TactileRow> {
       onTap: widget.onTap == null
           ? null
           : () {
-              if (context.read<SettingsProvider>().hapticsOnListItemTap)
+              if (context.read<SettingsProvider>().hapticsOnListItemTap) {
                 Haptics.soft();
+              }
               widget.onTap!.call();
             },
       child: AnimatedScale(

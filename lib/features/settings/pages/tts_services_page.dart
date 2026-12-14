@@ -333,8 +333,9 @@ class _TactileRowState extends State<_TactileRow> {
           ? null
           : () {
               if (widget.haptics &&
-                  context.read<SettingsProvider>().hapticsOnListItemTap)
+                  context.read<SettingsProvider>().hapticsOnListItemTap) {
                 Haptics.soft();
+              }
               widget.onTap!.call();
             },
       child: AnimatedScale(
@@ -651,8 +652,9 @@ class _NetworkTtsRowMobileState extends State<_NetworkTtsRowMobile> {
                           list.removeAt(widget.index);
                           await sp.setTtsServices(list);
                           var idx = sp.ttsServiceSelected;
-                          if (idx >= list.length)
+                          if (idx >= list.length) {
                             idx = list.isEmpty ? -1 : list.length - 1;
+                          }
                           await sp.setTtsServiceSelected(idx);
                         },
                       ),

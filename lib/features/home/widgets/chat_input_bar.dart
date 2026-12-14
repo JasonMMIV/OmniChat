@@ -1882,8 +1882,9 @@ class _ChatInputBarState extends State<ChatInputBar>
           // stop + pause + send（3 顆按鈕）
           rightSideWidth = normalButtonW * 3 + spacing * 2;
         } else {
-          if (widget.showMoreButton)
+          if (widget.showMoreButton) {
             rightSideWidth += normalButtonW + spacing; // plus + spacing
+          }
           rightSideWidth += normalButtonW; // send
           // Each queue button adds a leading spacing + its own width; the
           // left catalog budget shrinks accordingly so it overflows into the
@@ -2435,8 +2436,9 @@ class _ChatInputBarState extends State<ChatInputBar>
         }
 
         if (useLeftOverflow && overflowItems.isNotEmpty) {
-          if (leftChildren.isNotEmpty)
+          if (leftChildren.isNotEmpty) {
             leftChildren.add(const SizedBox(width: spacing));
+          }
           leftChildren.add(
             Container(
               key: _leftOverflowAnchorKey,
@@ -2706,10 +2708,12 @@ class _ChatInputBarState extends State<ChatInputBar>
     if (lower.endsWith('.3gp') || lower.endsWith('.3gpp')) return 'video/3gpp';
     // Documents / text
     if (lower.endsWith('.pdf')) return 'application/pdf';
-    if (lower.endsWith('.docx'))
+    if (lower.endsWith('.docx')) {
       return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-    if (lower.endsWith('.xlsx'))
+    }
+    if (lower.endsWith('.xlsx')) {
       return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    }
     if (lower.endsWith('.xls')) return 'application/vnd.ms-excel';
     if (lower.endsWith('.ppt')) return 'application/vnd.ms-powerpoint';
     if (lower.endsWith('.csv')) return 'text/csv';
@@ -2718,12 +2722,14 @@ class _ChatInputBarState extends State<ChatInputBar>
     if (lower.endsWith('.txt') ||
         lower.endsWith('.md') ||
         lower.endsWith('.markdown') ||
-        lower.endsWith('.mdx'))
+        lower.endsWith('.mdx')) {
       return 'text/plain';
+    }
     if (lower.endsWith('.html') || lower.endsWith('.htm')) return 'text/html';
     if (lower.endsWith('.xml')) return 'application/xml';
-    if (lower.endsWith('.yml') || lower.endsWith('.yaml'))
+    if (lower.endsWith('.yml') || lower.endsWith('.yaml')) {
       return 'application/x-yaml';
+    }
     if (lower.endsWith('.py')) return 'text/x-python';
     if (lower.endsWith('.java')) return 'text/x-java-source';
     if (lower.endsWith('.kt') || lower.endsWith('.kts')) return 'text/x-kotlin';
@@ -2800,12 +2806,20 @@ class _ChatInputBarState extends State<ChatInputBar>
       int i = from;
       if (direction < 0) {
         // Move left
-        while (i > 0 && text[i - 1].trim().isEmpty) i--;
-        while (i > 0 && text[i - 1].trim().isNotEmpty) i--;
+        while (i > 0 && text[i - 1].trim().isEmpty) {
+          i--;
+        }
+        while (i > 0 && text[i - 1].trim().isNotEmpty) {
+          i--;
+        }
       } else {
         // Move right
-        while (i < text.length && text[i].trim().isEmpty) i++;
-        while (i < text.length && text[i].trim().isNotEmpty) i++;
+        while (i < text.length && text[i].trim().isEmpty) {
+          i++;
+        }
+        while (i < text.length && text[i].trim().isNotEmpty) {
+          i++;
+        }
       }
       return i.clamp(0, text.length);
     }

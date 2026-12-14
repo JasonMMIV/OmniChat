@@ -975,8 +975,9 @@ class MarkdownWithCodeHighlight extends StatelessWidget {
       // Only normalize true display math (multi-line or clearly not inline literals)
       if (body.isEmpty) return m[0]!;
       final hasNewline = body.contains('\n');
-      if (!hasNewline && body.length < 12)
+      if (!hasNewline && body.length < 12) {
         return m[0]!; // looks like inline literal, leave intact
+      }
       // Surround with blank lines to force a block; keep existing body trimmed
       final prefix = m.start == 0 || out.substring(0, m.start).endsWith('\n\n')
           ? ''

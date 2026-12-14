@@ -440,8 +440,9 @@ class _TactileCardState extends State<_TactileCard> {
           ? null
           : () {
               if (widget.haptics &&
-                  context.read<SettingsProvider>().hapticsOnCardTap)
+                  context.read<SettingsProvider>().hapticsOnCardTap) {
                 Haptics.soft();
+              }
               widget.onTap!.call();
             },
       child: AnimatedScale(

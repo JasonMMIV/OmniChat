@@ -948,12 +948,14 @@ class _ImageViewerPageState extends State<ImageViewerPage>
     final sample = _samples[src];
     final viewerCtx = _viewerKey.currentContext;
     final btnCtx = key.currentContext;
-    if (sample == null || viewerCtx == null || btnCtx == null)
+    if (sample == null || viewerCtx == null || btnCtx == null) {
       return _fallbackIconColor(context);
+    }
     final viewerBox = viewerCtx.findRenderObject();
     final btnBox = btnCtx.findRenderObject();
-    if (viewerBox is! RenderBox || btnBox is! RenderBox || !viewerBox.hasSize)
+    if (viewerBox is! RenderBox || btnBox is! RenderBox || !viewerBox.hasSize) {
       return _fallbackIconColor(context);
+    }
 
     try {
       final btnCenterGlobal = btnBox.localToGlobal(
@@ -1062,14 +1064,15 @@ class _ImageViewerPageState extends State<ImageViewerPage>
         final mimeEnd = src.indexOf(';');
         if (mimeEnd != -1) {
           final mime = src.substring(5, mimeEnd);
-          if (mime.contains('png'))
+          if (mime.contains('png')) {
             ext = '.png';
-          else if (mime.contains('jpeg') || mime.contains('jpg'))
+          } else if (mime.contains('jpeg') || mime.contains('jpg')) {
             ext = '.jpg';
-          else if (mime.contains('gif'))
+          } else if (mime.contains('gif')) {
             ext = '.gif';
-          else if (mime.contains('webp'))
+          } else if (mime.contains('webp')) {
             ext = '.webp';
+          }
         }
       } else if (src.startsWith('http://') || src.startsWith('https://')) {
         final resp = await http.get(Uri.parse(src));

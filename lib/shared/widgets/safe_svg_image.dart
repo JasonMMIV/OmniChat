@@ -324,8 +324,9 @@ class _SafeSvgImageState extends State<SafeSvgImage> {
         final bytes = <int>[];
         final stream = response.stream.timeout(widget.timeout);
         await for (final chunk in stream) {
-          if (bytes.length + chunk.length > widget.effectiveByteLimit)
+          if (bytes.length + chunk.length > widget.effectiveByteLimit) {
             return null;
+          }
           bytes.addAll(chunk);
         }
         return _decodeUtf8(bytes);
