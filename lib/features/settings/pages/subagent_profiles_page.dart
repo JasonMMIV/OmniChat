@@ -293,6 +293,10 @@ class _SubagentProfileEditorPageState
     widget.initial?.allowedTools,
   );
   late bool _readOnly = widget.initial?.readOnly ?? false;
+  late bool _imageGeneration =
+      (widget.initial?.imageGenerationEnabled ?? false) &&
+      _initialToolAccessMode(widget.initial?.allowedTools) !=
+          _SubagentToolAccessMode.none;
   late SubagentContextMode _contextMode =
       widget.initial?.contextMode ?? SubagentContextMode.none;
   String? _providerKey;
@@ -327,7 +331,13 @@ class _SubagentProfileEditorPageState
     _allowedTools = initialAllowed.where(selectable.contains).toSet();
     _customTools = TextEditingController(
       text: initialAllowed
-          .where((name) => !selectable.contains(name))
+          // Image tools are managed by the dedicated Image generation switch;
+          // listing them in the free-text field would be confusing.
+          .where(
+            (name) =>
+                !selectable.contains(name) &&
+                !subagentImageToolNames.contains(name),
+          )
           .join(', '),
     );
     _providerKey = _base.providerKey;
@@ -489,8 +499,51 @@ class _SubagentProfileEditorPageState
                 _readOnly = v;
                 if (v) {
                   _allowedTools.removeWhere(subagentWriteToolNames.contains);
+                  _imageGeneration = false;
                 }
               }),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                l10n.subagentProfileImageGeneration,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.subagentProfileImageGenerationSubtitle,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: cs.onSurface.withValues(alpha: 0.55),
+                    ),
+                  ),
+                  if (!_readOnly &&
+                      _toolAccessMode != _SubagentToolAccessMode.none &&
+                      widget.settings.imageModelKey == null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        l10n.subagentProfileImageGenerationNoModel,
+                        style: TextStyle(fontSize: 11.5, color: cs.error),
+                      ),
+                    ),
+                ],
+              ),
+              // Write tool: a read-only profile can never produce a file, and a
+              // no-tools profile has nothing to call it with.
+              value:
+                  _imageGeneration &&
+                  !_readOnly &&
+                  _toolAccessMode != _SubagentToolAccessMode.none,
+              onChanged:
+                  _readOnly || _toolAccessMode == _SubagentToolAccessMode.none
+                  ? null
+                  : (v) => setState(() => _imageGeneration = v),
             ),
             const Divider(height: 20),
             _sectionLabel(context, l10n.subagentProfileContextMode),
@@ -681,12 +734,27 @@ class _SubagentProfileEditorPageState
       name: _name.text.trim(),
       description: _description.text.trim(),
       instructions: _instructions.text.trim(),
-      allowedTools: switch (_toolAccessMode) {
-        _SubagentToolAccessMode.all => null,
-        _SubagentToolAccessMode.none => const <String>{},
-        _SubagentToolAccessMode.custom => _effectiveCustomTools(),
-      },
+      allowedTools: () {
+        final base = switch (_toolAccessMode) {
+          _SubagentToolAccessMode.all => null,
+          _SubagentToolAccessMode.none => const <String>{},
+          _SubagentToolAccessMode.custom => _effectiveCustomTools(),
+        };
+        if (base == null) return null;
+        final next = Set<String>.of(base);
+        // The switch owns the image entry so a stale custom-tools entry cannot
+        // keep it listed after the user turns it off.
+        if (_imageGeneration &&
+            !_readOnly &&
+            _toolAccessMode != _SubagentToolAccessMode.none) {
+          next.add('generate_image');
+        } else {
+          next.remove('generate_image');
+        }
+        return next;
+      }(),
       readOnly: _readOnly,
+      imageGenerationEnabled: _imageGeneration && !_readOnly,
       contextMode: _contextMode,
       providerKey: _providerKey,
       modelId: _providerKey == null ? null : _modelId,

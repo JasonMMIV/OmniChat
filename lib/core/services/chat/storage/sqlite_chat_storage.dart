@@ -1553,6 +1553,14 @@ class SqliteChatStorage extends ChatStorage {
             diffAdded: _metadataIntValue(row.metadataJson, 'diffAdded'),
             diffRemoved: _metadataIntValue(row.metadataJson, 'diffRemoved'),
             imagePath: _metadataValue(row.metadataJson, 'imagePath'),
+            generatedImagePath: _metadataValue(
+              row.metadataJson,
+              'generatedImagePath',
+            ),
+            generatedImageCount: _metadataIntValue(
+              row.metadataJson,
+              'generatedImageCount',
+            ),
             imageSend: _metadataMap(row.metadataJson, 'imageSend'),
             subagentTrace: _metadataMap(row.metadataJson, 'subagentTrace'),
           ),

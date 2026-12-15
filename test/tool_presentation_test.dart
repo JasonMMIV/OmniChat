@@ -96,6 +96,15 @@ void main() {
       expect(toolIcon('delegate_subagent'), Lucide.UserRoundGroup);
     });
 
+    test('generate_image keeps the fixed title and its own icon', () {
+      expect(toolIcon('generate_image'), Lucide.Image);
+      expect(toolDisplayName(en, 'generate_image'), 'Generate image');
+      expect(
+        toolDisplayName(zhHant, 'generate_image'),
+        isNot('generate_image'),
+      );
+    });
+
     test('legacy aliases resolve to the canonical tool', () {
       expect(toolDisplayName(en, 'fetch_html'), en.toolNameWebFetch);
       expect(toolDisplayName(en, 'read_page'), en.toolNameWebFetch);

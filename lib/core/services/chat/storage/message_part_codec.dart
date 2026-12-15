@@ -66,6 +66,10 @@ const List<String> kPreservedToolEventExtraKeys = <String>[
   'diffTruncated',
   // file_view_image Stage 1: absolute image path for the card preview.
   'imagePath',
+  // spawn/delegate cards: first image a helper produced with generate_image
+  // plus the total count (UI-only, never replayed to a model).
+  'generatedImagePath',
+  'generatedImageCount',
   // file_view_image Stage 2: snapshot hash used to reject changed files on
   // replay (UI-only / send-time metadata).
   'imageSha256',
@@ -294,6 +298,8 @@ class ToolPartSummary {
     this.diffAdded,
     this.diffRemoved,
     this.imagePath,
+    this.generatedImagePath,
+    this.generatedImageCount,
     this.imageSend,
     this.subagentTrace,
   });
@@ -336,6 +342,11 @@ class ToolPartSummary {
   /// from `metadata_json` so a restored card can render its thumbnail
   /// without loading the full event body.
   final String? imagePath;
+
+  /// Spawn/delegate cards: first image a helper produced with generate_image
+  /// and the total count (UI-only metadata, mirrored into ToolUI extras).
+  final String? generatedImagePath;
+  final int? generatedImageCount;
 
   /// Stage 3: last send-time image status (`state`/`detail`/`modelId`/`at`),
   /// extracted from `metadata_json` so a restored card can explain why the
@@ -417,6 +428,8 @@ ToolPartSummary toolPartSummaryFromEvent({
     diffAdded: _asInt(event['diffAdded']),
     diffRemoved: _asInt(event['diffRemoved']),
     imagePath: event['imagePath']?.toString(),
+    generatedImagePath: event['generatedImagePath']?.toString(),
+    generatedImageCount: _asInt(event['generatedImageCount']),
     imageSend: _asStringMap(event['imageSend']),
     subagentTrace: _asStringMap(event['subagentTrace']),
   );

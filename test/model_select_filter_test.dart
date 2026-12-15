@@ -1,0 +1,71 @@
+// Capability filtering for the model selector: the image-generation card must
+// only offer models that can actually run `generate_image` (and image-to-image
+// only offers models whose input and output both include image).
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:OmniChat/core/providers/settings_provider.dart';
+import 'package:OmniChat/features/model/widgets/model_select_sheet.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('allowedModelKeysForFilter keeps only usable image models', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final settings = SettingsProvider();
+    addTearDown(settings.dispose);
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+
+    await settings.setProviderConfig(
+      'ImgProv',
+      ProviderConfig(
+        id: 'ImgProv',
+        enabled: true,
+        name: 'ImgProv',
+        apiKey: 'k',
+        baseUrl: 'https://example.com/v1',
+        providerType: ProviderKind.openai,
+        models: const ['gpt-image-1', 'gpt-image-2', 'gpt-4o'],
+        modelOverrides: const {
+          'gpt-image-1': {'useImagesApi': true},
+          'gpt-image-2': {'useImagesApi': false},
+        },
+      ),
+    );
+    // Disabled providers never contribute.
+    await settings.setProviderConfig(
+      'OffProv',
+      ProviderConfig(
+        id: 'OffProv',
+        enabled: false,
+        name: 'OffProv',
+        apiKey: 'k',
+        baseUrl: 'https://example.com/v1',
+        providerType: ProviderKind.openai,
+        models: const ['gpt-image-1'],
+      ),
+    );
+
+    final gen = allowedModelKeysForFilter(
+      settings,
+      ModelSelectFilter.imageGeneration,
+    );
+    expect(gen, contains('ImgProv::gpt-image-1'));
+    expect(gen, isNot(contains('ImgProv::gpt-image-2')));
+    expect(gen, isNot(contains('ImgProv::gpt-4o')));
+    expect(gen, isNot(contains('OffProv::gpt-image-1')));
+
+    final edit = allowedModelKeysForFilter(
+      settings,
+      ModelSelectFilter.imageEdit,
+    );
+    // Every edit-capable model can also generate, never the reverse.
+    expect(gen.containsAll(edit), isTrue);
+    expect(edit, isNot(contains('ImgProv::gpt-4o')));
+    expect(edit, isNot(contains('ImgProv::gpt-image-2')));
+  });
+}

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
@@ -46,6 +47,8 @@ import '../../../core/services/shell/android/android_shell_service.dart';
 import '../../../core/services/shell/shell_run_service.dart';
 import '../../../core/services/api/builtin_tools.dart';
 import '../../../core/services/logging/flutter_logger.dart';
+import '../../../core/services/tools/generate_image_tool.dart';
+import '../../../core/services/tools/image_tool_budget.dart';
 import '../../../core/services/tools/tool_result_caps.dart';
 import '../../../core/services/web/web_fetch_tool.dart';
 import '../../../core/services/skills/skill_service.dart';
@@ -193,6 +196,20 @@ class ToolHandlerService {
   /// per-run: a shared flag reset by the next generation would let another
   /// conversation's send erase a stop that has not been observed yet.
   final Set<void Function()> _activeSubagentCancels = <void Function()>{};
+
+  /// Image generation HTTP clients owned by this handler. Stop closes them so
+  /// an in-flight generation is aborted instead of billing while the user
+  /// waits for nothing.
+  final Set<http.Client> _activeImageClients = <http.Client>{};
+
+  void cancelActiveImageGenerations() {
+    for (final client in _activeImageClients.toList()) {
+      try {
+        client.close();
+      } catch (_) {}
+    }
+    _activeImageClients.clear();
+  }
 
   void cancelActiveShellRuns() {
     for (final token in _activeShellCancellations.toList()) {
@@ -413,6 +430,18 @@ class ToolHandlerService {
     // handler stays available for old conversations / old tool calls.
     if (settings.webFetchEnabled && !nativeWebFetch && supportsTools) {
       toolDefs.add(WebFetchTool.getToolDefinition());
+    }
+
+    // Built-in image generation. Advertised even without an image model: the
+    // Add-ons kill switch is the only reason to hide it. The handler returns an
+    // actionable error that the chat card turns into a Select model CTA.
+    if (supportsTools &&
+        GenerateImageTool.shouldAdvertise(
+          settings: settings,
+          chatProviderKey: providerKey,
+          chatModelId: modelId,
+        )) {
+      toolDefs.add(GenerateImageTool.definition());
     }
 
     // Memory tools
@@ -1030,12 +1059,19 @@ class ToolHandlerService {
     ScopedMcpSession? scopedMcpSession,
     // UI-only: last screenshot the scoped browser took (parent card preview).
     void Function(String path)? onScopedScreenshot,
+    // Image generation gates/plumbing. `allowImageGeneration` is false for AI
+    // Team proposer/aggregator handlers (P0 has no cost owner there).
+    bool allowImageGeneration = true,
+    List<String> currentUserImagePaths = const <String>[],
+    void Function(Map<String, dynamic> image)? onImageGenerated,
   }) {
     final mcp = contextProvider.read<McpProvider>();
     final toolSvc = contextProvider.read<McpToolService>();
     // Capture AssistantProvider reference before async gap to avoid
     // use_build_context_synchronously warning
     final assistantProvider = contextProvider.read<AssistantProvider>();
+    // One budget per handler closure = one assistant turn / one helper run.
+    final imageBudget = ImageToolBudget();
 
     return (name, args, {String? toolCallId}) async {
       // Legacy fetch tool names (fetch_markdown, read_page, …) resolve to the
@@ -1310,6 +1346,59 @@ class ToolHandlerService {
       }
 
       try {
+        // Built-in image generation (`generate_image`).
+        if (name == GenerateImageTool.name) {
+          // Fixed gate order: context → Add-ons → subagent opt-in. The profile
+          // `permits()` check already ran above for helper calls.
+          if (!allowImageGeneration) {
+            return _toolNotAllowed(
+              name,
+              'Image generation is not available in this context.',
+            );
+          }
+          if (!settings.isWorkspaceToolEnabled(GenerateImageTool.name)) {
+            return _toolNotAllowed(
+              name,
+              'Image generation is disabled in Add-ons → Built-in tools.',
+            );
+          }
+          if (subagentContext != null && subagentContext.depth > 0) {
+            final profile = subagentContext.profile;
+            if (profile == null || !profile.imageGenerationEnabled) {
+              return _toolNotAllowed(
+                name,
+                'This subagent does not have image generation enabled.',
+              );
+            }
+          }
+          return GenerateImageTool.execute(
+            settings: settings,
+            budget: imageBudget,
+            args: args,
+            messageId: messageId,
+            toolCallId: toolCallId,
+            currentUserImagePaths: currentUserImagePaths,
+            workspacePath: workspacePath,
+            activeClients: _activeImageClients,
+            persistImagePreview: (messageId == null)
+                ? null
+                : ({
+                    required String content,
+                    required String imagePath,
+                    String? imageSha256,
+                  }) => _persistImagePreviewExtras(
+                    messageId: messageId,
+                    toolCallId: toolCallId,
+                    name: name,
+                    args: args,
+                    content: content,
+                    imagePath: imagePath,
+                    imageSha256: imageSha256,
+                  ),
+            onImageGenerated: onImageGenerated,
+          );
+        }
+
         // P2-3: subagent delegation. Runs a fresh-context helper through the
         // same kernel; only its summary returns to this conversation.
         if (name == spawnSubagentToolName) {
@@ -1338,8 +1427,17 @@ class ToolHandlerService {
               // `imagePath` is the preserved, UI-only key the tool card already
               // renders as a thumbnail; it is never sent to the parent model.
               extraExtras: <String, dynamic>{
+                // A real browser screenshot keeps priority; a generated image
+                // fills the card thumbnail only when no screenshot exists, so
+                // the two never overwrite each other.
                 if ((run.screenshotPath ?? '').trim().isNotEmpty)
-                  'imagePath': run.screenshotPath,
+                  'imagePath': run.screenshotPath
+                else if (outcome.generatedImagePaths.isNotEmpty)
+                  'imagePath': outcome.generatedImagePaths.first,
+                if (outcome.generatedImagePaths.isNotEmpty)
+                  'generatedImagePath': outcome.generatedImagePaths.first,
+                if (outcome.generatedImagePaths.isNotEmpty)
+                  'generatedImageCount': outcome.generatedImagePaths.length,
               },
             );
           }
@@ -2275,6 +2373,16 @@ class ToolHandlerService {
       // by the brief, the runner predicate and the wire request.
       var scopedToolDefs = const <Map<String, dynamic>>[];
       var lastScopedScreenshot = '';
+      // Images the helper produced with generate_image (deduped, cap 4).
+      final generatedImages = <Map<String, dynamic>>[];
+      void collectGeneratedImage(Map<String, dynamic> image) {
+        final imagePath = (image['path'] ?? '').toString().trim();
+        if (imagePath.isEmpty) return;
+        if (generatedImages.any((e) => e['path'] == imagePath)) return;
+        if (generatedImages.length >= 4) return;
+        generatedImages.add(<String, dynamic>{...image, 'path': imagePath});
+      }
+
       if (effectiveProfile.hasScopedMcp) {
         if (!PlatformUtils.isDesktop) {
           return _subagentError(
@@ -2370,6 +2478,7 @@ class ToolHandlerService {
           ),
           scopedMcpSession: scopedSession,
           onScopedScreenshot: (path) => lastScopedScreenshot = path,
+          onImageGenerated: collectGeneratedImage,
         );
       } catch (e) {
         return _subagentUnavailable('the tool context is unavailable: $e');
@@ -2683,7 +2792,9 @@ class ToolHandlerService {
       // Partial runs (timeout/max_steps) and multi-round error/cancel runs
       // (`steps > 0`) are preserved; round-0 failures/cancellations keep no id.
       final hadSession = session != null;
-      var effectiveOutcome = outcome.withRateLimit429Count(rateLimit429Count);
+      var effectiveOutcome = outcome
+          .withRateLimit429Count(rateLimit429Count)
+          .withGeneratedImages(generatedImages.toList(growable: false));
       final transcript = outcome.transcriptMessages;
       final canStore =
           (!outcome.cancelled && outcome.error == null) || outcome.steps > 0;
@@ -2704,11 +2815,13 @@ class ToolHandlerService {
             createdAt: session?.createdAt,
           ),
         );
-        effectiveOutcome = outcome.withSessionId(resolvedSessionId);
+        // Copy from `effectiveOutcome`, not the raw outcome: the 429 count and
+        // the generated-image list must survive the session-id stamp.
+        effectiveOutcome = effectiveOutcome.withSessionId(resolvedSessionId);
       } else if (!hadSession) {
         // A brand-new session that was not stored must not advertise an id;
         // the parent would later hit `session_not_found`.
-        effectiveOutcome = outcome.withSessionId(null, clear: true);
+        effectiveOutcome = effectiveOutcome.withSessionId(null, clear: true);
       }
 
       final logProfile = effectiveProfile.id.isEmpty
@@ -2896,6 +3009,14 @@ class ToolHandlerService {
   /// content already carries the `[image:…]` marker; the card reads
   /// `imagePath` to render the preview. Used by both `file_view_image` and
   /// MCP tools that return image content (e.g. Playwright screenshots).
+  static String _toolNotAllowed(String name, String message) =>
+      jsonEncode(<String, dynamic>{
+        'type': 'tool_error',
+        'error': 'tool_not_allowed',
+        'message': message,
+        'tool': name,
+      });
+
   Future<void> _persistImagePreviewExtras({
     required String? messageId,
     required String? toolCallId,
@@ -3168,6 +3289,9 @@ class ToolHandlerService {
   /// settings access failures (e.g. test doubles) by treating every tool as
   /// enabled.
   bool _isWorkspaceToolGloballyDisabled(String name) {
+    // `generate_image` is deliberately NOT listed: its Add-ons gate lives in
+    // the dispatch branch so a stale call reports `tool_not_allowed` (the
+    // documented image-tool contract) instead of the generic `tool_disabled`.
     if (!name.startsWith('file_') &&
         name != todoToolName &&
         name != askUserToolName &&

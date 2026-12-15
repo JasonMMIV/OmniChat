@@ -14678,6 +14678,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Read conversation'**
   String get toolNameReadConversation;
+
+  /// No description provided for @defaultModelPageImageModelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Image generation model'**
+  String get defaultModelPageImageModelTitle;
+
+  /// No description provided for @defaultModelPageImageModelSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Used by the generate_image tool. Only OpenAI-compatible image-output models.'**
+  String get defaultModelPageImageModelSubtitle;
+
+  /// No description provided for @defaultModelPageImageModelNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set — choose a model when needed'**
+  String get defaultModelPageImageModelNone;
+
+  /// No description provided for @defaultModelPageImageModelUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected model is not available for image generation. Choose another model.'**
+  String get defaultModelPageImageModelUnavailable;
+
+  /// No description provided for @defaultModelPageImageModelEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No compatible image model. Add an OpenAI-compatible image model in Provider settings.'**
+  String get defaultModelPageImageModelEmpty;
+
+  /// No description provided for @defaultModelPageImageModelEditUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected model can generate images but cannot use source images. Choose another model for image-to-image.'**
+  String get defaultModelPageImageModelEditUnsupported;
+
+  /// No description provided for @builtInToolGenerateImageName.
+  ///
+  /// In en, this message translates to:
+  /// **'Image generation'**
+  String get builtInToolGenerateImageName;
+
+  /// No description provided for @addonsGenerateImageSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate images, or use source images as references.'**
+  String get addonsGenerateImageSubtitle;
+
+  /// No description provided for @addonsGenerateImageNoModel.
+  ///
+  /// In en, this message translates to:
+  /// **'No model'**
+  String get addonsGenerateImageNoModel;
+
+  /// No description provided for @toolNameGenerateImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate image'**
+  String get toolNameGenerateImage;
+
+  /// No description provided for @imageToolSelectModelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an image model'**
+  String get imageToolSelectModelTitle;
+
+  /// No description provided for @imageToolSelectModelBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Select an image model to continue. The model is used only for image generation and image-to-image.'**
+  String get imageToolSelectModelBody;
+
+  /// No description provided for @imageToolSelectModelButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Select model'**
+  String get imageToolSelectModelButton;
+
+  /// No description provided for @imageToolSelectedModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected: {model}'**
+  String imageToolSelectedModel(String model);
+
+  /// No description provided for @imageToolRetryButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get imageToolRetryButton;
+
+  /// No description provided for @imageToolNoCompatibleModels.
+  ///
+  /// In en, this message translates to:
+  /// **'No compatible image model. Add one in Provider settings.'**
+  String get imageToolNoCompatibleModels;
+
+  /// No description provided for @imageToolOpenProviderSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Provider settings'**
+  String get imageToolOpenProviderSettings;
+
+  /// No description provided for @imageToolSourceCount.
+  ///
+  /// In en, this message translates to:
+  /// **'With {count} source images'**
+  String imageToolSourceCount(int count);
+
+  /// No description provided for @imageToolResendHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Model selected. Send your request again to continue.'**
+  String get imageToolResendHint;
+
+  /// No description provided for @subagentProfileImageGeneration.
+  ///
+  /// In en, this message translates to:
+  /// **'Image generation'**
+  String get subagentProfileImageGeneration;
+
+  /// No description provided for @subagentProfileImageGenerationSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow this profile to call generate_image. Uses the model in Settings > Default Models. Read-only profiles cannot use it.'**
+  String get subagentProfileImageGenerationSubtitle;
+
+  /// No description provided for @subagentProfileImageGenerationNoModel.
+  ///
+  /// In en, this message translates to:
+  /// **'No image model selected. Choose one in Default Models before using this profile.'**
+  String get subagentProfileImageGenerationNoModel;
 }
 
 class _AppLocalizationsDelegate

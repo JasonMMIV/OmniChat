@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/services/tools/generate_image_tool.dart';
+
 import '../../../core/models/answer_review.dart';
 import '../../../core/providers/assistant_provider.dart';
 import '../../../core/providers/mcp_provider.dart';
@@ -155,6 +157,9 @@ class _AddonsMenuContentState extends State<AddonsMenuContent> {
         settings.planningEnabled &&
         settings.isWorkspaceToolEnabled(todoToolName);
     final askUserOn = settings.isWorkspaceToolEnabled(askUserToolName);
+    final imageGenerationOn = settings.isWorkspaceToolEnabled(
+      GenerateImageTool.name,
+    );
     final subagentOn = settings.isWorkspaceToolEnabled(spawnSubagentToolName);
     final subagentProfiles = SubagentProfiles.visibleForPlatform(
       settings.subagentProfiles,
@@ -212,7 +217,8 @@ class _AddonsMenuContentState extends State<AddonsMenuContent> {
           title: l10n.addonsBuiltInToolsTitle,
           expanded: _builtInExpanded,
           onToggle: (v) => setState(() => _builtInExpanded = v),
-          summary: '${(writeTodosOn ? 1 : 0) + (askUserOn ? 1 : 0)}/2',
+          summary:
+              '${(writeTodosOn ? 1 : 0) + (askUserOn ? 1 : 0) + (imageGenerationOn ? 1 : 0)}/3',
           children: [
             _MenuRow(
               leading: Icon(Lucide.ListChecks, size: 16, color: cs.onSurface),
@@ -242,6 +248,36 @@ class _AddonsMenuContentState extends State<AddonsMenuContent> {
                 height: 22,
                 hitTestSize: 44,
                 onChanged: _setAskUser,
+              ),
+            ),
+            _MenuRow(
+              leading: Icon(
+                Lucide.Image,
+                size: 16,
+                color: imageGenerationOn
+                    ? cs.primary
+                    : cs.onSurface.withOpacity(0.45),
+              ),
+              title: l10n.builtInToolGenerateImageName,
+              subtitle: l10n.addonsGenerateImageSubtitle,
+              // The switch controls tool availability only; the model is a
+              // separate setting. A missing model is a warning, not a reason to
+              // disable the row.
+              // Only worth flagging while the tool is enabled: a disabled row
+              // already tells the user why generate_image is gone.
+              detail: imageGenerationOn && settings.imageModelKey == null
+                  ? Text(
+                      l10n.addonsGenerateImageNoModel,
+                      style: TextStyle(fontSize: 11, color: cs.error),
+                    )
+                  : null,
+              onTap: () => _setGenerateImage(!imageGenerationOn),
+              trailing: IosSwitch(
+                value: imageGenerationOn,
+                width: 38,
+                height: 22,
+                hitTestSize: 44,
+                onChanged: _setGenerateImage,
               ),
             ),
           ],
@@ -436,6 +472,13 @@ class _AddonsMenuContentState extends State<AddonsMenuContent> {
   Future<void> _setAskUser(bool v) {
     return context.read<SettingsProvider>().setWorkspaceToolEnabled(
       askUserToolName,
+      v,
+    );
+  }
+
+  Future<void> _setGenerateImage(bool v) {
+    return context.read<SettingsProvider>().setWorkspaceToolEnabled(
+      GenerateImageTool.name,
       v,
     );
   }

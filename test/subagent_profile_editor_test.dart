@@ -43,6 +43,9 @@ class _FakeSettings extends ChangeNotifier implements SettingsProvider {
       Map<String, ProviderConfig>.unmodifiable(_providers);
 
   @override
+  String? get imageModelKey => null;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

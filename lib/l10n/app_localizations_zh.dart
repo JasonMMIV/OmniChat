@@ -7747,6 +7747,81 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get toolNameReadConversation => '读取对话';
+
+  @override
+  String get defaultModelPageImageModelTitle => '图片生成模型';
+
+  @override
+  String get defaultModelPageImageModelSubtitle =>
+      '供 generate_image 工具使用。仅支持 OpenAI 兼容的图片输出模型。';
+
+  @override
+  String get defaultModelPageImageModelNone => '未设置 — 需要时再选择模型';
+
+  @override
+  String get defaultModelPageImageModelUnavailable => '所选模型无法用于图片生成，请选择其他模型。';
+
+  @override
+  String get defaultModelPageImageModelEmpty =>
+      '没有兼容的图片模型。请先在供应商设置中加入 OpenAI 兼容的图片模型。';
+
+  @override
+  String get defaultModelPageImageModelEditUnsupported =>
+      '所选模型可以生成图片，但不能使用来源图片。如需以图生图，请选择其他模型。';
+
+  @override
+  String get builtInToolGenerateImageName => '图片生成';
+
+  @override
+  String get addonsGenerateImageSubtitle => '生成图片，或以来源图片作为参考。';
+
+  @override
+  String get addonsGenerateImageNoModel => '未选模型';
+
+  @override
+  String get toolNameGenerateImage => '生成图片';
+
+  @override
+  String get imageToolSelectModelTitle => '选择图片模型';
+
+  @override
+  String get imageToolSelectModelBody => '请选择一个图片模型以继续。该模型只用于图片生成与以图生图。';
+
+  @override
+  String get imageToolSelectModelButton => '选择模型';
+
+  @override
+  String imageToolSelectedModel(String model) {
+    return '已选择：$model';
+  }
+
+  @override
+  String get imageToolRetryButton => '重试';
+
+  @override
+  String get imageToolNoCompatibleModels => '没有兼容的图片模型。请在供应商设置中加入。';
+
+  @override
+  String get imageToolOpenProviderSettings => '打开供应商设置';
+
+  @override
+  String imageToolSourceCount(int count) {
+    return '附带 $count 张来源图片';
+  }
+
+  @override
+  String get imageToolResendHint => '已选择模型。请重新发送请求以继续。';
+
+  @override
+  String get subagentProfileImageGeneration => '图片生成';
+
+  @override
+  String get subagentProfileImageGenerationSubtitle =>
+      '允许此设定档调用 generate_image。使用「设定 > 默认模型」中的模型。只读设定档无法使用。';
+
+  @override
+  String get subagentProfileImageGenerationNoModel =>
+      '尚未选择图片模型。请先在默认模型中选择，再使用此设定档。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -15280,6 +15355,81 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get toolNameReadConversation => '读取对话';
+
+  @override
+  String get defaultModelPageImageModelTitle => '图片生成模型';
+
+  @override
+  String get defaultModelPageImageModelSubtitle =>
+      '供 generate_image 工具使用。仅支持 OpenAI 兼容的图片输出模型。';
+
+  @override
+  String get defaultModelPageImageModelNone => '未设置 — 需要时再选择模型';
+
+  @override
+  String get defaultModelPageImageModelUnavailable => '所选模型无法用于图片生成，请选择其他模型。';
+
+  @override
+  String get defaultModelPageImageModelEmpty =>
+      '没有兼容的图片模型。请先在供应商设置中加入 OpenAI 兼容的图片模型。';
+
+  @override
+  String get defaultModelPageImageModelEditUnsupported =>
+      '所选模型可以生成图片，但不能使用来源图片。如需以图生图，请选择其他模型。';
+
+  @override
+  String get builtInToolGenerateImageName => '图片生成';
+
+  @override
+  String get addonsGenerateImageSubtitle => '生成图片，或以来源图片作为参考。';
+
+  @override
+  String get addonsGenerateImageNoModel => '未选模型';
+
+  @override
+  String get toolNameGenerateImage => '生成图片';
+
+  @override
+  String get imageToolSelectModelTitle => '选择图片模型';
+
+  @override
+  String get imageToolSelectModelBody => '请选择一个图片模型以继续。该模型只用于图片生成与以图生图。';
+
+  @override
+  String get imageToolSelectModelButton => '选择模型';
+
+  @override
+  String imageToolSelectedModel(String model) {
+    return '已选择：$model';
+  }
+
+  @override
+  String get imageToolRetryButton => '重试';
+
+  @override
+  String get imageToolNoCompatibleModels => '没有兼容的图片模型。请在供应商设置中加入。';
+
+  @override
+  String get imageToolOpenProviderSettings => '打开供应商设置';
+
+  @override
+  String imageToolSourceCount(int count) {
+    return '附带 $count 张来源图片';
+  }
+
+  @override
+  String get imageToolResendHint => '已选择模型。请重新发送请求以继续。';
+
+  @override
+  String get subagentProfileImageGeneration => '图片生成';
+
+  @override
+  String get subagentProfileImageGenerationSubtitle =>
+      '允许此设定档调用 generate_image。使用「设定 > 默认模型」中的模型。只读设定档无法使用。';
+
+  @override
+  String get subagentProfileImageGenerationNoModel =>
+      '尚未选择图片模型。请先在默认模型中选择，再使用此设定档。';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -22912,4 +23062,79 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get toolNameReadConversation => '讀取對話';
+
+  @override
+  String get defaultModelPageImageModelTitle => '圖片生成模型';
+
+  @override
+  String get defaultModelPageImageModelSubtitle =>
+      '供 generate_image 工具使用。僅支援 OpenAI 相容的圖片輸出模型。';
+
+  @override
+  String get defaultModelPageImageModelNone => '未設定 — 需要時再選擇模型';
+
+  @override
+  String get defaultModelPageImageModelUnavailable => '所選模型無法用於圖片生成，請選擇其他模型。';
+
+  @override
+  String get defaultModelPageImageModelEmpty =>
+      '沒有相容的圖片模型。請先在供應商設定中加入 OpenAI 相容的圖片模型。';
+
+  @override
+  String get defaultModelPageImageModelEditUnsupported =>
+      '所選模型可以生成圖片，但不能使用來源圖片。如需以圖生圖，請選擇其他模型。';
+
+  @override
+  String get builtInToolGenerateImageName => '圖片生成';
+
+  @override
+  String get addonsGenerateImageSubtitle => '生成圖片，或以來源圖片作為參考。';
+
+  @override
+  String get addonsGenerateImageNoModel => '未選模型';
+
+  @override
+  String get toolNameGenerateImage => '生成圖片';
+
+  @override
+  String get imageToolSelectModelTitle => '選擇圖片模型';
+
+  @override
+  String get imageToolSelectModelBody => '請選擇一個圖片模型以繼續。該模型只用於圖片生成與以圖生圖。';
+
+  @override
+  String get imageToolSelectModelButton => '選擇模型';
+
+  @override
+  String imageToolSelectedModel(String model) {
+    return '已選擇：$model';
+  }
+
+  @override
+  String get imageToolRetryButton => '重試';
+
+  @override
+  String get imageToolNoCompatibleModels => '沒有相容的圖片模型。請在供應商設定中加入。';
+
+  @override
+  String get imageToolOpenProviderSettings => '開啟供應商設定';
+
+  @override
+  String imageToolSourceCount(int count) {
+    return '附帶 $count 張來源圖片';
+  }
+
+  @override
+  String get imageToolResendHint => '已選擇模型。請重新傳送請求以繼續。';
+
+  @override
+  String get subagentProfileImageGeneration => '圖片生成';
+
+  @override
+  String get subagentProfileImageGenerationSubtitle =>
+      '允許此設定檔呼叫 generate_image。使用「設定 > 預設模型」中的模型。唯讀設定檔無法使用。';
+
+  @override
+  String get subagentProfileImageGenerationNoModel =>
+      '尚未選擇圖片模型。請先在預設模型中選擇，再使用此設定檔。';
 }

@@ -3386,5 +3386,41 @@
   "composerAutocompleteNoConversations": "No matching conversations",
   "composerAutocompleteConversations": "Conversations",
   "composerAutocompleteConversationsHint": "Reference an earlier conversation",
-  "toolNameReadConversation": "Read conversation"
+  "toolNameReadConversation": "Read conversation",
+  "defaultModelPageImageModelTitle": "Image generation model",
+  "defaultModelPageImageModelSubtitle": "Used by the generate_image tool. Only OpenAI-compatible image-output models.",
+  "defaultModelPageImageModelNone": "Not set — choose a model when needed",
+  "defaultModelPageImageModelUnavailable": "Selected model is not available for image generation. Choose another model.",
+  "defaultModelPageImageModelEmpty": "No compatible image model. Add an OpenAI-compatible image model in Provider settings.",
+  "defaultModelPageImageModelEditUnsupported": "Selected model can generate images but cannot use source images. Choose another model for image-to-image.",
+  "builtInToolGenerateImageName": "Image generation",
+  "addonsGenerateImageSubtitle": "Generate images, or use source images as references.",
+  "addonsGenerateImageNoModel": "No model",
+  "toolNameGenerateImage": "Generate image",
+  "imageToolSelectModelTitle": "Choose an image model",
+  "imageToolSelectModelBody": "Select an image model to continue. The model is used only for image generation and image-to-image.",
+  "imageToolSelectModelButton": "Select model",
+  "imageToolSelectedModel": "Selected: {model}",
+  "@imageToolSelectedModel": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "imageToolRetryButton": "Retry",
+  "imageToolNoCompatibleModels": "No compatible image model. Add one in Provider settings.",
+  "imageToolOpenProviderSettings": "Open Provider settings",
+  "imageToolSourceCount": "With {count} source images",
+  "@imageToolSourceCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "imageToolResendHint": "Model selected. Send your request again to continue.",
+  "subagentProfileImageGeneration": "Image generation",
+  "subagentProfileImageGenerationSubtitle": "Allow this profile to call generate_image. Uses the model in Settings > Default Models. Read-only profiles cannot use it.",
+  "subagentProfileImageGenerationNoModel": "No image model selected. Choose one in Default Models before using this profile."
 }

@@ -9,6 +9,7 @@ import 'dart:io' show Platform;
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/model_provider.dart';
 import '../../../core/providers/assistant_provider.dart';
+import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/services/model_catalog/model_catalog.dart';
 import '../../../core/utils/token_format.dart';
 import '../../../icons/lucide_adapter.dart';
@@ -30,6 +31,38 @@ class ModelSelection {
   ModelSelection(this.providerKey, this.modelId);
 }
 
+/// Capability filter for the selector. Serializable on purpose: the model list
+/// is built in a background isolate, so a closure filter cannot be sent across.
+enum ModelSelectFilter { imageGeneration, imageEdit }
+
+/// Resolves the allowed `providerKey::modelId` keys for [filter] on the main
+/// isolate. Single source of truth for the Default Models card and the chat
+/// action card (they must never disagree about what is selectable).
+Set<String> allowedModelKeysForFilter(
+  SettingsProvider settings,
+  ModelSelectFilter filter,
+) {
+  final allowed = <String>{};
+  for (final entry in settings.providerConfigs.entries) {
+    final cfg = entry.value;
+    if (!cfg.enabled) continue;
+    for (final modelId in cfg.enabledModels) {
+      final ok = switch (filter) {
+        ModelSelectFilter.imageGeneration => ChatApiService.isToolImageModel(
+          cfg,
+          modelId,
+        ),
+        ModelSelectFilter.imageEdit => ChatApiService.isToolImageEditModel(
+          cfg,
+          modelId,
+        ),
+      };
+      if (ok) allowed.add('${entry.key}::$modelId');
+    }
+  }
+  return allowed;
+}
+
 // Prevent re-entrant model selector dialogs
 bool _modelSelectorOpen = false;
 
@@ -40,6 +73,10 @@ class _ModelProcessingData {
   final String currentModelKey;
   final List<String> providersOrder;
   final String? limitProviderKey;
+
+  /// When non-null, only these `providerKey::modelId` keys are listed. Used by
+  /// the image-generation / image-to-image filters.
+  final Set<String>? allowedModelKeys;
 
   /// Per-provider token-limit facts from the models.dev catalog, keyed
   /// `providerKey → baseModelId → [contextWindow, maxOutput]` (ints or null).
@@ -57,6 +94,7 @@ class _ModelProcessingData {
     required this.currentModelKey,
     required this.providersOrder,
     this.limitProviderKey,
+    this.allowedModelKeys,
     this.catalogFacts = const {},
   });
 }
@@ -137,41 +175,44 @@ _ModelProcessingResult _processModelsInBackground(_ModelProcessingData data) {
         (cfg['overrides'] as Map?)?.map((k, v) => MapEntry(k.toString(), v)) ??
         const <String, dynamic>{};
     final providerFacts = data.catalogFacts[key];
+    final allowedKeys = data.allowedModelKeys;
     final list = <_ModelItem>[
       for (final id in models)
-        () {
-          final String mid = id.toString();
-          final ov = overrides[mid] as Map?;
-          // Use upstream/api model id for inference when available so that
-          // brand assets and default capabilities stay accurate even when the
-          // logical key is a custom alias.
-          final String baseId = _baseModelIdFor(overrides, mid);
-          // Catalog token limits resolved on the main isolate (the catalog
-          // static is not initialized in this isolate — see
-          // `_ModelProcessingData.catalogFacts`).
-          final facts = providerFacts?[baseId];
-          // Single shared override parser (multimodal plan §7 F7).
-          ModelInfo base = ModelRegistry.applyOverride(
-            ModelRegistry.infer(
-              ModelInfo(
-                id: baseId,
-                displayName: baseId,
-                contextWindow: facts?[0],
-                maxOutput: facts?[1],
+        if (allowedKeys == null ||
+            allowedKeys.contains('$key::${id.toString()}'))
+          () {
+            final String mid = id.toString();
+            final ov = overrides[mid] as Map?;
+            // Use upstream/api model id for inference when available so that
+            // brand assets and default capabilities stay accurate even when the
+            // logical key is a custom alias.
+            final String baseId = _baseModelIdFor(overrides, mid);
+            // Catalog token limits resolved on the main isolate (the catalog
+            // static is not initialized in this isolate — see
+            // `_ModelProcessingData.catalogFacts`).
+            final facts = providerFacts?[baseId];
+            // Single shared override parser (multimodal plan §7 F7).
+            ModelInfo base = ModelRegistry.applyOverride(
+              ModelRegistry.infer(
+                ModelInfo(
+                  id: baseId,
+                  displayName: baseId,
+                  contextWindow: facts?[0],
+                  maxOutput: facts?[1],
+                ),
               ),
-            ),
-            ov,
-          );
-          return _ModelItem(
-            providerKey: key,
-            providerName: name.isNotEmpty ? name : key,
-            id: mid,
-            info: base,
-            pinned: data.pinnedModels.contains('$key::$mid'),
-            selected: data.currentModelKey == '$key::$mid',
-            asset: _assetForNameStatic(baseId),
-          );
-        }(),
+              ov,
+            );
+            return _ModelItem(
+              providerKey: key,
+              providerName: name.isNotEmpty ? name : key,
+              id: mid,
+              info: base,
+              pinned: data.pinnedModels.contains('$key::$mid'),
+              selected: data.currentModelKey == '$key::$mid',
+              asset: _assetForNameStatic(baseId),
+            );
+          }(),
     ];
     groups[key] = _ProviderGroup(
       name: name.isNotEmpty ? name : key,
@@ -214,10 +255,27 @@ _ModelProcessingResult _processModelsInBackground(_ModelProcessingData data) {
 Future<ModelSelection?> showModelSelector(
   BuildContext context, {
   String? limitProviderKey,
+  ModelSelectFilter? filter,
 }) async {
   if (_modelSelectorOpen) return null;
   _modelSelectorOpen = true;
   try {
+    // Computed on the MAIN isolate: the background model list only receives a
+    // serializable key set, never a capability closure.
+    Set<String>? allowedModelKeys;
+    if (filter != null) {
+      try {
+        allowedModelKeys = allowedModelKeysForFilter(
+          context.read<SettingsProvider>(),
+          filter,
+        );
+      } catch (e) {
+        // An internal failure must not masquerade as "no compatible model"
+        // without a trace in the logs.
+        debugPrint('showModelSelector filter failed: $e');
+        allowedModelKeys = const <String>{};
+      }
+    }
     // Desktop platforms use a custom dialog, mobile keeps the bottom sheet UX.
     final platform = defaultTargetPlatform;
     if (platform == TargetPlatform.macOS ||
@@ -226,6 +284,7 @@ Future<ModelSelection?> showModelSelector(
       return await _showDesktopModelSelector(
         context,
         limitProviderKey: limitProviderKey,
+        allowedModelKeys: allowedModelKeys,
       );
     }
     final cs = Theme.of(context).colorScheme;
@@ -236,7 +295,10 @@ Future<ModelSelection?> showModelSelector(
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (ctx) => _ModelSelectSheet(limitProviderKey: limitProviderKey),
+      builder: (ctx) => _ModelSelectSheet(
+        limitProviderKey: limitProviderKey,
+        allowedModelKeys: allowedModelKeys,
+      ),
     );
   } finally {
     _modelSelectorOpen = false;
@@ -270,8 +332,9 @@ Future<void> showModelSelectSheet(
 }
 
 class _ModelSelectSheet extends StatefulWidget {
-  const _ModelSelectSheet({this.limitProviderKey});
+  const _ModelSelectSheet({this.limitProviderKey, this.allowedModelKeys});
   final String? limitProviderKey;
+  final Set<String>? allowedModelKeys;
   @override
   State<_ModelSelectSheet> createState() => _ModelSelectSheetState();
 }
@@ -345,6 +408,7 @@ class _ModelSelectSheetState extends State<_ModelSelectSheet> {
         currentModelKey: currentKey,
         providersOrder: settings.providersOrder,
         limitProviderKey: widget.limitProviderKey,
+        allowedModelKeys: widget.allowedModelKeys,
         // Token-limit facts must be resolved here: the background isolate
         // cannot see ModelCatalog.instance.
         catalogFacts: _catalogFactsFor(payload),
@@ -418,6 +482,7 @@ class _ModelSelectSheetState extends State<_ModelSelectSheet> {
       currentModelKey: currentKey,
       providersOrder: settings.providersOrder,
       limitProviderKey: widget.limitProviderKey,
+      allowedModelKeys: widget.allowedModelKeys,
       catalogFacts: _catalogFactsFor(payload),
     );
 
@@ -779,6 +844,12 @@ class _ModelSelectSheetState extends State<_ModelSelectSheet> {
           final mid = parts.sublist(1).join('::');
           final g = _groups[pk];
           if (g == null) continue;
+          // A filtered-out capability must not be resurrected by the pinned
+          // list (the selector must never show a text model for image work).
+          if (widget.allowedModelKeys != null &&
+              !widget.allowedModelKeys!.contains('$pk::$mid')) {
+            continue;
+          }
           final found = g.items.firstWhere(
             (e) => e.id == mid,
             orElse: () => _ModelItem(
@@ -833,7 +904,39 @@ class _ModelSelectSheetState extends State<_ModelSelectSheet> {
       }
     }
 
-    if (_rows.isEmpty) return const SizedBox.shrink();
+    if (_rows.isEmpty) {
+      if (widget.allowedModelKeys != null) {
+        return Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                l10n.imageToolNoCompatibleModels,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(context).colorScheme.onSurface
+                      .withOpacity(0.6),
+                ),
+              ),
+              const SizedBox(height: 8),
+              // Never trap the user on an empty list: offer the settings page
+              // where the OpenAI-compatible image model is added.
+              TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const ProvidersPage(),
+                  ),
+                ),
+                child: Text(l10n.imageToolOpenProviderSettings),
+              ),
+            ],
+          ),
+        );
+      }
+      return const SizedBox.shrink();
+    }
 
     return ScrollablePositionedList.builder(
       itemCount: _rows.length,
@@ -1351,14 +1454,17 @@ class _BrandAvatar extends StatelessWidget {
 Future<ModelSelection?> _showDesktopModelSelector(
   BuildContext context, {
   String? limitProviderKey,
+  Set<String>? allowedModelKeys,
 }) async {
   return showGeneralDialog<ModelSelection>(
     context: context,
     barrierDismissible: true,
     barrierLabel: 'model-select-desktop',
     barrierColor: Colors.black.withOpacity(0.25),
-    pageBuilder: (ctx, _, __) =>
-        _DesktopModelSelectDialogBody(limitProviderKey: limitProviderKey),
+    pageBuilder: (ctx, _, __) => _DesktopModelSelectDialogBody(
+      limitProviderKey: limitProviderKey,
+      allowedModelKeys: allowedModelKeys,
+    ),
     transitionBuilder: (ctx, anim, _, child) {
       final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
       return FadeTransition(
@@ -1373,8 +1479,12 @@ Future<ModelSelection?> _showDesktopModelSelector(
 }
 
 class _DesktopModelSelectDialogBody extends StatefulWidget {
-  const _DesktopModelSelectDialogBody({this.limitProviderKey});
+  const _DesktopModelSelectDialogBody({
+    this.limitProviderKey,
+    this.allowedModelKeys,
+  });
   final String? limitProviderKey;
+  final Set<String>? allowedModelKeys;
   @override
   State<_DesktopModelSelectDialogBody> createState() =>
       _DesktopModelSelectDialogBodyState();
@@ -1442,6 +1552,7 @@ class _DesktopModelSelectDialogBodyState
       currentModelKey: currentKey,
       providersOrder: settings.providersOrder,
       limitProviderKey: widget.limitProviderKey,
+      allowedModelKeys: widget.allowedModelKeys,
       catalogFacts: _catalogFactsFor(payload),
     );
     // Synchronous processing is fast enough here
@@ -1512,6 +1623,12 @@ class _DesktopModelSelectDialogBodyState
           final mid = parts.sublist(1).join('::');
           final g = _groups[pk];
           if (g == null) continue;
+          // A filtered-out capability must not be resurrected by the pinned
+          // list (the selector must never show a text model for image work).
+          if (widget.allowedModelKeys != null &&
+              !widget.allowedModelKeys!.contains('$pk::$mid')) {
+            continue;
+          }
           final found = g.items.firstWhere(
             (e) => e.id == mid,
             orElse: () => _ModelItem(
@@ -1703,7 +1820,40 @@ class _DesktopModelSelectDialogBodyState
         }
       });
     }
-    if (_rows.isEmpty) return const Center(child: SizedBox());
+    if (_rows.isEmpty) {
+      if (widget.allowedModelKeys != null) {
+        final l10n = AppLocalizations.of(context)!;
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  l10n.imageToolNoCompatibleModels,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Theme.of(context).colorScheme.onSurface
+                        .withOpacity(0.6),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ProvidersPage(),
+                    ),
+                  ),
+                  child: Text(l10n.imageToolOpenProviderSettings),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      return const Center(child: SizedBox());
+    }
     return ScrollablePositionedList.builder(
       itemCount: _rows.length,
       itemScrollController: _itemScrollController,

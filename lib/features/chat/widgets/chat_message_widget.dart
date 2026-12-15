@@ -32,6 +32,8 @@ import 'package:characters/characters.dart';
 
 import '../pages/image_viewer_page.dart';
 import '../tools/tool_presentation.dart';
+import '../../model/widgets/model_select_sheet.dart';
+import '../../provider/pages/providers_page.dart';
 import '../pages/html_preview_page.dart';
 import '../../../utils/markdown_preview_html.dart';
 import '../../../core/models/chat_message.dart';
@@ -834,6 +836,7 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
         onSubmitAskUserAnswer: widget.onSubmitAskUserAnswer,
         onResolveApproval: widget.onResolveApproval,
         onToolDetailLoaded: widget.onToolDetailLoaded,
+        onRegenerate: widget.onRegenerate,
       ),
     );
   }
@@ -2121,6 +2124,7 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
                           ),
                         ToolEntry(:final tool) => _ToolCallItem(
                           part: tools[tool.index],
+                          onRegenerate: widget.onRegenerate,
                           assistantMessageId: widget.message.id,
                           modelId: widget.message.modelId,
                           providerId: widget.message.providerId,
@@ -3294,6 +3298,12 @@ class ToolUIPart {
   /// detail dialog.
   final String? imagePath;
 
+  /// A helper's image-tool output (spawn/delegate cards): first generated
+  /// path plus the number of images, written as UI-only extras so the card
+  /// can show a thumbnail and a `+N` badge without parsing the JSON body.
+  final String? generatedImagePath;
+  final int? generatedImageCount;
+
   /// Stage 3: last send-time image status (`state`/`detail`/`modelId`/`at`).
   /// UI-only; restored from persistent extras so the badge survives restart.
   final Map<String, dynamic>? imageSend;
@@ -3325,6 +3335,8 @@ class ToolUIPart {
     this.diffRemoved,
     this.diffText,
     this.imagePath,
+    this.generatedImagePath,
+    this.generatedImageCount,
     this.imageSend,
     this.subagentTrace,
     this.approvalExecuting = false,
@@ -3345,6 +3357,8 @@ class ToolUIPart {
     Map<String, dynamic>? imageSend,
     Map<String, dynamic>? subagentTrace,
     String? imagePath,
+    String? generatedImagePath,
+    int? generatedImageCount,
     String? diffText,
     bool? approvalExecuting,
   }) {
@@ -3365,6 +3379,8 @@ class ToolUIPart {
       diffRemoved: diffRemoved,
       diffText: diffText ?? this.diffText,
       imagePath: imagePath ?? this.imagePath,
+      generatedImagePath: generatedImagePath ?? this.generatedImagePath,
+      generatedImageCount: generatedImageCount ?? this.generatedImageCount,
       imageSend: imageSend ?? this.imageSend,
       subagentTrace: subagentTrace ?? this.subagentTrace,
       approvalExecuting: approvalExecuting ?? this.approvalExecuting,
@@ -3395,6 +3411,10 @@ class ToolUIPart {
       contentLength: mergedContent?.length ?? contentLength,
       diffText: detail['diffText']?.toString(),
       imagePath: detail['imagePath']?.toString(),
+      generatedImagePath: detail['generatedImagePath']?.toString(),
+      generatedImageCount: int.tryParse(
+        (detail['generatedImageCount'] ?? '').toString(),
+      ),
       imageSend: mergedImageSend,
     );
   }
@@ -3983,6 +4003,7 @@ class _ToolCallItem extends StatelessWidget {
     this.onResolveApproval,
     this.onToolDetailLoaded,
     this.onContinueSubagent,
+    this.onRegenerate,
   });
   final ToolUIPart part;
 
@@ -4025,6 +4046,9 @@ class _ToolCallItem extends StatelessWidget {
 
   /// Direct @profile result card: Continue reuses the helper session.
   final void Function(String profileId, String sessionId)? onContinueSubagent;
+
+  /// Re-run the whole assistant reply (Select model card → Retry).
+  final VoidCallback? onRegenerate;
 
   /// Runtime status wins (it records the last actual send). When absent, a
   /// static check covers old conversations and the moments before the first
@@ -4070,6 +4094,28 @@ class _ToolCallItem extends StatelessWidget {
         imageSendState == null || imageSendState == ToolImageSendState.attached
         ? null
         : toolImageSendReason(l10n, imageSendState);
+
+    // A helper's generated-image extras win over the browser screenshot for
+    // the card thumbnail; `generate_image` also gets a neutral source-count
+    // line (never the prompt or an "Edit image" rename).
+    final generatedImagePath = (part.generatedImagePath ?? '').trim();
+    final cardImagePath = generatedImagePath.isNotEmpty
+        ? generatedImagePath
+        : (part.imagePath ?? '').trim();
+    final imageSourceCount = part.toolName == 'generate_image'
+        ? _imageSourceCountOf(part)
+        : 0;
+
+    // `generate_image` returned an actionable setup error: show a dedicated
+    // card with a Select model CTA instead of the generic tool row.
+    final imageFilter = _imageModelActionFilter(part);
+    if (imageFilter != null) {
+      return _ImageModelActionCard(
+        part: part,
+        filter: imageFilter,
+        onRetry: onRegenerate,
+      );
+    }
 
     // User-initiated `@profile` delegation: a dedicated card, not the generic
     // model tool row. The final answer follows as the assistant's content.
@@ -4213,6 +4259,16 @@ class _ToolCallItem extends StatelessWidget {
                     ],
                   ],
                 ),
+                if (imageSourceCount > 0) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    l10n.imageToolSourceCount(imageSourceCount),
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: cardTextColor.withOpacity(0.75),
+                    ),
+                  ),
+                ],
                 if (imageSendReason != null) ...[
                   const SizedBox(height: 2),
                   ToolImageSendBadge(
@@ -4267,9 +4323,27 @@ class _ToolCallItem extends StatelessWidget {
                     ),
                   ),
                 ],
-                if ((part.imagePath ?? '').trim().isNotEmpty) ...[
+                if (cardImagePath.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  _ToolImageThumb(path: part.imagePath!, color: cardTextColor),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _ToolImageThumb(
+                        path: cardImagePath,
+                        color: cardTextColor,
+                      ),
+                      if ((part.generatedImageCount ?? 0) > 1) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          '+${(part.generatedImageCount ?? 1) - 1}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: cardTextColor.withOpacity(0.75),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ],
                 if (part.status == kPartStatusInterrupted) ...[
                   const SizedBox(height: 2),
@@ -5727,6 +5801,200 @@ class _MarqueeState extends State<_Marquee>
                   softWrap: false,
                 ),
               ),
+      ),
+    );
+  }
+}
+
+/// Capability filter for a `generate_image` actionable setup error, or null
+/// Source images used by a `generate_image` call: prefers `source_paths` from
+/// the success JSON (content is JSON plus an optional `[image:…]` marker),
+/// and falls back to the `images` argument so an in-flight or failed edit
+/// call still explains what it was based on.
+int _imageSourceCountOf(ToolUIPart part) {
+  final raw = (part.content ?? '').trim();
+  if (raw.isNotEmpty) {
+    try {
+      final decoded = jsonDecode(raw.split('\n').first);
+      if (decoded is Map) {
+        final sources = decoded['source_paths'];
+        if (sources is List) return sources.length;
+      }
+    } catch (_) {}
+  }
+  final images = part.arguments['images'];
+  return images is List ? images.length : 0;
+}
+
+/// Capability filter for a `generate_image` actionable setup error, or null
+/// when the call failed for a non-actionable reason (bad prompt, provider 5xx,
+/// budget reached, …). The wire value `image_edit` selects models that accept
+/// source images; anything else falls back to text-to-image.
+ModelSelectFilter? _imageModelActionFilter(ToolUIPart part) {
+  if (part.toolName != 'generate_image') return null;
+  final raw = (part.content ?? '').trim();
+  if (raw.isEmpty) return null;
+  Map<String, dynamic> json;
+  try {
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) return null;
+    json = decoded.cast<String, dynamic>();
+  } catch (_) {
+    return null;
+  }
+  if ((json['type'] ?? '').toString() != 'tool_error') return null;
+  final error = (json['error'] ?? '').toString();
+  final actionable =
+      (json['requires_user_action'] ?? '').toString() == 'select_image_model' ||
+      error == 'image_model_not_configured' ||
+      error == 'image_model_unavailable' ||
+      error == 'image_model_not_image_output' ||
+      error == 'image_api_disabled' ||
+      error == 'image_to_image_not_supported';
+  if (!actionable) return null;
+  final wire = ((json['action'] as Map?)?['filter'] ?? '').toString();
+  return wire == 'image_edit'
+      ? ModelSelectFilter.imageEdit
+      : ModelSelectFilter.imageGeneration;
+}
+
+/// The "Choose an image model" card. Shown only for actionable setup errors:
+/// the tool stays advertised without a model, and the user fixes the
+/// configuration without leaving the chat.
+class _ImageModelActionCard extends StatefulWidget {
+  const _ImageModelActionCard({
+    required this.part,
+    required this.filter,
+    this.onRetry,
+  });
+
+  final ToolUIPart part;
+  final ModelSelectFilter filter;
+  final VoidCallback? onRetry;
+
+  @override
+  State<_ImageModelActionCard> createState() => _ImageModelActionCardState();
+}
+
+class _ImageModelActionCardState extends State<_ImageModelActionCard> {
+  bool _picking = false;
+
+  Future<void> _pickModel() async {
+    if (_picking) return;
+    setState(() => _picking = true);
+    try {
+      final sel = await showModelSelector(context, filter: widget.filter);
+      if (sel == null || !mounted) return;
+      await context.read<SettingsProvider>().setImageModel(
+        sel.providerKey,
+        sel.modelId,
+      );
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final l10n = AppLocalizations.of(context)!;
+    final settings = context.watch<SettingsProvider>();
+    final selectedKey = settings.imageModelKey;
+    final noCompatibleModels = allowedModelKeysForFilter(
+      settings,
+      widget.filter,
+    ).isEmpty;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: isDark ? Colors.white.withOpacity(0.04) : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: cs.outlineVariant.withOpacity(0.35)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Lucide.Image, size: 16, color: cs.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l10n.toolNameGenerateImage,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            if (selectedKey == null) ...[
+              Text(
+                l10n.imageToolSelectModelTitle,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                l10n.imageToolSelectModelBody,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: cs.onSurface.withOpacity(0.65),
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (noCompatibleModels) ...[
+                Text(
+                  l10n.imageToolNoCompatibleModels,
+                  style: TextStyle(fontSize: 12, color: cs.error),
+                ),
+                const SizedBox(height: 6),
+                TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ProvidersPage(),
+                    ),
+                  ),
+                  child: Text(l10n.imageToolOpenProviderSettings),
+                ),
+              ] else
+                OutlinedButton(
+                  onPressed: _picking ? null : _pickModel,
+                  child: Text(l10n.imageToolSelectModelButton),
+                ),
+            ] else ...[
+              Text(
+                l10n.imageToolSelectedModel(selectedKey.split('::').last),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: cs.onSurface.withOpacity(0.75),
+                ),
+              ),
+              const SizedBox(height: 8),
+              if (widget.onRetry != null)
+                OutlinedButton(
+                  onPressed: widget.onRetry,
+                  child: Text(l10n.imageToolRetryButton),
+                )
+              else
+                Text(
+                  l10n.imageToolResendHint,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: cs.onSurface.withOpacity(0.65),
+                  ),
+                ),
+            ],
+          ],
+        ),
       ),
     );
   }

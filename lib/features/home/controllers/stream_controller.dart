@@ -972,6 +972,10 @@ class StreamController {
               : null,
           diffText: extras['diffText']?.toString(),
           imagePath: extras['imagePath']?.toString(),
+          generatedImagePath: extras['generatedImagePath']?.toString(),
+          generatedImageCount: int.tryParse(
+            (extras['generatedImageCount'] ?? '').toString(),
+          ),
           subagentTrace: _toolTraceMap(extras['subagentTrace']),
         );
       } else {
@@ -993,6 +997,10 @@ class StreamController {
                 : null,
             diffText: extras['diffText']?.toString(),
             imagePath: extras['imagePath']?.toString(),
+            generatedImagePath: extras['generatedImagePath']?.toString(),
+            generatedImageCount: int.tryParse(
+              (extras['generatedImageCount'] ?? '').toString(),
+            ),
             imageSend: _toolImageSendMap(extras['imageSend']),
             subagentTrace: _toolTraceMap(extras['subagentTrace']),
           ),
@@ -1455,6 +1463,8 @@ class StreamController {
                 diffAdded: summary.diffAdded,
                 diffRemoved: summary.diffRemoved,
                 imagePath: summary.imagePath,
+                generatedImagePath: summary.generatedImagePath,
+                generatedImageCount: summary.generatedImageCount,
                 imageSend: summary.imageSend,
                 subagentTrace: summary.subagentTrace,
               ),

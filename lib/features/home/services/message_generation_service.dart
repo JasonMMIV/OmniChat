@@ -771,6 +771,10 @@ class MessageGenerationService {
             // settings, and the brief material (P0-3).
             subagentContext: subagentLaunch,
             answerReviewSignals: answerReviewSignals,
+            // Attachments of the ACTIVE user message are the only extra
+            // source `generate_image({images: [...]})` may use beyond the
+            // workspace and the exact-path ledger (ADR-17).
+            currentUserImagePaths: lastUserImagePaths,
           )
         : null;
 

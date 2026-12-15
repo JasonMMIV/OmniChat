@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/providers/settings_provider.dart';
+import '../../../core/services/api/chat_api_service.dart';
 
 import 'package:provider/provider.dart';
 
@@ -91,6 +92,77 @@ class DefaultModelPage extends StatelessWidget {
                   sel.modelId,
                 );
               }
+            },
+          ),
+          const SizedBox(height: 16),
+          // Image generation model: no fallback on purpose. "Not set" is an
+          // explicit state that the generate_image card explains.
+          _ModelCard(
+            icon: Lucide.Image,
+            title: l10n.defaultModelPageImageModelTitle,
+            subtitle: l10n.defaultModelPageImageModelSubtitle,
+            modelProvider: settings.imageModelProvider,
+            modelId: settings.imageModelId,
+            emptyLabel: l10n.defaultModelPageImageModelNone,
+            // Three explicit states instead of a silent "Not set": an invalid
+            // saved selection, a generate-only model (no image-to-image), and
+            // a provider list without any compatible image model.
+            extra: () {
+              final providerKey = settings.imageModelProvider;
+              final modelId = settings.imageModelId;
+              if (providerKey != null && modelId != null) {
+                var valid = false;
+                var editValid = false;
+                try {
+                  final cfg = settings.getProviderConfig(providerKey);
+                  valid = ChatApiService.isToolImageModel(cfg, modelId);
+                  editValid = ChatApiService.isToolImageEditModel(cfg, modelId);
+                } catch (_) {
+                  valid = false;
+                }
+                if (!valid) {
+                  return Text(
+                    l10n.defaultModelPageImageModelUnavailable,
+                    style: TextStyle(fontSize: 11, color: cs.error),
+                  );
+                }
+                if (!editValid) {
+                  return Text(
+                    l10n.defaultModelPageImageModelEditUnsupported,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: cs.onSurface.withOpacity(0.65),
+                    ),
+                  );
+                }
+                return null;
+              }
+              final hasCompatible = allowedModelKeysForFilter(
+                settings,
+                ModelSelectFilter.imageGeneration,
+              ).isNotEmpty;
+              if (hasCompatible) return null;
+              return Text(
+                l10n.defaultModelPageImageModelEmpty,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: cs.onSurface.withOpacity(0.65),
+                ),
+              );
+            }(),
+            onReset: () async {
+              await context.read<SettingsProvider>().resetImageModel();
+            },
+            onPick: () async {
+              final sel = await showModelSelector(
+                context,
+                filter: ModelSelectFilter.imageGeneration,
+              );
+              if (sel == null || !context.mounted) return;
+              await context.read<SettingsProvider>().setImageModel(
+                sel.providerKey,
+                sel.modelId,
+              );
             },
           ),
           const SizedBox(height: 16),
@@ -893,6 +965,7 @@ class _ModelCard extends StatelessWidget {
     this.fallbackModelId,
     this.configAction,
     this.extra,
+    this.emptyLabel,
   });
 
   final IconData icon;
@@ -906,6 +979,11 @@ class _ModelCard extends StatelessWidget {
   final VoidCallback? onReset;
   final VoidCallback? configAction;
   final Widget? extra;
+
+  /// Shown instead of the generic "use current model" text when nothing is
+  /// selected. Lets a no-fallback card say "Not set — choose a model when
+  /// needed" without pretending a fallback exists.
+  final String? emptyLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -946,7 +1024,7 @@ class _ModelCard extends StatelessWidget {
 
     // Override display text if using fallback
     if (usingFallback) {
-      modelDisplay = l10n.defaultModelPageUseCurrentModel;
+      modelDisplay = emptyLabel ?? l10n.defaultModelPageUseCurrentModel;
     }
     final baseBg = isDark ? Colors.white10 : Colors.white.withOpacity(0.96);
     return Container(

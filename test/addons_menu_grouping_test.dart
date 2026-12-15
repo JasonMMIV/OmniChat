@@ -9,16 +9,21 @@ import 'package:OmniChat/core/providers/mcp_provider.dart';
 import 'package:OmniChat/core/providers/settings_provider.dart';
 import 'package:OmniChat/core/services/agent/subagent.dart';
 import 'package:OmniChat/core/services/agent/subagent_profiles.dart';
+import 'package:OmniChat/core/services/tools/generate_image_tool.dart';
 import 'package:OmniChat/features/home/widgets/addons_menu.dart';
 import 'package:OmniChat/icons/lucide_adapter.dart';
 import 'package:OmniChat/l10n/app_localizations.dart';
 
 /// Minimal SettingsProvider double: only the switches AddonsMenuContent reads.
 class _FakeSettingsProvider extends ChangeNotifier implements SettingsProvider {
-  _FakeSettingsProvider({List<SubagentProfile>? profiles})
-    : _profiles = profiles ?? SubagentProfiles.builtIns;
+  _FakeSettingsProvider({
+    List<SubagentProfile>? profiles,
+    this.imageModelKey,
+    this.imageGenerationEnabled = true,
+  }) : _profiles = profiles ?? SubagentProfiles.builtIns;
 
   bool subagentEnabled = true;
+  bool imageGenerationEnabled;
   final List<SubagentProfile> _profiles;
 
   @override
@@ -28,18 +33,30 @@ class _FakeSettingsProvider extends ChangeNotifier implements SettingsProvider {
   AnswerReviewMode get answerReviewMode => AnswerReviewMode.smart;
 
   @override
-  bool isWorkspaceToolEnabled(String toolName) =>
-      toolName == spawnSubagentToolName ? subagentEnabled : true;
+  bool isWorkspaceToolEnabled(String toolName) => switch (toolName) {
+    spawnSubagentToolName => subagentEnabled,
+    GenerateImageTool.name => imageGenerationEnabled,
+    _ => true,
+  };
 
   @override
   Future<void> setWorkspaceToolEnabled(String toolName, bool enabled) async {
-    if (toolName != spawnSubagentToolName) return;
-    subagentEnabled = enabled;
+    switch (toolName) {
+      case spawnSubagentToolName:
+        subagentEnabled = enabled;
+      case GenerateImageTool.name:
+        imageGenerationEnabled = enabled;
+      default:
+        return;
+    }
     notifyListeners();
   }
 
   @override
   List<SubagentProfile> get subagentProfiles => _profiles;
+
+  @override
+  final String? imageModelKey;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -233,7 +250,7 @@ void main() {
     });
   });
 
-  testWidgets('collapsed summaries keep the x/2 counts and review mode', (
+  testWidgets('collapsed summaries keep the x/3 counts and review mode', (
     tester,
   ) async {
     final settings = _FakeSettingsProvider();
@@ -242,7 +259,7 @@ void main() {
 
     await tester.tap(find.text('Built-in Tools'));
     await tester.pumpAndSettle();
-    expect(find.text('2/2'), findsOneWidget);
+    expect(find.text('3/3'), findsOneWidget);
 
     await tester.tap(find.text('Advanced Features'));
     await tester.pumpAndSettle();
@@ -282,5 +299,69 @@ void main() {
         findsOneWidget,
       );
     });
+  });
+
+  testWidgets('Image generation row is on by default and warns No model', (
+    tester,
+  ) async {
+    final settings = _FakeSettingsProvider();
+    addTearDown(settings.dispose);
+    await _pumpMenu(tester, settings);
+
+    expect(find.text('Image generation'), findsOneWidget);
+    expect(
+      find.text('Generate images, or use source images as references.'),
+      findsOneWidget,
+    );
+    expect(find.text('No model'), findsOneWidget);
+  });
+
+  testWidgets('Image generation switch updates the tool and the count', (
+    tester,
+  ) async {
+    final settings = _FakeSettingsProvider(imageModelKey: 'oa::gpt-image-1');
+    addTearDown(settings.dispose);
+    await _pumpMenu(tester, settings);
+
+    await tester.tap(find.text('Image generation'));
+    await tester.pumpAndSettle();
+    expect(settings.imageGenerationEnabled, isFalse);
+    // The summary only renders while the group is collapsed.
+    await tester.tap(find.text('Built-in Tools'));
+    await tester.pumpAndSettle();
+    expect(find.text('2/3'), findsOneWidget);
+
+    await tester.tap(find.text('Built-in Tools'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Image generation'));
+    await tester.pumpAndSettle();
+    expect(settings.imageGenerationEnabled, isTrue);
+    await tester.tap(find.text('Built-in Tools'));
+    await tester.pumpAndSettle();
+    expect(find.text('3/3'), findsOneWidget);
+  });
+
+  testWidgets('No model hint is hidden when a model is selected', (
+    tester,
+  ) async {
+    final settings = _FakeSettingsProvider(imageModelKey: 'oa::gpt-image-1');
+    addTearDown(settings.dispose);
+    await _pumpMenu(tester, settings);
+
+    expect(find.text('No model'), findsNothing);
+  });
+
+  testWidgets('No model hint is hidden while the switch is off', (
+    tester,
+  ) async {
+    final settings = _FakeSettingsProvider(imageGenerationEnabled: false);
+    addTearDown(settings.dispose);
+    await _pumpMenu(tester, settings);
+
+    // The row is visible (switch off) but must not flag a missing model.
+    expect(find.text('No model'), findsNothing);
+    await tester.tap(find.text('Built-in Tools'));
+    await tester.pumpAndSettle();
+    expect(find.text('2/3'), findsOneWidget);
   });
 }

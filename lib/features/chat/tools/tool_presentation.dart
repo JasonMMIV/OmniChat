@@ -97,6 +97,7 @@ IconData toolIcon(String rawName) {
       return Lucide.WandSparkles;
     case 'illustrate':
     case 'image_search':
+    case 'generate_image':
       return Lucide.Image;
     default:
       return Lucide.Wrench;
@@ -180,6 +181,10 @@ String toolDisplayName(AppLocalizations l10n, String rawName) {
     case 'illustrate':
     case 'image_search':
       return l10n.toolNameIllustrate;
+    case 'generate_image':
+      // Always "Generate image": a non-empty `images` may be a reference-based
+      // generation, not an edit.
+      return l10n.toolNameGenerateImage;
     default:
       return rawName;
   }

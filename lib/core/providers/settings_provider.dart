@@ -82,6 +82,9 @@ class SettingsProvider extends ChangeNotifier {
   static const String _titlePromptKey = 'title_prompt_v1';
   static const String _ocrModelKey = 'ocr_model_v1';
   static const String _ocrPromptKey = 'ocr_prompt_v1';
+  // Built-in generate_image tool model (independent of every text model; no
+  // fallback by design).
+  static const String _imageModelKey = 'image_model_v1';
   static const String _summaryModelKey = 'summary_model_v1';
   static const String _summaryPromptKey = 'summary_prompt_v1';
   static const String _compressModelKey = 'compress_model_v1';
@@ -931,6 +934,15 @@ class SettingsProvider extends ChangeNotifier {
       if (parts.length >= 2) {
         _ocrModelProvider = parts[0];
         _ocrModelId = parts.sublist(1).join('::');
+      }
+    }
+    // load image generation model
+    final imageSel = prefs.getString(_imageModelKey);
+    if (imageSel != null && imageSel.contains('::')) {
+      final parts = imageSel.split('::');
+      if (parts.length >= 2) {
+        _imageModelProvider = parts[0];
+        _imageModelId = parts.sublist(1).join('::');
       }
     }
     // load OCR prompt
@@ -2604,6 +2616,12 @@ class SettingsProvider extends ChangeNotifier {
       await prefs.setBool(_ocrEnabledKey, false);
       changed = true;
     }
+    if (_imageModelProvider == providerKey) {
+      _imageModelProvider = null;
+      _imageModelId = null;
+      await prefs.remove(_imageModelKey);
+      changed = true;
+    }
     if (_memoryOrganizeModelProvider == providerKey) {
       _memoryOrganizeModelProvider = null;
       _memoryOrganizeModelId = null;
@@ -2691,6 +2709,12 @@ class SettingsProvider extends ChangeNotifier {
       await prefs.setBool(_ocrEnabledKey, false);
       changed = true;
     }
+    if (_imageModelProvider == providerKey && _imageModelId == modelId) {
+      _imageModelProvider = null;
+      _imageModelId = null;
+      await prefs.remove(_imageModelKey);
+      changed = true;
+    }
     if (_memoryOrganizeModelProvider == providerKey &&
         _memoryOrganizeModelId == modelId) {
       _memoryOrganizeModelProvider = null;
@@ -2757,6 +2781,11 @@ class SettingsProvider extends ChangeNotifier {
       _ocrEnabled = false;
       await prefs.remove(_ocrModelKey);
       await prefs.setBool(_ocrEnabledKey, false);
+    }
+    if (_imageModelProvider == key) {
+      _imageModelProvider = null;
+      _imageModelId = null;
+      await prefs.remove(_imageModelKey);
     }
     if (_summaryModelProvider == key) {
       _summaryModelProvider = null;
@@ -3167,6 +3196,33 @@ Please translate the <source_text> section:
       _memoryOrganizeLastRunKey,
       jsonEncode(_memoryOrganizeLastRun),
     );
+  }
+
+  // Image generation model (generate_image tool). No fallback: an unset value
+  // is an explicit "not configured" state that the tool card explains.
+  String? _imageModelProvider;
+  String? _imageModelId;
+  String? get imageModelProvider => _imageModelProvider;
+  String? get imageModelId => _imageModelId;
+  String? get imageModelKey =>
+      (_imageModelProvider != null && _imageModelId != null)
+      ? '${_imageModelProvider!}::${_imageModelId!}'
+      : null;
+
+  Future<void> setImageModel(String providerKey, String modelId) async {
+    _imageModelProvider = providerKey;
+    _imageModelId = modelId;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_imageModelKey, '$providerKey::$modelId');
+  }
+
+  Future<void> resetImageModel() async {
+    _imageModelProvider = null;
+    _imageModelId = null;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_imageModelKey);
   }
 
   // OCR model, prompt and toggle
@@ -4578,6 +4634,8 @@ Synthesize your reasoning and research into a clear final response adapted to th
     copy._ocrModelId = _ocrModelId;
     copy._ocrPrompt = _ocrPrompt;
     copy._ocrEnabled = _ocrEnabled;
+    copy._imageModelProvider = _imageModelProvider;
+    copy._imageModelId = _imageModelId;
     copy._thinkingBudget = _thinkingBudget;
     copy._showUserAvatar = _showUserAvatar;
     copy._showModelIcon = _showModelIcon;

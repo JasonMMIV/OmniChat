@@ -2656,5 +2656,41 @@
   "composerAutocompleteNoSubagents": "没有匹配的子代理",
   "composerAutocompleteNoConversations": "没有匹配的对话",
   "composerAutocompleteConversations": "对话",
-  "composerAutocompleteConversationsHint": "引用先前的对话"
+  "composerAutocompleteConversationsHint": "引用先前的对话",
+  "defaultModelPageImageModelTitle": "图片生成模型",
+  "defaultModelPageImageModelSubtitle": "供 generate_image 工具使用。仅支持 OpenAI 兼容的图片输出模型。",
+  "defaultModelPageImageModelNone": "未设置 — 需要时再选择模型",
+  "defaultModelPageImageModelUnavailable": "所选模型无法用于图片生成，请选择其他模型。",
+  "defaultModelPageImageModelEmpty": "没有兼容的图片模型。请先在供应商设置中加入 OpenAI 兼容的图片模型。",
+  "defaultModelPageImageModelEditUnsupported": "所选模型可以生成图片，但不能使用来源图片。如需以图生图，请选择其他模型。",
+  "builtInToolGenerateImageName": "图片生成",
+  "addonsGenerateImageSubtitle": "生成图片，或以来源图片作为参考。",
+  "addonsGenerateImageNoModel": "未选模型",
+  "toolNameGenerateImage": "生成图片",
+  "imageToolSelectModelTitle": "选择图片模型",
+  "imageToolSelectModelBody": "请选择一个图片模型以继续。该模型只用于图片生成与以图生图。",
+  "imageToolSelectModelButton": "选择模型",
+  "imageToolSelectedModel": "已选择：{model}",
+  "@imageToolSelectedModel": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "imageToolRetryButton": "重试",
+  "imageToolNoCompatibleModels": "没有兼容的图片模型。请在供应商设置中加入。",
+  "imageToolOpenProviderSettings": "打开供应商设置",
+  "imageToolSourceCount": "附带 {count} 张来源图片",
+  "@imageToolSourceCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "imageToolResendHint": "已选择模型。请重新发送请求以继续。",
+  "subagentProfileImageGeneration": "图片生成",
+  "subagentProfileImageGenerationSubtitle": "允许此设定档调用 generate_image。使用「设定 > 默认模型」中的模型。只读设定档无法使用。",
+  "subagentProfileImageGenerationNoModel": "尚未选择图片模型。请先在默认模型中选择，再使用此设定档。"
 }

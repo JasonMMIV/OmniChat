@@ -98,6 +98,9 @@ List<Map<String, dynamic>> subagentChildTools(
       continue;
     }
     if (name.isEmpty || subagentExcludedToolNames.contains(name)) continue;
+    // Image generation is opt-in per profile. An ad-hoc helper (no profile)
+    // never gets it: cost is the caller's, not the parent model's choice.
+    if (profile == null && subagentImageToolNames.contains(name)) continue;
     if (profile != null && !profile.permits(name)) continue;
     result.add(def);
   }
@@ -597,6 +600,7 @@ class SubagentOutcome {
     this.rateLimit429Count = 0,
     this.trace = const <SubagentTraceStep>[],
     this.transcriptMessages,
+    this.generatedImages = const <Map<String, dynamic>>[],
   });
 
   final String summary;
@@ -639,6 +643,18 @@ class SubagentOutcome {
 
   /// Neutral transcript for follow-up sessions (P1-3). Not part of the JSON.
   final List<Map<String, dynamic>>? transcriptMessages;
+
+  /// Images this helper produced through `generate_image` (path/mime/width/
+  /// height/mode). Only tool-generated exact paths are listed — arbitrary
+  /// child `[image:…]` markers stay inert.
+  final List<Map<String, dynamic>> generatedImages;
+
+  /// Paths of [generatedImages], in call order.
+  List<String> get generatedImagePaths => <String>[
+    for (final image in generatedImages)
+      if ((image['path'] ?? '').toString().trim().isNotEmpty)
+        (image['path'] ?? '').toString().trim(),
+  ];
 
   /// Hard cap on the summary embedded in the tool-result JSON (64 KB, aligned
   /// with `shell_run`). The result is a JSON contract the model parses, so the
@@ -685,6 +701,7 @@ class SubagentOutcome {
     Object? sessionId = _unset,
     int? gateWaitMs,
     int? rateLimit429Count,
+    List<Map<String, dynamic>>? generatedImages,
   }) => SubagentOutcome(
     summary: summary,
     summarySource: summarySource,
@@ -705,6 +722,7 @@ class SubagentOutcome {
     rateLimit429Count: rateLimit429Count ?? this.rateLimit429Count,
     trace: trace,
     transcriptMessages: transcriptMessages,
+    generatedImages: generatedImages ?? this.generatedImages,
   );
 
   /// Copy with a resolved session id (the handler mints one for a new
@@ -718,6 +736,10 @@ class SubagentOutcome {
   /// Attach the transport's 429 count for this run.
   SubagentOutcome withRateLimit429Count(int count) =>
       _copyWith(rateLimit429Count: count);
+
+  /// Attach the images this helper produced (path/mime/size/mode).
+  SubagentOutcome withGeneratedImages(List<Map<String, dynamic>> images) =>
+      images.isEmpty ? this : _copyWith(generatedImages: images);
 
   /// Structured tool result the parent model reads (P1-7: `untrusted`).
   ///
@@ -751,6 +773,8 @@ class SubagentOutcome {
         if (truncated) 'summary_truncated': true,
         if (clippedError != null) 'error': clippedError,
         if (note != null) 'note': note,
+        if (generatedImages.isNotEmpty)
+          'generated_images': generatedImages.take(4).toList(growable: false),
       });
     }
 
@@ -768,17 +792,30 @@ class SubagentOutcome {
       return limit;
     }
 
+    // Tool-generated images travel as exact-path markers OUTSIDE the summary:
+    // `replaceSubagentImageMarkers` only rewrites the summary body, and the
+    // parent's ToolImagePlan trusts these paths because the child handler
+    // recorded each one in the process-local ledger. Reserve their bytes in
+    // the encoded budget FIRST so ToolResultCaps never slices the JSON.
+    final markers = <String>[
+      for (final image in generatedImages)
+        if ((image['path'] ?? '').toString().trim().isNotEmpty)
+          '[image:${(image['path']).toString().trim()}]',
+    ].take(4).toList(growable: false);
+    final markerChars = markers.isEmpty ? 0 : markers.join('\n').length + 1;
+    final encodeLimit = math.max(1024, maxEncodedChars - markerChars);
+
     var truncated = renderedSummary.length > maxSummaryChars;
     var text = truncated
         ? '${renderedSummary.substring(0, safePrefixEnd(renderedSummary, maxSummaryChars))}\n\n'
               '[... summary truncated — ${renderedSummary.length} chars total ...]'
         : renderedSummary;
     var json = encode(text, truncated: truncated);
-    if (json.length > maxEncodedChars) {
+    if (json.length > encodeLimit) {
       truncated = true;
       var limit = text.length;
       var attempts = 0;
-      while (json.length > maxEncodedChars && limit > 0 && attempts < 64) {
+      while (json.length > encodeLimit && limit > 0 && attempts < 64) {
         attempts++;
         limit = (limit * 3) ~/ 4;
         final keep = safePrefixEnd(
@@ -794,12 +831,13 @@ class SubagentOutcome {
       // Pathological escaping (or a huge error/note) can still exceed the
       // transport cap. Emit a tiny, valid contract rather than a payload that
       // ToolResultCaps would slice mid-JSON.
-      if (json.length > maxEncodedChars) {
+      if (json.length > encodeLimit) {
         text = '(summary omitted because it exceeded the transport limit)';
         json = encode(text, truncated: true);
       }
     }
-    return json;
+    if (markers.isEmpty) return json;
+    return '$json\n${markers.join('\n')}';
   }
 
   /// Compact UI-only trace written to the tool event extras (P1-2).

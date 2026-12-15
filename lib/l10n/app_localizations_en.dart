@@ -7957,4 +7957,85 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get toolNameReadConversation => 'Read conversation';
+
+  @override
+  String get defaultModelPageImageModelTitle => 'Image generation model';
+
+  @override
+  String get defaultModelPageImageModelSubtitle =>
+      'Used by the generate_image tool. Only OpenAI-compatible image-output models.';
+
+  @override
+  String get defaultModelPageImageModelNone =>
+      'Not set — choose a model when needed';
+
+  @override
+  String get defaultModelPageImageModelUnavailable =>
+      'Selected model is not available for image generation. Choose another model.';
+
+  @override
+  String get defaultModelPageImageModelEmpty =>
+      'No compatible image model. Add an OpenAI-compatible image model in Provider settings.';
+
+  @override
+  String get defaultModelPageImageModelEditUnsupported =>
+      'Selected model can generate images but cannot use source images. Choose another model for image-to-image.';
+
+  @override
+  String get builtInToolGenerateImageName => 'Image generation';
+
+  @override
+  String get addonsGenerateImageSubtitle =>
+      'Generate images, or use source images as references.';
+
+  @override
+  String get addonsGenerateImageNoModel => 'No model';
+
+  @override
+  String get toolNameGenerateImage => 'Generate image';
+
+  @override
+  String get imageToolSelectModelTitle => 'Choose an image model';
+
+  @override
+  String get imageToolSelectModelBody =>
+      'Select an image model to continue. The model is used only for image generation and image-to-image.';
+
+  @override
+  String get imageToolSelectModelButton => 'Select model';
+
+  @override
+  String imageToolSelectedModel(String model) {
+    return 'Selected: $model';
+  }
+
+  @override
+  String get imageToolRetryButton => 'Retry';
+
+  @override
+  String get imageToolNoCompatibleModels =>
+      'No compatible image model. Add one in Provider settings.';
+
+  @override
+  String get imageToolOpenProviderSettings => 'Open Provider settings';
+
+  @override
+  String imageToolSourceCount(int count) {
+    return 'With $count source images';
+  }
+
+  @override
+  String get imageToolResendHint =>
+      'Model selected. Send your request again to continue.';
+
+  @override
+  String get subagentProfileImageGeneration => 'Image generation';
+
+  @override
+  String get subagentProfileImageGenerationSubtitle =>
+      'Allow this profile to call generate_image. Uses the model in Settings > Default Models. Read-only profiles cannot use it.';
+
+  @override
+  String get subagentProfileImageGenerationNoModel =>
+      'No image model selected. Choose one in Default Models before using this profile.';
 }

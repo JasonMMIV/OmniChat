@@ -169,6 +169,9 @@ class GenerationController {
     String? approvedShellCommand,
     SubagentLaunchConfig? subagentContext,
     AnswerReviewTurnSignals? answerReviewSignals,
+    bool allowImageGeneration = true,
+    List<String> currentUserImagePaths = const <String>[],
+    void Function(Map<String, dynamic> image)? onImageGenerated,
   }) {
     return toolHandlerService.buildToolCallHandler(
       settings,
@@ -180,11 +183,18 @@ class GenerationController {
       approvedShellCommand: approvedShellCommand,
       subagentContext: subagentContext,
       answerReviewSignals: answerReviewSignals,
+      allowImageGeneration: allowImageGeneration,
+      currentUserImagePaths: currentUserImagePaths,
+      onImageGenerated: onImageGenerated,
     );
   }
 
   /// Stop every shell process tree started by the current tool handler.
   void cancelActiveShellRuns() => toolHandlerService.cancelActiveShellRuns();
+
+  /// Stop every in-flight image generation started by the current handler.
+  void cancelActiveImageGenerations() =>
+      toolHandlerService.cancelActiveImageGenerations();
 
   // ============================================================================
   // Custom Headers/Body Builders

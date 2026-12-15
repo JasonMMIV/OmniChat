@@ -23,6 +23,7 @@ import '../../../core/services/api/native_input_policy.dart';
 import '../../../core/services/api/opencode.dart';
 import '../../../core/services/api/opencode_errors.dart';
 import '../../../core/services/api/tool_result_images.dart';
+import '../../../core/services/tools/generate_image_tool.dart';
 import '../../../core/services/api/stream_retry_policy.dart';
 import '../../../core/services/api/transient_stream_error.dart';
 import '../../../core/services/auth/oauth_errors.dart';
@@ -1961,6 +1962,8 @@ class ChatActions {
     // A foreground shell command is part of the generation: stopping it must
     // terminate the process tree immediately, not wait for its timeout.
     generationController.cancelActiveShellRuns();
+    // Abort an in-flight image generation too (it is billed per request).
+    generationController.cancelActiveImageGenerations();
     // A direct @profile run may still be assembling its context; mark the
     // placeholder so the run cannot start after Stop was pressed.
     for (final m in _messages.reversed) {
@@ -3186,7 +3189,16 @@ class ChatActions {
     // message id so intermediate tool_events, diffs, image previews, and
     // pending approval cards do not leak onto the final message or pollute
     // cross-turn replay (mirrors SubagentRunner).
-    final ToolCallHandler? proposerOnToolCall = ctx.toolDefs.isNotEmpty
+    // P0: AI Team does not use image generation (no cost owner + the proposer
+    // has no message card to attach a preview to). Drop the definition here and
+    // keep the handler flag as a second line of defense.
+    final aiTeamToolDefs = <Map<String, dynamic>>[
+      for (final def in ctx.toolDefs)
+        if (((def['function'] as Map?)?['name'] ?? '').toString() !=
+            GenerateImageTool.name)
+          def,
+    ];
+    final ToolCallHandler? proposerOnToolCall = aiTeamToolDefs.isNotEmpty
         ? generationController.buildToolCallHandler(
             ctx.settings,
             ctx.assistant,
@@ -3194,6 +3206,7 @@ class ChatActions {
             messageId: null,
             workspacePath: ctx.workspacePath,
             subagentContext: ctx.subagentLaunch?.withoutParentContext(),
+            allowImageGeneration: false,
           )
         : null;
 
@@ -3304,7 +3317,7 @@ class ChatActions {
           temperature: ctx.assistant?.temperature,
           topP: ctx.assistant?.topP,
           maxTokens: ctx.assistant?.maxTokens,
-          tools: ctx.toolDefs.isEmpty ? null : ctx.toolDefs,
+          tools: aiTeamToolDefs.isEmpty ? null : aiTeamToolDefs,
           onToolCall: proposerOnToolCall,
           extraHeaders: ctx.extraHeaders,
           extraBody: ctx.extraBody,
@@ -3446,8 +3459,24 @@ class ChatActions {
       assistant: ctx.assistant,
       settings: ctx.settings,
       config: ctx.config,
-      toolDefs: ctx.toolDefs,
-      onToolCall: ctx.onToolCall,
+      toolDefs: aiTeamToolDefs,
+      onToolCall: ctx.onToolCall == null
+          ? null
+          : (name, args, {String? toolCallId}) {
+              if (name == GenerateImageTool.name) {
+                return Future<String>.value(
+                  jsonEncode(<String, dynamic>{
+                    'type': 'tool_error',
+                    'error': 'tool_not_allowed',
+                    'message':
+                        'Image generation is not available in AI Team. Tell the '
+                        'user to run the request in a normal chat instead.',
+                    'tool': name,
+                  }),
+                );
+              }
+              return ctx.onToolCall!(name, args, toolCallId: toolCallId);
+            },
       extraHeaders: ctx.extraHeaders,
       extraBody: ctx.extraBody,
       supportsReasoning: ctx.supportsReasoning,

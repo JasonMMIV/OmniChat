@@ -34,10 +34,19 @@ const Set<String> subagentWriteToolNames = <String>{
   'create_memory',
   'edit_memory',
   'delete_memory',
+  // generate_image writes a file into the app images directory; a read-only
+  // helper must never produce one, even when the profile opted in.
+  'generate_image',
   // The parent's plan is a side effect; children are excluded from it and a
   // read-only profile must refuse it as well.
   'write_todos',
 };
+
+/// Tools a helper gets ONLY when its profile opts in (`imageGenerationEnabled`).
+///
+/// A built-in profile — and an ad-hoc helper without a profile — must never
+/// receive these: image generation costs money per call.
+const Set<String> subagentImageToolNames = <String>{'generate_image'};
 
 /// Strict pure-read whitelist (docs/子代理並行實作計畫.md PR 3).
 ///
@@ -227,6 +236,7 @@ class SubagentProfile {
     this.instructions = '',
     this.allowedTools,
     this.readOnly = false,
+    this.imageGenerationEnabled = false,
     this.contextMode = SubagentContextMode.none,
     this.providerKey,
     this.modelId,
@@ -250,6 +260,11 @@ class SubagentProfile {
 
   /// Second line of defense: write/shell tools are refused at execution time.
   final bool readOnly;
+
+  /// Opt-in: this profile may call `generate_image`. Defaults to false for
+  /// every built-in and every stored profile that predates this field.
+  /// Read-only profiles can never use it (the tool is a write tool).
+  final bool imageGenerationEnabled;
 
   /// Default & ceiling for parent context inherited on a fresh spawn.
   final SubagentContextMode contextMode;
@@ -297,6 +312,9 @@ class SubagentProfile {
   /// `chrome_devtools__*`. Read-only still wins over a prefix (defense in
   /// depth, even though scoped profiles force `readOnlyEffective = false`).
   bool permits(String toolName) {
+    if (subagentImageToolNames.contains(toolName) && !imageGenerationEnabled) {
+      return false;
+    }
     if (scopedToolPrefixes.any(toolName.startsWith)) {
       if (readOnly && subagentWriteToolNames.contains(toolName)) return false;
       return true;
@@ -314,6 +332,7 @@ class SubagentProfile {
     String? instructions,
     Set<String>? allowedTools,
     bool? readOnly,
+    bool? imageGenerationEnabled,
     SubagentContextMode? contextMode,
     String? providerKey,
     String? modelId,
@@ -337,6 +356,8 @@ class SubagentProfile {
           ? null
           : (allowedTools ?? this.allowedTools),
       readOnly: readOnly ?? this.readOnly,
+      imageGenerationEnabled:
+          imageGenerationEnabled ?? this.imageGenerationEnabled,
       contextMode: contextMode ?? this.contextMode,
       providerKey: clearModel ? null : (providerKey ?? this.providerKey),
       modelId: clearModel ? null : (modelId ?? this.modelId),
@@ -357,6 +378,7 @@ class SubagentProfile {
     if (allowedTools != null)
       'allowedTools': allowedTools!.toList(growable: false),
     'readOnly': readOnly,
+    if (imageGenerationEnabled) 'imageGenerationEnabled': true,
     'contextMode': contextMode.wireName,
     if (providerKey != null && providerKey!.trim().isNotEmpty)
       'providerKey': providerKey,
@@ -448,6 +470,11 @@ class SubagentProfile {
       instructions: (map['instructions'] ?? '').toString(),
       allowedTools: allowed,
       readOnly: readOnly,
+      // A read-only profile can never write a generated image, so a stored
+      // true is dropped on load instead of showing a checked-but-blocked
+      // switch in the editor.
+      imageGenerationEnabled:
+          !readOnly && map['imageGenerationEnabled'] == true,
       contextMode: contextMode,
       providerKey: hasModel ? provider : null,
       modelId: hasModel ? model : null,

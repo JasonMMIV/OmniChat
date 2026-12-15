@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -37,7 +38,9 @@ import 'stream_retry_policy.dart';
 import 'transient_stream_error.dart';
 import 'chat_stream_chunk.dart';
 import 'tool_arguments_codec.dart';
+import 'image_generation_result.dart';
 import 'native_input_parts.dart';
+import '../web/ssrf_guard.dart';
 import 'claude_max_tokens.dart';
 import 'context_overflow.dart';
 import 'openai_prompt_cache.dart';
@@ -7928,6 +7931,254 @@ class ChatApiService {
     final info = _effectiveModelInfo(cfg, modelId);
     return info.input.contains(Modality.image) &&
         info.output.contains(Modality.image);
+  }
+
+  /// Capability helper for the built-in `generate_image` tool: the model can
+  /// produce images through the OpenAI-compatible Images API.
+  static bool isToolImageModel(ProviderConfig config, String modelId) =>
+      shouldUseOpenAIImagesApi(config, modelId);
+
+  /// Capability helper for `generate_image` with source images: input **and**
+  /// output include image, and the Images API is enabled.
+  static bool isToolImageEditModel(ProviderConfig config, String modelId) =>
+      isOpenAIImageEditModel(config, modelId) &&
+      shouldUseOpenAIImagesApi(config, modelId);
+
+  /// Structured image generation used by the local `generate_image` tool.
+  ///
+  /// Reuses the verified `/images/generations`, `/images/edits` and Agnes
+  /// paths instead of duplicating the request/body/size logic. Prefer
+  /// [isToolImageModel] / [isToolImageEditModel] before calling so the tool can
+  /// return an actionable error instead of a provider 400.
+  static Future<GeneratedImagePayload> generateImageForTool(
+    http.Client client,
+    ProviderConfig config,
+    String modelId,
+    String prompt, {
+    List<String> imagePaths = const <String>[],
+    String? aspectRatio,
+    Map<String, dynamic>? extraBody,
+    Map<String, String>? extraHeaders,
+  }) async {
+    if (imagePaths.isEmpty) {
+      if (!isOpenAIImageOutputModel(config, modelId)) {
+        throw const ImageToolException('image_model_not_image_output');
+      }
+      if (!shouldUseOpenAIImagesApi(config, modelId)) {
+        throw const ImageToolException('image_api_disabled');
+      }
+      final response = await _sendOpenAIImageGeneration(
+        client,
+        config,
+        modelId,
+        prompt,
+        extraBody: extraBody,
+        extraHeaders: extraHeaders,
+        imageAspectRatio: aspectRatio,
+      );
+      return _decodeToolImageResponse(response, client);
+    }
+
+    if (!isOpenAIImageEditModel(config, modelId)) {
+      throw const ImageToolException('image_to_image_not_supported');
+    }
+    if (!shouldUseOpenAIImagesApi(config, modelId)) {
+      throw const ImageToolException('image_api_disabled');
+    }
+    if (imagePaths.length > 4) {
+      throw const ImageToolException('invalid_arguments');
+    }
+    final byteSizes = <int>[];
+    for (final path in imagePaths) {
+      final file = File(path);
+      if (!await file.exists()) {
+        throw const ImageToolException('image_source_not_found');
+      }
+      byteSizes.add(await file.length());
+    }
+    if (_isAgnesHost(config)) {
+      // Agnes attaches source images as Data URIs inside `extra_body.image`
+      // (no multipart streaming), so its budget is stricter than the general
+      // 20 MB per-file cap.
+      ensureAgnesSourceLimits(byteSizes);
+    }
+
+    final refs = <_ImageRef>[
+      for (final path in imagePaths) _ImageRef('path', path),
+    ];
+    final response = _isAgnesHost(config)
+        ? await _sendAgnesImageEdit(
+            client,
+            config,
+            modelId,
+            prompt,
+            refs,
+            extraHeaders: extraHeaders,
+            extraBody: extraBody,
+            imageAspectRatio: aspectRatio,
+          )
+        : await _sendOpenAIImageEdit(
+            client,
+            config,
+            modelId,
+            prompt,
+            refs,
+            extraHeaders: extraHeaders,
+            extraBody: extraBody,
+            imageAspectRatio: aspectRatio,
+          );
+    return _decodeToolImageResponse(response, client);
+  }
+
+  static const int _toolImageMaxBytes = 20 * 1024 * 1024;
+  static const int _toolImageMaxRedirects = 3;
+
+  /// Agnes data-URI limits (plan §9.7): sources travel inside the JSON body,
+  /// so 4×20 MB would blow past any provider request limit.
+  static const int agnesSourceMaxSingleBytes = 10 * 1024 * 1024;
+  static const int agnesSourceMaxTotalBytes = 20 * 1024 * 1024;
+
+  /// Throws `image_source_too_large` when an Agnes edit would exceed the
+  /// data-URI budget. Public for tests; the tool pre-validates file sizes.
+  static void ensureAgnesSourceLimits(List<int> byteSizes) {
+    var total = 0;
+    for (final size in byteSizes) {
+      if (size > agnesSourceMaxSingleBytes) {
+        throw const ImageToolException(
+          'image_source_too_large',
+          'A source image exceeds the 10 MB limit for this provider.',
+        );
+      }
+      total += size;
+    }
+    if (total > agnesSourceMaxTotalBytes) {
+      throw const ImageToolException(
+        'image_source_too_large',
+        'The combined source images exceed the 20 MB limit for this provider.',
+      );
+    }
+  }
+
+  /// Extracts the first image of an Images API response as raw bytes.
+  static Future<GeneratedImagePayload> _decodeToolImageResponse(
+    Map<String, dynamic> response,
+    http.Client client,
+  ) async {
+    final data = response['data'];
+    if (data is! List || data.isEmpty) {
+      throw const ImageToolException('image_generation_failed');
+    }
+    final item = data.first;
+    if (item is! Map) {
+      throw const ImageToolException('image_generation_failed');
+    }
+    final providerModel = (item['model'] ?? '').toString();
+    final b64 = (item['b64_json'] ?? '').toString().trim();
+    if (b64.isNotEmpty) {
+      Uint8List bytes;
+      try {
+        bytes = base64Decode(b64.replaceAll(RegExp(r'\s'), ''));
+      } catch (_) {
+        throw const ImageToolException('image_decode_failed');
+      }
+      if (bytes.length > _toolImageMaxBytes) {
+        throw const ImageToolException('image_too_large');
+      }
+      final mime =
+          detectImageMime(bytes) ??
+          normalizeImageMime(item['output_format']?.toString()) ??
+          'image/png';
+      return GeneratedImagePayload(
+        bytes: bytes,
+        mime: mime,
+        providerModelId: providerModel,
+      );
+    }
+
+    final url = (item['url'] ?? '').toString().trim();
+    if (url.isEmpty) {
+      throw const ImageToolException('image_generation_failed');
+    }
+    final fetched = await _downloadToolImageUrl(url, client);
+    return GeneratedImagePayload(
+      bytes: fetched.bytes,
+      mime: fetched.mime,
+      providerModelId: providerModel,
+    );
+  }
+
+  /// Downloads a returned image URL with a per-hop SSRF check, a redirect cap,
+  /// and a hard byte budget. No provider header is forwarded.
+  static Future<({Uint8List bytes, String mime})> _downloadToolImageUrl(
+    String rawUrl,
+    http.Client client,
+  ) async {
+    var current = Uri.tryParse(rawUrl.trim());
+    if (current == null ||
+        (current.scheme != 'http' && current.scheme != 'https')) {
+      throw const ImageToolException('image_download_blocked');
+    }
+    final guard = SsrfGuard();
+    try {
+      for (var hop = 0; hop <= _toolImageMaxRedirects; hop++) {
+        final block = await guard.check(current!);
+        if (block != null) {
+          throw ImageToolException('image_download_blocked', block.reason);
+        }
+        final request = http.Request('GET', current)..followRedirects = false;
+        request.headers['User-Agent'] = 'OmniChat image tool';
+        final streamed = await client
+            .send(request)
+            .timeout(const Duration(seconds: 30));
+        final status = streamed.statusCode;
+        if (status >= 300 && status < 400) {
+          final location = (streamed.headers['location'] ?? '').trim();
+          await streamed.stream.drain<void>();
+          if (location.isEmpty) {
+            throw const ImageToolException('image_download_blocked');
+          }
+          current = current!.resolve(location);
+          continue;
+        }
+        if (status < 200 || status >= 300) {
+          await streamed.stream.drain<void>();
+          throw ImageToolException(
+            'image_generation_failed',
+            'Image download returned HTTP $status.',
+          );
+        }
+        final bytes = await _readCappedImage(streamed.stream)
+            .timeout(const Duration(seconds: 60));
+        final mime =
+            detectImageMime(bytes) ??
+            normalizeImageMime(streamed.headers['content-type']);
+        if (mime == null) {
+          throw const ImageToolException('image_decode_failed');
+        }
+        return (bytes: bytes, mime: mime);
+      }
+      throw const ImageToolException('image_download_blocked');
+    } on ImageToolException {
+      rethrow;
+    } on TimeoutException {
+      throw const ImageToolException(
+        'image_generation_failed',
+        'Image download timed out.',
+      );
+    } catch (e) {
+      throw ImageToolException('image_generation_failed', e.toString());
+    }
+  }
+
+  static Future<Uint8List> _readCappedImage(Stream<List<int>> stream) async {
+    final builder = BytesBuilder(copy: false);
+    await for (final chunk in stream) {
+      builder.add(chunk);
+      if (builder.length > _toolImageMaxBytes) {
+        throw const ImageToolException('image_too_large');
+      }
+    }
+    return builder.takeBytes();
   }
 
   static Uri _openAIImagesUrl(ProviderConfig config, String path) {
