@@ -1,7 +1,8 @@
 // Tool-result image planning (file_view_image Stage 2).
 //
 // The persisted tool result carries `[image:<absolute-path>]` markers. At send
-// time this module:
+// time this module (skipping generate_image / spawn_subagent results, which
+// stay text-only until the model explicitly calls file_view_image):
 //   1. extracts markers from role:'tool' messages (newest-first, bounded),
 //   2. validates the path against the workspace / session-outputs / MCP cache
 //      roots or an explicitly trusted path,
@@ -259,6 +260,7 @@ class ToolImagePlan {
       final message = messages[i];
       if ((message['role'] ?? '').toString() != 'tool') continue;
       if (target == ToolImageTarget.openAiChat && i < tailStart) continue;
+      if (_skipsAutoAttach(message)) continue;
 
       final text = _toolContent(message);
       if (text.isEmpty) continue;
@@ -430,6 +432,7 @@ class ToolImagePlan {
         if (target == ToolImageTarget.openAiChat && i < tailStart) continue;
         final message = messages[i];
         if ((message['role'] ?? '').toString() != 'tool') continue;
+        if (_skipsAutoAttach(message)) continue;
         final text = _toolContent(message);
         if (text.isEmpty || extractMarkers(text).isEmpty) continue;
         final toolCallId = (message['tool_call_id'] ?? '').toString().trim();
@@ -481,6 +484,7 @@ class ToolImagePlan {
     for (var i = messages.length - 1; i >= start; i--) {
       final message = messages[i];
       if ((message['role'] ?? '').toString() != 'tool') continue;
+      if (_skipsAutoAttach(message)) continue;
       final text = _toolContent(message);
       if (text.isEmpty || extractMarkers(text).isEmpty) continue;
       final toolCallId = (message['tool_call_id'] ?? '').toString().trim();
@@ -516,7 +520,8 @@ ToolImageSendState _stateForError(String code) {
   }
 }
 
-/// Marker pattern used by both `file_view_image` and MCP screenshot markers.
+/// Marker pattern used by `file_view_image`, MCP screenshot markers, and the
+/// UI-fallback markers on generate_image results (skipped by the planner).
 /// Deliberately excludes `]`, CR and LF so a malformed marker cannot swallow
 /// the rest of a tool result.
 final RegExp _markerPattern = RegExp(r'\[image:([^\]\r\n]+)\]');
@@ -548,6 +553,26 @@ List<ToolImageMarker> extractMarkers(String text) {
     );
   }
   return markers;
+}
+
+/// Tool results whose `[image:]` markers are shown in the UI but must not be
+/// auto-attached as vision parts on the next model round. The model still
+/// receives the saved path in the tool result JSON and can call
+/// `file_view_image` on demand when it actually needs to inspect the image.
+const Set<String> _noAutoAttachToolNames = <String>{
+  'generate_image',
+  'spawn_subagent',
+};
+
+bool _skipsAutoAttach(Map<String, dynamic> message) {
+  if ((message['role'] ?? '').toString() != 'tool') return false;
+  final name = (message['name'] ?? '').toString().trim();
+  if (_noAutoAttachToolNames.contains(name)) return true;
+  if (name.isNotEmpty) return false;
+  // Legacy rows without a tool name: fall back to the result's JSON type.
+  final text = _toolContent(message);
+  return text.contains('"type":"image_generation"') ||
+      text.contains('"type":"subagent_result"');
 }
 
 String _toolContent(Map<String, dynamic> message) {

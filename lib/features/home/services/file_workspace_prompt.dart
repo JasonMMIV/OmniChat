@@ -95,8 +95,9 @@ String? buildFileWorkspacePrompt(
   if (enabled.contains('file_view_image')) {
     paragraphs.add(
       'file_view_image previews PNG, JPEG, GIF, WebP, or BMP images up to '
-      '$maxImageMb MB; the preview appears in the chat and the tool result '
-      'includes the image path.',
+      '$maxImageMb MB, and also accepts the absolute path of an image '
+      'returned by generate_image; the preview appears in the chat and the '
+      'tool result includes the image path.',
     );
   }
   if (enabled.contains('get_console_errors')) {

@@ -105,6 +105,125 @@ void main() {
       },
     );
 
+    test('does not auto-attach generate_image markers', () async {
+      final plan = await ToolImagePlan.build(
+        messages: [
+          {'role': 'user', 'content': 'draw a cat'},
+          {
+            'role': 'tool',
+            'name': 'generate_image',
+            'tool_call_id': 'call_gen',
+            'content':
+                '{"type":"image_generation","status":"ok","path":"$imagePath"}\n'
+                '[image:$imagePath]',
+          },
+        ],
+        policy: policyFor(workspace),
+        target: ToolImageTarget.openAiChat,
+        canImageInput: true,
+      );
+
+      expect(plan.totalImages, 0);
+      expect(plan.tailUserImages, isEmpty);
+      expect(plan.statusesByToolCallId, isEmpty);
+
+      final statusOnly = ToolImagePlan.skipped(
+        messages: [
+          {
+            'role': 'tool',
+            'name': 'generate_image',
+            'tool_call_id': 'call_gen',
+            'content': '[image:$imagePath]',
+          },
+        ],
+        state: ToolImageSendState.settingOff,
+      );
+      expect(statusOnly.statusesByToolCallId, isEmpty);
+    });
+
+    test(
+      'file_view_image markers still attach after a generate_image result',
+      () async {
+        final plan = await ToolImagePlan.build(
+          messages: [
+            {
+              'role': 'tool',
+              'name': 'generate_image',
+              'tool_call_id': 'call_gen',
+              'content': '[image:$imagePath]',
+            },
+            {
+              'role': 'tool',
+              'name': 'file_view_image',
+              'tool_call_id': 'call_view',
+              'content': '[image:$imagePath]',
+            },
+          ],
+          policy: policyFor(workspace),
+          target: ToolImageTarget.claude,
+          canImageInput: true,
+        );
+
+        expect(plan.totalImages, 1);
+        expect(plan.byMessageIndex.keys, [1]);
+        expect(plan.statusesByToolCallId.keys, ['call_view']);
+      },
+    );
+
+    test(
+      'OpenAI Chat mixed tail group attaches only file_view_image',
+      () async {
+        final plan = await ToolImagePlan.build(
+          messages: [
+            {
+              'role': 'tool',
+              'name': 'generate_image',
+              'tool_call_id': 'call_gen',
+              'content': '[image:$imagePath]',
+            },
+            {
+              'role': 'tool',
+              'name': 'file_view_image',
+              'tool_call_id': 'call_view',
+              'content': '[image:$imagePath]',
+            },
+          ],
+          policy: policyFor(workspace),
+          target: ToolImageTarget.openAiChat,
+          canImageInput: true,
+        );
+
+        expect(plan.totalImages, 1);
+        expect(plan.tailUserImages, hasLength(1));
+        expect(plan.statusesByToolCallId.keys, ['call_view']);
+      },
+    );
+
+    test(
+      'spawn_subagent generated-image markers are not auto-attached',
+      () async {
+        final plan = await ToolImagePlan.build(
+          messages: [
+            {
+              'role': 'tool',
+              'name': 'spawn_subagent',
+              'tool_call_id': 'call_spawn',
+              'content':
+                  '{"type":"subagent_result","generated_images":[]}\n'
+                  '[image:$imagePath]',
+            },
+          ],
+          policy: policyFor(workspace),
+          target: ToolImageTarget.claude,
+          canImageInput: true,
+        );
+
+        expect(plan.totalImages, 0);
+        expect(plan.byMessageIndex, isEmpty);
+        expect(plan.statusesByToolCallId, isEmpty);
+      },
+    );
+
     test('network-shaped markers stay text and produce no error', () async {
       final plan = await ToolImagePlan.build(
         messages: [
@@ -674,6 +793,24 @@ void main() {
       );
 
       expect(encoded.mime, 'image/png');
+    });
+
+    test('flattens near-opaque RGBA to JPEG', () async {
+      // The generated-image store writes RGBA PNGs; the image API emits a
+      // handful of anti-aliased pixels just below 255. Keeping the channel
+      // would keep the huge PNG payload that stalled image-bearing turns.
+      final path = p.join(dir.path, 'near_opaque.png');
+      final image = img.Image(width: 64, height: 48, numChannels: 4);
+      img.fill(image, color: img.ColorRgba8(10, 20, 30, 255));
+      image.setPixelRgba(0, 0, 10, 20, 30, 240);
+      await File(path).writeAsBytes(img.encodePng(image));
+
+      final encoded = await const ToolImageCodec().normalize(
+        path: path,
+        target: ToolImageTarget.openAiChat,
+      );
+
+      expect(encoded.mime, 'image/jpeg');
     });
 
     test('rejects corrupt bytes', () async {

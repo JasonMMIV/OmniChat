@@ -299,7 +299,7 @@ class FileToolService {
       ),
       definition(
         'file_view_image',
-        'View an image file in the workspace (PNG, JPEG, GIF, WebP, or BMP). On vision-capable models the image is attached to the tool result so you can inspect it directly; otherwise a preview is shown to the user.',
+        'View an image file in the workspace (PNG, JPEG, GIF, WebP, or BMP), or the absolute path of an image returned by generate_image. On vision-capable models the image is attached to the tool result so you can inspect it directly; otherwise a preview is shown to the user.',
         {'path': pathProperty},
         ['path'],
       ),

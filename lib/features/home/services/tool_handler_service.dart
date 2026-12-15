@@ -3238,6 +3238,18 @@ class ToolHandlerService {
       if (pathProbe.inside) {
         return _PendingDecision.allow();
       }
+      // Generated images live in app-data (outside the workspace) and their
+      // exact paths are trusted by the process-local ledger after
+      // generate_image writes them. Let file_view_image inspect those (and
+      // previously approved exact paths) without another approval card.
+      if (name == 'file_view_image' &&
+          pathProbe.resolvedPath != null &&
+          ToolImageAccessLedger.contains(pathProbe.resolvedPath!)) {
+        return _PendingDecision(
+          state: ApprovalDecision.allow,
+          resolvedPath: pathProbe.resolvedPath,
+        );
+      }
       if (effectiveSettings?.fileOutsideWorkspaceAllowAllV1 ?? false) {
         return _PendingDecision(
           state: ApprovalDecision.allow,

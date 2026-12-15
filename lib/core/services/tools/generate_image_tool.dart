@@ -57,18 +57,22 @@ abstract final class GenerateImageTool {
       'description':
           'Generate exactly one image from a text prompt, or use existing '
           'images as references or image-to-image sources. The image is '
-          'saved and shown to the user. Omit images for text-to-image. '
-          'Provide 1-4 local image paths in images to use them as '
-          'references or as the basis for a new image. Paths must come from '
-          'a previous generate_image result, a workspace file, or the '
-          '[image:<path>] marker in the current user message; remote URLs '
-          'are rejected. One output image per call; do not loop on the same '
-          'prompt. If the tool returns image_model_not_configured, stop and '
-          'tell the user to choose an image model; the app shows a Select '
-          'model card. If it returns image_to_image_not_supported, tell the '
-          'user to choose a model that accepts source images. Do not claim '
-          'to see visual details unless the image was actually provided '
-          'back to you.',
+          'saved and shown to the user in the conversation, but it is not '
+          'automatically attached to your context. The result includes the '
+          'saved path: pass that path in images for a follow-up edit, or '
+          'call file_view_image with the path if you need to inspect the '
+          'image visually (when that tool is available). Omit images for '
+          'text-to-image. Provide 1-4 local image paths in images to use '
+          'them as references or as the basis for a new image. Paths must '
+          'come from a previous generate_image result, a workspace file, or '
+          'the [image:<path>] marker in the current user message; remote '
+          'URLs are rejected. One output image per call; do not loop on the '
+          'same prompt. If the tool returns image_model_not_configured, stop '
+          'and tell the user to choose an image model; the app shows a '
+          'Select model card. If it returns image_to_image_not_supported, '
+          'tell the user to choose a model that accepts source images. Do '
+          'not claim to see visual details unless you actually received the '
+          'image.',
       'parameters': <String, dynamic>{
         'type': 'object',
         'properties': <String, dynamic>{
@@ -225,13 +229,15 @@ abstract final class GenerateImageTool {
       reserved = false;
 
       final note = usedEdits
-          ? 'Image-to-image result saved and shown to the user. It is '
-                'attached to this turn when the model supports image input '
-                'and tool images are enabled. Inspect it before claiming the '
-                'result matches the request.'
-          : 'Image generated and shown to the user. It is attached to this '
-                'turn when the model supports image input and tool images '
-                'are enabled. Do not claim visual details you did not receive.';
+          ? 'Image-to-image result saved and shown to the user in the '
+                'conversation. It is not attached to your context '
+                'automatically. Call file_view_image with the path if you '
+                'need to inspect it visually; pass the path in images to '
+                'keep editing it.'
+          : 'Image generated and shown to the user in the conversation. It '
+                'is not attached to your context automatically. Call '
+                'file_view_image with the path if you need to inspect it '
+                'visually; do not claim visual details you did not receive.';
 
       final content = jsonEncode(<String, dynamic>{
         'type': 'image_generation',
@@ -249,6 +255,9 @@ abstract final class GenerateImageTool {
           'source_paths': <String>[for (final s in sources) s.canonicalPath],
         'note': note,
       });
+      // The marker stays for the inline UI fallback/export, but
+      // ToolImagePlan intentionally does not auto-attach generate_image
+      // results to the next model round.
       final result = '$content\n[image:${saved.path}]';
 
       if (persistImagePreview != null) {

@@ -86,6 +86,10 @@ void main() {
       final def = GenerateImageTool.definition();
       final fn = def['function'] as Map<String, dynamic>;
       expect(fn['name'], 'generate_image');
+      expect(
+        (fn['description'] ?? '').toString(),
+        contains('not automatically attached'),
+      );
       final params = fn['parameters'] as Map<String, dynamic>;
       expect(params['required'], <String>['prompt']);
       expect(params['additionalProperties'], isFalse);
@@ -320,6 +324,8 @@ void main() {
       expect(json['width'], 3);
       expect(json['height'], 2);
       expect(json['model'], 'gpt-image-1');
+      expect(json['note'].toString(), contains('not attached'));
+      expect(json['note'].toString(), contains('file_view_image'));
       final path = json['path'] as String;
       expect(path, contains('gen_'));
       expect(File(path).existsSync(), isTrue);

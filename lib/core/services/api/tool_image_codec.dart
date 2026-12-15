@@ -255,6 +255,7 @@ class ToolImageCodec {
   }
 
   image = _downscaleTo(image, target.maxLongestEdge);
+  image = _flattenEffectivelyOpaqueAlpha(image);
   var quality = 90;
   while (true) {
     final Uint8List encoded;
@@ -294,6 +295,32 @@ class ToolImageCodec {
     image = _downscaleTo(image, nextEdge);
     quality = 80;
   }
+}
+
+/// Drops an alpha channel that carries no meaningful transparency.
+///
+/// Generated images (and many PNG screenshots) are RGBA with every pixel
+/// essentially opaque — often just a handful of anti-aliased edge pixels
+/// below 255. Keeping the channel forces the PNG path, which is an order of
+/// magnitude larger on the wire than JPEG (~1.6 MB vs ~200 KB for an
+/// 864x1152 image) and makes vision requests slow or stall on some relays.
+/// Only flatten when no pixel is materially transparent and semi-opaque
+/// pixels are a rounding error; true transparent images stay PNG.
+img.Image _flattenEffectivelyOpaqueAlpha(img.Image image) {
+  if (!image.hasAlpha) return image;
+  final total = image.width * image.height;
+  if (total <= 0) return image;
+  final maxAlpha = image.maxChannelValue;
+  if (maxAlpha <= 0) return image;
+  final opaqueFloor = maxAlpha * 0.8;
+  var semiOpaque = 0;
+  for (final pixel in image) {
+    final a = pixel.a;
+    if (a < opaqueFloor) return image;
+    if (a < maxAlpha) semiOpaque++;
+  }
+  if (semiOpaque > total * 0.01) return image;
+  return image.convert(numChannels: 3);
 }
 
 img.Image _downscaleTo(img.Image image, int maxEdge) {

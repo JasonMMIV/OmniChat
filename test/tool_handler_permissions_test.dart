@@ -9,6 +9,7 @@ import 'package:OmniChat/core/providers/assistant_provider.dart';
 import 'package:OmniChat/core/providers/mcp_provider.dart';
 import 'package:OmniChat/core/providers/settings_provider.dart';
 import 'package:OmniChat/core/services/chat/chat_service.dart';
+import 'package:OmniChat/core/services/file/tool_image_access_ledger.dart';
 import 'package:OmniChat/core/services/mcp/mcp_tool_service.dart';
 import 'package:OmniChat/core/services/shell/shell_run_service.dart';
 import 'package:OmniChat/features/home/services/tool_handler_service.dart';
@@ -185,6 +186,58 @@ void main() {
       } finally {
         if (await workspace.exists()) {
           await workspace.delete(recursive: true);
+        }
+      }
+    });
+  });
+
+  testWidgets('file_view_image trusts a ledger path without approval', (
+    tester,
+  ) async {
+    final service = await _buildService(tester);
+    await tester.runAsync(() async {
+      final workspace = await Directory.systemTemp.createTemp(
+        'omnichat_handler_view_img_ws_',
+      );
+      final outside = await Directory.systemTemp.createTemp(
+        'omnichat_handler_view_img_out_',
+      );
+      try {
+        final image = File('${outside.path}/generated.png');
+        await image.writeAsBytes(const <int>[
+          0x89,
+          0x50,
+          0x4E,
+          0x47,
+          0x0D,
+          0x0A,
+          0x1A,
+          0x0A,
+          0,
+          0,
+          0,
+          13,
+        ]);
+        final handler = service.buildToolCallHandler(
+          _PermissionSettings(),
+          null,
+          workspacePath: workspace.path,
+        )!;
+
+        final ask = await handler('file_view_image', {'path': image.path});
+        expect(ask, contains('approval_required'));
+
+        ToolImageAccessLedger.allow(image.path);
+        final seen = await handler('file_view_image', {'path': image.path});
+        expect(seen, contains('[image:'));
+        expect(seen, isNot(contains('approval_required')));
+      } finally {
+        ToolImageAccessLedger.clear();
+        if (await workspace.exists()) {
+          await workspace.delete(recursive: true);
+        }
+        if (await outside.exists()) {
+          await outside.delete(recursive: true);
         }
       }
     });

@@ -4072,6 +4072,10 @@ class _ToolCallItem extends StatelessWidget {
     SettingsProvider settings, {
     Map<String, dynamic>? imageSend,
   }) {
+    // `generate_image` results are shown inline in the assistant bubble and
+    // are intentionally not auto-attached to the next model round; a send
+    // badge would describe an attachment that no longer happens.
+    if (part.toolName == 'generate_image') return null;
     final runtime = ToolImageSendStatus.tryParseState(
       (imageSend ?? part.imageSend)?['state']?.toString(),
     );
