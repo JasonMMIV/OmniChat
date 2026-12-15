@@ -14,6 +14,8 @@ import 'package:OmniChat/core/models/conversation.dart';
 import 'package:OmniChat/core/models/file_record.dart';
 import 'package:OmniChat/core/models/message_usage.dart';
 import 'package:OmniChat/core/models/workspace_config.dart';
+import 'package:OmniChat/core/providers/backup_provider.dart';
+import 'package:OmniChat/core/services/backup/backup_encryption.dart';
 import 'package:OmniChat/core/services/backup/backup_preflight.dart';
 import 'package:OmniChat/core/services/backup/data_sync.dart';
 import 'package:OmniChat/core/services/chat/chat_service.dart';
@@ -27,6 +29,10 @@ Future<File> _writeRestoreZip(
   bool emptyUploadDirectory = false,
   MessageUsage? usage,
   String role = 'user',
+  Map<String, dynamic>? settings,
+  String? settingsPassword,
+  String? rawSettingsEntryName,
+  List<int>? rawSettingsBytes,
 }) async {
   final conversation = Conversation(
     id: 'restore-chat',
@@ -55,6 +61,28 @@ Future<File> _writeRestoreZip(
   final chatsBytes = utf8.encode(jsonEncode(chats));
   final archive = Archive()
     ..addFile(ArchiveFile('chats.json', chatsBytes.length, chatsBytes));
+  if (settings != null) {
+    final settingsJson = jsonEncode(settings);
+    final encrypt = settingsPassword != null && settingsPassword.isNotEmpty;
+    final settingsBytes = encrypt
+        ? BackupCipher.encryptSettings(settingsJson, settingsPassword)
+        : utf8.encode(settingsJson);
+    final entryName = encrypt
+        ? BackupCipher.encryptedSettingsEntry
+        : BackupCipher.plainSettingsEntry;
+    archive.addFile(
+      ArchiveFile(entryName, settingsBytes.length, settingsBytes),
+    );
+  }
+  if (rawSettingsEntryName != null && rawSettingsBytes != null) {
+    archive.addFile(
+      ArchiveFile(
+        rawSettingsEntryName,
+        rawSettingsBytes.length,
+        rawSettingsBytes,
+      ),
+    );
+  }
   if (uploadName != null && uploadContent != null) {
     final uploadBytes = utf8.encode(uploadContent);
     archive.addFile(
@@ -527,5 +555,249 @@ void main() {
 
     final archive = ZipDecoder().decodeBytes(await zipFile.readAsBytes());
     expect(archive.files.map((f) => f.name), contains('upload/present.png'));
+  });
+
+  test('prepareBackupFile encrypts settings when a password is set', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'provider_configs_v1': '{"openai":{"apiKey":"sk-secret"}}',
+    });
+    final service = ChatService(storage: HiveChatStorage(directory: appDir));
+    addTearDown(service.close);
+    await service.init();
+
+    final zipFile = await DataSync(chatService: service).prepareBackupFile(
+      const WebDavConfig(includeChats: false, includeFiles: false),
+      password: 'correct horse battery',
+    );
+    final archive = ZipDecoder().decodeBytes(await zipFile.readAsBytes());
+    final names = archive.files.map((f) => f.name).toSet();
+    expect(names, contains(BackupCipher.encryptedSettingsEntry));
+    expect(names, isNot(contains(BackupCipher.plainSettingsEntry)));
+
+    final envelope = archive.find(BackupCipher.encryptedSettingsEntry)!;
+    final settings = jsonDecode(
+      BackupCipher.decryptSettings(envelope.content, 'correct horse battery'),
+    ) as Map<String, dynamic>;
+    expect(settings['provider_configs_v1'], contains('sk-secret'));
+  });
+
+  test('unencrypted exports keep the plaintext settings entry', () async {
+    final service = ChatService(storage: HiveChatStorage(directory: appDir));
+    addTearDown(service.close);
+    await service.init();
+
+    final zipFile = await DataSync(chatService: service).prepareBackupFile(
+      const WebDavConfig(includeChats: false, includeFiles: false),
+    );
+    final archive = ZipDecoder().decodeBytes(await zipFile.readAsBytes());
+    final names = archive.files.map((f) => f.name).toSet();
+    expect(names, contains(BackupCipher.plainSettingsEntry));
+    expect(names, isNot(contains(BackupCipher.encryptedSettingsEntry)));
+  });
+
+  test('restore requires the password for encrypted settings', () async {
+    final backup = await _writeRestoreZip(
+      tempDir,
+      settings: <String, dynamic>{
+        'provider_configs_v1': '{"openai":{"apiKey":"sk-restored"}}',
+      },
+      settingsPassword: 'restore-pass-1',
+    );
+    final storage = SqliteChatStorage(
+      directory: appDir,
+      appVersion: 'test',
+      background: false,
+    );
+    final service = ChatService(storage: storage);
+    addTearDown(service.close);
+    await service.init();
+    final sync = DataSync(chatService: service);
+
+    await expectLater(
+      sync.restoreFromLocalFile(
+        backup,
+        const WebDavConfig(includeFiles: false),
+        mode: RestoreMode.overwrite,
+      ),
+      throwsA(isA<BackupPasswordRequiredException>()),
+    );
+    await expectLater(
+      sync.restoreFromLocalFile(
+        backup,
+        const WebDavConfig(includeFiles: false),
+        mode: RestoreMode.overwrite,
+        backupPassword: 'wrong-password',
+      ),
+      throwsA(isA<BackupWrongPasswordException>()),
+    );
+    // A failed decryption must not stage or commit any chat data.
+    expect(service.getAllConversations(), isEmpty);
+
+    final result = await sync.restoreFromLocalFile(
+      backup,
+      const WebDavConfig(includeFiles: false),
+      mode: RestoreMode.overwrite,
+      backupPassword: 'restore-pass-1',
+    );
+    expect(result, isNotNull);
+    expect(result!.settingsApplied, isTrue);
+    expect(service.getAllConversations().single.id, 'restore-chat');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('provider_configs_v1'), contains('sk-restored'));
+  });
+
+  test('legacy plaintext settings still restore', () async {
+    final backup = await _writeRestoreZip(
+      tempDir,
+      settings: <String, dynamic>{
+        'provider_configs_v1': '{"openai":{"apiKey":"sk-legacy"}}',
+      },
+    );
+    final storage = SqliteChatStorage(
+      directory: appDir,
+      appVersion: 'test',
+      background: false,
+    );
+    final service = ChatService(storage: storage);
+    addTearDown(service.close);
+    await service.init();
+
+    final result = await DataSync(chatService: service).restoreFromLocalFile(
+      backup,
+      const WebDavConfig(includeFiles: false),
+      mode: RestoreMode.overwrite,
+    );
+    expect(result, isNotNull);
+    expect(result!.settingsApplied, isTrue);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('provider_configs_v1'), contains('sk-legacy'));
+  });
+
+  test('BackupProvider rethrows the password-required error', () async {
+    final backup = await _writeRestoreZip(
+      tempDir,
+      settings: <String, dynamic>{
+        'provider_configs_v1': '{"openai":{"apiKey":"sk-restored"}}',
+      },
+      settingsPassword: 'restore-pass-1',
+    );
+    final storage = SqliteChatStorage(
+      directory: appDir,
+      appVersion: 'test',
+      background: false,
+    );
+    final service = ChatService(storage: storage);
+    addTearDown(service.close);
+    await service.init();
+
+    final provider = BackupProvider(chatService: service);
+    await expectLater(
+      provider.restoreFromLocalFile(backup),
+      throwsA(isA<BackupPasswordRequiredException>()),
+    );
+  });
+
+  test(
+    'an envelope under the plaintext settings name still needs the password',
+    () async {
+      final settingsJson = jsonEncode(<String, dynamic>{
+        'provider_configs_v1': '{"openai":{"apiKey":"sk-mislabeled"}}',
+      });
+      final envelope = BackupCipher.encryptSettings(
+        settingsJson,
+        'mislabeled-pass',
+      );
+      final backup = await _writeRestoreZip(
+        tempDir,
+        rawSettingsEntryName: BackupCipher.plainSettingsEntry,
+        rawSettingsBytes: envelope,
+      );
+      final storage = SqliteChatStorage(
+        directory: appDir,
+        appVersion: 'test',
+        background: false,
+      );
+      final service = ChatService(storage: storage);
+      addTearDown(service.close);
+      await service.init();
+      final sync = DataSync(chatService: service);
+
+      await expectLater(
+        sync.restoreFromLocalFile(
+          backup,
+          const WebDavConfig(includeFiles: false),
+          mode: RestoreMode.overwrite,
+        ),
+        throwsA(isA<BackupPasswordRequiredException>()),
+      );
+
+      final result = await sync.restoreFromLocalFile(
+        backup,
+        const WebDavConfig(includeFiles: false),
+        mode: RestoreMode.overwrite,
+        backupPassword: 'mislabeled-pass',
+      );
+      expect(result, isNotNull);
+      expect(result!.settingsApplied, isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('provider_configs_v1'), contains('sk-mislabeled'));
+    },
+  );
+
+  test('chats-only restore ignores encrypted settings without a password', () async {
+    // Seed a sentinel so "settings were not touched" is actually observable.
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'provider_configs_v1': '{"openai":{"apiKey":"sk-existing"}}',
+    });
+    final backup = await _writeRestoreZip(
+      tempDir,
+      settings: <String, dynamic>{
+        'provider_configs_v1': '{"openai":{"apiKey":"sk-secret"}}',
+      },
+      settingsPassword: 'restore-pass-1',
+    );
+    final storage = SqliteChatStorage(
+      directory: appDir,
+      appVersion: 'test',
+      background: false,
+    );
+    final service = ChatService(storage: storage);
+    addTearDown(service.close);
+    await service.init();
+
+    // The storage-recovery flow restores chats only; it must not be blocked by
+    // settings it is going to discard (and cannot decrypt after a crash).
+    final result = await service.restoreChatBackup(backup);
+    expect(result.restoredConversations, 1);
+    expect(result.restoredMessages, 1);
+    expect(result.settingsApplied, isTrue);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('provider_configs_v1'), contains('sk-existing'));
+    expect(
+      prefs.getString('provider_configs_v1'),
+      isNot(contains('sk-secret')),
+    );
+  });
+
+  test('BackupProvider rethrows damaged encrypted settings', () async {
+    final backup = await _writeRestoreZip(
+      tempDir,
+      rawSettingsEntryName: BackupCipher.encryptedSettingsEntry,
+      rawSettingsBytes: utf8.encode('{"format":"not-an-envelope"}'),
+    );
+    final storage = SqliteChatStorage(
+      directory: appDir,
+      appVersion: 'test',
+      background: false,
+    );
+    final service = ChatService(storage: storage);
+    addTearDown(service.close);
+    await service.init();
+
+    final provider = BackupProvider(chatService: service);
+    await expectLater(
+      provider.restoreFromLocalFile(backup, backupPassword: 'whatever'),
+      throwsA(isA<BackupEncryptionFormatException>()),
+    );
   });
 }

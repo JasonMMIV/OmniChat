@@ -21,6 +21,7 @@ import '../../models/file_record.dart';
 import '../../models/workspace_config.dart';
 import '../agent/checkpoint/agent_run_checkpoint_store.dart';
 import '../agent/subagent_session_store.dart';
+import '../backup/backup_encryption.dart';
 import '../logging/flutter_logger.dart';
 import '../file/session_outputs.dart';
 import '../file/tool_image_access_ledger.dart';
@@ -1820,12 +1821,14 @@ class ChatService extends ChangeNotifier {
     File archive, {
     bool includeFiles = false,
     bool restoreSettings = false,
+    String? backupPassword,
     void Function(String stage)? onStage,
   }) => _enqueueRestore(
     () => _runRestore(
       archive,
       includeFiles: includeFiles,
       restoreSettings: restoreSettings,
+      backupPassword: backupPassword,
       onStage: onStage,
     ),
   );
@@ -1911,6 +1914,7 @@ class ChatService extends ChangeNotifier {
         const <String, RestoreJournalEntry>{},
     required bool includeFiles,
     required bool restoreSettings,
+    String? backupPassword,
     void Function(String stage)? onStage,
   }) async {
     final appData =
@@ -1969,7 +1973,13 @@ class ChatService extends ChangeNotifier {
       } else {
         stage = 'parse';
         onStage?.call(stage);
-        payload = await restorer.parseAndValidate(archive!);
+        payload = await restorer.parseAndValidate(
+          archive!,
+          password: backupPassword,
+          // A chats-only restore must not decrypt (or demand a password for)
+          // settings it will not apply.
+          includeSettings: restoreSettings,
+        );
       }
       final databaseId = await restorer.resolveDatabaseId();
       final restoreId = restoreIdOverride ?? const Uuid().v4();
@@ -2326,6 +2336,13 @@ class ChatService extends ChangeNotifier {
         tag: 'backup-restore',
       );
       if (error is ChatRestoreException) rethrow;
+      // Password errors are actionable by the UI (prompt/retry); do not hide
+      // them behind the generic restore-failure wrapper.
+      if (error is BackupPasswordRequiredException ||
+          error is BackupWrongPasswordException ||
+          error is BackupEncryptionFormatException) {
+        rethrow;
+      }
       throw ChatRestoreException(failureStage, error.toString(), cause: error);
     } finally {
       await lock.release();

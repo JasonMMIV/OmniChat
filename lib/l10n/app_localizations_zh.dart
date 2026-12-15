@@ -4243,6 +4243,36 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupPageBackupNow => '立即备份';
 
   @override
+  String get backupPageEncryptionTitle => '备份加密';
+
+  @override
+  String get backupPageEncryptionPassword => '密码';
+
+  @override
+  String get backupPageEncryptionPasswordHint => '选填：设置后备份中的设定资料将以 AES-GCM 加密';
+
+  @override
+  String get backupPageEncryptionConfirm => '确认密码';
+
+  @override
+  String get backupPageEncryptionMismatch => '两次输入的密码不一致';
+
+  @override
+  String get backupPageEncryptionTooShort => '密码至少需要 8 个字符';
+
+  @override
+  String get backupPageEncryptionWrongPassword => '密码错误或备份已损毁';
+
+  @override
+  String get backupPageEncryptionRequiredTitle => '此备份已加密';
+
+  @override
+  String get backupPageEncryptionRequiredHint => '请输入备份密码以还原';
+
+  @override
+  String get backupPageEncryptionInvalidBackup => '备份中的加密设置已损坏或版本不受支持';
+
+  @override
   String get backupPageBackupUploaded => '已上传备份';
 
   @override
@@ -11950,6 +11980,36 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get backupPageBackupNow => '立即备份';
 
   @override
+  String get backupPageEncryptionTitle => '备份加密';
+
+  @override
+  String get backupPageEncryptionPassword => '密码';
+
+  @override
+  String get backupPageEncryptionPasswordHint => '选填：设置后备份中的设定资料将以 AES-GCM 加密';
+
+  @override
+  String get backupPageEncryptionConfirm => '确认密码';
+
+  @override
+  String get backupPageEncryptionMismatch => '两次输入的密码不一致';
+
+  @override
+  String get backupPageEncryptionTooShort => '密码至少需要 8 个字符';
+
+  @override
+  String get backupPageEncryptionWrongPassword => '密码错误或备份已损毁';
+
+  @override
+  String get backupPageEncryptionRequiredTitle => '此备份已加密';
+
+  @override
+  String get backupPageEncryptionRequiredHint => '请输入备份密码以还原';
+
+  @override
+  String get backupPageEncryptionInvalidBackup => '备份中的加密设置已损坏或版本不受支持';
+
+  @override
   String get backupPageBackupUploaded => '已上传备份';
 
   @override
@@ -19565,6 +19625,36 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get backupPageBackupNow => '立即備份';
+
+  @override
+  String get backupPageEncryptionTitle => '備份加密';
+
+  @override
+  String get backupPageEncryptionPassword => '密碼';
+
+  @override
+  String get backupPageEncryptionPasswordHint => '選填：設定後備份中的設定資料將以 AES-GCM 加密';
+
+  @override
+  String get backupPageEncryptionConfirm => '確認密碼';
+
+  @override
+  String get backupPageEncryptionMismatch => '兩次輸入的密碼不一致';
+
+  @override
+  String get backupPageEncryptionTooShort => '密碼至少需 8 個字元';
+
+  @override
+  String get backupPageEncryptionWrongPassword => '密碼錯誤或備份已損毀';
+
+  @override
+  String get backupPageEncryptionRequiredTitle => '此備份已加密';
+
+  @override
+  String get backupPageEncryptionRequiredHint => '請輸入備份密碼以還原';
+
+  @override
+  String get backupPageEncryptionInvalidBackup => '備份中的加密設定已損毀或版本不受支援';
 
   @override
   String get backupPageBackupUploaded => '已上傳備份';

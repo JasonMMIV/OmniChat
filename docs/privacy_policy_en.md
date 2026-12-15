@@ -5,7 +5,7 @@ title: OmniChat Privacy Policy
 
 # OmniChat Privacy Policy
 
-_Last updated: 2026-08-16_
+_Last updated: 2026-12-15_
 
 This policy explains what data OmniChat ("the app") collects, stores, and shares. It applies to all platforms (Android, Windows, and others).
 
@@ -23,7 +23,7 @@ The following data is stored locally on your device:
 
 - **Chat history and messages** — stored in a local database (Hive) on your device.
 - **Settings and preferences** — stored in local preferences.
-- **API keys and tokens** — stored in the operating system's encrypted credential store (Android Keystore / Windows DPAPI) where supported. You are responsible for keeping these credentials private.
+- **API keys and tokens** — provider keys and tokens are stored in the app's local data directory (protected by your OS account permissions); the Gemini Live API key is stored in the operating system's encrypted credential store (Android Keystore / Windows DPAPI) where supported. Settings inside backup files can optionally be encrypted with AES-GCM before they are uploaded to cloud storage. You are responsible for keeping these credentials private.
 - **Voice recordings** — audio captured for voice chat is processed on your device and sent to the speech-recognition service you configured; temporary audio files may be kept locally.
 - **Temporary files** — HTML previews, images, and other temporary data may be written to your device's temporary directory.
 

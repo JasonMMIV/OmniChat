@@ -11,6 +11,7 @@ import '../../../models/conversation.dart';
 import '../../../models/file_record.dart';
 import '../../../models/workspace_config.dart';
 import '../../logging/flutter_logger.dart';
+import '../../backup/backup_encryption.dart';
 import 'app_database.dart';
 import 'chat_database_files.dart';
 import 'chat_repository.dart';
@@ -137,7 +138,14 @@ class ChatBackupRestorer {
 
   /// Parses the archive without touching the live database. Orphan messages
   /// (a `conversationId` absent from `conversations`) are rejected outright.
-  Future<ChatBackupPayload> parseAndValidate(File archive) async {
+  ///
+  /// [includeSettings] must be false when the caller will not apply settings:
+  /// encrypted settings are then neither decrypted nor required.
+  Future<ChatBackupPayload> parseAndValidate(
+    File archive, {
+    String? password,
+    bool includeSettings = true,
+  }) async {
     if (!await archive.exists()) {
       throw const ChatRestoreException('parse', 'The backup file is missing.');
     }
@@ -172,17 +180,43 @@ class ChatBackupRestorer {
       }
       chats = decodedChats;
 
-      final settingsEntry = decoded.find('settings.json');
-      if (settingsEntry != null && settingsEntry.isFile) {
-        final settingsBytes = settingsEntry.readBytes();
-        if (settingsBytes != null && settingsBytes.isNotEmpty) {
-          final decodedSettings = jsonDecode(utf8.decode(settingsBytes));
-          if (decodedSettings is Map<String, dynamic>) {
-            settings = decodedSettings;
+      // Settings are read only when the caller will apply them: a chats-only
+      // restore (for example the storage-recovery flow) must not demand a
+      // backup password for settings it is going to discard.
+      if (includeSettings) {
+        final encryptedSettingsEntry = decoded.find(
+          BackupCipher.encryptedSettingsEntry,
+        );
+        final plainSettingsEntry = decoded.find(
+          BackupCipher.plainSettingsEntry,
+        );
+        if (encryptedSettingsEntry != null && encryptedSettingsEntry.isFile) {
+          final settingsBytes = encryptedSettingsEntry.readBytes();
+          if (settingsBytes != null && settingsBytes.isNotEmpty) {
+            settings = BackupCipher.decodeSettingsEntry(
+              settingsBytes,
+              encrypted: true,
+              password: password,
+            );
+          }
+        } else if (plainSettingsEntry != null && plainSettingsEntry.isFile) {
+          final settingsBytes = plainSettingsEntry.readBytes();
+          if (settingsBytes != null && settingsBytes.isNotEmpty) {
+            settings = BackupCipher.decodeSettingsEntry(
+              settingsBytes,
+              encrypted: false,
+              password: password,
+            );
           }
         }
       }
     } on ChatRestoreException {
+      rethrow;
+    } on BackupPasswordRequiredException {
+      rethrow;
+    } on BackupWrongPasswordException {
+      rethrow;
+    } on BackupEncryptionFormatException {
       rethrow;
     } on FormatException catch (error) {
       throw ChatRestoreException(

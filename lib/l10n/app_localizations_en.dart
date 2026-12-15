@@ -4331,6 +4331,41 @@ class AppLocalizationsEn extends AppLocalizations {
   String get backupPageBackupNow => 'Backup';
 
   @override
+  String get backupPageEncryptionTitle => 'Backup encryption';
+
+  @override
+  String get backupPageEncryptionPassword => 'Password';
+
+  @override
+  String get backupPageEncryptionPasswordHint =>
+      'Optional: encrypt the settings in this backup with AES-GCM';
+
+  @override
+  String get backupPageEncryptionConfirm => 'Confirm password';
+
+  @override
+  String get backupPageEncryptionMismatch => 'Passwords do not match';
+
+  @override
+  String get backupPageEncryptionTooShort =>
+      'Password must be at least 8 characters';
+
+  @override
+  String get backupPageEncryptionWrongPassword =>
+      'Wrong password or corrupted backup';
+
+  @override
+  String get backupPageEncryptionRequiredTitle => 'Encrypted backup';
+
+  @override
+  String get backupPageEncryptionRequiredHint =>
+      'Enter the backup password to restore';
+
+  @override
+  String get backupPageEncryptionInvalidBackup =>
+      'This backup\'s encrypted settings are damaged or unsupported';
+
+  @override
   String get backupPageBackupUploaded => 'Done';
 
   @override

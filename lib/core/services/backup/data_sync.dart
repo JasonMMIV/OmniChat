@@ -26,6 +26,7 @@ import '../logging/flutter_logger.dart';
 import '../../providers/mcp_provider.dart';
 import 'dropbox_auth_service.dart';
 import '../../../utils/app_directories.dart';
+import 'backup_encryption.dart';
 import 'backup_preflight.dart';
 import 'backup_preferences.dart';
 
@@ -78,7 +79,7 @@ class DataSync {
     }
   }
 
-  Future<String> backupToDropbox(DropboxConfig cfg) async {
+  Future<String> backupToDropbox(DropboxConfig cfg, {String? password}) async {
     final active = await _ensureDropboxConfig(cfg);
     if (!active.isConnected) throw Exception('Dropbox未連結');
 
@@ -87,6 +88,7 @@ class DataSync {
         includeChats: active.includeChats,
         includeFiles: active.includeFiles,
       ),
+      password: password,
     );
 
     final cleanPath = active.path
@@ -199,6 +201,7 @@ class DataSync {
     DropboxConfig cfg,
     BackupFileItem item, {
     RestoreMode mode = RestoreMode.overwrite,
+    String? backupPassword,
   }) async {
     final active = await _ensureDropboxConfig(cfg);
     if (!active.isConnected) throw Exception('Dropbox未連結');
@@ -230,6 +233,7 @@ class DataSync {
         includeFiles: active.includeFiles,
       ),
       mode: mode,
+      backupPassword: backupPassword,
     );
     try {
       await file.delete();
@@ -355,7 +359,7 @@ class DataSync {
     }
   }
 
-  Future<File> prepareBackupFile(WebDavConfig cfg) async {
+  Future<File> prepareBackupFile(WebDavConfig cfg, {String? password}) async {
     final tmp = await getTemporaryDirectory();
     final timestamp = DateTime.now().toIso8601String().replaceAll(':', '-');
     final outFile = File(p.join(tmp.path, 'omnichat_backup_$timestamp.zip'));
@@ -367,11 +371,22 @@ class DataSync {
     try {
       zip.create(outFile.path);
 
-      // settings.json is small enough to keep in memory.
+      // settings.json is small enough to keep in memory. With a backup
+      // password the whole settings payload (provider keys, WebDAV/Dropbox
+      // credentials, ...) is encrypted into settings.enc.json instead.
       final settingsJson = await _exportSettingsJson();
-      final settingsBytes = utf8.encode(settingsJson);
+      final encryptSettings = password != null && password.isNotEmpty;
+      final String settingsEntry;
+      final List<int> settingsBytes;
+      if (encryptSettings) {
+        settingsEntry = BackupCipher.encryptedSettingsEntry;
+        settingsBytes = BackupCipher.encryptSettings(settingsJson, password);
+      } else {
+        settingsEntry = BackupCipher.plainSettingsEntry;
+        settingsBytes = utf8.encode(settingsJson);
+      }
       zip.addArchiveFile(
-        ArchiveFile('settings.json', settingsBytes.length, settingsBytes),
+        ArchiveFile(settingsEntry, settingsBytes.length, settingsBytes),
       );
 
       Set<String> attachmentRefs = const <String>{};
@@ -443,8 +458,8 @@ class DataSync {
     }
   }
 
-  Future<void> backupToWebDav(WebDavConfig cfg) async {
-    final file = await prepareBackupFile(cfg);
+  Future<void> backupToWebDav(WebDavConfig cfg, {String? password}) async {
+    final file = await prepareBackupFile(cfg, password: password);
     await _ensureCollection(cfg);
     final target = _fileUri(cfg, p.basename(file.path));
 
@@ -589,6 +604,7 @@ class DataSync {
     WebDavConfig cfg,
     BackupFileItem item, {
     RestoreMode mode = RestoreMode.overwrite,
+    String? backupPassword,
   }) async {
     final res = await http.get(item.href, headers: _authHeaders(cfg));
     if (res.statusCode < 200 || res.statusCode >= 300) {
@@ -597,7 +613,12 @@ class DataSync {
     final tmpDir = await getTemporaryDirectory();
     final file = File(p.join(tmpDir.path, item.displayName));
     await file.writeAsBytes(res.bodyBytes);
-    final result = await _restoreFromBackupFile(file, cfg, mode: mode);
+    final result = await _restoreFromBackupFile(
+      file,
+      cfg,
+      mode: mode,
+      backupPassword: backupPassword,
+    );
     try {
       await file.delete();
     } catch (_) {}
@@ -616,13 +637,15 @@ class DataSync {
     }
   }
 
-  Future<File> exportToFile(WebDavConfig cfg) => prepareBackupFile(cfg);
+  Future<File> exportToFile(WebDavConfig cfg, {String? password}) =>
+      prepareBackupFile(cfg, password: password);
 
   Future<ChatRestoreResult?> restoreFromLocalFile(
     File file,
     WebDavConfig cfg, {
     RestoreMode mode = RestoreMode.overwrite,
     bool restoreSettings = true,
+    String? backupPassword,
   }) async {
     if (!await file.exists()) throw Exception('备份文件不存在');
     return _restoreFromBackupFile(
@@ -630,6 +653,7 @@ class DataSync {
       cfg,
       mode: mode,
       restoreSettings: restoreSettings,
+      backupPassword: backupPassword,
     );
   }
 
@@ -888,6 +912,7 @@ class DataSync {
     WebDavConfig cfg, {
     RestoreMode mode = RestoreMode.overwrite,
     bool restoreSettings = true,
+    String? backupPassword,
   }) async {
     // Overwrite restores run through the transactional staging/publish path:
     // nothing in the live database or attachment directories is cleared
@@ -900,6 +925,7 @@ class DataSync {
         file,
         includeFiles: cfg.includeFiles,
         restoreSettings: restoreSettings,
+        backupPassword: backupPassword,
       );
     }
 
@@ -927,12 +953,32 @@ class DataSync {
       }
     }
 
-    // Restore settings
-    final settingsFile = File(p.join(extractDir.path, 'settings.json'));
-    if (restoreSettings && await settingsFile.exists()) {
+    // Restore settings. Encrypted backups carry settings.enc.json instead of
+    // settings.json (see BackupCipher); plaintext backups keep working.
+    final settingsFile = File(
+      p.join(extractDir.path, BackupCipher.plainSettingsEntry),
+    );
+    final encryptedSettingsFile = File(
+      p.join(extractDir.path, BackupCipher.encryptedSettingsEntry),
+    );
+    final hasEncryptedSettings = await encryptedSettingsFile.exists();
+    if (restoreSettings &&
+        (hasEncryptedSettings || await settingsFile.exists())) {
       try {
-        final txt = await settingsFile.readAsString();
-        final map = jsonDecode(txt) as Map<String, dynamic>;
+        final Map<String, dynamic> map;
+        if (hasEncryptedSettings) {
+          map = BackupCipher.decodeSettingsEntry(
+            await encryptedSettingsFile.readAsBytes(),
+            encrypted: true,
+            password: backupPassword,
+          );
+        } else {
+          map = BackupCipher.decodeSettingsEntry(
+            await settingsFile.readAsBytes(),
+            encrypted: false,
+            password: backupPassword,
+          );
+        }
         final prefs = await SharedPreferencesAsync.instance;
         if (mode == RestoreMode.overwrite) {
           // For overwrite mode, restore all settings
@@ -1176,6 +1222,12 @@ class DataSync {
             // Skip existing non-mergeable keys to preserve user preferences
           }
         }
+      } on BackupPasswordRequiredException {
+        rethrow;
+      } on BackupWrongPasswordException {
+        rethrow;
+      } on BackupEncryptionFormatException {
+        rethrow;
       } catch (error) {
         throw Exception('Settings restore failed: $error');
       }

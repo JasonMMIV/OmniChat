@@ -363,7 +363,8 @@ class _HomePageState extends State<HomePage>
     final backup = File(path);
     // Chats-only transactional restore: the archive is validated and imported
     // into a staging database, which is published before any live row is
-    // touched. A failure leaves the existing chat data in place.
+    // touched. A failure leaves the existing chat data in place. Settings are
+    // not applied here, so ChatBackupRestorer does not read or decrypt them.
     final result = await chatService.restoreChatBackup(backup);
     if (!mounted) return false;
     await _initializeChat();

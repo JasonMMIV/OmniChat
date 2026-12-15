@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/backup.dart';
 import '../services/chat/chat_service.dart';
+import '../services/backup/backup_encryption.dart';
 import '../services/backup/data_sync.dart';
 import '../services/logging/flutter_logger.dart';
 import '../services/chat/storage/chat_backup_restorer.dart';
@@ -74,12 +75,12 @@ class BackupProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> backup() async {
+  Future<void> backup({String? password}) async {
     _busy = true;
     _message = null;
     notifyListeners();
     try {
-      await _dataSync.backupToWebDav(_cfg);
+      await _dataSync.backupToWebDav(_cfg, password: password);
       _message = 'Backup uploaded';
     } catch (e) {
       _message = e.toString();
@@ -89,12 +90,15 @@ class BackupProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> backupDropbox(DropboxConfig cfg) async {
+  Future<void> backupDropbox(DropboxConfig cfg, {String? password}) async {
     _busy = true;
     _message = null;
     notifyListeners();
     try {
-      final uploadedPath = await _dataSync.backupToDropbox(cfg);
+      final uploadedPath = await _dataSync.backupToDropbox(
+        cfg,
+        password: password,
+      );
       _message = 'OK:$uploadedPath';
     } catch (e) {
       _message = e.toString();
@@ -128,15 +132,27 @@ class BackupProvider extends ChangeNotifier {
   Future<ChatRestoreResult?> restoreFromItem(
     BackupFileItem item, {
     RestoreMode mode = RestoreMode.overwrite,
+    String? backupPassword,
   }) async {
     _busy = true;
     _message = null;
     notifyListeners();
     try {
-      final result = await _dataSync.restoreFromWebDav(_cfg, item, mode: mode);
+      final result = await _dataSync.restoreFromWebDav(
+        _cfg,
+        item,
+        mode: mode,
+        backupPassword: backupPassword,
+      );
       if (result != null) await _notifyRestored();
       _message = _restoreMessage(result);
       return result;
+    } on BackupPasswordRequiredException {
+      rethrow;
+    } on BackupWrongPasswordException {
+      rethrow;
+    } on BackupEncryptionFormatException {
+      rethrow;
     } catch (e) {
       _message = e.toString();
       return null;
@@ -150,15 +166,27 @@ class BackupProvider extends ChangeNotifier {
     DropboxConfig cfg,
     BackupFileItem item, {
     RestoreMode mode = RestoreMode.overwrite,
+    String? backupPassword,
   }) async {
     _busy = true;
     _message = null;
     notifyListeners();
     try {
-      final result = await _dataSync.restoreFromDropbox(cfg, item, mode: mode);
+      final result = await _dataSync.restoreFromDropbox(
+        cfg,
+        item,
+        mode: mode,
+        backupPassword: backupPassword,
+      );
       if (result != null) await _notifyRestored();
       _message = _restoreMessage(result);
       return result;
+    } on BackupPasswordRequiredException {
+      rethrow;
+    } on BackupWrongPasswordException {
+      rethrow;
+    } on BackupEncryptionFormatException {
+      rethrow;
     } catch (e) {
       _message = e.toString();
       return null;
@@ -189,11 +217,13 @@ class BackupProvider extends ChangeNotifier {
     return _dataSync.listDropboxBackupFiles(cfg);
   }
 
-  Future<File> exportToFile() => _dataSync.exportToFile(_cfg);
+  Future<File> exportToFile({String? password}) =>
+      _dataSync.exportToFile(_cfg, password: password);
 
   Future<ChatRestoreResult?> restoreFromLocalFile(
     File file, {
     RestoreMode mode = RestoreMode.overwrite,
+    String? backupPassword,
   }) async {
     _busy = true;
     _message = null;
@@ -203,10 +233,17 @@ class BackupProvider extends ChangeNotifier {
         file,
         _cfg,
         mode: mode,
+        backupPassword: backupPassword,
       );
       if (result != null) await _notifyRestored();
       _message = _restoreMessage(result);
       return result;
+    } on BackupPasswordRequiredException {
+      rethrow;
+    } on BackupWrongPasswordException {
+      rethrow;
+    } on BackupEncryptionFormatException {
+      rethrow;
     } catch (e) {
       _message = e.toString();
       return null;

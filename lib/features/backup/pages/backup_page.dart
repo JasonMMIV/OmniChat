@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -14,7 +13,6 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../../icons/lucide_adapter.dart';
-import '../../../shared/animations/widgets.dart';
 import '../../../core/services/haptics.dart';
 import '../../../core/models/backup.dart';
 import '../../../core/providers/backup_provider.dart';
@@ -25,6 +23,8 @@ import '../../../shared/widgets/ios_switch.dart';
 import '../../../core/services/backup/cherry_importer.dart';
 import '../../../core/services/backup/chatbox_importer.dart';
 import '../../../core/services/backup/dropbox_auth_service.dart';
+import '../../../core/services/backup/backup_encryption.dart';
+import '../../../shared/widgets/backup_password_dialog.dart';
 
 // File size formatter (B, KB, MB, GB)
 String _fmtBytes(int bytes) {
@@ -727,17 +727,30 @@ class _BackupPageState extends State<BackupPage> {
                                     );
                                     if (mode == null) return;
                                     final result =
-                                        await _runWithImportingOverlay(
+                                        await _runRestoreWithPasswordPrompt(
                                           context,
-                                          () => vm.restoreDropboxFromItem(
-                                            dropboxCfg,
-                                            item,
-                                            mode: mode,
-                                          ),
+                                          (password) =>
+                                              vm.restoreDropboxFromItem(
+                                                dropboxCfg,
+                                                item,
+                                                mode: mode,
+                                                backupPassword: password,
+                                              ),
                                         );
                                     if (!mounted) return;
-                                    if (result != null &&
-                                        !result.settingsApplied) {
+                                    if (result == null) {
+                                      final failure = vm.message;
+                                      if (failure != null &&
+                                          failure.isNotEmpty) {
+                                        showAppSnackBar(
+                                          context,
+                                          message: failure,
+                                          type: NotificationType.error,
+                                        );
+                                      }
+                                      return;
+                                    }
+                                    if (!result.settingsApplied) {
                                       showAppSnackBar(
                                         context,
                                         message: result.settingsError ?? 'Chat data was restored, but settings were not applied.',
@@ -775,9 +788,16 @@ class _BackupPageState extends State<BackupPage> {
                       onTap: (vm.busy || !dropboxCfg.isConnected)
                           ? null
                           : () async {
+                              final password = await _showBackupPasswordDialog(
+                                context,
+                              );
+                              if (password == null) return;
                               await _runWithExportingOverlay(
                                 context,
-                                () => vm.backupDropbox(dropboxCfg),
+                                () => vm.backupDropbox(
+                                  dropboxCfg,
+                                  password: password,
+                                ),
                               );
                               if (!mounted) return;
                               final rawMessage = vm.message;
@@ -910,16 +930,28 @@ class _BackupPageState extends State<BackupPage> {
                                     );
                                     if (mode == null) return;
                                     final result =
-                                        await _runWithImportingOverlay(
+                                        await _runRestoreWithPasswordPrompt(
                                           context,
-                                          () => vm.restoreFromItem(
+                                          (password) => vm.restoreFromItem(
                                             item,
                                             mode: mode,
+                                            backupPassword: password,
                                           ),
                                         );
                                     if (!mounted) return;
-                                    if (result != null &&
-                                        !result.settingsApplied) {
+                                    if (result == null) {
+                                      final failure = vm.message;
+                                      if (failure != null &&
+                                          failure.isNotEmpty) {
+                                        showAppSnackBar(
+                                          context,
+                                          message: failure,
+                                          type: NotificationType.error,
+                                        );
+                                      }
+                                      return;
+                                    }
+                                    if (!result.settingsApplied) {
                                       showAppSnackBar(
                                         context,
                                         message: result.settingsError ?? 'Chat data was restored, but settings were not applied.',
@@ -957,9 +989,13 @@ class _BackupPageState extends State<BackupPage> {
                       onTap: vm.busy
                           ? null
                           : () async {
+                              final password = await _showBackupPasswordDialog(
+                                context,
+                              );
+                              if (password == null) return;
                               await _runWithExportingOverlay(
                                 context,
-                                () => vm.backup(),
+                                () => vm.backup(password: password),
                               );
                               if (!mounted) return;
                               final rawMessage = vm.message;
@@ -984,9 +1020,11 @@ class _BackupPageState extends State<BackupPage> {
 
   Future<void> _doExport(BuildContext context, BackupProvider vm) async {
     final l10n = AppLocalizations.of(context)!;
+    final password = await _showBackupPasswordDialog(context);
+    if (password == null) return;
     final file = await _runWithExportingOverlay(
       context,
-      () => vm.exportToFile(),
+      () => vm.exportToFile(password: password),
     );
     if (!mounted) return;
 
@@ -1056,12 +1094,27 @@ class _BackupPageState extends State<BackupPage> {
 
     if (mode == null) return;
 
-    final restoreResult = await _runWithImportingOverlay(
+    final restoreResult = await _runRestoreWithPasswordPrompt(
       context,
-      () => vm.restoreFromLocalFile(File(path), mode: mode),
+      (password) => vm.restoreFromLocalFile(
+        File(path),
+        mode: mode,
+        backupPassword: password,
+      ),
     );
     if (!mounted) return;
-    if (restoreResult != null && !restoreResult.settingsApplied) {
+    if (restoreResult == null) {
+      final failure = vm.message;
+      if (failure != null && failure.isNotEmpty) {
+        showAppSnackBar(
+          context,
+          message: failure,
+          type: NotificationType.error,
+        );
+      }
+      return;
+    }
+    if (!restoreResult.settingsApplied) {
       showAppSnackBar(
         context,
         message:
@@ -1083,6 +1136,65 @@ class _BackupPageState extends State<BackupPage> {
         ],
       ),
     );
+  }
+
+  Future<String?> _showBackupPasswordDialog(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => BackupPasswordDialog(
+        title: l10n.backupPageEncryptionTitle,
+        hint: l10n.backupPageEncryptionPasswordHint,
+        confirmPassword: true,
+      ),
+    );
+  }
+
+  /// Runs a restore and re-prompts for the backup password when the archive
+  /// carries an encrypted settings payload. The task is retried with the
+  /// entered password; cancelling the dialog aborts the restore.
+  Future<T?> _runRestoreWithPasswordPrompt<T>(
+    BuildContext context,
+    Future<T?> Function(String? password) task,
+  ) async {
+    String? password;
+    String? errorText;
+    while (true) {
+      try {
+        return await _runWithImportingOverlay<T?>(
+          context,
+          () => task(password),
+        );
+      } on BackupPasswordRequiredException {
+        errorText = null;
+      } on BackupWrongPasswordException {
+        errorText = AppLocalizations.of(context)!
+            .backupPageEncryptionWrongPassword;
+      } on BackupEncryptionFormatException {
+        if (context.mounted) {
+          showAppSnackBar(
+            context,
+            message: AppLocalizations.of(context)!
+                .backupPageEncryptionInvalidBackup,
+            type: NotificationType.error,
+          );
+        }
+        return null;
+      }
+      if (!context.mounted) return null;
+      final l10n = AppLocalizations.of(context)!;
+      final entered = await showDialog<String>(
+        context: context,
+        builder: (ctx) => BackupPasswordDialog(
+          title: l10n.backupPageEncryptionRequiredTitle,
+          hint: l10n.backupPageEncryptionRequiredHint,
+          errorText: errorText,
+          requirePassword: true,
+        ),
+      );
+      if (entered == null || !context.mounted) return null;
+      password = entered;
+    }
   }
 
   Future<void> _showWebDavSettingsSheet(
@@ -1935,7 +2047,7 @@ class _WebDavSettingsSheetState extends State<_WebDavSettingsSheet> {
                 label: l10n.backupPagePassword,
                 controller: _passCtrl,
                 obscure: !_showPassword,
-                suffix: _PasswordToggleButton(
+                suffix: BackupPasswordToggleButton(
                   showPassword: _showPassword,
                   onPressed: () =>
                       setState(() => _showPassword = !_showPassword),
@@ -1949,54 +2061,6 @@ class _WebDavSettingsSheetState extends State<_WebDavSettingsSheet> {
               ),
               const SizedBox(height: 16),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// iOS-style password toggle button (no ripple)
-class _PasswordToggleButton extends StatefulWidget {
-  const _PasswordToggleButton({
-    required this.showPassword,
-    required this.onPressed,
-  });
-
-  final bool showPassword;
-  final VoidCallback onPressed;
-
-  @override
-  State<_PasswordToggleButton> createState() => _PasswordToggleButtonState();
-}
-
-class _PasswordToggleButtonState extends State<_PasswordToggleButton> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final color = _pressed
-        ? cs.onSurface.withOpacity(0.5)
-        : cs.onSurface.withOpacity(0.7);
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTap: () {
-        Haptics.light();
-        widget.onPressed();
-      },
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: AnimatedIconSwap(
-          child: Icon(
-            widget.showPassword ? Lucide.EyeOff : Lucide.Eye,
-            key: ValueKey(widget.showPassword ? 'hide' : 'show'),
-            size: 20,
-            color: color,
           ),
         ),
       ),

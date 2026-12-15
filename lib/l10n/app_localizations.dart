@@ -8067,6 +8067,66 @@ abstract class AppLocalizations {
   /// **'Backup'**
   String get backupPageBackupNow;
 
+  /// No description provided for @backupPageEncryptionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup encryption'**
+  String get backupPageEncryptionTitle;
+
+  /// No description provided for @backupPageEncryptionPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get backupPageEncryptionPassword;
+
+  /// No description provided for @backupPageEncryptionPasswordHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional: encrypt the settings in this backup with AES-GCM'**
+  String get backupPageEncryptionPasswordHint;
+
+  /// No description provided for @backupPageEncryptionConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm password'**
+  String get backupPageEncryptionConfirm;
+
+  /// No description provided for @backupPageEncryptionMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Passwords do not match'**
+  String get backupPageEncryptionMismatch;
+
+  /// No description provided for @backupPageEncryptionTooShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Password must be at least 8 characters'**
+  String get backupPageEncryptionTooShort;
+
+  /// No description provided for @backupPageEncryptionWrongPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrong password or corrupted backup'**
+  String get backupPageEncryptionWrongPassword;
+
+  /// No description provided for @backupPageEncryptionRequiredTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted backup'**
+  String get backupPageEncryptionRequiredTitle;
+
+  /// No description provided for @backupPageEncryptionRequiredHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the backup password to restore'**
+  String get backupPageEncryptionRequiredHint;
+
+  /// No description provided for @backupPageEncryptionInvalidBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'This backup\'s encrypted settings are damaged or unsupported'**
+  String get backupPageEncryptionInvalidBackup;
+
   /// No description provided for @backupPageBackupUploaded.
   ///
   /// In en, this message translates to:
