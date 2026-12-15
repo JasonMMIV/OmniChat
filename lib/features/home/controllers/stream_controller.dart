@@ -1019,6 +1019,16 @@ class StreamController {
         );
       } catch (_) {}
     }
+    // Update the in-memory tool parts BEFORE stamping the process end:
+    // `_groupIsLive` reads `_toolParts[messageId]`, so stamping first would
+    // see this round's just-completed tools as still `loading` and skip the
+    // end stamp every time (the header timer then kept ticking until the
+    // turn-end write repaired it).
+    if (getCurrentConversationId() == conversationId) {
+      _toolParts[messageId] = dedupeToolPartsList(parts);
+      // Notify via StreamingContentNotifier for real-time UI updates
+      streamingContentNotifier.notifyToolPartsUpdated(messageId);
+    }
     // The last tool result of a round closes the process group: freeze the
     // header timer here so it counts the tools, not just the thinking.
     await _stampProcessFinished(
@@ -1026,11 +1036,6 @@ class StreamController {
       hasAnswerText: state.fullContentRaw.trim().isNotEmpty,
       persist: updateReasoningInDb,
     );
-    if (getCurrentConversationId() == conversationId) {
-      _toolParts[messageId] = dedupeToolPartsList(parts);
-      // Notify via StreamingContentNotifier for real-time UI updates
-      streamingContentNotifier.notifyToolPartsUpdated(messageId);
-    }
   }
 
   /// Apply the send-time image statuses for this round to the live cards and

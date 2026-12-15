@@ -4343,6 +4343,7 @@ class _ToolCallItem extends StatelessWidget {
                   ),
                 ],
                 if (part.toolName != 'generate_image' &&
+                    part.toolName != 'file_view_image' &&
                     cardImagePath.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Row(
