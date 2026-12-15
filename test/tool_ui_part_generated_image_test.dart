@@ -51,4 +51,77 @@ void main() {
     expect(loaded.generatedImagePath, 'C:/images/gen_3.png');
     expect(loaded.generatedImageCount, 4);
   });
+
+  test('collects completed generate_image paths in call order, once', () {
+    const parts = <ToolUIPart>[
+      ToolUIPart(
+        id: 'a',
+        toolName: 'generate_image',
+        arguments: <String, dynamic>{},
+        imagePath: 'C:/images/a.png',
+      ),
+      ToolUIPart(
+        id: 'b',
+        toolName: 'generate_image',
+        arguments: <String, dynamic>{},
+        loading: true,
+        imagePath: 'C:/images/b.png',
+      ),
+      ToolUIPart(
+        id: 'c',
+        toolName: 'file_view_image',
+        arguments: <String, dynamic>{},
+        imagePath: 'C:/images/c.png',
+      ),
+      ToolUIPart(
+        id: 'd',
+        toolName: 'generate_image',
+        arguments: <String, dynamic>{},
+        imagePath: 'C:/images/a.png',
+      ),
+      ToolUIPart(
+        id: 'e',
+        toolName: 'generate_image',
+        arguments: <String, dynamic>{},
+        imagePath: 'C:/images/e.png',
+      ),
+    ];
+
+    expect(generatedImagePathsForTest(parts), <String>[
+      'C:/images/a.png',
+      'C:/images/e.png',
+    ]);
+    expect(generatedImagePathsForTest(null), isEmpty);
+  });
+
+  test('falls back to the [image:...] marker, not helper extras', () {
+    const extraWins = ToolUIPart(
+      id: 'f',
+      toolName: 'generate_image',
+      arguments: <String, dynamic>{},
+      imagePath: 'C:/images/extra.png',
+      content: '{"type":"image_generation","status":"ok"}\n[image:C:/images/marker.png]',
+    );
+    const fallback = ToolUIPart(
+      id: 'g',
+      toolName: 'generate_image',
+      arguments: <String, dynamic>{},
+      content: '{"type":"image_generation","status":"ok"}\n[image:C:/images/fallback.png]',
+    );
+    const helper = ToolUIPart(
+      id: 's',
+      toolName: 'spawn_subagent',
+      arguments: <String, dynamic>{},
+      generatedImagePath: 'C:/images/helper.png',
+      generatedImageCount: 2,
+    );
+
+    expect(generatedImagePathsForTest(<ToolUIPart>[extraWins]), <String>[
+      'C:/images/extra.png',
+    ]);
+    expect(generatedImagePathsForTest(<ToolUIPart>[fallback]), <String>[
+      'C:/images/fallback.png',
+    ]);
+    expect(generatedImagePathsForTest(<ToolUIPart>[helper]), isEmpty);
+  });
 }

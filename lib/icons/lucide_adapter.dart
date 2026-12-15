@@ -20,6 +20,7 @@ class Lucide {
   static const IconData ArrowLeft = lucide.LucideIcons.arrowLeft;
   static const IconData Camera = lucide.LucideIcons.camera;
   static const IconData Image = lucide.LucideIcons.image;
+  static const IconData ImagePlus = lucide.LucideIcons.imagePlus;
   static const IconData Video = lucide.LucideIcons.video;
   static const IconData Music = lucide.LucideIcons.music;
   static const IconData Upload = lucide.LucideIcons.upload;

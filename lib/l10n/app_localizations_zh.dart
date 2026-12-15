@@ -7196,7 +7196,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get toolNameBuiltinSearch => '模型内置搜索';
 
   @override
-  String get toolNameIllustrate => '生成图片';
+  String get toolNameIllustrate => '搜索图片';
 
   @override
   String get toolGroupRead => '读取与查看';
@@ -7276,6 +7276,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatMessageWidgetToolImageNotSentLimit => '已达到单次请求的图片上限。';
+
+  @override
+  String get chatMessageWidgetGeneratedImage => '生成的图片';
 
   @override
   String get toolNameShellExec => '执行 Shell 命令';
@@ -14804,7 +14807,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get toolNameBuiltinSearch => '模型内置搜索';
 
   @override
-  String get toolNameIllustrate => '生成图片';
+  String get toolNameIllustrate => '搜索图片';
 
   @override
   String get toolGroupRead => '读取与查看';
@@ -14884,6 +14887,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get chatMessageWidgetToolImageNotSentLimit => '已达到单次请求的图片上限。';
+
+  @override
+  String get chatMessageWidgetGeneratedImage => '生成的图片';
 
   @override
   String get toolNameShellExec => '执行 Shell 命令';
@@ -22512,7 +22518,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get toolNameBuiltinSearch => '模型內建搜尋';
 
   @override
-  String get toolNameIllustrate => '生成圖片';
+  String get toolNameIllustrate => '搜尋圖片';
 
   @override
   String get toolGroupRead => '讀取與檢視';
@@ -22591,6 +22597,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get chatMessageWidgetToolImageNotSentLimit => '已達單次請求的圖片上限。';
+
+  @override
+  String get chatMessageWidgetGeneratedImage => '生成的圖片';
 
   @override
   String get toolNameShellExec => '執行 Shell 命令';

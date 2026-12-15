@@ -7367,7 +7367,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get toolNameBuiltinSearch => 'Built-in search';
 
   @override
-  String get toolNameIllustrate => 'Create image';
+  String get toolNameIllustrate => 'Find images';
 
   @override
   String get toolGroupRead => 'Read & inspect';
@@ -7463,6 +7463,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get chatMessageWidgetToolImageNotSentLimit =>
       'The per-request image limit was reached.';
+
+  @override
+  String get chatMessageWidgetGeneratedImage => 'Generated image';
 
   @override
   String get toolNameShellExec => 'Run shell command';

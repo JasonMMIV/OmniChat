@@ -97,11 +97,21 @@ void main() {
     });
 
     test('generate_image keeps the fixed title and its own icon', () {
-      expect(toolIcon('generate_image'), Lucide.Image);
+      expect(toolIcon('generate_image'), Lucide.ImagePlus);
       expect(toolDisplayName(en, 'generate_image'), 'Generate image');
       expect(
         toolDisplayName(zhHant, 'generate_image'),
         isNot('generate_image'),
+      );
+    });
+
+    test('illustrate reads as image search, not image creation', () {
+      expect(toolDisplayName(en, 'illustrate'), 'Find images');
+      expect(toolDisplayName(zhHant, 'illustrate'), '搜尋圖片');
+      expect(toolIcon('illustrate'), Lucide.ScanSearch);
+      expect(
+        toolDisplayName(zhHant, 'illustrate'),
+        isNot(toolDisplayName(zhHant, 'generate_image')),
       );
     });
 
@@ -113,7 +123,7 @@ void main() {
         en.chatMessageWidgetMemoryUpdate,
       );
       expect(toolDisplayName(en, 'image_search'), en.toolNameIllustrate);
-      expect(toolIcon('image_search'), Lucide.Image);
+      expect(toolIcon('image_search'), Lucide.ScanSearch);
     });
   });
 }

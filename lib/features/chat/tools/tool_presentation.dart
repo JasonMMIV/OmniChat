@@ -97,8 +97,9 @@ IconData toolIcon(String rawName) {
       return Lucide.WandSparkles;
     case 'illustrate':
     case 'image_search':
+      return Lucide.ScanSearch;
     case 'generate_image':
-      return Lucide.Image;
+      return Lucide.ImagePlus;
     default:
       return Lucide.Wrench;
   }

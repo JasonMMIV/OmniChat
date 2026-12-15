@@ -13656,7 +13656,7 @@ abstract class AppLocalizations {
   /// No description provided for @toolNameIllustrate.
   ///
   /// In en, this message translates to:
-  /// **'Create image'**
+  /// **'Find images'**
   String get toolNameIllustrate;
 
   /// No description provided for @toolGroupRead.
@@ -13814,6 +13814,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The per-request image limit was reached.'**
   String get chatMessageWidgetToolImageNotSentLimit;
+
+  /// No description provided for @chatMessageWidgetGeneratedImage.
+  ///
+  /// In en, this message translates to:
+  /// **'Generated image'**
+  String get chatMessageWidgetGeneratedImage;
 
   /// No description provided for @toolNameShellExec.
   ///

@@ -20,6 +20,7 @@ import 'package:open_filex/open_filex.dart';
 import '../../../core/services/api/attachment_kind.dart';
 import '../../../shared/widgets/audio_clip_player.dart';
 import 'user_attachment_card.dart';
+import 'generated_images_inline.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
@@ -1855,6 +1856,11 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
       scope: AssistantRegexScope.assistant,
       visual: true,
     );
+
+    // `generate_image` results belong to the assistant's answer, not to the
+    // (often folded) process group. Rendering them in the bubble keeps the
+    // image visible as soon as the tool finishes, even when tool cards are off.
+    final generatedImages = _generatedImagePaths(widget.toolParts);
     final visualTranslation = widget.message.translation != null
         ? applyAssistantRegexes(
             widget.message.translation!,
@@ -2159,7 +2165,10 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
             width: double.infinity,
             child: _buildAssistantBubbleContainer(
               context: context,
-              child: (widget.message.isStreaming && visualContent.isEmpty)
+              child:
+                  (widget.message.isStreaming &&
+                      visualContent.isEmpty &&
+                      generatedImages.isEmpty)
                   ? Align(
                       alignment: Alignment.centerLeft,
                       child: Semantics(
@@ -2172,6 +2181,11 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (generatedImages.isNotEmpty) ...[
+                          GeneratedImagesInline(paths: generatedImages),
+                          if (visualContent.isNotEmpty)
+                            const SizedBox(height: 10),
+                        ],
                         Builder(
                           builder: (context) {
                             final bool isDesktop =
@@ -4096,8 +4110,9 @@ class _ToolCallItem extends StatelessWidget {
         : toolImageSendReason(l10n, imageSendState);
 
     // A helper's generated-image extras win over the browser screenshot for
-    // the card thumbnail; `generate_image` also gets a neutral source-count
-    // line (never the prompt or an "Edit image" rename).
+    // the card thumbnail; `generate_image` renders in the assistant bubble
+    // instead and keeps only the neutral source-count line (never the prompt
+    // or an "Edit image" rename).
     final generatedImagePath = (part.generatedImagePath ?? '').trim();
     final cardImagePath = generatedImagePath.isNotEmpty
         ? generatedImagePath
@@ -4323,7 +4338,8 @@ class _ToolCallItem extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (cardImagePath.isNotEmpty) ...[
+                if (part.toolName != 'generate_image' &&
+                    cardImagePath.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Row(
                     mainAxisSize: MainAxisSize.min,
@@ -5806,7 +5822,40 @@ class _MarqueeState extends State<_Marquee>
   }
 }
 
-/// Capability filter for a `generate_image` actionable setup error, or null
+/// Paths of completed `generate_image` results in this assistant turn, in
+/// call order and deduplicated. The assistant bubble renders them as inline
+/// images instead of a tool-card thumbnail; the tool result keeps the path so
+/// the model can reference or edit the image on later turns.
+List<String> _generatedImagePaths(Iterable<ToolUIPart>? parts) {
+  if (parts == null) return const <String>[];
+  final seen = <String>{};
+  final paths = <String>[];
+  for (final part in parts) {
+    if (part.toolName != 'generate_image' || part.loading) continue;
+    final path = _imagePathOf(part);
+    if (path == null || !seen.add(path)) continue;
+    paths.add(path);
+  }
+  return paths;
+}
+
+/// The UI-only `imagePath` extra wins; the tool result's `[image:<path>]`
+/// marker is the fallback for rows whose extras never persisted (for example
+/// a call without a message id, or a lazily restored tool event).
+String? _imagePathOf(ToolUIPart part) {
+  final extra = (part.imagePath ?? '').trim();
+  if (extra.isNotEmpty) return extra;
+  final raw = (part.content ?? '').trim();
+  if (raw.isEmpty) return null;
+  final match = RegExp(r'\[image:([^\]]+)\]').firstMatch(raw);
+  final path = match?.group(1)?.trim();
+  return path == null || path.isEmpty ? null : path;
+}
+
+@visibleForTesting
+List<String> generatedImagePathsForTest(Iterable<ToolUIPart>? parts) =>
+    _generatedImagePaths(parts);
+
 /// Source images used by a `generate_image` call: prefers `source_paths` from
 /// the success JSON (content is JSON plus an optional `[image:…]` marker),
 /// and falls back to the `images` argument so an in-flight or failed edit
