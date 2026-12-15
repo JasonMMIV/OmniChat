@@ -121,6 +121,11 @@ class ChatInputBarController {
   /// opening another composer popover).
   void dismissAutocomplete() => _state?._dismissAutocomplete();
 
+  /// Anchor key wrapping the frosted-glass composer capsule (inside
+  /// `ChatInputBar`'s outer padding), allowing full-width floating popovers
+  /// (such as the desktop Skills popover) to align 1:1 with the input capsule.
+  GlobalKey? get composerAnchorKey => _state?._composerAnchorKey;
+
   /// Whether the composer currently holds an audio attachment. Lets the
   /// parent resolve the (non-trivial) audio policy only when it matters.
   bool get hasAudioAttachments {
@@ -589,6 +594,10 @@ class _ChatInputBarState extends State<ChatInputBar>
       }
       _attachFocusNode(_effectiveFocusNode);
       _scheduleAutocompleteSync();
+    }
+    if (!identical(oldWidget.mediaController, widget.mediaController)) {
+      oldWidget.mediaController?._unbind(this);
+      widget.mediaController?._bind(this);
     }
     if (!identical(oldWidget.autocompleteSkills, widget.autocompleteSkills)) {
       _scheduleAutocompleteSync();
@@ -2835,7 +2844,10 @@ class _ChatInputBarState extends State<ChatInputBar>
     setState(() {});
   }
 
-  Widget _buildAutocompleteOverlay(BuildContext context) {
+  Widget _buildAutocompleteOverlay(
+    BuildContext context, {
+    double? layoutAnchorWidth,
+  }) {
     final trigger = _autocompleteTrigger;
     if (trigger == null) return const SizedBox.shrink();
 
@@ -2868,18 +2880,18 @@ class _ChatInputBarState extends State<ChatInputBar>
 
     final box =
         _composerAnchorKey.currentContext?.findRenderObject() as RenderBox?;
-    double anchorWidth = screen.width;
+    double anchorWidth =
+        layoutAnchorWidth ?? math.max(0.0, screen.width - AppSpacing.sm * 2);
     double topY = screen.height * 0.6;
     if (box != null && box.hasSize) {
-      anchorWidth = box.size.width;
+      anchorWidth = layoutAnchorWidth ?? box.size.width;
       topY = box.localToGlobal(Offset.zero).dy;
     }
 
-    final double width = (anchorWidth - 16)
-        .clamp(260.0, 720.0)
-        .clamp(0.0, math.max(0.0, screen.width - 16.0))
-        .toDouble();
-    final availableAbove = topY - media.padding.top - 12.0;
+    const double floatingGap = 8.0;
+    final double maxAllowedWidth = math.max(0.0, screen.width - 16.0);
+    final double width = anchorWidth.clamp(0.0, maxAllowedWidth).toDouble();
+    final availableAbove = topY - floatingGap - media.padding.top - 12.0;
     // Cap by screen fraction (70% desktop / 60% mobile), then by the real
     // space above the composer when that space exceeds the floor (keyboard
     // open); the floors keep tiny layouts readable when space is smaller.
@@ -2904,6 +2916,7 @@ class _ChatInputBarState extends State<ChatInputBar>
         showWhenUnlinked: false,
         targetAnchor: Alignment.topCenter,
         followerAnchor: Alignment.bottomCenter,
+        offset: const Offset(0, -floatingGap),
         child: SizedBox(
           width: width,
           child: ComposerAutocompleteMenu(
@@ -2980,10 +2993,20 @@ class _ChatInputBarState extends State<ChatInputBar>
           AppSpacing.sm,
           AppSpacing.sm,
         ),
-        child: OverlayPortal(
-          controller: _autocompleteOverlayController,
-          overlayChildBuilder: _buildAutocompleteOverlay,
-          child: CompositedTransformTarget(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final layoutAnchorWidth =
+                constraints.hasBoundedWidth && constraints.maxWidth > 0
+                ? constraints.maxWidth
+                : null;
+            return OverlayPortal(
+              controller: _autocompleteOverlayController,
+              overlayChildBuilder: (overlayContext) =>
+                  _buildAutocompleteOverlay(
+                    overlayContext,
+                    layoutAnchorWidth: layoutAnchorWidth,
+                  ),
+              child: CompositedTransformTarget(
             link: _composerLayerLink,
             key: _composerAnchorKey,
             child: Column(
@@ -3310,6 +3333,8 @@ class _ChatInputBarState extends State<ChatInputBar>
               ],
             ),
           ),
+            );
+          },
         ),
       ),
     );

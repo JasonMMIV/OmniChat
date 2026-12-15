@@ -124,14 +124,12 @@ class _ComposerAutocompleteMenuState extends State<ComposerAutocompleteMenu> {
       key: const ValueKey('composer-autocomplete-menu'),
       child: _GlassPanel(
         isMobileLayout: widget.isMobileLayout,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 2),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: widget.maxHeight),
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
-              child: count == 0
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: widget.maxHeight),
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+            child: count == 0
                   ? _EmptyState(
                       text: switch (widget.kind) {
                         ComposerAutocompleteKind.skill =>
@@ -200,7 +198,6 @@ class _ComposerAutocompleteMenuState extends State<ComposerAutocompleteMenu> {
                           ),
                       ],
                     ),
-            ),
           ),
         ),
       ),
@@ -225,27 +222,36 @@ class _GlassPanel extends StatelessWidget {
         : (isDark ? Colors.black : Colors.white).withValues(
             alpha: isDark ? 0.28 : 0.56,
           );
-    final topBorderColor = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : cs.outline.withValues(alpha: 0.14);
-    final sideBorderColor = isDark
-        ? Colors.white.withValues(alpha: 0.08)
-        : cs.outline.withValues(alpha: 0.14);
+    const borderRadius = BorderRadius.all(Radius.circular(14));
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.10)
+        : cs.outline.withValues(alpha: 0.18);
+    final shadowColor = Colors.black.withValues(alpha: isDark ? 0.28 : 0.08);
 
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: bgColor,
-            border: Border(
-              top: BorderSide(color: topBorderColor, width: 0.7),
-              left: BorderSide(color: sideBorderColor, width: 0.6),
-              right: BorderSide(color: sideBorderColor, width: 0.6),
-            ),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        boxShadow: [
+          BoxShadow(
+            color: shadowColor,
+            blurRadius: 16,
+            offset: Offset.zero,
+            blurStyle: BlurStyle.outer,
           ),
-          child: Material(type: MaterialType.transparency, child: child),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: borderRadius,
+              border: Border.all(color: borderColor, width: 0.8),
+            ),
+            child: Material(type: MaterialType.transparency, child: child),
+          ),
         ),
       ),
     );

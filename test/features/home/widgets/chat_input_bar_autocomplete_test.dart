@@ -57,6 +57,7 @@ void main() {
   pumpComposer(
     WidgetTester tester, {
     Size size = const Size(1200, 900),
+    double? maxWidth,
     List<SkillDefinition> skills = const <SkillDefinition>[],
     List<Conversation>? conversations,
     bool loading = false,
@@ -92,15 +93,20 @@ void main() {
           home: Scaffold(
             body: Align(
               alignment: Alignment.bottomCenter,
-              child: ChatInputBar(
-                controller: controller,
-                mediaController: mediaController,
-                loading: loading,
-                autocompleteSkills: skills,
-                onRequestRefreshSkills: onRequestRefreshSkills,
-                onSend: onSend,
-                onQueue: onQueue,
-                onSendNow: onSendNow,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: maxWidth ?? double.infinity,
+                ),
+                child: ChatInputBar(
+                  controller: controller,
+                  mediaController: mediaController,
+                  loading: loading,
+                  autocompleteSkills: skills,
+                  onRequestRefreshSkills: onRequestRefreshSkills,
+                  onSend: onSend,
+                  onQueue: onQueue,
+                  onSendNow: onSendNow,
+                ),
               ),
             ),
           ),
@@ -685,6 +691,187 @@ void main() {
         find.byKey(const ValueKey('composer-autocomplete-menu')),
         findsNothing,
       );
+    },
+  );
+
+  testWidgets(
+    'Option A geometry (desktop): menu matches 836px capsule, floats 8px above, and uses 14px radius with outer shadow',
+    (tester) async {
+      final skills = [
+        _skill('deep-research', description: 'Multi-angle research'),
+      ];
+
+      final desktopEnv = await pumpComposer(
+        tester,
+        size: const Size(1200, 900),
+        maxWidth: 860,
+        skills: skills,
+      );
+
+      await tester.enterText(find.byType(TextField), '/');
+      await tester.pump();
+
+      final desktopMenuFinder = find.byKey(
+        const ValueKey('composer-autocomplete-menu'),
+      );
+      expect(desktopMenuFinder, findsOneWidget);
+
+      final anchorKey = desktopEnv.mediaController.composerAnchorKey;
+      expect(anchorKey, isNotNull);
+      final desktopAnchorBox =
+          anchorKey!.currentContext!.findRenderObject()! as RenderBox;
+      final desktopAnchorRect =
+          desktopAnchorBox.localToGlobal(Offset.zero) & desktopAnchorBox.size;
+      final desktopMenuRect = tester.getRect(desktopMenuFinder);
+
+      expect(desktopAnchorRect.width, closeTo(836.0, 0.1));
+      expect(desktopMenuRect.width, closeTo(836.0, 0.1));
+      expect(desktopMenuRect.left, closeTo(desktopAnchorRect.left, 0.1));
+      expect(desktopMenuRect.right, closeTo(desktopAnchorRect.right, 0.1));
+      expect(
+        desktopAnchorRect.top - desktopMenuRect.bottom,
+        closeTo(8.0, 0.1),
+      );
+
+      final desktopClip = tester.widget<ClipRRect>(
+        find
+            .descendant(
+              of: desktopMenuFinder,
+              matching: find.byType(ClipRRect),
+            )
+            .first,
+      );
+      expect(
+        desktopClip.borderRadius,
+        const BorderRadius.all(Radius.circular(14)),
+      );
+
+      final shadowBox = tester.widget<DecoratedBox>(
+        find
+            .descendant(
+              of: desktopMenuFinder,
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      final decoration = shadowBox.decoration as BoxDecoration;
+      expect(decoration.boxShadow, isNotNull);
+      expect(decoration.boxShadow!.single.offset, Offset.zero);
+      expect(decoration.boxShadow!.single.blurStyle, BlurStyle.outer);
+    },
+  );
+
+  testWidgets(
+    'Option A geometry (mobile): menu matches 366px capsule and floats 8px above',
+    (tester) async {
+      final skills = [
+        _skill('deep-research', description: 'Multi-angle research'),
+      ];
+
+      final mobileEnv = await pumpComposer(
+        tester,
+        size: const Size(390, 844),
+        skills: skills,
+      );
+      await mobileEnv.settings.setSubagentProfiles(SubagentProfiles.builtIns);
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField), '@');
+      await tester.pump();
+
+      final mobileMenuFinder = find.byKey(
+        const ValueKey('composer-autocomplete-menu'),
+      );
+      expect(mobileMenuFinder, findsOneWidget);
+
+      final mobileAnchorBox =
+          mobileEnv.mediaController.composerAnchorKey!.currentContext!
+              .findRenderObject()! as RenderBox;
+      final mobileAnchorRect =
+          mobileAnchorBox.localToGlobal(Offset.zero) & mobileAnchorBox.size;
+      final mobileMenuRect = tester.getRect(mobileMenuFinder);
+
+      expect(mobileAnchorRect.width, closeTo(366.0, 0.1));
+      expect(mobileMenuRect.width, closeTo(366.0, 0.1));
+      expect(mobileMenuRect.left, closeTo(mobileAnchorRect.left, 0.1));
+      expect(mobileMenuRect.right, closeTo(mobileAnchorRect.right, 0.1));
+      expect(
+        mobileAnchorRect.top - mobileMenuRect.bottom,
+        closeTo(8.0, 0.1),
+      );
+    },
+  );
+
+  testWidgets(
+    'Option A geometry: open autocomplete menu resizes immediately when composer width changes',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final settings = SettingsProvider();
+      final controller = TextEditingController();
+      final mediaController = ChatInputBarController();
+      final widthNotifier = ValueNotifier<double>(860.0);
+      addTearDown(controller.dispose);
+      addTearDown(widthNotifier.dispose);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<SettingsProvider>.value(value: settings),
+            ChangeNotifierProvider(create: (_) => AssistantProvider()),
+          ],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: ValueListenableBuilder<double>(
+                  valueListenable: widthNotifier,
+                  builder: (context, maxWidth, _) {
+                    return ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: maxWidth),
+                      child: ChatInputBar(
+                        controller: controller,
+                        mediaController: mediaController,
+                        autocompleteSkills: [_skill('deep-research')],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField), '/');
+      await tester.pump();
+
+      final menuFinder = find.byKey(
+        const ValueKey('composer-autocomplete-menu'),
+      );
+      expect(tester.getRect(menuFinder).width, closeTo(836.0, 0.1));
+
+      // Simulate desktop sidebar opening without MediaQuery.size changing.
+      widthNotifier.value = 640.0;
+      await tester.pump();
+
+      final anchorBox =
+          mediaController.composerAnchorKey!.currentContext!
+              .findRenderObject()! as RenderBox;
+      final anchorRect = anchorBox.localToGlobal(Offset.zero) & anchorBox.size;
+      final resizedMenuRect = tester.getRect(menuFinder);
+
+      expect(anchorRect.width, closeTo(616.0, 0.1));
+      expect(resizedMenuRect.width, closeTo(616.0, 0.1));
+      expect(resizedMenuRect.left, closeTo(anchorRect.left, 0.1));
+      expect(resizedMenuRect.right, closeTo(anchorRect.right, 0.1));
     },
   );
 }

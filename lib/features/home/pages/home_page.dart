@@ -1702,7 +1702,7 @@ class _HomePageState extends State<HomePage>
     if (PlatformUtils.isDesktop) {
       selected = await showDesktopSkillsPopover(
         context,
-        anchorKey: _inputBarKey,
+        anchorKey: _mediaController.composerAnchorKey ?? _inputBarKey,
         skills: skills,
       );
     } else {

@@ -1,8 +1,9 @@
-// Desktop anchored skills popover (PLAN_AGENT_SKILLS.md §8.4) — modeled on
-// quick_phrase_popover: Overlay + glass panel anchored above the input bar.
+// Desktop anchored skills popover (PLAN_AGENT_SKILLS.md §8.4) — full-width
+// floating rounded glass card anchored above the composer capsule (Option A).
 // Each row: sparkles icon + skill name + description preview + scope badge.
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -22,7 +23,7 @@ Future<SkillDefinition?> showDesktopSkillsPopover(
   if (keyContext == null) return null;
 
   final box = keyContext.findRenderObject() as RenderBox?;
-  if (box == null) return null;
+  if (box == null || !box.hasSize) return null;
   final offset = box.localToGlobal(Offset.zero);
   final size = box.size;
   final anchorRect = Rect.fromLTWH(
@@ -80,7 +81,7 @@ class _SkillsPopoverState extends State<_SkillsPopover>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _fadeIn;
-  Offset _offset = const Offset(0, 0.12);
+  Offset _offset = const Offset(0, 0.06);
   bool _closing = false;
 
   @override
@@ -88,7 +89,7 @@ class _SkillsPopoverState extends State<_SkillsPopover>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 260),
+      duration: const Duration(milliseconds: 220),
     );
     _fadeIn = CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -109,7 +110,7 @@ class _SkillsPopoverState extends State<_SkillsPopover>
   Future<void> _close() async {
     if (_closing) return;
     _closing = true;
-    setState(() => _offset = const Offset(0, 1.0));
+    setState(() => _offset = const Offset(0, 0.06));
     try {
       await _controller.reverse();
     } catch (_) {}
@@ -118,14 +119,20 @@ class _SkillsPopoverState extends State<_SkillsPopover>
 
   @override
   Widget build(BuildContext context) {
-    final screen = MediaQuery.of(context).size;
-    final width = (widget.anchorWidth - 16).clamp(320.0, 720.0);
+    final media = MediaQuery.of(context);
+    final screen = media.size;
+    const double floatingGap = 8.0;
+    final maxAllowedWidth = math.max(0.0, screen.width - 16.0);
+    final width = widget.anchorWidth.clamp(0.0, maxAllowedWidth).toDouble();
+    final maxLeft = math.max(8.0, screen.width - width - 8.0);
     final left =
-        (widget.anchorRect.left + (widget.anchorRect.width - width) / 2).clamp(
-          8.0,
-          screen.width - width - 8.0,
-        );
-    final clipHeight = widget.anchorRect.top.clamp(0.0, screen.height);
+        (widget.anchorRect.left + (widget.anchorRect.width - width) / 2)
+            .clamp(8.0, maxLeft)
+            .toDouble();
+    final anchorTop = widget.anchorRect.top.clamp(0.0, screen.height).toDouble();
+    final availableAbove =
+        anchorTop - floatingGap - media.padding.top - 12.0;
+    final maxHeight = math.min(420.0, math.max(120.0, availableAbove));
 
     return Stack(
       children: [
@@ -139,37 +146,38 @@ class _SkillsPopoverState extends State<_SkillsPopover>
           left: 0,
           right: 0,
           top: 0,
-          height: clipHeight,
-          child: ClipRect(
-            child: Stack(
-              children: [
-                Positioned(
-                  left: left,
-                  width: width,
-                  bottom: 0,
-                  child: FadeTransition(
-                    opacity: _fadeIn,
-                    child: AnimatedSlide(
-                      duration: const Duration(milliseconds: 260),
-                      curve: Curves.easeOutCubic,
-                      offset: _offset,
-                      child: _GlassPanel(
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(14),
-                        ),
-                        child: _SkillList(
-                          skills: widget.skills,
-                          onSelect: (s) {
-                            if (_closing) return;
-                            widget.onSelect(s);
-                          },
-                        ),
+          height: anchorTop,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: left,
+                width: width,
+                bottom: floatingGap,
+                child: FadeTransition(
+                  opacity: _fadeIn,
+                  child: AnimatedSlide(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    offset: _offset,
+                    child: _GlassPanel(
+                      key: const ValueKey('desktop-skills-popover'),
+                      borderRadius: const BorderRadius.all(
+                        Radius.circular(14),
+                      ),
+                      child: _SkillList(
+                        skills: widget.skills,
+                        maxHeight: maxHeight,
+                        onSelect: (s) {
+                          if (_closing) return;
+                          widget.onSelect(s);
+                        },
                       ),
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ],
@@ -178,38 +186,47 @@ class _SkillsPopoverState extends State<_SkillsPopover>
 }
 
 class _GlassPanel extends StatelessWidget {
-  const _GlassPanel({required this.child, this.borderRadius});
+  const _GlassPanel({super.key, required this.child, this.borderRadius});
   final Widget child;
   final BorderRadius? borderRadius;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return ClipRRect(
-      borderRadius: borderRadius ?? BorderRadius.circular(14),
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: (isDark ? Colors.black : Colors.white).withOpacity(
-              isDark ? 0.28 : 0.56,
-            ),
-            border: Border(
-              top: BorderSide(
-                color: Colors.white.withOpacity(isDark ? 0.06 : 0.18),
-                width: 0.7,
-              ),
-              left: BorderSide(
-                color: Colors.white.withOpacity(isDark ? 0.04 : 0.12),
-                width: 0.6,
-              ),
-              right: BorderSide(
-                color: Colors.white.withOpacity(isDark ? 0.04 : 0.12),
-                width: 0.6,
-              ),
-            ),
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final radius = borderRadius ?? const BorderRadius.all(Radius.circular(14));
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.10)
+        : cs.outline.withValues(alpha: 0.18);
+    final shadowColor = Colors.black.withValues(alpha: isDark ? 0.28 : 0.08);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: shadowColor,
+            blurRadius: 16,
+            offset: Offset.zero,
+            blurStyle: BlurStyle.outer,
           ),
-          child: Material(type: MaterialType.transparency, child: child),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: (isDark ? Colors.black : Colors.white).withValues(
+                alpha: isDark ? 0.28 : 0.56,
+              ),
+              borderRadius: radius,
+              border: Border.all(color: borderColor, width: 0.8),
+            ),
+            child: Material(type: MaterialType.transparency, child: child),
+          ),
         ),
       ),
     );
@@ -217,28 +234,30 @@ class _GlassPanel extends StatelessWidget {
 }
 
 class _SkillList extends StatelessWidget {
-  const _SkillList({required this.skills, required this.onSelect});
+  const _SkillList({
+    required this.skills,
+    required this.maxHeight,
+    required this.onSelect,
+  });
   final List<SkillDefinition> skills;
+  final double maxHeight;
   final ValueChanged<SkillDefinition> onSelect;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 420),
-        child: ListView.builder(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
-          shrinkWrap: true,
-          itemCount: skills.length,
-          itemBuilder: (context, index) {
-            final s = skills[index];
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 1),
-              child: _SkillRow(skill: s, onTap: () => onSelect(s)),
-            );
-          },
-        ),
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        shrinkWrap: true,
+        itemCount: skills.length,
+        itemBuilder: (context, index) {
+          final s = skills[index];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 1),
+            child: _SkillRow(skill: s, onTap: () => onSelect(s)),
+          );
+        },
       ),
     );
   }
@@ -261,8 +280,8 @@ class _SkillRowState extends State<_SkillRow> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final hoverBg = (isDark ? Colors.white : Colors.black).withOpacity(
-      isDark ? 0.12 : 0.10,
+    final hoverBg = (isDark ? Colors.white : Colors.black).withValues(
+      alpha: isDark ? 0.12 : 0.10,
     );
     final l10n = AppLocalizations.of(context)!;
     final scopeLabel = widget.skill.scope == SkillScope.project
@@ -283,56 +302,70 @@ class _SkillRowState extends State<_SkillRow> {
             color: _hovered ? hoverBg : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Row(
-            children: [
-              Icon(
-                Lucide.WandSparkles,
-                size: 16,
-                color: cs.primary.withOpacity(0.8),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                widget.skill.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w400,
-                  decoration: TextDecoration.none,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  widget.skill.description,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w400,
-                    color: cs.onSurface.withOpacity(0.7),
-                    decoration: TextDecoration.none,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final maxNameWidth = (constraints.maxWidth * 0.55).clamp(
+                80.0,
+                320.0,
+              );
+              return Row(
+                children: [
+                  Icon(
+                    Lucide.WandSparkles,
+                    size: 16,
+                    color: cs.primary.withValues(alpha: 0.8),
                   ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: cs.primary.withOpacity(0.08),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  scopeLabel,
-                  style: TextStyle(
-                    fontSize: 10,
-                    color: cs.primary.withOpacity(0.85),
-                    decoration: TextDecoration.none,
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: maxNameWidth),
+                    child: Text(
+                      widget.skill.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w400,
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ],
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      widget.skill.description,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w400,
+                        color: cs.onSurface.withValues(alpha: 0.7),
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      scopeLabel,
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: cs.primary.withValues(alpha: 0.85),
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
