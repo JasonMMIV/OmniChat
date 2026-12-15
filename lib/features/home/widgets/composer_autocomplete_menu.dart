@@ -130,74 +130,72 @@ class _ComposerAutocompleteMenuState extends State<ComposerAutocompleteMenu> {
             controller: _scrollController,
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
             child: count == 0
-                  ? _EmptyState(
-                      text: switch (widget.kind) {
-                        ComposerAutocompleteKind.skill =>
-                          l10n.composerAutocompleteNoSkills,
-                        ComposerAutocompleteKind.subagent =>
-                          l10n.composerAutocompleteNoSubagents,
-                        ComposerAutocompleteKind.conversation =>
-                          l10n.composerAutocompleteNoConversations,
-                      },
-                    )
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = 0; i < count; i++)
-                          Padding(
-                            key: _keyForIndex(i),
-                            padding: const EdgeInsets.only(bottom: 1),
-                            child: i < _entryCount
-                                ? _ConversationsEntryRow(
-                                    query: widget.query,
-                                    selected: i == widget.selectedIndex,
-                                    isMobileLayout: widget.isMobileLayout,
-                                    onHover: () => widget.onHoverIndex(i),
-                                    onTap: widget.onSelectConversationsEntry,
-                                  )
-                                : switch (widget.kind) {
-                                    ComposerAutocompleteKind.skill =>
-                                      _SkillItemRow(
-                                        skill: widget.skills[i - _entryCount],
-                                        query: widget.query,
-                                        selected: i == widget.selectedIndex,
-                                        isMobileLayout: widget.isMobileLayout,
-                                        onHover: () => widget.onHoverIndex(i),
-                                        onTap: () => widget.onSelectSkill(
-                                          widget.skills[i - _entryCount],
-                                        ),
+                ? _EmptyState(
+                    text: switch (widget.kind) {
+                      ComposerAutocompleteKind.skill =>
+                        l10n.composerAutocompleteNoSkills,
+                      ComposerAutocompleteKind.subagent =>
+                        l10n.composerAutocompleteNoSubagents,
+                      ComposerAutocompleteKind.conversation =>
+                        l10n.composerAutocompleteNoConversations,
+                    },
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < count; i++)
+                        Padding(
+                          key: _keyForIndex(i),
+                          padding: const EdgeInsets.only(bottom: 1),
+                          child: i < _entryCount
+                              ? _ConversationsEntryRow(
+                                  query: widget.query,
+                                  selected: i == widget.selectedIndex,
+                                  isMobileLayout: widget.isMobileLayout,
+                                  onHover: () => widget.onHoverIndex(i),
+                                  onTap: widget.onSelectConversationsEntry,
+                                )
+                              : switch (widget.kind) {
+                                  ComposerAutocompleteKind.skill =>
+                                    _SkillItemRow(
+                                      skill: widget.skills[i - _entryCount],
+                                      query: widget.query,
+                                      selected: i == widget.selectedIndex,
+                                      isMobileLayout: widget.isMobileLayout,
+                                      onHover: () => widget.onHoverIndex(i),
+                                      onTap: () => widget.onSelectSkill(
+                                        widget.skills[i - _entryCount],
                                       ),
-                                    ComposerAutocompleteKind.subagent =>
-                                      _SubagentItemRow(
-                                        profile:
-                                            widget.subagents[i - _entryCount],
-                                        query: widget.query,
-                                        selected: i == widget.selectedIndex,
-                                        isMobileLayout: widget.isMobileLayout,
-                                        onHover: () => widget.onHoverIndex(i),
-                                        onTap: () => widget.onSelectSubagent(
+                                    ),
+                                  ComposerAutocompleteKind.subagent =>
+                                    _SubagentItemRow(
+                                      profile:
                                           widget.subagents[i - _entryCount],
-                                        ),
+                                      query: widget.query,
+                                      selected: i == widget.selectedIndex,
+                                      isMobileLayout: widget.isMobileLayout,
+                                      onHover: () => widget.onHoverIndex(i),
+                                      onTap: () => widget.onSelectSubagent(
+                                        widget.subagents[i - _entryCount],
                                       ),
-                                    ComposerAutocompleteKind.conversation =>
-                                      _ConversationItemRow(
-                                        conversation: widget
-                                            .conversations[i - _entryCount],
-                                        query: widget.query,
-                                        selected: i == widget.selectedIndex,
-                                        isMobileLayout: widget.isMobileLayout,
-                                        onHover: () => widget.onHoverIndex(i),
-                                        onTap: () =>
-                                            widget.onSelectConversation(
-                                              widget.conversations[i -
-                                                  _entryCount],
-                                            ),
+                                    ),
+                                  ComposerAutocompleteKind.conversation =>
+                                    _ConversationItemRow(
+                                      conversation:
+                                          widget.conversations[i - _entryCount],
+                                      query: widget.query,
+                                      selected: i == widget.selectedIndex,
+                                      isMobileLayout: widget.isMobileLayout,
+                                      onHover: () => widget.onHoverIndex(i),
+                                      onTap: () => widget.onSelectConversation(
+                                        widget.conversations[i - _entryCount],
                                       ),
-                                  },
-                          ),
-                      ],
-                    ),
+                                    ),
+                                },
+                        ),
+                    ],
+                  ),
           ),
         ),
       ),

@@ -96,7 +96,9 @@ void main() {
       await tester.tap(find.text('open-skills'));
       await tester.pumpAndSettle();
 
-      final popoverFinder = find.byKey(const ValueKey('desktop-skills-popover'));
+      final popoverFinder = find.byKey(
+        const ValueKey('desktop-skills-popover'),
+      );
       expect(popoverFinder, findsOneWidget);
 
       final anchorRect = tester.getRect(find.byKey(anchorKey));
@@ -133,36 +135,43 @@ void main() {
     },
   );
 
-  testWidgets('tapping outside desktop Skills popover closes and returns null', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(1200, 900);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets(
+    'tapping outside desktop Skills popover closes and returns null',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
-    final anchorKey = GlobalKey();
-    SkillDefinition? result = _skill('sentinel');
+      final anchorKey = GlobalKey();
+      SkillDefinition? result = _skill('sentinel');
 
-    await tester.pumpWidget(
-      _host(
-        anchorKey: anchorKey,
-        anchorWidth: 836,
-        skills: [_skill('alpha')],
-        onResult: (value) => result = value,
-      ),
-    );
+      await tester.pumpWidget(
+        _host(
+          anchorKey: anchorKey,
+          anchorWidth: 836,
+          skills: [_skill('alpha')],
+          onResult: (value) => result = value,
+        ),
+      );
 
-    await tester.tap(find.text('open-skills'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('desktop-skills-popover')), findsOneWidget);
+      await tester.tap(find.text('open-skills'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('desktop-skills-popover')),
+        findsOneWidget,
+      );
 
-    await tester.tapAt(const Offset(20, 20));
-    await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
 
-    expect(result, isNull);
-    expect(find.byKey(const ValueKey('desktop-skills-popover')), findsNothing);
-  });
+      expect(result, isNull);
+      expect(
+        find.byKey(const ValueKey('desktop-skills-popover')),
+        findsNothing,
+      );
+    },
+  );
 
   testWidgets(
     'narrower viewport aligns 1:1 with 476px anchor without overflow',
@@ -181,8 +190,7 @@ void main() {
           skills: [
             _skill(
               'very-long-skill-name-for-narrow-popover-overflow-check',
-              description:
-                  'Long description that must ellipsize cleanly without overflowing',
+              description: 'Long description that must ellipsize cleanly without overflowing',
               scope: SkillScope.project,
             ),
           ],
@@ -194,7 +202,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
-      final popoverFinder = find.byKey(const ValueKey('desktop-skills-popover'));
+      final popoverFinder = find.byKey(
+        const ValueKey('desktop-skills-popover'),
+      );
       expect(popoverFinder, findsOneWidget);
 
       final anchorRect = tester.getRect(find.byKey(anchorKey));

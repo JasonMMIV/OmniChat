@@ -728,17 +728,11 @@ void main() {
       expect(desktopMenuRect.width, closeTo(836.0, 0.1));
       expect(desktopMenuRect.left, closeTo(desktopAnchorRect.left, 0.1));
       expect(desktopMenuRect.right, closeTo(desktopAnchorRect.right, 0.1));
-      expect(
-        desktopAnchorRect.top - desktopMenuRect.bottom,
-        closeTo(8.0, 0.1),
-      );
+      expect(desktopAnchorRect.top - desktopMenuRect.bottom, closeTo(8.0, 0.1));
 
       final desktopClip = tester.widget<ClipRRect>(
         find
-            .descendant(
-              of: desktopMenuFinder,
-              matching: find.byType(ClipRRect),
-            )
+            .descendant(of: desktopMenuFinder, matching: find.byType(ClipRRect))
             .first,
       );
       expect(
@@ -786,7 +780,8 @@ void main() {
 
       final mobileAnchorBox =
           mobileEnv.mediaController.composerAnchorKey!.currentContext!
-              .findRenderObject()! as RenderBox;
+                  .findRenderObject()!
+              as RenderBox;
       final mobileAnchorRect =
           mobileAnchorBox.localToGlobal(Offset.zero) & mobileAnchorBox.size;
       final mobileMenuRect = tester.getRect(mobileMenuFinder);
@@ -795,10 +790,7 @@ void main() {
       expect(mobileMenuRect.width, closeTo(366.0, 0.1));
       expect(mobileMenuRect.left, closeTo(mobileAnchorRect.left, 0.1));
       expect(mobileMenuRect.right, closeTo(mobileAnchorRect.right, 0.1));
-      expect(
-        mobileAnchorRect.top - mobileMenuRect.bottom,
-        closeTo(8.0, 0.1),
-      );
+      expect(mobileAnchorRect.top - mobileMenuRect.bottom, closeTo(8.0, 0.1));
     },
   );
 
@@ -863,8 +855,8 @@ void main() {
       await tester.pump();
 
       final anchorBox =
-          mediaController.composerAnchorKey!.currentContext!
-              .findRenderObject()! as RenderBox;
+          mediaController.composerAnchorKey!.currentContext!.findRenderObject()!
+              as RenderBox;
       final anchorRect = anchorBox.localToGlobal(Offset.zero) & anchorBox.size;
       final resizedMenuRect = tester.getRect(menuFinder);
 

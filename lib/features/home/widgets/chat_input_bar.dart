@@ -3007,332 +3007,341 @@ class _ChatInputBarState extends State<ChatInputBar>
                     layoutAnchorWidth: layoutAnchorWidth,
                   ),
               child: CompositedTransformTarget(
-            link: _composerLayerLink,
-            key: _composerAnchorKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // File attachments (if any)
-                if (hasDocs) ...[
-                  SizedBox(
-                    height: 48,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _docs.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 8),
-                      itemBuilder: (context, idx) {
-                        final d = _docs[idx];
-                        final isAudio =
-                            attachmentKindFor(d.mime, d.fileName) ==
-                            AttachmentKind.audio;
-                        final unsupportedAudio =
-                            isAudio && !widget.audioInputSupported;
-                        final removeButton = GestureDetector(
-                          onTap: () async {
-                            setState(() => _docs.removeAt(idx));
-                            // Best-effort delete the persisted attachment. Async so
-                            // the UI isolate is never blocked (§5.1-6).
-                            try {
-                              final f = File(SandboxPathResolver.fix(d.path));
-                              if (await f.exists()) await f.delete();
-                            } catch (_) {}
-                          },
-                          child: const Icon(Icons.close, size: 16),
-                        );
-                        if (isAudio) {
-                          return Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              AudioClipPlayer(
-                                path: d.path,
-                                fileName: d.fileName,
-                                compact: true,
-                              ),
-                              if (unsupportedAudio)
-                                Padding(
-                                  padding: const EdgeInsets.only(left: 2),
-                                  child: Tooltip(
-                                    message:
-                                        AppLocalizations.of(context)
-                                            ?.attachmentNotSupportedByModel ??
-                                        '',
-                                    child: Icon(
-                                      Icons.warning_amber_rounded,
-                                      size: 15,
-                                      color: theme.colorScheme.error,
+                link: _composerLayerLink,
+                key: _composerAnchorKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // File attachments (if any)
+                    if (hasDocs) ...[
+                      SizedBox(
+                        height: 48,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: _docs.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 8),
+                          itemBuilder: (context, idx) {
+                            final d = _docs[idx];
+                            final isAudio =
+                                attachmentKindFor(d.mime, d.fileName) ==
+                                AttachmentKind.audio;
+                            final unsupportedAudio =
+                                isAudio && !widget.audioInputSupported;
+                            final removeButton = GestureDetector(
+                              onTap: () async {
+                                setState(() => _docs.removeAt(idx));
+                                // Best-effort delete the persisted attachment. Async so
+                                // the UI isolate is never blocked (§5.1-6).
+                                try {
+                                  final f = File(
+                                    SandboxPathResolver.fix(d.path),
+                                  );
+                                  if (await f.exists()) await f.delete();
+                                } catch (_) {}
+                              },
+                              child: const Icon(Icons.close, size: 16),
+                            );
+                            if (isAudio) {
+                              return Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  AudioClipPlayer(
+                                    path: d.path,
+                                    fileName: d.fileName,
+                                    compact: true,
+                                  ),
+                                  if (unsupportedAudio)
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 2),
+                                      child: Tooltip(
+                                        message:
+                                            AppLocalizations.of(
+                                              context,
+                                            )?.attachmentNotSupportedByModel ??
+                                            '',
+                                        child: Icon(
+                                          Icons.warning_amber_rounded,
+                                          size: 15,
+                                          color: theme.colorScheme.error,
+                                        ),
+                                      ),
                                     ),
-                                  ),
-                                ),
-                              const SizedBox(width: 2),
-                              removeButton,
-                            ],
-                          );
-                        }
-                        return _ComposerDocChip(
-                          path: d.path,
-                          fileName: d.fileName,
-                          removeButton: removeButton,
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                ],
-                // Image previews (if any)
-                if (hasImages) ...[
-                  SizedBox(
-                    height: 64,
-                    child: ListView.separated(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      scrollDirection: Axis.horizontal,
-                      itemCount: _images.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 8),
-                      itemBuilder: (context, idx) {
-                        final path = _images[idx];
-                        return Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: Image.file(
-                                File(path),
-                                width: 64,
-                                height: 64,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Container(
-                                  width: 64,
-                                  height: 64,
-                                  color: Colors.black12,
-                                  child: const Icon(Icons.broken_image),
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              right: -6,
-                              top: -6,
-                              child: GestureDetector(
-                                onTap: () => _removeImageAt(idx),
-                                child: Container(
-                                  width: 22,
-                                  height: 22,
-                                  decoration: BoxDecoration(
-                                    color: Colors.black.withOpacity(0.6),
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const Icon(
-                                    Icons.close,
-                                    size: 14,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                ],
-                // Main input container with iOS-like frosted glass effect
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
-                  child: BackdropFilter(
-                    filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        // Translucent background over blurred content
-                        color: isDark
-                            ? Colors.white.withOpacity(0.06)
-                            : Colors.white.withOpacity(0.07),
-                        borderRadius: BorderRadius.circular(20),
-                        // Use previous gray border for better contrast on white
-                        border: Border.all(
-                          color: isDark
-                              ? Colors.white.withOpacity(0.10)
-                              : theme.colorScheme.outline.withOpacity(0.20),
-                          width: 1,
+                                  const SizedBox(width: 2),
+                                  removeButton,
+                                ],
+                              );
+                            }
+                            return _ComposerDocChip(
+                              path: d.path,
+                              fileName: d.fileName,
+                              removeButton: removeButton,
+                            );
+                          },
                         ),
                       ),
-                      child: Column(
-                        children: [
-                          if (widget.isEditing) ...[
-                            Container(
-                              margin: const EdgeInsets.fromLTRB(10, 8, 10, 2),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? Colors.white.withOpacity(0.08)
-                                    : Colors.black.withOpacity(0.05),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Lucide.Pencil,
-                                    size: 15,
-                                    color: theme.colorScheme.onSurface
-                                        .withOpacity(0.7),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    l10n.messageEditPageTitle,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: theme.colorScheme.onSurface
-                                          .withOpacity(0.85),
+                      const SizedBox(height: AppSpacing.xs),
+                    ],
+                    // Image previews (if any)
+                    if (hasImages) ...[
+                      SizedBox(
+                        height: 64,
+                        child: ListView.separated(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          scrollDirection: Axis.horizontal,
+                          itemCount: _images.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 8),
+                          itemBuilder: (context, idx) {
+                            final path = _images[idx];
+                            return Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Image.file(
+                                    File(path),
+                                    width: 64,
+                                    height: 64,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => Container(
+                                      width: 64,
+                                      height: 64,
+                                      color: Colors.black12,
+                                      child: const Icon(Icons.broken_image),
                                     ),
                                   ),
-                                  const Spacer(),
-                                  GestureDetector(
-                                    onTap: () {
-                                      Haptics.light();
-                                      widget.onCancelEdit?.call();
-                                    },
-                                    behavior: HitTestBehavior.opaque,
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(2.0),
-                                      child: Icon(
-                                        Lucide.X,
-                                        size: 16,
+                                ),
+                                Positioned(
+                                  right: -6,
+                                  top: -6,
+                                  child: GestureDetector(
+                                    onTap: () => _removeImageAt(idx),
+                                    child: Container(
+                                      width: 22,
+                                      height: 22,
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withOpacity(0.6),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(
+                                        Icons.close,
+                                        size: 14,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                    ],
+                    // Main input container with iOS-like frosted glass effect
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: BackdropFilter(
+                        filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            // Translucent background over blurred content
+                            color: isDark
+                                ? Colors.white.withOpacity(0.06)
+                                : Colors.white.withOpacity(0.07),
+                            borderRadius: BorderRadius.circular(20),
+                            // Use previous gray border for better contrast on white
+                            border: Border.all(
+                              color: isDark
+                                  ? Colors.white.withOpacity(0.10)
+                                  : theme.colorScheme.outline.withOpacity(0.20),
+                              width: 1,
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              if (widget.isEditing) ...[
+                                Container(
+                                  margin: const EdgeInsets.fromLTRB(
+                                    10,
+                                    8,
+                                    10,
+                                    2,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? Colors.white.withOpacity(0.08)
+                                        : Colors.black.withOpacity(0.05),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Lucide.Pencil,
+                                        size: 15,
                                         color: theme.colorScheme.onSurface
                                             .withOpacity(0.7),
                                       ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        l10n.messageEditPageTitle,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          color: theme.colorScheme.onSurface
+                                              .withOpacity(0.85),
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      GestureDetector(
+                                        onTap: () {
+                                          Haptics.light();
+                                          widget.onCancelEdit?.call();
+                                        },
+                                        behavior: HitTestBehavior.opaque,
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(2.0),
+                                          child: Icon(
+                                            Lucide.X,
+                                            size: 16,
+                                            color: theme.colorScheme.onSurface
+                                                .withOpacity(0.7),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                              // Input field with expand/collapse button
+                              Stack(
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      AppSpacing.md,
+                                      AppSpacing.xxs,
+                                      AppSpacing.md,
+                                      AppSpacing.xs,
+                                    ),
+                                    child: ConstrainedBox(
+                                      constraints: textFieldConstraints,
+                                      // EditableText wraps PasteTextIntent in Action.overridable, so this
+                                      // ancestor Actions overrides TextField keyboard/shortcut paste.
+                                      child: Actions(
+                                        actions: <Type, Action<Intent>>{
+                                          PasteTextIntent:
+                                              CallbackAction<PasteTextIntent>(
+                                                onInvoke: (PasteTextIntent intent) {
+                                                  if (_isComposingActive) {
+                                                    return null;
+                                                  }
+                                                  unawaited(
+                                                    _handlePasteFromClipboard(),
+                                                  );
+                                                  return null;
+                                                },
+                                              ),
+                                        },
+                                        child: TextField(
+                                          controller: _controller,
+                                          focusNode: _effectiveFocusNode,
+                                          onChanged: _onTextChanged,
+                                          contentInsertionConfiguration:
+                                              _contentInsertionConfiguration,
+                                          minLines: 1,
+                                          maxLines: _isExpanded ? 25 : 5,
+                                          // On iOS, show "Send" on the return key and submit on tap.
+                                          // Still keep multiline so pasted text preserves line breaks.
+                                          keyboardType: TextInputType.multiline,
+                                          textInputAction: Platform.isIOS
+                                              ? TextInputAction.send
+                                              : TextInputAction.newline,
+                                          onSubmitted: Platform.isIOS
+                                              ? (_) => _handleSend()
+                                              : null,
+                                          // Custom context menu: use instance method to avoid flickering
+                                          // caused by recreating the callback on every build.
+                                          // See: https://github.com/flutter/flutter/issues/150551
+                                          contextMenuBuilder: _buildContextMenu,
+                                          autofocus: false,
+                                          decoration: InputDecoration(
+                                            hintText: _hint(context),
+                                            hintStyle: TextStyle(
+                                              color: theme.colorScheme.onSurface
+                                                  .withOpacity(0.45),
+                                            ),
+                                            border: InputBorder.none,
+                                            contentPadding:
+                                                const EdgeInsets.symmetric(
+                                                  vertical: 2,
+                                                ),
+                                          ),
+                                          style: TextStyle(
+                                            color: theme.colorScheme.onSurface,
+                                            fontSize:
+                                                (Platform.isWindows ||
+                                                    Platform.isLinux ||
+                                                    Platform.isMacOS)
+                                                ? 14
+                                                : 15,
+                                          ),
+                                          cursorColor:
+                                              theme.colorScheme.primary,
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                ],
-                              ),
-                            ),
-                          ],
-                          // Input field with expand/collapse button
-                          Stack(
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  AppSpacing.md,
-                                  AppSpacing.xxs,
-                                  AppSpacing.md,
-                                  AppSpacing.xs,
-                                ),
-                                child: ConstrainedBox(
-                                  constraints: textFieldConstraints,
-                                  // EditableText wraps PasteTextIntent in Action.overridable, so this
-                                  // ancestor Actions overrides TextField keyboard/shortcut paste.
-                                  child: Actions(
-                                    actions: <Type, Action<Intent>>{
-                                      PasteTextIntent:
-                                          CallbackAction<PasteTextIntent>(
-                                            onInvoke: (PasteTextIntent intent) {
-                                              if (_isComposingActive) {
-                                                return null;
-                                              }
-                                              unawaited(
-                                                _handlePasteFromClipboard(),
-                                              );
-                                              return null;
-                                            },
-                                          ),
-                                    },
-                                    child: TextField(
-                                      controller: _controller,
-                                      focusNode: _effectiveFocusNode,
-                                      onChanged: _onTextChanged,
-                                      contentInsertionConfiguration:
-                                          _contentInsertionConfiguration,
-                                      minLines: 1,
-                                      maxLines: _isExpanded ? 25 : 5,
-                                      // On iOS, show "Send" on the return key and submit on tap.
-                                      // Still keep multiline so pasted text preserves line breaks.
-                                      keyboardType: TextInputType.multiline,
-                                      textInputAction: Platform.isIOS
-                                          ? TextInputAction.send
-                                          : TextInputAction.newline,
-                                      onSubmitted: Platform.isIOS
-                                          ? (_) => _handleSend()
-                                          : null,
-                                      // Custom context menu: use instance method to avoid flickering
-                                      // caused by recreating the callback on every build.
-                                      // See: https://github.com/flutter/flutter/issues/150551
-                                      contextMenuBuilder: _buildContextMenu,
-                                      autofocus: false,
-                                      decoration: InputDecoration(
-                                        hintText: _hint(context),
-                                        hintStyle: TextStyle(
+                                  // Expand/Collapse icon button (only shown when 3+ lines)
+                                  if (_showExpandButton)
+                                    Positioned(
+                                      top: 10,
+                                      right: 12,
+                                      child: GestureDetector(
+                                        onTap: () {
+                                          setState(
+                                            () => _isExpanded = !_isExpanded,
+                                          );
+                                          _ensureCaretVisible();
+                                        },
+                                        child: Icon(
+                                          _isExpanded
+                                              ? Lucide.ChevronsDownUp
+                                              : Lucide.ChevronsUpDown,
+                                          size: 16,
                                           color: theme.colorScheme.onSurface
                                               .withOpacity(0.45),
                                         ),
-                                        border: InputBorder.none,
-                                        contentPadding:
-                                            const EdgeInsets.symmetric(
-                                              vertical: 2,
-                                            ),
                                       ),
-                                      style: TextStyle(
-                                        color: theme.colorScheme.onSurface,
-                                        fontSize:
-                                            (Platform.isWindows ||
-                                                Platform.isLinux ||
-                                                Platform.isMacOS)
-                                            ? 14
-                                            : 15,
-                                      ),
-                                      cursorColor: theme.colorScheme.primary,
                                     ),
-                                  ),
+                                ],
+                              ),
+                              // Bottom buttons row (no divider)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  AppSpacing.xs,
+                                  0,
+                                  AppSpacing.xs,
+                                  AppSpacing.xs,
+                                ),
+                                child: _buildResponsiveBottomRow(
+                                  context,
+                                  hasText,
+                                  hasImages,
+                                  hasDocs,
+                                  theme,
                                 ),
                               ),
-                              // Expand/Collapse icon button (only shown when 3+ lines)
-                              if (_showExpandButton)
-                                Positioned(
-                                  top: 10,
-                                  right: 12,
-                                  child: GestureDetector(
-                                    onTap: () {
-                                      setState(
-                                        () => _isExpanded = !_isExpanded,
-                                      );
-                                      _ensureCaretVisible();
-                                    },
-                                    child: Icon(
-                                      _isExpanded
-                                          ? Lucide.ChevronsDownUp
-                                          : Lucide.ChevronsUpDown,
-                                      size: 16,
-                                      color: theme.colorScheme.onSurface
-                                          .withOpacity(0.45),
-                                    ),
-                                  ),
-                                ),
                             ],
                           ),
-                          // Bottom buttons row (no divider)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              AppSpacing.xs,
-                              0,
-                              AppSpacing.xs,
-                              AppSpacing.xs,
-                            ),
-                            child: _buildResponsiveBottomRow(
-                              context,
-                              hasText,
-                              hasImages,
-                              hasDocs,
-                              theme,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
-          ),
+              ),
             );
           },
         ),

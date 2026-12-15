@@ -129,9 +129,10 @@ class _SkillsPopoverState extends State<_SkillsPopover>
         (widget.anchorRect.left + (widget.anchorRect.width - width) / 2)
             .clamp(8.0, maxLeft)
             .toDouble();
-    final anchorTop = widget.anchorRect.top.clamp(0.0, screen.height).toDouble();
-    final availableAbove =
-        anchorTop - floatingGap - media.padding.top - 12.0;
+    final anchorTop = widget.anchorRect.top
+        .clamp(0.0, screen.height)
+        .toDouble();
+    final availableAbove = anchorTop - floatingGap - media.padding.top - 12.0;
     final maxHeight = math.min(420.0, math.max(120.0, availableAbove));
 
     return Stack(
@@ -162,9 +163,7 @@ class _SkillsPopoverState extends State<_SkillsPopover>
                     offset: _offset,
                     child: _GlassPanel(
                       key: const ValueKey('desktop-skills-popover'),
-                      borderRadius: const BorderRadius.all(
-                        Radius.circular(14),
-                      ),
+                      borderRadius: const BorderRadius.all(Radius.circular(14)),
                       child: _SkillList(
                         skills: widget.skills,
                         maxHeight: maxHeight,
