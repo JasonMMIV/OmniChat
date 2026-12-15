@@ -2859,86 +2859,21 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
       return;
     }
 
-    // Mobile: drag-to-expand bottom sheet (upstream kelivo behavior)
+    // Mobile: custom expandable bottom sheet. The header/handle area drags
+    // the sheet (60% ↔ 90%, two-stage swipe-down to close), while the source
+    // list keeps its own scroll controller so content scrolls at any height.
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      enableDrag: false,
       backgroundColor: cs.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
-      builder: (_) {
-        return SafeArea(
-          top: false,
-          child: DraggableScrollableSheet(
-            expand: false,
-            initialChildSize: 0.6,
-            minChildSize: 0.5,
-            maxChildSize: 0.9,
-            snap: true,
-            snapSizes: const <double>[0.6, 0.9],
-            builder: (_, sc) => Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: cs.onSurface.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Icon(Lucide.BookOpen, size: 18, color: cs.primary),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          l10n.chatMessageWidgetCitationsTitle(items.length),
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Expanded(
-                    child: Scrollbar(
-                      controller: sc,
-                      child: SingleChildScrollView(
-                        controller: sc,
-                        primary: false,
-                        child: Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              for (int i = 0; i < items.length; i++)
-                                _SourceRow(
-                                  index: (items[i]['index'] ?? (i + 1))
-                                      .toString(),
-                                  title: (items[i]['title'] ?? '').toString(),
-                                  url: (items[i]['url'] ?? '').toString(),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
+      builder: (_) => LayoutBuilder(
+        builder: (_, constraints) =>
+            _CitationsSheet(items: items, maxHeight: constraints.maxHeight),
+      ),
     );
   }
 
@@ -4894,6 +4829,171 @@ class _SourcesList extends StatelessWidget {
   }
 }
 
+class _CitationsSheet extends StatefulWidget {
+  const _CitationsSheet({required this.items, required this.maxHeight});
+
+  final List<Map<String, dynamic>> items;
+  final double maxHeight;
+
+  @override
+  State<_CitationsSheet> createState() => _CitationsSheetState();
+}
+
+class _CitationsSheetState extends State<_CitationsSheet>
+    with SingleTickerProviderStateMixin {
+  static const double _minSize = 0.5;
+  static const double _restSize = 0.6;
+  static const double _maxSize = 0.9;
+  static const double _expandThreshold = (_restSize + _maxSize) / 2;
+  static const double _flingVelocity = 700;
+
+  late final AnimationController _sizeController = AnimationController(
+    vsync: this,
+    value: _restSize,
+    duration: const Duration(milliseconds: 180),
+  );
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _sizeController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _handleDragStart(DragStartDetails details) {
+    _sizeController.stop();
+  }
+
+  void _handleDragUpdate(DragUpdateDetails details) {
+    final availableHeight = widget.maxHeight;
+    if (availableHeight <= 0) return;
+    final delta = details.primaryDelta ?? 0;
+    final next = _sizeController.value - delta / availableHeight;
+    _sizeController.value = next.clamp(_minSize, _maxSize);
+  }
+
+  void _handleDragEnd(DragEndDetails details) {
+    final velocity = details.velocity.pixelsPerSecond.dy;
+    final size = _sizeController.value;
+    if (velocity > _flingVelocity && size <= _restSize + 0.001) {
+      Navigator.of(context).maybePop();
+      return;
+    }
+    final double target;
+    if (velocity > _flingVelocity) {
+      target = _restSize;
+    } else if (velocity < -_flingVelocity) {
+      target = _maxSize;
+    } else if (size < _restSize) {
+      if (size <= _minSize + 0.001) {
+        Navigator.of(context).maybePop();
+        return;
+      }
+      target = _restSize;
+    } else {
+      target = size >= _expandThreshold ? _maxSize : _restSize;
+    }
+    _sizeController.animateTo(target, curve: Curves.easeOutCubic);
+  }
+
+  void _handleDragCancel() {
+    final size = _sizeController.value;
+    final double target;
+    if (size <= _restSize) {
+      target = _restSize;
+    } else {
+      target = size >= _expandThreshold ? _maxSize : _restSize;
+    }
+    _sizeController.animateTo(target, curve: Curves.easeOutCubic);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
+    final items = widget.items;
+
+    return AnimatedBuilder(
+      animation: _sizeController,
+      builder: (context, child) => SizedBox(
+        height: widget.maxHeight * _sizeController.value,
+        width: double.infinity,
+        child: child,
+      ),
+      child: SafeArea(
+        top: false,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onVerticalDragStart: _handleDragStart,
+          onVerticalDragUpdate: _handleDragUpdate,
+          onVerticalDragEnd: _handleDragEnd,
+          onVerticalDragCancel: _handleDragCancel,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: cs.onSurface.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Icon(Lucide.BookOpen, size: 18, color: cs.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        l10n.chatMessageWidgetCitationsTitle(items.length),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Expanded(
+                  child: Scrollbar(
+                    controller: _scrollController,
+                    child: SingleChildScrollView(
+                      controller: _scrollController,
+                      primary: false,
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (int i = 0; i < items.length; i++)
+                              _SourceRow(
+                                index: (items[i]['index'] ?? (i + 1))
+                                    .toString(),
+                                title: (items[i]['title'] ?? '').toString(),
+                                url: (items[i]['url'] ?? '').toString(),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SourceRow extends StatelessWidget {
   const _SourceRow({
     required this.index,
@@ -4950,7 +5050,7 @@ class _SourceRow extends StatelessWidget {
                     title.isNotEmpty ? title : url,
                     style: const TextStyle(
                       fontSize: 14,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w500,
                       height: 1.3,
                     ),
                     maxLines: 2,
