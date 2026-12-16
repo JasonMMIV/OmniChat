@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
 import 'package:socks5_proxy/socks_client.dart' as socks;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -37,7 +38,10 @@ import '../../utils/sandbox_path_resolver.dart';
 import '../../utils/avatar_cache.dart';
 import '../utils/reasoning_capabilities.dart';
 import '../utils/reasoning_overrides.dart';
+import '../services/api/opencode.dart';
 import '../services/model_catalog/model_catalog.dart';
+import '../services/model_catalog/model_catalog_service.dart';
+import '../services/network/dio_http_client.dart';
 
 // Desktop: topic list position
 enum DesktopTopicPosition { left, right }
@@ -2474,6 +2478,8 @@ class SettingsProvider extends ChangeNotifier {
   Future<void> followSystem() => setThemeMode(ThemeMode.system);
 
   Future<void> setProviderConfig(String key, ProviderConfig config) async {
+    final old = _providerConfigs[key];
+    final targets = _catalogWarmTargets(old, config);
     // Normalize duplicates so the models tab / batch detection never sees
     // repeated IDs (duplicate widget keys would break rendering).
     _providerConfigs[key] = config.copyWith(models: config.models);
@@ -2481,6 +2487,89 @@ class SettingsProvider extends ChangeNotifier {
     final prefs = await SharedPreferences.getInstance();
     final map = _providerConfigs.map((k, v) => MapEntry(k, v.toJson()));
     await prefs.setString(_providerConfigsKey, jsonEncode(map));
+    if (targets.isNotEmpty) {
+      // Fire-and-forget: saving never waits on the catalog. Installed
+      // catalogs notify UI listeners to recompute.
+      unawaited(_warmCatalogInBackground(targets, config));
+    }
+  }
+
+  /// Model targets that need a catalog warm: newly added logical keys plus
+  /// existing keys whose upstream `apiModelId` changed. Any other edit
+  /// (name, avatar, proxy, toggle) returns an empty list.
+  List<CatalogWarmTarget> _catalogWarmTargets(
+    ProviderConfig? old,
+    ProviderConfig config,
+  ) {
+    final targets = <CatalogWarmTarget>[];
+    final openCode = isOpenCodeBaseUrl(config.baseUrl);
+    final providerId = openCode ? config.catalogProviderId : null;
+    final host = openCode ? config.catalogHost : null;
+    final oldModels = old?.models.toSet() ?? const <String>{};
+    for (final modelKey in config.models) {
+      final isNew = !oldModels.contains(modelKey);
+      if (!isNew &&
+          _upstreamModelIdFor(old!, modelKey) ==
+              _upstreamModelIdFor(config, modelKey)) {
+        continue;
+      }
+      final id = _upstreamModelIdFor(config, modelKey);
+      if (id.isEmpty) continue;
+      targets.add(
+        CatalogWarmTarget(
+          apiModelId: id,
+          providerId: providerId,
+          host: host,
+          openCode: openCode,
+        ),
+      );
+    }
+    return targets;
+  }
+
+  String _upstreamModelIdFor(ProviderConfig cfg, String modelKey) {
+    final ov = cfg.modelOverrides[modelKey];
+    final raw = (ov is Map ? (ov['apiModelId'] ?? ov['api_model_id']) : null)
+        ?.toString()
+        .trim();
+    final id = (raw != null && raw.isNotEmpty) ? raw : modelKey;
+    return isOpenCodeBaseUrl(cfg.baseUrl) ? normalizeOpenCodeModelId(id) : id;
+  }
+
+  http.Client _catalogClientFor(ProviderConfig cfg) {
+    final enabled = cfg.proxyEnabled == true;
+    final host = (cfg.proxyHost ?? '').trim();
+    final portStr = (cfg.proxyPort ?? '').trim();
+    final user = (cfg.proxyUsername ?? '').trim();
+    final pass = (cfg.proxyPassword ?? '').trim();
+    if (enabled && host.isNotEmpty && portStr.isNotEmpty) {
+      final port = int.tryParse(portStr) ?? 8080;
+      return DioHttpClient(
+        proxy: NetworkProxyConfig(
+          enabled: true,
+          host: host,
+          port: port,
+          username: user.isEmpty ? null : user,
+          password: pass.isEmpty ? null : pass,
+        ),
+      );
+    }
+    return DioHttpClient();
+  }
+
+  Future<void> _warmCatalogInBackground(
+    List<CatalogWarmTarget> targets,
+    ProviderConfig cfg,
+  ) async {
+    http.Client? client;
+    try {
+      client = _catalogClientFor(cfg);
+      await ModelCatalogService.instance.warmForModels(targets, client: client);
+    } catch (_) {
+      // Catalog is an enhancement; failures are a no-op.
+    } finally {
+      client?.close();
+    }
   }
 
   // ===== Provider Avatars =====

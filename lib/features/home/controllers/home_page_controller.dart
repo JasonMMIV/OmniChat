@@ -31,7 +31,9 @@ import '../../../core/services/chat/todo_models.dart';
 import '../../../core/services/api/learned_context_windows.dart';
 import '../../../core/services/agent/compaction/context_trim.dart';
 import '../../../core/services/agent/compaction/history_compactor.dart';
+import '../../../core/services/api/opencode.dart';
 import '../../../core/services/model_catalog/model_catalog.dart';
+import '../../../core/services/model_catalog/model_catalog_service.dart';
 import '../../../core/services/haptics.dart';
 import '../../../core/services/screen_wakelock.dart';
 import '../../../core/services/stt/network_dictation_session.dart';
@@ -1032,7 +1034,39 @@ class HomePageController extends ChangeNotifier {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_disposed) return;
       unawaited(refreshContextUsage());
+      _runStartupCatalogCheck();
     });
+  }
+
+  /// Background catalog freshness after the first frame. Must await the cold
+  /// load before refreshing so a slow `_load()` cannot overwrite a fresh
+  /// install with the old snapshot/cache. Never throws, never blocks the UI.
+  void _runStartupCatalogCheck() {
+    SettingsProvider? settings;
+    try {
+      settings = _context.read<SettingsProvider>();
+    } catch (_) {}
+    unawaited(
+      Future<void>(() async {
+        try {
+          final service = ModelCatalogService.instance;
+          await service.ensureLoaded();
+          if (_disposed) return;
+          await service.refreshIfStale(days: 30);
+          if (_disposed) return;
+          final hasOpenCode =
+              settings?.providerConfigs.values.any(
+                (cfg) => isOpenCodeBaseUrl(cfg.baseUrl),
+              ) ??
+              false;
+          if (hasOpenCode) {
+            await service.refreshOpenCodeIfStale(days: 30);
+          }
+        } catch (_) {
+          // Catalog is an enhancement; a failed check is a no-op.
+        }
+      }),
+    );
   }
 
   void _wireViewModelCallbacks() {

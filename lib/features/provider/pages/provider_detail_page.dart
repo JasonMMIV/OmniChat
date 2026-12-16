@@ -12,6 +12,7 @@ import 'package:flutter/gestures.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/providers/settings_provider.dart';
+import '../../../core/services/model_catalog/model_catalog.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
@@ -99,6 +100,7 @@ class _ProviderDetailPageState extends State<ProviderDetailPage> {
   @override
   void initState() {
     super.initState();
+    ModelCatalog.addInstallListener(_onCatalogInstalled);
     final settings = context.read<SettingsProvider>();
     _cfg = settings.getProviderConfig(
       widget.keyName,
@@ -137,8 +139,14 @@ class _ProviderDetailPageState extends State<ProviderDetailPage> {
     );
   }
 
+  void _onCatalogInstalled() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
   @override
   void dispose() {
+    ModelCatalog.removeInstallListener(_onCatalogInstalled);
     _pc.dispose();
     _nameCtrl.dispose();
     _keyCtrl.dispose();

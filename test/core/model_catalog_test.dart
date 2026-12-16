@@ -191,6 +191,74 @@ void main() {
       expect(catalog.lookup(modelId: 'totally-unknown'), isNull);
       expect(catalog.lookup(modelId: ''), isNull);
     });
+
+    test('normalized candidates fold spaces and underscores to dashes', () {
+      expect(
+        normalizedModelIdCandidates('Muse Ember 1.1'),
+        contains('muse-ember-1.1'),
+      );
+      expect(
+        normalizedModelIdCandidates('muse_ember_1.1'),
+        contains('muse-ember-1.1'),
+      );
+      expect(
+        normalizedModelIdCandidates('meta/muse-ember-1.1'),
+        contains('muse-ember-1.1'),
+      );
+    });
+
+    test('normalized candidates drop :free and trailing -free', () {
+      expect(
+        normalizedModelIdCandidates('muse-ember-1.1:free'),
+        contains('muse-ember-1.1'),
+      );
+      expect(
+        normalizedModelIdCandidates('muse-ember-1.1-free'),
+        contains('muse-ember-1.1'),
+      );
+    });
+
+    test('normalized candidates keep version dots and ISO dates', () {
+      final dotted = normalizedModelIdCandidates('muse-ember-1-1');
+      expect(dotted, isNot(contains('muse-ember-1.1')));
+      final dated = normalizedModelIdCandidates('gpt-5.6-luna-2026-01-01');
+      expect(dated, isNot(contains('gpt-5.6-luna')));
+      expect(normalizedModelIdCandidates('gpt-5.5'), contains('gpt-5.5'));
+    });
+
+    test('lookup and hasModel use the normalized candidates', () {
+      for (final id in const [
+        'Gpt 5.6 Luna',
+        'gpt_5.6_luna',
+        'gpt-5.6-luna-free',
+        'somevendor/gpt-5.6-luna',
+      ]) {
+        expect(
+          catalog.lookup(modelId: id)?.modelId,
+          'gpt-5.6-luna',
+          reason: id,
+        );
+        expect(catalog.hasModel(id), isTrue, reason: id);
+      }
+      expect(catalog.hasModel('muse ember 1.1'), isFalse);
+    });
+
+    test('catalog entries with underscores or spaces are indexed by alias', () {
+      final spaced = ModelCatalog.fromJsonString('''
+      {
+        "vendor": {
+          "models": {
+            "muse_ember_1.1": {"limit": {"context": 1000000}}
+          }
+        }
+      }
+      ''');
+      expect(spaced.lookup(modelId: 'muse-ember-1.1')?.context, 1000000);
+      expect(spaced.lookup(modelId: 'Muse Ember 1.1')?.context, 1000000);
+      expect(spaced.lookup(modelId: 'muse-ember-1.1-free')?.context, 1000000);
+      expect(spaced.hasModel('muse-ember-1.1'), isTrue);
+      expect(spaced.hasModel('muse-ember-1-1'), isFalse);
+    });
   });
 
   group('capabilities', () {
@@ -523,6 +591,37 @@ void main() {
       expect(info.contextWindow, 200000);
       expect(info.maxOutput, 64000);
       expect(info.abilities, isEmpty);
+    });
+
+    test('effectiveForModel resolves provider-aware catalog entries', () {
+      final openai = ProviderConfig(
+        id: 'openai',
+        enabled: true,
+        name: 'OpenAI',
+        apiKey: 'k',
+        baseUrl: 'https://api.openai.com/v1',
+        providerType: ProviderKind.openai,
+        models: const <String>['gpt-5.6-luna'],
+      );
+      final openrouter = ProviderConfig(
+        id: 'openrouter',
+        enabled: true,
+        name: 'OpenRouter',
+        apiKey: 'k',
+        baseUrl: 'https://openrouter.ai/api/v1',
+        providerType: ProviderKind.openai,
+        models: const <String>['openai/gpt-5.6-luna'],
+      );
+
+      final official = ModelRegistry.effectiveForModel(openai, 'gpt-5.6-luna');
+      final gateway = ModelRegistry.effectiveForModel(
+        openrouter,
+        'openai/gpt-5.6-luna',
+      );
+      expect(official.contextWindow, 272000);
+      expect(official.maxOutput, 128000);
+      expect(gateway.contextWindow, 900000);
+      expect(gateway.maxOutput, 64000);
     });
   });
 

@@ -1,10 +1,15 @@
 // models.dev catalog lifetime: bundled snapshot, on-disk cache, on-demand
 // refresh (plan batch 1 §6).
 //
-// Load order: memory → cache file → bundled asset. There is no startup
-// network call and no 24h timer: refresh happens only when a provider/model is
-// added or a provider model list is fetched. Failures are silent — the old
-// catalog (or the snapshot) stays in use.
+// Load order: memory → cache file → bundled asset. No network call happens
+// inside `ensureLoaded`; refresh is triggered on model add/edit (warm), when a
+// provider model list is fetched, or by the home page's background freshness
+// check. Failures are silent — the old catalog (or the snapshot) stays in use.
+//
+// Cached ETag/fetchedAt are only valid for a cache-file catalog. When the base
+// or overlay loads from the bundled snapshot (missing/corrupt cache, Web, or no
+// snapshot), the orphaned prefs are cleared and the next refresh skips
+// `If-None-Match`, so a 304 can never pin an old snapshot forever.
 //
 // OpenCode is layered on top: `models.opencode.ai/api.json` is a
 // models.dev-compatible payload with `opencode` / `opencode-go` providers.
@@ -40,6 +45,26 @@ typedef CatalogFetcher = Future<CatalogHttpResponse> Function(
   Map<String, String> headers,
 );
 
+/// One model to warm the catalog for.
+class CatalogWarmTarget {
+  const CatalogWarmTarget({
+    required this.apiModelId,
+    this.providerId,
+    this.host,
+    this.openCode = false,
+  });
+
+  /// Upstream model id (resolved `apiModelId` override, OpenCode normalized).
+  final String apiModelId;
+
+  /// Provider hints for the OpenCode overlay lookup.
+  final String? providerId;
+  final String? host;
+
+  /// true = query the OpenCode overlay (`models.opencode.ai`).
+  final bool openCode;
+}
+
 class ModelCatalogService {
   ModelCatalogService({
     Future<String> Function()? snapshotLoader,
@@ -58,7 +83,9 @@ class ModelCatalogService {
        _openCodeFetcher = openCodeFetcher ?? _defaultFetcher,
        _isWeb = isWeb ?? kIsWeb;
 
-  static final ModelCatalogService instance = ModelCatalogService();
+  /// Shared service instance. Tests may substitute a fake; production never
+  /// replaces it at runtime.
+  static ModelCatalogService instance = ModelCatalogService();
 
   static const String snapshotAsset = 'assets/model_catalog/models_dev.json';
   static const String openCodeSnapshotAsset =
@@ -92,6 +119,8 @@ class ModelCatalogService {
   bool _loaded = false;
   String? _baseJson;
   String? _overlayJson;
+  bool _baseFromSnapshot = false;
+  bool _overlayFromSnapshot = false;
 
   /// Whether any catalog (cache, snapshot, or a refresh) is loaded.
   bool get isLoaded => _loaded && ModelCatalog.instance != null;
@@ -111,6 +140,10 @@ class ModelCatalogService {
       _loaded = true;
       return;
     }
+    SharedPreferences? prefs;
+    try {
+      prefs = await _prefsLoader();
+    } catch (_) {}
     final cachedBase = _isWeb ? null : await _readCacheFile(cacheFileName);
     final cachedOverlay = _isWeb
         ? null
@@ -121,34 +154,88 @@ class ModelCatalogService {
         cachedOverlay ?? await _readBundled(_openCodeSnapshotLoader);
 
     if (cachedBase != null) {
-      if (await _installBaseWithOverlayFallback(
+      final result = await _installBaseWithOverlayFallback(
         cachedBase,
         preferredOverlay,
         overlayFromCache: cachedOverlay != null,
-      )) {
+      );
+      if (result.baseInstalled) {
+        _baseFromSnapshot = false;
+        _overlayFromSnapshot = !result.overlayFromCache;
+        if (_overlayFromSnapshot) await _clearOpenCodePrefs(prefs);
         _loaded = true;
+        _debugLogSource();
         return;
       }
       // The base itself cannot parse: drop it and use the snapshot (§6.5).
       await _deleteCacheFile(cacheFileName);
     }
 
+    // The base is not coming from the cache file (missing, corrupt, Web, or
+    // there is no snapshot at all): clear orphaned base prefs so the next
+    // refresh cannot get a 304 for an old cache that is gone.
+    _baseFromSnapshot = true;
+    await _clearBasePrefs(prefs);
+
     final snapshotBase = await _readBundled(_snapshotLoader);
-    if (snapshotBase == null) return;
-    if (await _installBaseWithOverlayFallback(
+    if (snapshotBase == null) {
+      // Nothing installed (no cache, no snapshot): neither half came from a
+      // cache file, so clear both sets of orphaned prefs.
+      _overlayFromSnapshot = true;
+      await _clearOpenCodePrefs(prefs);
+      _debugLogSource();
+      return;
+    }
+    final result = await _installBaseWithOverlayFallback(
       snapshotBase,
       preferredOverlay,
       overlayFromCache: cachedOverlay != null,
-    )) {
-      _loaded = true;
-    }
+    );
+    _overlayFromSnapshot = !result.overlayFromCache;
+    if (_overlayFromSnapshot) await _clearOpenCodePrefs(prefs);
+    if (result.baseInstalled) _loaded = true;
+    _debugLogSource();
+  }
+
+  Future<void> _clearBasePrefs(SharedPreferences? prefs) async {
+    if (prefs == null) return;
+    try {
+      await prefs.remove(etagPrefsKey);
+      await prefs.remove(fetchedAtPrefsKey);
+    } catch (_) {}
+  }
+
+  Future<void> _clearOpenCodePrefs(SharedPreferences? prefs) async {
+    if (prefs == null) return;
+    try {
+      await prefs.remove(openCodeEtagPrefsKey);
+      await prefs.remove(openCodeFetchedAtPrefsKey);
+    } catch (_) {}
+  }
+
+  Future<void> _debugLogSource() async {
+    if (!kDebugMode) return;
+    try {
+      final prefs = await _prefsLoader();
+      debugPrint(
+        '[ModelCatalog] source base=${_baseFromSnapshot ? 'snapshot' : 'cache'} '
+        'overlay=${_overlayFromSnapshot ? 'snapshot' : 'cache'} '
+        'fetchedAt=${prefs.getInt(fetchedAtPrefsKey) ?? 0} '
+        'etag=${prefs.getString(etagPrefsKey) != null} '
+        'openCodeFetchedAt=${prefs.getInt(openCodeFetchedAtPrefsKey) ?? 0} '
+        'openCodeEtag=${prefs.getString(openCodeEtagPrefsKey) != null}',
+      );
+    } catch (_) {}
   }
 
   /// Installs [baseJson] with [overlayJson], classifying which half failed so
   /// a corrupt overlay never costs the base cache.
   ///
-  /// Returns false only when the base itself cannot parse.
-  Future<bool> _installBaseWithOverlayFallback(
+  /// `baseInstalled` is false only when the base itself cannot parse;
+  /// `overlayFromCache` reports whether the installed overlay came from the
+  /// cache file (false when it came from the bundled snapshot or was absent).
+  Future<({bool baseInstalled, bool overlayFromCache})>
+  _installBaseWithOverlayFallback(
     String baseJson,
     String? overlayJson, {
     required bool overlayFromCache,
@@ -156,10 +243,15 @@ class ModelCatalogService {
     if (await _installMergedJson(baseJson, overlayJson)) {
       _baseJson = baseJson;
       _overlayJson = overlayJson;
-      return true;
+      return (
+        baseInstalled: true,
+        overlayFromCache: overlayFromCache && overlayJson != null,
+      );
     }
     // The overlay may be the corrupt half; install the base alone.
-    if (!await _installMergedJson(baseJson, null)) return false;
+    if (!await _installMergedJson(baseJson, null)) {
+      return (baseInstalled: false, overlayFromCache: false);
+    }
     _baseJson = baseJson;
     _overlayJson = null;
     if (overlayFromCache) {
@@ -170,7 +262,8 @@ class ModelCatalogService {
         _overlayJson = bundled;
       }
     }
-    return true;
+    // The installed overlay (if any) is the bundled snapshot, never the cache.
+    return (baseInstalled: true, overlayFromCache: false);
   }
 
   Future<String?> _readBundled(Future<String> Function() loader) async {
@@ -251,9 +344,9 @@ class ModelCatalogService {
     return refresh(client: client);
   }
 
-  /// Refresh the OpenCode overlay when it is older than [days] (default 1).
+  /// Refresh the OpenCode overlay when it is older than [days] (default 30).
   Future<ModelCatalog?> refreshOpenCodeIfStale({
-    int days = 1,
+    int days = 30,
     http.Client? client,
   }) async {
     final fetchedAt = await _readFetchedAt(openCodeFetchedAtPrefsKey);
@@ -283,6 +376,78 @@ class ModelCatalogService {
     return refreshOpenCode(client: client);
   }
 
+  /// Warm the catalog for newly added/edited models.
+  ///
+  /// Targets are deduplicated; base targets run before OpenCode overlay
+  /// targets because the overlay cannot install without a base. A hit skips
+  /// the request, and the first successful refresh covers the remaining
+  /// targets (early-exit). Never throws.
+  Future<void> warmForModels(
+    Iterable<CatalogWarmTarget> targets, {
+    http.Client? client,
+  }) async {
+    try {
+      final deduped = <String, CatalogWarmTarget>{};
+      for (final target in targets) {
+        final id = target.apiModelId.trim();
+        if (id.isEmpty) continue;
+        final key = <String>[
+          target.openCode ? 'oc' : 'base',
+          target.providerId ?? '',
+          target.host ?? '',
+          id.toLowerCase(),
+        ].join('|');
+        deduped.putIfAbsent(key, () => target);
+      }
+      if (deduped.isEmpty) return;
+
+      await ensureLoaded();
+      final baseTargets = deduped.values.where((t) => !t.openCode).toList();
+      final openCodeTargets = deduped.values.where((t) => t.openCode).toList();
+
+      var attemptedBase = false;
+      for (final target in baseTargets) {
+        final catalog = ModelCatalog.instance;
+        if (catalog != null && catalog.hasModel(target.apiModelId)) continue;
+        if (attemptedBase) break;
+        attemptedBase = true;
+        await refresh(client: client);
+      }
+
+      if (openCodeTargets.isEmpty) return;
+      if (_baseJson == null) {
+        // Overlay install requires a base catalog; fetch it once first. Do
+        // not retry when the base loop already attempted a refresh.
+        if (attemptedBase) return;
+        await refresh(client: client);
+        if (_baseJson == null) return;
+      }
+      var attemptedOverlay = false;
+      for (final target in openCodeTargets) {
+        final catalog = ModelCatalog.instance;
+        if (catalog != null &&
+            catalog.lookup(
+                  providerId: target.providerId,
+                  host: target.host,
+                  modelId: target.apiModelId,
+                ) !=
+                null) {
+          continue;
+        }
+        if (attemptedOverlay) break;
+        attemptedOverlay = true;
+        await refreshOpenCodeForModel(
+          target.apiModelId,
+          providerId: target.providerId,
+          host: target.host,
+          client: client,
+        );
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('[ModelCatalog] warmForModels failed: $e');
+    }
+  }
+
   /// Force one refresh. Concurrent callers share the in-flight request.
   ///
   /// [client] lets a provider-configured proxy carry the request; it is not
@@ -300,7 +465,9 @@ class ModelCatalogService {
 
   Future<ModelCatalog?> _refresh(http.Client? client) async {
     final prefs = await _prefsLoader();
-    final etag = prefs.getString(etagPrefsKey);
+    // A snapshot-sourced base has no valid cached ETag; skip the conditional
+    // header even if the prefs removal failed or was skipped (Web).
+    final etag = _baseFromSnapshot ? null : prefs.getString(etagPrefsKey);
     final headers = <String, String>{'Accept': 'application/json'};
     if (etag != null && etag.trim().isNotEmpty) {
       headers['If-None-Match'] = etag.trim();
@@ -336,6 +503,8 @@ class ModelCatalogService {
     }
     final installed = await _installBase(pruned);
     if (!installed) return null;
+    _baseFromSnapshot = false;
+    _loaded = true;
 
     final now = DateTime.now().millisecondsSinceEpoch;
     if (!_isWeb) await _writeCacheFile(cacheFileName, pruned);
@@ -351,7 +520,9 @@ class ModelCatalogService {
 
   Future<ModelCatalog?> _refreshOpenCode(http.Client? client) async {
     final prefs = await _prefsLoader();
-    final etag = prefs.getString(openCodeEtagPrefsKey);
+    final etag = _overlayFromSnapshot
+        ? null
+        : prefs.getString(openCodeEtagPrefsKey);
     final headers = <String, String>{'Accept': 'application/json'};
     if (etag != null && etag.trim().isNotEmpty) {
       headers['If-None-Match'] = etag.trim();
@@ -387,6 +558,7 @@ class ModelCatalogService {
 
     final installed = await _installOverlay(overlay);
     if (!installed) return null;
+    _overlayFromSnapshot = false;
 
     final now = DateTime.now().millisecondsSinceEpoch;
     if (!_isWeb) await _writeCacheFile(openCodeCacheFileName, overlay);
@@ -482,6 +654,8 @@ class ModelCatalogService {
     _loaded = false;
     _baseJson = null;
     _overlayJson = null;
+    _baseFromSnapshot = false;
+    _overlayFromSnapshot = false;
     _loadInflight = null;
     _refreshInflight = null;
     _openCodeRefreshInflight = null;

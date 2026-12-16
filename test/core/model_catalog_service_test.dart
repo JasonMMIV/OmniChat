@@ -59,11 +59,15 @@ void main() {
   late int openCodeFetchCount;
   late CatalogHttpResponse Function() nextResponse;
   late CatalogHttpResponse Function() nextOpenCodeResponse;
+  Map<String, String>? lastBaseHeaders;
+  Map<String, String>? lastOpenCodeHeaders;
 
   setUp(() async {
     cacheDir = await Directory.systemTemp.createTemp('catalog_test_');
     fetchCount = 0;
     openCodeFetchCount = 0;
+    lastBaseHeaders = null;
+    lastOpenCodeHeaders = null;
     nextResponse = () => const CatalogHttpResponse(
       statusCode: 200,
       body: _fixture,
@@ -89,6 +93,7 @@ void main() {
     Future<String> Function()? snapshotLoader,
     Future<String> Function()? openCodeSnapshotLoader,
     Future<Directory?> Function()? cacheDirectoryLoader,
+    bool? isWeb,
   }) {
     return ModelCatalogService(
       snapshotLoader: snapshotLoader ?? () async => _fixture,
@@ -96,13 +101,15 @@ void main() {
           openCodeSnapshotLoader ?? () async => _overlayFixture,
       cacheDirectoryLoader: cacheDirectoryLoader ?? () async => cacheDir,
       prefsLoader: SharedPreferences.getInstance,
-      isWeb: false,
+      isWeb: isWeb ?? false,
       fetcher: (uri, headers) async {
         fetchCount++;
+        lastBaseHeaders = Map<String, String>.of(headers);
         return nextResponse();
       },
       openCodeFetcher: (uri, headers) async {
         openCodeFetchCount++;
+        lastOpenCodeHeaders = Map<String, String>.of(headers);
         return nextOpenCodeResponse();
       },
     );
@@ -407,6 +414,201 @@ void main() {
       ),
       isNotNull,
     );
+  });
+
+  test(
+    'snapshot fallback clears orphan prefs and skips If-None-Match',
+    () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        ModelCatalogService.etagPrefsKey: '"old"',
+        ModelCatalogService.fetchedAtPrefsKey: 1,
+      });
+      final service = buildService();
+
+      await service.ensureLoaded();
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(ModelCatalogService.etagPrefsKey), isNull);
+      expect(prefs.getInt(ModelCatalogService.fetchedAtPrefsKey), isNull);
+
+      final result = await service.refresh();
+
+      expect(result, isNotNull);
+      expect(lastBaseHeaders?.containsKey('If-None-Match'), isFalse);
+      expect(fetchCount, 1);
+      expect(service.isLoaded, isTrue);
+      expect(prefs.getString(ModelCatalogService.etagPrefsKey), '"v1"');
+    },
+  );
+
+  test('corrupt base cache is deleted and orphan prefs are cleared', () async {
+    await File('${cacheDir.path}/${ModelCatalogService.cacheFileName}')
+        .writeAsString('{not json');
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      ModelCatalogService.etagPrefsKey: '"old"',
+      ModelCatalogService.fetchedAtPrefsKey: 1,
+    });
+    final service = buildService();
+
+    await service.ensureLoaded();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(ModelCatalogService.etagPrefsKey), isNull);
+    expect(prefs.getInt(ModelCatalogService.fetchedAtPrefsKey), isNull);
+    expect(
+      File('${cacheDir.path}/${ModelCatalogService.cacheFileName}')
+          .existsSync(),
+      isFalse,
+    );
+
+    final result = await service.refresh();
+
+    expect(result, isNotNull);
+    expect(lastBaseHeaders?.containsKey('If-None-Match'), isFalse);
+  });
+
+  test('Web loads the snapshot and clears orphan base prefs', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      ModelCatalogService.etagPrefsKey: '"old"',
+      ModelCatalogService.fetchedAtPrefsKey: 1,
+    });
+    final service = buildService(isWeb: true);
+
+    await service.ensureLoaded();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(ModelCatalogService.etagPrefsKey), isNull);
+    expect(prefs.getInt(ModelCatalogService.fetchedAtPrefsKey), isNull);
+
+    await service.refresh();
+    expect(lastBaseHeaders?.containsKey('If-None-Match'), isFalse);
+  });
+
+  test('no snapshot and no cache clears both sets of prefs', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      ModelCatalogService.etagPrefsKey: '"old"',
+      ModelCatalogService.fetchedAtPrefsKey: 1,
+      ModelCatalogService.openCodeEtagPrefsKey: '"o-old"',
+      ModelCatalogService.openCodeFetchedAtPrefsKey: 1,
+    });
+    final service = buildService(snapshotLoader: () async => '');
+
+    await service.ensureLoaded();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(ModelCatalogService.etagPrefsKey), isNull);
+    expect(prefs.getInt(ModelCatalogService.fetchedAtPrefsKey), isNull);
+    expect(prefs.getString(ModelCatalogService.openCodeEtagPrefsKey), isNull);
+    expect(prefs.getInt(ModelCatalogService.openCodeFetchedAtPrefsKey), isNull);
+    expect(service.isLoaded, isFalse);
+  });
+
+  test(
+    'missing overlay cache clears overlay prefs and skips overlay ETag',
+    () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        ModelCatalogService.openCodeEtagPrefsKey: '"o-old"',
+        ModelCatalogService.openCodeFetchedAtPrefsKey: 1,
+      });
+      final service = buildService();
+
+      await service.ensureLoaded();
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(ModelCatalogService.openCodeEtagPrefsKey), isNull);
+      expect(
+        prefs.getInt(ModelCatalogService.openCodeFetchedAtPrefsKey),
+        isNull,
+      );
+
+      await service.refreshOpenCode();
+      expect(lastOpenCodeHeaders?.containsKey('If-None-Match'), isFalse);
+    },
+  );
+
+  test('corrupt overlay cache is deleted and clears overlay prefs', () async {
+    await File('${cacheDir.path}/${ModelCatalogService.openCodeCacheFileName}')
+        .writeAsString('{not json');
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      ModelCatalogService.openCodeEtagPrefsKey: '"o-old"',
+      ModelCatalogService.openCodeFetchedAtPrefsKey: 1,
+    });
+    final service = buildService();
+
+    await service.ensureLoaded();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(ModelCatalogService.openCodeEtagPrefsKey), isNull);
+    expect(prefs.getInt(ModelCatalogService.openCodeFetchedAtPrefsKey), isNull);
+    expect(
+      File('${cacheDir.path}/${ModelCatalogService.openCodeCacheFileName}')
+          .existsSync(),
+      isFalse,
+    );
+
+    await service.refreshOpenCode();
+    expect(lastOpenCodeHeaders?.containsKey('If-None-Match'), isFalse);
+  });
+
+  test('valid cache keeps the ETag conditional request', () async {
+    await File('${cacheDir.path}/${ModelCatalogService.cacheFileName}')
+        .writeAsString(_fixture);
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      ModelCatalogService.etagPrefsKey: '"old"',
+      ModelCatalogService.fetchedAtPrefsKey: 1,
+    });
+    nextResponse = () => const CatalogHttpResponse(statusCode: 304);
+    final service = buildService();
+
+    await service.ensureLoaded();
+    final result = await service.refresh();
+
+    expect(result, isNull);
+    expect(lastBaseHeaders?['If-None-Match'], '"old"');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt(ModelCatalogService.fetchedAtPrefsKey), greaterThan(1));
+    expect(prefs.getString(ModelCatalogService.etagPrefsKey), '"old"');
+  });
+
+  test(
+    'empty-state refresh installs a base catalog and marks loaded',
+    () async {
+      final service = buildService(snapshotLoader: () async => '');
+
+      await service.ensureLoaded();
+      expect(service.isLoaded, isFalse);
+      expect(ModelCatalog.instance, isNull);
+
+      final result = await service.refresh();
+
+      expect(result, isNotNull);
+      expect(service.isLoaded, isTrue);
+      expect(ModelCatalog.instance!.hasModel('gpt-5.6-luna'), isTrue);
+    },
+  );
+
+  test('snapshot fallback makes refreshIfStale fetch', () async {
+    final service = buildService();
+    await service.ensureLoaded();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getInt(ModelCatalogService.fetchedAtPrefsKey), isNull);
+
+    final result = await service.refreshIfStale(days: 30);
+
+    expect(result, isNotNull);
+    expect(fetchCount, 1);
+  });
+
+  test('refreshOpenCodeIfStale defaults to a 30-day TTL', () async {
+    // A valid overlay cache keeps its prefs; snapshot fallback clears them.
+    await File('${cacheDir.path}/${ModelCatalogService.openCodeCacheFileName}')
+        .writeAsString(_overlayFixture);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(
+      ModelCatalogService.openCodeFetchedAtPrefsKey,
+      DateTime.now().subtract(const Duration(days: 10)).millisecondsSinceEpoch,
+    );
+    final service = buildService();
+    await service.ensureLoaded();
+
+    final result = await service.refreshOpenCodeIfStale();
+
+    expect(result, isNull);
+    expect(openCodeFetchCount, 0);
   });
 
   test('base refresh keeps the OpenCode overlay priority', () async {

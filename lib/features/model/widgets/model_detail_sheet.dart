@@ -9,6 +9,7 @@ import '../../../core/providers/model_provider.dart';
 import '../../../core/services/api/builtin_tools.dart';
 import '../../../core/services/api/native_input_policy.dart';
 import '../../../core/services/api/reasoning_wire.dart';
+import '../../../core/services/model_catalog/model_catalog.dart';
 import '../../../core/utils/reasoning_overrides.dart';
 import '../../../core/utils/token_format.dart';
 import '../../../icons/lucide_adapter.dart';
@@ -219,11 +220,12 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
     }
     _idCtrl = TextEditingController(text: displayModelId);
     // Defaults from inferred base if id provided; otherwise generic defaults for new
-    final base = ModelRegistry.infer(
+    final base = ModelRegistry.inferForProvider(
       ModelInfo(
         id: displayModelId.isEmpty ? 'custom' : displayModelId,
         displayName: displayModelId.isEmpty ? '' : displayModelId,
       ),
+      cfg,
     );
     _nameCtrl = TextEditingController(text: base.displayName);
     _type = base.type;
@@ -353,10 +355,20 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
         _reasoningWire = wire == ReasoningWire.auto ? null : wire;
       }
     }
+    // Register last: the listener reads `_idCtrl`, which is initialized above.
+    ModelCatalog.addInstallListener(_onCatalogInstalled);
+  }
+
+  void _onCatalogInstalled() {
+    if (!mounted) return;
+    final id = _idCtrl.text.trim();
+    if (id.isEmpty) return;
+    _applyBase(_inferBase(id));
   }
 
   @override
   void dispose() {
+    ModelCatalog.removeInstallListener(_onCatalogInstalled);
     _baseDebounce?.cancel();
     _tabCtrl.dispose();
     _idCtrl.dispose();
@@ -1621,9 +1633,18 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
 
   ModelInfo _inferBase(String id) {
     final trimmed = id.trim();
-    return ModelRegistry.infer(
-      ModelInfo(id: trimmed.isEmpty ? 'custom' : trimmed, displayName: trimmed),
+    final base = ModelInfo(
+      id: trimmed.isEmpty ? 'custom' : trimmed,
+      displayName: trimmed,
     );
+    try {
+      final cfg = context.read<SettingsProvider>().getProviderConfig(
+        widget.providerKey,
+      );
+      return ModelRegistry.inferForProvider(base, cfg);
+    } catch (_) {
+      return ModelRegistry.infer(base);
+    }
   }
 
   /// Replace [_base] and adopt the new defaults for sections the user has not
@@ -1853,14 +1874,6 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
           disabledModels: disabled,
         ),
       );
-      // models.dev catalog trigger (plan batch 1 §6.3): unknown ids fetch once,
-      // known ids return without a request.
-      try {
-        ProviderManager.refreshCatalogForModel(
-          settings.getProviderConfig(widget.providerKey),
-          apiModelId,
-        );
-      } catch (_) {}
     } else {
       // Existing model instance; keep logical key stable and just persist overrides
       await settings.setProviderConfig(

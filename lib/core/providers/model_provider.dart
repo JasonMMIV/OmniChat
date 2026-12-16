@@ -266,7 +266,7 @@ class ModelRegistry {
       upstreamId = normalizeOpenCodeModelId(upstreamId);
     }
     return applyOverride(
-      infer(ModelInfo(id: upstreamId, displayName: upstreamId)),
+      inferForProvider(ModelInfo(id: upstreamId, displayName: upstreamId), cfg),
       override,
     );
   }
@@ -963,13 +963,13 @@ class ProviderManager {
   /// Refresh the models.dev catalog when it is older than 30 days, reusing the
   /// provider's proxy client. Never throws; failures keep the current catalog.
   ///
-  /// OpenCode is refreshed first on its own 1-day cadence; the overlay is what
-  /// carries Console/Zen/Go-only models that models.dev may not know yet.
+  /// OpenCode is refreshed first on the same 30-day cadence; the overlay is
+  /// what carries Console/Zen/Go-only models that models.dev may not know yet.
   static void refreshCatalogIfStale(ProviderConfig cfg, {int days = 30}) {
     _runCatalogRefresh((client) async {
       if (isOpenCodeBaseUrl(cfg.baseUrl)) {
         await ModelCatalogService.instance.refreshOpenCodeIfStale(
-          days: 1,
+          days: 30,
           client: client,
         );
       }

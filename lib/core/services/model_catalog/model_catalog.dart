@@ -8,8 +8,9 @@
 //   2. provider host (from models.dev `provider.api`) + model id
 //   3. global model id
 //   4. `canonical_model_id`
-//   5. normalized model id (lowercase, vendor/provider prefix and
-//      `:variant` suffix stripped)
+//   5. normalized model id candidates (lowercase, vendor/provider prefix and
+//      `:variant` suffix stripped; whitespace/underscore folded to `-` and a
+//      trailing `-free` routing tag removed)
 // A miss returns `null` — callers then fall back to their own rules.
 library;
 
@@ -212,19 +213,20 @@ class ModelCatalog {
         if (model == null) continue;
         entry.models[modelId.toLowerCase()] = model;
         (byModelId[modelId.toLowerCase()] ??= <CatalogModel>[]).add(model);
-        final normalized = normalizeModelId(modelId);
-        if (normalized.isNotEmpty) {
-          (byNormalizedId[normalized] ??= <CatalogModel>[]).add(model);
+        // Index every conservative alias so an id written with spaces,
+        // underscores, a `-free` tag or a vendor prefix can still hit this
+        // entry.
+        for (final candidate in normalizedModelIdCandidates(modelId)) {
+          final list = byNormalizedId[candidate] ??= <CatalogModel>[];
+          if (!list.contains(model)) list.add(model);
         }
         final canonicalRaw = modelRaw['canonical_model_id'];
         if (canonicalRaw is String && canonicalRaw.trim().isNotEmpty) {
           final key = canonicalRaw.trim().toLowerCase();
           byCanonicalId.putIfAbsent(key, () => model);
-          final canonicalNormalized = normalizeModelId(canonicalRaw);
-          if (canonicalNormalized.isNotEmpty) {
-            (byNormalizedId[canonicalNormalized] ??= <CatalogModel>[]).add(
-              model,
-            );
+          for (final candidate in normalizedModelIdCandidates(canonicalRaw)) {
+            final list = byNormalizedId[candidate] ??= <CatalogModel>[];
+            if (!list.contains(model)) list.add(model);
           }
         }
       }
@@ -357,8 +359,10 @@ class ModelCatalog {
     final canonical = _byCanonicalId[id];
     if (canonical != null) return canonical;
 
-    final normalized = _byNormalizedId[normalizeModelId(id)];
-    if (normalized != null && normalized.isNotEmpty) return normalized.first;
+    for (final candidate in normalizedModelIdCandidates(id)) {
+      final normalized = _byNormalizedId[candidate];
+      if (normalized != null && normalized.isNotEmpty) return normalized.first;
+    }
 
     return null;
   }
@@ -366,9 +370,13 @@ class ModelCatalog {
   bool hasModel(String modelId) {
     final id = modelId.trim().toLowerCase();
     if (id.isEmpty) return false;
-    return _byModelId.containsKey(id) ||
-        _byCanonicalId.containsKey(id) ||
-        _byNormalizedId.containsKey(normalizeModelId(id));
+    if (_byModelId.containsKey(id) || _byCanonicalId.containsKey(id)) {
+      return true;
+    }
+    for (final candidate in normalizedModelIdCandidates(id)) {
+      if (_byNormalizedId.containsKey(candidate)) return true;
+    }
+    return false;
   }
 
   /// Compaction window: `limit.input` (input cap) wins over `limit.context`.
@@ -458,6 +466,25 @@ String normalizeModelId(String? raw) {
 /// A dot prefix is only a provider name when it has no digits (`openai.`, not
 /// the version dot in `gpt-5.5`).
 final RegExp _providerPrefixPattern = RegExp(r'^[a-z][a-z_-]*$');
+
+/// Conservative aliases for step 5 of the lookup ladder.
+///
+/// Starts with [normalizeModelId], then folds whitespace/underscores to `-`
+/// (`Muse Ember 1.1` → `muse-ember-1.1`) and drops a trailing `-free` routing
+/// tag. Version dots are never touched, and trailing ISO dates are kept
+/// (different snapshots can have different limits).
+List<String> normalizedModelIdCandidates(String? raw) {
+  final base = normalizeModelId(raw);
+  if (base.isEmpty) return const <String>[];
+  final out = <String>{base};
+  final dashed = base.replaceAll(RegExp(r'[\s_]+'), '-');
+  if (dashed.isNotEmpty) out.add(dashed);
+  for (final candidate in out.toList()) {
+    final noFree = candidate.replaceFirst(RegExp(r'-free$'), '');
+    if (noFree.isNotEmpty) out.add(noFree);
+  }
+  return out.toList();
+}
 
 /// Resolve a provider config's identifiers to a models.dev provider id.
 ///
