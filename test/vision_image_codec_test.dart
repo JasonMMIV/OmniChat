@@ -508,6 +508,30 @@ void main() {
     );
 
     test(
+      'HEIF sequence brands are detected from magic bytes, not the extension',
+      () async {
+        final dir = await Directory.systemTemp.createTemp('omnichat_heif_');
+        try {
+          for (final brand in const ['heim', 'heis', 'hevm', 'hevs']) {
+            // Deliberately saved with a .png extension: the codec must trust
+            // the ISO-BMFF brand, never the file name.
+            final file = File('${dir.path}/$brand.png');
+            await file.writeAsBytes(_ftypBytes(brand, ['mif1', brand]));
+            final out = await const VisionImageCodec().normalizeFile(
+              path: file.path,
+              target: VisionImageTarget.gemini,
+              profile: VisionImageProfile.user,
+            );
+            expect(out.mime, 'image/heic', reason: brand);
+            expect(out.wasPassThrough, isTrue, reason: brand);
+          }
+        } finally {
+          await dir.delete(recursive: true);
+        }
+      },
+    );
+
+    test(
       'normalizeBytes rejects empty/oversized inputs; override wins',
       () async {
         await expectLater(

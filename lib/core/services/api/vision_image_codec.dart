@@ -353,7 +353,21 @@ String? _detectIsoBmffMime(Uint8List bytes) {
   }
   bool hasAny(Set<String> set) => brands.any(set.contains);
   if (hasAny(const {'avif', 'avis'})) return 'image/avif';
-  if (hasAny(const {'heic', 'heix', 'hevc', 'hevx'})) return 'image/heic';
+  // `heim`/`heis` are image-sequence HEIC brands; `hevm`/`hevs` are HEVC
+  // sequence/multiview brands. They are all ISO-BMFF HEIF-family files and
+  // belong to the same Gemini pass-through / Claude-OpenAI reject bucket.
+  if (hasAny(const {
+    'heic',
+    'heix',
+    'hevc',
+    'hevx',
+    'heim',
+    'heis',
+    'hevm',
+    'hevs',
+  })) {
+    return 'image/heic';
+  }
   if (hasAny(const {'mif1', 'msf1'})) return 'image/heif';
   return null;
 }

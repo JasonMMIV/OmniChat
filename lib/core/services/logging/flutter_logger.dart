@@ -209,6 +209,23 @@ class FlutterLogger {
     });
   }
 
+  /// Test seam: drain the queue, flush and close the always-on wire sink so a
+  /// test can delete / rotate its temporary log directory. Production never
+  /// calls this (the sink is intentionally process-lifetime).
+  @visibleForTesting
+  static Future<void> closeWireSinkForTest() async {
+    try {
+      await _wireQueue;
+    } catch (_) {}
+    try {
+      await _wireSink?.flush();
+    } catch (_) {}
+    try {
+      await _wireSink?.close();
+    } catch (_) {}
+    _wireSink = null;
+  }
+
   static Future<IOSink> _ensureWireSink() async {
     if (_wireSink != null) return _wireSink!;
     final dir = await AppDirectories.getAppDataDirectory();

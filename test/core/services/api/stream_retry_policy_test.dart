@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:OmniChat/core/services/api/api_request_encoding.dart';
 import 'package:OmniChat/core/services/api/stream_retry_policy.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -198,6 +199,11 @@ void main() {
     test('HttpException 429 → retryableTransient', () {
       final e = HttpException('HTTP 429: rate limited');
       expect(classify(e), RetryDecision.retryableTransient);
+    });
+
+    test('ApiRequestTooLargeException is terminal (never retried)', () {
+      const e = ApiRequestTooLargeException(33 * 1024 * 1024, 32 * 1024 * 1024);
+      expect(classify(e), RetryDecision.terminal);
     });
   });
 }

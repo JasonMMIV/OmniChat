@@ -1720,6 +1720,7 @@
   "streamRetryInProgress": "網路問題，正在重試 {attempt}/{max}…",
   "streamRetrySilentInProgress": "連線中斷，正在重試 {attempt}/{max}…",
   "streamInterruptedNote": "因連線問題中斷，已重試 {retries} 次仍失敗",
+  "apiRequestTooLarge": "請求內容過大，請移除部分圖片或縮短訊息。",
   "titleForLocale": "新對話",
   "miniMapTitle": "迷你地圖",
   "miniMapTooltip": "迷你地圖",

@@ -38,6 +38,7 @@ import 'stream_retry_policy.dart';
 import 'transient_stream_error.dart';
 import 'chat_stream_chunk.dart';
 import 'tool_arguments_codec.dart';
+import 'api_request_encoding.dart';
 import 'image_generation_result.dart';
 import 'native_input_parts.dart';
 import '../web/ssrf_guard.dart';
@@ -1852,6 +1853,8 @@ class ChatApiService {
                 imageAspectRatio: imageAspectRatio,
                 imagePlan: imagePlan,
                 visionPlan: visionPlan,
+                visionTarget: visionTarget,
+                visionImageProfile: visionImageProfile,
                 flags: flags,
                 debugRequestId: debugRequestId ?? rid,
                 sessionId: sessionId,
@@ -1880,6 +1883,9 @@ class ChatApiService {
                 webFetchEnabled: webFetchEnabled,
                 imagePlan: imagePlan,
                 visionPlan: visionPlan,
+                visionTarget: visionTarget,
+                visionImageProfile: visionImageProfile,
+                debugRequestId: debugRequestId ?? rid,
                 flags: flags,
               ),
               rid,
@@ -1906,6 +1912,9 @@ class ChatApiService {
                 webFetchEnabled: webFetchEnabled,
                 imagePlan: imagePlan,
                 visionPlan: visionPlan,
+                visionTarget: visionTarget,
+                visionImageProfile: visionImageProfile,
+                debugRequestId: debugRequestId ?? rid,
                 flags: flags,
               ),
               rid,
@@ -2448,7 +2457,7 @@ class ChatApiService {
         final resp = await client.post(
           url,
           headers: headers,
-          body: jsonEncode(body),
+          body: ApiRequestEncoding.encodeJsonBody(body),
         );
         if (resp.statusCode < 200 || resp.statusCode >= 300) {
           throw ApiHttpException(
@@ -2597,7 +2606,7 @@ class ChatApiService {
         final resp = await client.post(
           url,
           headers: headers,
-          body: jsonEncode(body),
+          body: ApiRequestEncoding.encodeJsonBody(body),
         );
         if (resp.statusCode < 200 || resp.statusCode >= 300) {
           throw ApiHttpException(
@@ -2700,7 +2709,7 @@ class ChatApiService {
         final resp = await client.post(
           Uri.parse(url),
           headers: headers,
-          body: jsonEncode(body),
+          body: ApiRequestEncoding.encodeJsonBody(body),
         );
         if (resp.statusCode < 200 || resp.statusCode >= 300) {
           throw ApiHttpException(
@@ -3370,36 +3379,64 @@ class ChatApiService {
     }).toList();
   }
 
-  /// Wire-capture diagnostics (2026-09-11): log the exact request body of a
-  /// FAILED HTTP request (4xx/5xx) so provider-rejection bugs (e.g. DeepSeek
-  /// thinking mode's "reasoning_content must be passed back" 400) can be
-  /// diagnosed from the real wire payload instead of reconstructed guesses.
+  /// Always-on structured summary for a failed (4xx/5xx) HTTP request.
   ///
-  /// Never logs successful requests (keeps volume low); oversized message
-  /// bodies are head/tail truncated (keeps the log bounded); no-op when the
-  /// FlutterLogger is disabled. [label] distinguishes the initial request
-  /// from follow-up rounds.
-  static void _logFailedWireBody(
+  /// Replaces the old raw-body logger, which wrote up to 64 KiB of the request
+  /// body to `logs/wire_errors.log` on every failure — a privacy leak (image
+  /// base64, system prompts, user text, tool arguments) and a large allocation
+  /// (`request.body` re-decodes the whole byte buffer).
+  ///
+  /// Only bounded counters and error codes are recorded. Body size is read from
+  /// `request.bodyBytes.length`; the raw body is never touched. Failures are
+  /// still always-on (independent of the user logging toggle) because they are
+  /// rare and are the primary diagnostic for provider compatibility bugs.
+  /// [label] distinguishes the initial request from follow-up rounds.
+  static void _logFailedRequestSummary({
     String? debugRequestId,
-    String label,
-    String bodyJson,
-  ) {
-    // Always-on: failed requests are rare and this is the primary
-    // diagnostic for provider compatibility bugs, so it must not depend on
-    // the user-facing logging toggle. Writes to logs/wire_errors.log.
+    required String label,
+    required int statusCode,
+    required int bodyBytes,
+    VisionImageTarget? target,
+    VisionImageProfile? profile,
+    VisionRequestImagePlan? visionPlan,
+    ToolImagePlan? imagePlan,
+  }) {
     final ridTag = (debugRequestId == null || debugRequestId.isEmpty)
         ? null
         : 'req:$debugRequestId';
     final tag = ['chat-api', ?ridTag].nonNulls.join('/');
-    const maxLogChars = 65536;
-    final bodyForLog = bodyJson.length > maxLogChars
-        ? '${bodyJson.substring(0, maxLogChars)}\n...[wire body truncated, '
-              'original ${bodyJson.length} chars]'
-        : bodyJson;
-    FlutterLogger.logWireError(
-      'HTTP error wire body ($label):\n$bodyForLog',
-      tag: tag,
-    );
+    final plan = visionPlan;
+    final toolPlan = imagePlan ?? plan?.toolImagePlan ?? ToolImagePlan.empty;
+    final issueCounts = <String, int>{};
+    for (final issue in plan?.issues ?? const <VisionImageIssue>[]) {
+      issueCounts[issue.code] = (issueCounts[issue.code] ?? 0) + 1;
+    }
+    for (final error in toolPlan.errors) {
+      final code = 'tool:${error.code}';
+      issueCounts[code] = (issueCounts[code] ?? 0) + 1;
+    }
+    final issues = issueCounts.entries
+        .take(8)
+        .map((e) => '${e.key}:${e.value}')
+        .join(',');
+    final buf = StringBuffer()
+      ..write('HTTP error request summary ($label) ')
+      ..write('status=$statusCode ')
+      ..write(
+        'bodyBytes=$bodyBytes/${ApiRequestEncoding.defaultMaxJsonBodyBytes} ',
+      );
+    if (target != null) buf.write('target=${target.name} ');
+    if (profile != null) buf.write('profile=${profile.name} ');
+    if (plan != null) {
+      buf
+        ..write('images=${plan.messageImageCount} ')
+        ..write('toolImages=${toolPlan.totalImages} ')
+        ..write('base64=${plan.totalBase64Bytes} ')
+        ..write('passThrough=${plan.passThroughCount} ')
+        ..write('omitted=${plan.omittedCount} ');
+    }
+    if (issues.isNotEmpty) buf.write('issues=$issues ');
+    FlutterLogger.logWireError(buf.toString().trimRight(), tag: tag);
   }
 
   static Stream<ChatStreamChunk> _sendOpenAIStream(
@@ -3420,6 +3457,10 @@ class ChatApiService {
     String? imageAspectRatio,
     ToolImagePlan? imagePlan,
     VisionRequestImagePlan? visionPlan,
+    // Failure-summary context (plan §A): target + profile only; the summary
+    // helper never receives the request body.
+    VisionImageTarget? visionTarget,
+    VisionImageProfile visionImageProfile = VisionImageProfile.user,
     StreamAttemptFlags? flags,
     // Wire-capture diagnostics: tag for the on-error wire logger (see
     // [sendMessageStream.debugRequestId]).
@@ -4436,15 +4477,27 @@ class ChatApiService {
     if (cacheKey.isNotEmpty && shouldInjectOpenAiPromptCacheKey(config, url)) {
       body.putIfAbsent('prompt_cache_key', () => cacheKey);
     }
-    request.body = jsonEncode(body);
+    // Single-pass JSON→UTF-8 (plan §B): no intermediate UTF-16 JSON string
+    // and no `request.body` getter read (which would re-decode all bytes).
+    final bodyBytes = ApiRequestEncoding.encodeJsonBody(body);
+    request.bodyBytes = bodyBytes;
 
     final response = await client.send(request);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final errorBody = await response.stream.bytesToString();
-      _logFailedWireBody(
-        debugRequestId,
-        'openai chat-completions/stream main request',
-        request.body,
+      _logFailedRequestSummary(
+        debugRequestId: debugRequestId,
+        // Responses-dialect bodies share this send site; label the actual
+        // wire shape so the summary matches what the provider rejected.
+        label: config.useResponseApi == true
+            ? 'openai responses/stream main request'
+            : 'openai chat-completions/stream main request',
+        statusCode: response.statusCode,
+        bodyBytes: bodyBytes.length,
+        target: visionTarget,
+        profile: visionImageProfile,
+        visionPlan: visionPlan,
+        imagePlan: imagePlan,
       );
       throw ApiHttpException(
         response.statusCode,
@@ -5553,6 +5606,10 @@ class ChatApiService {
     bool webFetchEnabled = true,
     ToolImagePlan? imagePlan,
     VisionRequestImagePlan? visionPlan,
+    // Failure-summary context (plan §A).
+    VisionImageTarget? visionTarget,
+    VisionImageProfile visionImageProfile = VisionImageProfile.user,
+    String? debugRequestId,
     StreamAttemptFlags? flags,
   }) async* {
     final upstreamModelId = _apiModelId(config, modelId);
@@ -6020,7 +6077,8 @@ class ChatApiService {
 
       final request = http.Request('POST', url);
       request.headers.addAll(baseHeaders);
-      request.body = jsonEncode(body);
+      final bodyBytes = ApiRequestEncoding.encodeJsonBody(body);
+      request.bodyBytes = bodyBytes;
 
       final response = await client.send(request);
       if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -6059,6 +6117,19 @@ class ChatApiService {
             continue;
           }
         }
+        // Only genuine (terminal) failures reach the summary: a successful
+        // max_tokens negotiation is a self-healing validation 400 and must not
+        // add wire-log noise.
+        _logFailedRequestSummary(
+          debugRequestId: debugRequestId,
+          label: 'claude messages stream',
+          statusCode: response.statusCode,
+          bodyBytes: bodyBytes.length,
+          target: visionTarget,
+          profile: visionImageProfile,
+          visionPlan: visionPlan,
+          imagePlan: imagePlan,
+        );
         throw ApiHttpException(
           response.statusCode,
           errorBody,
@@ -6937,6 +7008,10 @@ class ChatApiService {
     bool webFetchEnabled = true,
     ToolImagePlan? imagePlan,
     VisionRequestImagePlan? visionPlan,
+    // Failure-summary context (plan §A).
+    VisionImageTarget? visionTarget,
+    VisionImageProfile visionImageProfile = VisionImageProfile.user,
+    String? debugRequestId,
     StreamAttemptFlags? flags,
   }) async* {
     // Resolve the upstream id once: capability checks for thought signatures
@@ -7200,10 +7275,21 @@ class ChatApiService {
         req.headers.addAll(headers);
         final body = Map<String, dynamic>.from(baseBody);
         body['contents'] = currentContents;
-        req.body = jsonEncode(body);
+        final bodyBytes = ApiRequestEncoding.encodeJsonBody(body);
+        req.bodyBytes = bodyBytes;
         final resp = await client.send(req);
         if (resp.statusCode < 200 || resp.statusCode >= 300) {
           final errorBody = await resp.stream.bytesToString();
+          _logFailedRequestSummary(
+            debugRequestId: debugRequestId,
+            label: 'gemini generateContent',
+            statusCode: resp.statusCode,
+            bodyBytes: bodyBytes.length,
+            target: visionTarget,
+            profile: visionImageProfile,
+            visionPlan: visionPlan,
+            imagePlan: imagePlan,
+          );
           throw ApiHttpException(
             resp.statusCode,
             errorBody,
@@ -7630,11 +7716,22 @@ class ChatApiService {
               : v;
         });
       }
-      request.body = jsonEncode(body);
+      final bodyBytes = ApiRequestEncoding.encodeJsonBody(body);
+      request.bodyBytes = bodyBytes;
 
       final resp = await client.send(request);
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
         final errorBody = await resp.stream.bytesToString();
+        _logFailedRequestSummary(
+          debugRequestId: debugRequestId,
+          label: 'gemini streamGenerateContent',
+          statusCode: resp.statusCode,
+          bodyBytes: bodyBytes.length,
+          target: visionTarget,
+          profile: visionImageProfile,
+          visionPlan: visionPlan,
+          imagePlan: imagePlan,
+        );
         throw ApiHttpException(
           resp.statusCode,
           errorBody,
@@ -8672,7 +8769,7 @@ class ChatApiService {
         modelId,
         extraHeaders: extraHeaders,
       ),
-      body: jsonEncode(body),
+      body: ApiRequestEncoding.encodeJsonBody(body),
     );
     return _decodeOpenAIImagesResponse(response);
   }
@@ -8705,7 +8802,7 @@ class ChatApiService {
           modelId,
           extraHeaders: extraHeaders,
         ),
-        body: jsonEncode(body),
+        body: ApiRequestEncoding.encodeJsonBody(body),
       );
       return _decodeOpenAIImagesResponse(response);
     }
@@ -8779,7 +8876,7 @@ class ChatApiService {
         modelId,
         extraHeaders: extraHeaders,
       ),
-      body: jsonEncode(body),
+      body: ApiRequestEncoding.encodeJsonBody(body),
     );
     return _decodeOpenAIImagesResponse(response);
   }

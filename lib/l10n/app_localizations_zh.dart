@@ -1450,6 +1450,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get apiRequestTooLarge => '请求内容过大，请移除部分图片或缩短消息。';
+
+  @override
   String get homePagePleaseSelectModel => '请先选择模型';
 
   @override
@@ -9196,6 +9199,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   }
 
   @override
+  String get apiRequestTooLarge => '请求内容过大，请移除部分图片或缩短消息。';
+
+  @override
   String get homePagePleaseSelectModel => '请先选择模型';
 
   @override
@@ -16842,6 +16848,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String streamInterruptedNote(Object retries) {
     return '因連線問題中斷，已重試 $retries 次仍失敗';
   }
+
+  @override
+  String get apiRequestTooLarge => '請求內容過大，請移除部分圖片或縮短訊息。';
 
   @override
   String get homePagePleaseSelectModel => '請先選擇模型';

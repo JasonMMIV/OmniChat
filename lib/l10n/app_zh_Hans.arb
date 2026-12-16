@@ -1670,6 +1670,7 @@
   "streamRetryInProgress": "网络问题，正在重试 {attempt}/{max}…",
   "streamRetrySilentInProgress": "连线中断，正在重试 {attempt}/{max}…",
   "streamInterruptedNote": "因连线问题中断，已重试 {retries} 次仍失败",
+  "apiRequestTooLarge": "请求内容过大，请移除部分图片或缩短消息。",
   "titleForLocale": "新对话",
   "miniMapTitle": "迷你地图",
   "miniMapTooltip": "迷你地图",

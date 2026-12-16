@@ -1476,6 +1476,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get apiRequestTooLarge =>
+      'The request is too large. Remove some images or shorten the message.';
+
+  @override
   String get homePagePleaseSelectModel => 'Select model';
 
   @override

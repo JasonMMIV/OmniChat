@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
+import 'package:OmniChat/core/services/api/vision_image_codec.dart';
 import 'package:OmniChat/core/services/mcp/mcp_screenshot_store.dart';
 
 class _FakePathProviderPlatform extends PathProviderPlatform {
@@ -126,6 +128,136 @@ void main() {
     test('missing directory is a no-op', () async {
       await McpScreenshotStore.prune(keep: 2);
       expect(shotsDir().existsSync(), isFalse);
+    });
+  });
+
+  group('McpScreenshotStore hardening', () {
+    test('oversized base64 is rejected before decode', () async {
+      // One KB over the shared 12 MB raw ceiling (converted to base64 chars).
+      final charCount =
+          ((VisionImageCodec.defaultMaxRawBytes + 1024) * 4 ~/ 3) + 8;
+      final payload = 'A' * charCount;
+
+      final path = await McpScreenshotStore.save(
+        mimeType: 'image/png',
+        base64Data: payload,
+        into: shotsDir(),
+      );
+
+      expect(path, isNull);
+      expect(
+        shotsDir().existsSync()
+            ? shotsDir().listSync().whereType<File>().toList()
+            : const <File>[],
+        isEmpty,
+      );
+    });
+
+    test('a valid write leaves no .tmp behind', () async {
+      final path = await McpScreenshotStore.save(
+        mimeType: 'image/png',
+        base64Data: base64.encode(utf8.encode('ok')),
+      );
+      expect(path, isNotNull);
+      final leftovers = shotsDir()
+          .listSync()
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.tmp'))
+          .toList();
+      expect(leftovers, isEmpty);
+    });
+
+    test('failed writes return null instead of throwing', () async {
+      final blocker = File('${tempDir.path}/blocked');
+      await blocker.writeAsString('x');
+      final path = await McpScreenshotStore.save(
+        mimeType: 'image/png',
+        base64Data: base64.encode(utf8.encode('ok')),
+        into: Directory(blocker.path),
+      );
+      expect(path, isNull);
+    });
+
+    test('prune deletes stale .tmp but keeps fresh .tmp and finals', () async {
+      await shotsDir().create(recursive: true);
+      final stale = File('${shotsDir().path}/stale.png.tmp');
+      final fresh = File('${shotsDir().path}/fresh.png.tmp');
+      final kept = File('${shotsDir().path}/shot.png');
+      await stale.writeAsString('stale');
+      await fresh.writeAsString('fresh');
+      await kept.writeAsString('kept');
+      await stale.setLastModified(
+        DateTime.now().subtract(const Duration(minutes: 10)),
+      );
+      await fresh.setLastModified(DateTime.now());
+
+      await McpScreenshotStore.prune(into: shotsDir());
+
+      expect(await stale.exists(), isFalse);
+      expect(await fresh.exists(), isTrue);
+      expect(await kept.exists(), isTrue);
+    });
+
+    test('total byte cap evicts the oldest until it fits', () async {
+      await shotsDir().create(recursive: true);
+      for (var i = 0; i < 3; i++) {
+        final file = File('${shotsDir().path}/shot_$i.png');
+        await file.writeAsBytes(Uint8List(100));
+        await file.setLastModified(DateTime(2026, 1, 1).add(Duration(days: i)));
+      }
+
+      await McpScreenshotStore.prune(
+        keep: 40,
+        maxTotalBytesLimit: 150,
+        into: shotsDir(),
+      );
+
+      final names = shotsDir()
+          .listSync()
+          .whereType<File>()
+          .map((f) => f.uri.pathSegments.last)
+          .toSet();
+      expect(names, {'shot_2.png'});
+    });
+
+    test('concurrent prunes on one directory serialize and complete', () async {
+      await shotsDir().create(recursive: true);
+      for (var i = 0; i < 6; i++) {
+        final file = File('${shotsDir().path}/shot_$i.png');
+        await file.writeAsString('x$i');
+        await file.setLastModified(DateTime(2026, 1, 1).add(Duration(days: i)));
+      }
+
+      await Future.wait(<Future<void>>[
+        McpScreenshotStore.prune(keep: 2, into: shotsDir()),
+        McpScreenshotStore.prune(keep: 2, into: shotsDir()),
+      ]);
+
+      final remaining = shotsDir().listSync().whereType<File>().toList();
+      expect(remaining, hasLength(2));
+    });
+
+    test('different target directories prune independently', () async {
+      final dirA = Directory('${tempDir.path}/a');
+      final dirB = Directory('${tempDir.path}/b');
+      for (final dir in [dirA, dirB]) {
+        await dir.create(recursive: true);
+        for (var i = 0; i < 4; i++) {
+          final file = File('${dir.path}/shot_$i.png');
+          await file.writeAsString('x$i');
+          await file.setLastModified(
+            DateTime(2026, 1, 1).add(Duration(days: i)),
+          );
+        }
+      }
+
+      await Future.wait(<Future<void>>[
+        McpScreenshotStore.prune(keep: 1, into: dirA),
+        McpScreenshotStore.prune(keep: 3, into: dirB),
+      ]);
+
+      expect(dirA.listSync().whereType<File>(), hasLength(1));
+      expect(dirB.listSync().whereType<File>(), hasLength(3));
     });
   });
 }

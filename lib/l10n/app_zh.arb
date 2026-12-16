@@ -1689,6 +1689,7 @@
   "streamRetryInProgress": "网络问题，正在重试 {attempt}/{max}…",
   "streamRetrySilentInProgress": "连线中断，正在重试 {attempt}/{max}…",
   "streamInterruptedNote": "因连线问题中断，已重试 {retries} 次仍失败",
+  "apiRequestTooLarge": "请求内容过大，请移除部分图片或缩短消息。",
   "titleForLocale": "新对话",
   "displaySettingsPageEnableDollarLatexTitle": "启用 $...$ 渲染",
   "displaySettingsPageEnableDollarLatexSubtitle": "将 $...$ 之间的内容按行内数学公式渲染",

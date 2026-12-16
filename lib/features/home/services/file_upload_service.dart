@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:path/path.dart' as p;
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../../l10n/app_localizations.dart';
@@ -37,8 +38,8 @@ class FileUploadService {
   /// 匯入用：dart:io 的 `XFile.name` 會被忽略）。
   /// 返回复制后的文件路径列表
   ///
-  /// 防止重复附件：同一批次里（相同文件名 + 相同大小）只保留一份（指定目的
-  /// 檔名時不做，同名但不同來源的分享檔必須各自保留）；
+  /// 防止重复附件：同一批次里同一个来源路径只保留一份（指定目的檔名時不做，
+  /// 同名但不同來源的分享檔必須各自保留）；不同路径的同档名檔案會各自保留，
   /// 文件名冲突时追加序号，避免静默覆盖不同内容。
   Future<List<String>> copyPickedFiles(
     List<XFile> files, {
@@ -49,8 +50,10 @@ class FileUploadService {
       await dir.create(recursive: true);
     }
     final out = <String>[];
-    // “原始名|长度” → 已在本批处理过（内容去重）
-    final seenKeys = <String>{};
+    // 同批重复拖入只保留第一份：以正规化来源路径（canonical path）为 key。
+    // 不能用 `name|length` 去重——同档名、同大小但内容不同的图片会有一张
+    // 被默默丢掉，使用者少传一张图且没有任何提示。
+    final seenSourcePaths = <String>{};
     // 目标目录内已占用的文件名（防止覆盖）
     final usedNames = <String>{};
     for (var index = 0; index < files.length; index++) {
@@ -66,15 +69,13 @@ class FileUploadService {
                   : (f.path.split(Platform.pathSeparator).last));
         final name = rawName.split(RegExp(r'[/\\]')).last;
         if (name.isEmpty) continue;
-        // 内容去重：同批同文件名且大小一致视为同一附件（指定目的檔名時不做）
-        if (override == null) {
-          int? length;
-          try {
-            length = await f.length();
-          } catch (_) {
-            length = null;
-          }
-          if (length != null && !seenKeys.add('$name|$length')) continue;
+        // 同批去重只看来源路径（指定目的檔名時不做：同名但不同来源的分享檔
+        // 必须各自保留）。`canonicalize` 转绝对路径并正规化 `.`/`..`/分隔符
+        // （Windows 另对 ASCII 大小写 canonicalize），不解析 symlink、不做
+        // 文件系统 I/O，适合当前只为了「同一次拖放里的同一来源」去重。
+        if (override == null && f.path.isNotEmpty) {
+          final sourceKey = p.canonicalize(f.path);
+          if (!seenSourcePaths.add(sourceKey)) continue;
         }
         // 文件名冲突：追加 (n) 后缀而不是覆盖（也不能覆盖舊訊息已引用的附件）
         var destName = name;
@@ -363,30 +364,28 @@ class FileUploadService {
       final images = <String>[];
       final docs = <DocumentAttachment>[];
 
-      // Build a flat list preserving order, then map saved -> type
       final toCopy = <XFile>[];
-      final kinds = <bool>[]; // true=image, false=document
-      final names = <String>[];
       for (final f in res.files) {
         final path = f.path;
         if (path != null && path.isNotEmpty) {
           toCopy.add(XFile(path));
-          kinds.add(isImageExtension(f.name));
-          names.add(f.name);
         }
       }
       if (toCopy.isEmpty) return;
       final saved = await copyPickedFiles(toCopy);
-      for (int i = 0; i < saved.length; i++) {
-        final savedPath = saved[i];
-        final isImage = kinds[i];
-        if (isImage) {
+      // Classify each SAVED path independently: same-batch dedupe can shorten
+      // `saved`, so indexing the original file list would mislabel the rest.
+      for (final savedPath in saved) {
+        final name = savedPath.split(Platform.pathSeparator).last;
+        if (isImageExtension(name)) {
           images.add(savedPath);
         } else {
-          final name = names[i];
-          final mime = inferMimeByExtension(name);
           docs.add(
-            DocumentAttachment(path: savedPath, fileName: name, mime: mime),
+            DocumentAttachment(
+              path: savedPath,
+              fileName: name,
+              mime: inferMimeByExtension(name),
+            ),
           );
         }
       }
@@ -408,30 +407,20 @@ class FileUploadService {
     try {
       final images = <String>[];
       final docs = <DocumentAttachment>[];
-      // Preserve order: copy all, then classify by original names
-      final toCopy = <XFile>[];
-      final kinds = <bool>[]; // true=image, false=document
-      final names = <String>[];
-      for (final f in files) {
-        final name = (f.name.isNotEmpty
-            ? f.name
-            : (f.path.split(Platform.pathSeparator).last));
-        toCopy.add(f);
-        kinds.add(isImageExtension(name));
-        names.add(name);
-      }
-
-      final saved = await copyPickedFiles(toCopy);
-      for (int i = 0; i < saved.length; i++) {
-        final savedPath = saved[i];
-        final isImage = kinds[i];
-        if (isImage) {
+      final saved = await copyPickedFiles(files);
+      // Classify each SAVED path independently: same-batch dedupe can shorten
+      // `saved`, so indexing the original drop list would mislabel the rest.
+      for (final savedPath in saved) {
+        final name = savedPath.split(Platform.pathSeparator).last;
+        if (isImageExtension(name)) {
           images.add(savedPath);
         } else {
-          final name = names[i];
-          final mime = inferMimeByExtension(name);
           docs.add(
-            DocumentAttachment(path: savedPath, fileName: name, mime: mime),
+            DocumentAttachment(
+              path: savedPath,
+              fileName: name,
+              mime: inferMimeByExtension(name),
+            ),
           );
         }
       }

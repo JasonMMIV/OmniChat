@@ -2861,6 +2861,12 @@ abstract class AppLocalizations {
   /// **'Connection interrupted after {retries} retries'**
   String streamInterruptedNote(Object retries);
 
+  /// No description provided for @apiRequestTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The request is too large. Remove some images or shorten the message.'**
+  String get apiRequestTooLarge;
+
   /// No description provided for @homePagePleaseSelectModel.
   ///
   /// In en, this message translates to:

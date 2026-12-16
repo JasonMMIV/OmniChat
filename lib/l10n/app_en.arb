@@ -639,6 +639,7 @@
   "streamRetryInProgress": "Network issue — retrying {attempt} of {max}…",
   "streamRetrySilentInProgress": "Connection lost — retrying {attempt} of {max}…",
   "streamInterruptedNote": "Connection interrupted after {retries} retries",
+  "apiRequestTooLarge": "The request is too large. Remove some images or shorten the message.",
   "homePagePleaseSelectModel": "Select model",
   "homePageTranslating": "Translating",
   "homePagePleaseSetupTranslateModel": "Set translation model",

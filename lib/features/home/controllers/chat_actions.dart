@@ -17,6 +17,7 @@ import '../../../core/providers/assistant_provider.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/model_provider.dart';
 import '../../../core/services/ai_team_evidence.dart';
+import '../../../core/services/api/api_request_encoding.dart';
 import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/services/api/learned_context_windows.dart';
 import '../../../core/services/api/native_input_policy.dart';
@@ -4695,11 +4696,18 @@ class ChatActions {
         l10n?.openCodeErrorProtocolUnsupported,
       OpenCodeErrorKind.none => null,
     };
+    // A request body over the 32 MiB ceiling never reached the provider.
+    // Show a short localized action instead of the raw exception (which only
+    // carries byte counts but is still not user-facing copy).
+    final requestTooLargeText = e is ApiRequestTooLargeException
+        ? (l10n?.apiRequestTooLarge ??
+              'The request is too large. Remove some images or shorten the message.')
+        : null;
     final errorText = oauthLoginRequired
         ? oauthNotice
         : oauthDisabled
         ? (l10n?.oauthDisabledNotice ?? e.toString())
-        : (openCodeNotice ?? e.toString());
+        : (requestTooLargeText ?? openCodeNotice ?? e.toString());
     final isRetriesExhausted =
         e is TransientStreamError && e.isRetriesExhausted;
 
@@ -4729,6 +4737,12 @@ class ChatActions {
       displayContent = partial.isEmpty
           ? oauthNotice
           : '$partial\n\n$oauthNotice';
+    } else if (state.fullContentRaw.isNotEmpty && requestTooLargeText != null) {
+      // A follow-up round can cross the 32 MiB ceiling after the model has
+      // already streamed part of the answer. Keep the partial text and append
+      // the actionable notice instead of silently truncating it.
+      displayContent =
+          '${state.fullContentRaw.trimRight()}\n\n$requestTooLargeText';
     } else if (state.fullContentRaw.isNotEmpty && isRetriesExhausted) {
       // When retries are exhausted, the error is guaranteed to be a
       // [TransientStreamError] (the only path that flips

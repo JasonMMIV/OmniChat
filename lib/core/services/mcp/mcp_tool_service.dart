@@ -5,9 +5,11 @@ import 'dart:convert';
 import 'package:mcp_client/mcp_client.dart' as mcp;
 
 import '../../providers/mcp_provider.dart';
+import '../api/vision_image_codec.dart';
 import '../chat/chat_service.dart';
 import '../../providers/assistant_provider.dart';
 import 'image_search/image_search_server.dart';
+import 'mcp_image_limits.dart';
 
 /// P3-1: a base64 image payload returned by an MCP tool (e.g. a Playwright
 /// screenshot) — persisted by the tool handler, not inlined into the text.
@@ -44,30 +46,47 @@ McpToolCallText extractMcpCallOutput(mcp.CallToolResult res) {
       }
       if (c is mcp.ResourceContent) {
         final text = (c.text ?? '').toString();
-        if (text.trim().isNotEmpty) {
-          buf.writeln(text);
-          continue;
-        }
+        final hasText = text.trim().isNotEmpty;
+        if (hasText) buf.writeln(text);
         final blob = (c.blob ?? '').toString();
         final mime = (c.mimeType ?? '').toString();
         if (blob.isNotEmpty) {
           if (mime.startsWith('image/')) {
-            images.add(McpImagePayload(mimeType: mime, base64: blob));
-          } else {
+            // Reject oversized payloads BEFORE building a data-URI / decoding
+            // bytes: the model gets a bounded size note instead. A text + image
+            // resource keeps both the text and the image decision.
+            final approx = approxBase64Bytes(blob);
+            if (approx <= 0 || approx > VisionImageCodec.defaultMaxRawBytes) {
+              buf.writeln(
+                '[image omitted: too large '
+                '(~${approxMegabyteCeiling(approx)} MB)]',
+              );
+            } else {
+              images.add(McpImagePayload(mimeType: mime, base64: blob));
+            }
+          } else if (!hasText) {
             buf.writeln(
               '[Binary resource ${c.uri}: ${mime.isEmpty ? 'application/octet-stream' : mime}, '
-              '~${_approxBase64Bytes(blob)} bytes, not displayable]',
+              '~${approxBase64Bytes(blob)} bytes, not displayable]',
             );
           }
           continue;
         }
-        if (c.uri.isNotEmpty) buf.writeln('resource: ${c.uri}');
+        if (!hasText && c.uri.isNotEmpty) buf.writeln('resource: ${c.uri}');
         continue;
       }
       if (c is mcp.ImageContent) {
         final data = (c.data ?? '').toString();
         if (data.isNotEmpty) {
-          images.add(McpImagePayload(mimeType: c.mimeType, base64: data));
+          final approx = approxBase64Bytes(data);
+          if (approx <= 0 || approx > VisionImageCodec.defaultMaxRawBytes) {
+            buf.writeln(
+              '[image omitted: too large '
+              '(~${approxMegabyteCeiling(approx)} MB)]',
+            );
+          } else {
+            images.add(McpImagePayload(mimeType: c.mimeType, base64: data));
+          }
           continue;
         }
         final url = (c.url ?? '').toString();
@@ -109,20 +128,6 @@ McpToolCallText extractMcpCallOutput(mcp.CallToolResult res) {
     );
   }
   return McpToolCallText(buf.toString().trim(), images);
-}
-
-/// Approximate decoded size of a base64 payload without decoding it.
-int _approxBase64Bytes(String base64) {
-  final trimmed = base64.trim();
-  if (trimmed.isEmpty) return 0;
-  var padding = 0;
-  if (trimmed.endsWith('==')) {
-    padding = 2;
-  } else if (trimmed.endsWith('=')) {
-    padding = 1;
-  }
-  final size = (trimmed.length * 3) ~/ 4 - padding;
-  return size < 0 ? 0 : size;
 }
 
 class McpToolService extends ChangeNotifier {
