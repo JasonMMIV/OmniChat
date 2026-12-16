@@ -1,0 +1,54 @@
+#!/bin/sh
+# Project rule: planning documents are local-only and must never be pushed.
+# This also catches commits created with --no-verify.
+
+is_zero() {
+  case "$1" in
+    *[!0]*) return 1 ;;
+    *) return 0 ;;
+  esac
+}
+
+blocked=""
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -z "$local_sha" ] && continue
+  is_zero "$local_sha" && continue
+
+  commit=$(git rev-parse --verify "$local_sha^{commit}" 2>/dev/null) || continue
+
+  if is_zero "$remote_sha"; then
+    files=""
+    for c in $(git rev-list "$commit" --not --remotes 2>/dev/null); do
+      files="$files
+$(git -c core.quotepath=false diff-tree --no-commit-id --name-only -r --diff-filter=ACMR "$c" 2>/dev/null)"
+    done
+  else
+    remote_commit=$(git rev-parse --verify "$remote_sha^{commit}" 2>/dev/null) || remote_commit=""
+    if [ -n "$remote_commit" ]; then
+      files=$(git -c core.quotepath=false diff --name-only --diff-filter=ACMR "$remote_commit..$commit" 2>/dev/null)
+    else
+      files=""
+      for c in $(git rev-list "$commit" --not --remotes 2>/dev/null); do
+        files="$files
+$(git -c core.quotepath=false diff-tree --no-commit-id --name-only -r --diff-filter=ACMR "$c" 2>/dev/null)"
+      done
+    fi
+  fi
+
+  matches=$(printf '%s\n' "$files" |
+    grep -E '(計畫.*\.md$)|((^|/)[Pp][Ll][Aa][Nn][^/]*\.md$)' || true)
+  if [ -n "$matches" ]; then
+    blocked="$blocked
+$matches"
+  fi
+done
+
+if [ -n "$blocked" ]; then
+  echo "ERROR: 計畫文件僅限本機保存，不可 push：" >&2
+  printf '%s\n' "$blocked" | sed '/^$/d; s/^/  - /' | sort -u >&2
+  echo "請以 git rm --cached <file> 從提交移除（保留本機檔案）後再 push。" >&2
+  exit 1
+fi
+
+exit 0

@@ -1,0 +1,15 @@
+#!/bin/sh
+# Project rule: planning documents are local-only and must never be committed.
+# A planning document is any Markdown file whose name contains "計畫" or "plan".
+
+blocked=$(git -c core.quotepath=false diff --cached --name-only --diff-filter=ACMR |
+  grep -E '(計畫.*\.md$)|((^|/)[Pp][Ll][Aa][Nn][^/]*\.md$)' || true)
+
+if [ -n "$blocked" ]; then
+  echo "ERROR: 計畫文件僅限本機保存，不可 commit：" >&2
+  printf '%s\n' "$blocked" | sed 's/^/  - /' >&2
+  echo "請執行 git restore --staged <file> 取消暫存；檔案會保留在本機。" >&2
+  exit 1
+fi
+
+exit 0

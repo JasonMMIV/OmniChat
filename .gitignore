@@ -85,6 +85,9 @@ internationalization.md
 # Internal implementation plan — not for public repo
 /Implementation Plan Voice Services Reorganization & Live API Settings v3.md
 
+# Planning documents are local-only: never commit or push them
+*計畫*.md
+
 # MSIX dev signing certificate (DO NOT COMMIT)
 /windows/certs/
 
