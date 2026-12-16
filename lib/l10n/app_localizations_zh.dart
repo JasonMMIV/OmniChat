@@ -7893,6 +7893,167 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get subagentProfileImageGenerationNoModel =>
       '尚未选择图片模型。请先在默认模型中选择，再使用此设定档。';
+
+  @override
+  String get sketchTooltip => '草图';
+
+  @override
+  String get sketchTitle => '草图';
+
+  @override
+  String get sketchInsert => '插入';
+
+  @override
+  String get sketchCancel => '取消';
+
+  @override
+  String get sketchDiscardTitle => '舍弃草图？';
+
+  @override
+  String get sketchDiscardBody => '你的绘画内容将会遗失。';
+
+  @override
+  String get sketchDiscardConfirm => '舍弃';
+
+  @override
+  String get sketchUndo => '撤销';
+
+  @override
+  String get sketchRedo => '重做';
+
+  @override
+  String get sketchClear => '清空';
+
+  @override
+  String get sketchClearConfirmTitle => '清空画布？';
+
+  @override
+  String get sketchClearConfirmBody => '你可以用撤销按钮还原。';
+
+  @override
+  String get sketchPaper => '纸张';
+
+  @override
+  String get sketchPaperSquare => '正方形 (1:1)';
+
+  @override
+  String get sketchPaper4x3 => '横式 (4:3)';
+
+  @override
+  String get sketchPaper3x4 => '直式 (3:4)';
+
+  @override
+  String get sketchPaper16x9 => '宽屏 (16:9)';
+
+  @override
+  String get sketchPaper9x16 => '竖屏 (9:16)';
+
+  @override
+  String get sketchPaperFit => '符合画面';
+
+  @override
+  String get sketchBackground => '底图';
+
+  @override
+  String get sketchBackgroundPick => '使用照片';
+
+  @override
+  String get sketchBackgroundRemove => '移除底图';
+
+  @override
+  String get sketchBackgroundDecodeFailed => '无法加载这张图片。';
+
+  @override
+  String get sketchBackgroundTooLarge => '图片过大（上限 20 MB）。';
+
+  @override
+  String get sketchToolPen => '画笔';
+
+  @override
+  String get sketchToolMarker => '马克笔';
+
+  @override
+  String get sketchToolFlat => '平头笔';
+
+  @override
+  String get sketchToolCalligraphy => '书法笔';
+
+  @override
+  String get sketchToolHighlighter => '荧光笔';
+
+  @override
+  String get sketchToolDashed => '虚线';
+
+  @override
+  String get sketchToolEraser => '橡皮擦';
+
+  @override
+  String get sketchToolText => '文字';
+
+  @override
+  String get sketchToolSelect => '选取';
+
+  @override
+  String get sketchWidth => '粗细';
+
+  @override
+  String get sketchCustomColor => '自定义颜色';
+
+  @override
+  String get sketchTextHint => '输入文字';
+
+  @override
+  String get sketchTextConfirm => '完成';
+
+  @override
+  String get sketchDeleteSelection => '删除所选';
+
+  @override
+  String get sketchCanvasLabel => '绘图区';
+
+  @override
+  String get sketchEmptyHint => '在这里画点什么';
+
+  @override
+  String get sketchAnnotateHint => '在原图上圈画';
+
+  @override
+  String get sketchExporting => '导出中…';
+
+  @override
+  String get sketchCanvasFull => '画布已满。';
+
+  @override
+  String get sketchExportFailed => '草图导出失败。';
+
+  @override
+  String get sketchExportTooLarge => '草图太大。';
+
+  @override
+  String sketchSaveFailed(String error) {
+    return '无法保存草图：$error';
+  }
+
+  @override
+  String get sketchAnnotate => '标注';
+
+  @override
+  String get sketchAnnotateTooltip => '在这张图片上绘图';
+
+  @override
+  String get sketchAnnotateUnsupported => '这张图片无法标注。';
+
+  @override
+  String get sketchShortcutHelp => '快捷键';
+
+  @override
+  String get sketchChangePaperConfirmTitle => '变更纸张？';
+
+  @override
+  String get sketchChangePaperConfirmBody => '变更纸张或底图会清空画布，且无法撤销。';
+
+  @override
+  String get sketchChangePaperConfirm => '继续';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -15572,6 +15733,167 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   @override
   String get subagentProfileImageGenerationNoModel =>
       '尚未选择图片模型。请先在默认模型中选择，再使用此设定档。';
+
+  @override
+  String get sketchTooltip => '草图';
+
+  @override
+  String get sketchTitle => '草图';
+
+  @override
+  String get sketchInsert => '插入';
+
+  @override
+  String get sketchCancel => '取消';
+
+  @override
+  String get sketchDiscardTitle => '舍弃草图？';
+
+  @override
+  String get sketchDiscardBody => '你的绘画内容将会遗失。';
+
+  @override
+  String get sketchDiscardConfirm => '舍弃';
+
+  @override
+  String get sketchUndo => '撤销';
+
+  @override
+  String get sketchRedo => '重做';
+
+  @override
+  String get sketchClear => '清空';
+
+  @override
+  String get sketchClearConfirmTitle => '清空画布？';
+
+  @override
+  String get sketchClearConfirmBody => '你可以用撤销按钮还原。';
+
+  @override
+  String get sketchPaper => '纸张';
+
+  @override
+  String get sketchPaperSquare => '正方形 (1:1)';
+
+  @override
+  String get sketchPaper4x3 => '横式 (4:3)';
+
+  @override
+  String get sketchPaper3x4 => '直式 (3:4)';
+
+  @override
+  String get sketchPaper16x9 => '宽屏 (16:9)';
+
+  @override
+  String get sketchPaper9x16 => '竖屏 (9:16)';
+
+  @override
+  String get sketchPaperFit => '符合画面';
+
+  @override
+  String get sketchBackground => '底图';
+
+  @override
+  String get sketchBackgroundPick => '使用照片';
+
+  @override
+  String get sketchBackgroundRemove => '移除底图';
+
+  @override
+  String get sketchBackgroundDecodeFailed => '无法加载这张图片。';
+
+  @override
+  String get sketchBackgroundTooLarge => '图片过大（上限 20 MB）。';
+
+  @override
+  String get sketchToolPen => '画笔';
+
+  @override
+  String get sketchToolMarker => '马克笔';
+
+  @override
+  String get sketchToolFlat => '平头笔';
+
+  @override
+  String get sketchToolCalligraphy => '书法笔';
+
+  @override
+  String get sketchToolHighlighter => '荧光笔';
+
+  @override
+  String get sketchToolDashed => '虚线';
+
+  @override
+  String get sketchToolEraser => '橡皮擦';
+
+  @override
+  String get sketchToolText => '文字';
+
+  @override
+  String get sketchToolSelect => '选取';
+
+  @override
+  String get sketchWidth => '粗细';
+
+  @override
+  String get sketchCustomColor => '自定义颜色';
+
+  @override
+  String get sketchTextHint => '输入文字';
+
+  @override
+  String get sketchTextConfirm => '完成';
+
+  @override
+  String get sketchDeleteSelection => '删除所选';
+
+  @override
+  String get sketchCanvasLabel => '绘图区';
+
+  @override
+  String get sketchEmptyHint => '在这里画点什么';
+
+  @override
+  String get sketchAnnotateHint => '在原图上圈画';
+
+  @override
+  String get sketchExporting => '导出中…';
+
+  @override
+  String get sketchCanvasFull => '画布已满。';
+
+  @override
+  String get sketchExportFailed => '草图导出失败。';
+
+  @override
+  String get sketchExportTooLarge => '草图太大。';
+
+  @override
+  String sketchSaveFailed(String error) {
+    return '无法保存草图：$error';
+  }
+
+  @override
+  String get sketchAnnotate => '标注';
+
+  @override
+  String get sketchAnnotateTooltip => '在这张图片上绘图';
+
+  @override
+  String get sketchAnnotateUnsupported => '这张图片无法标注。';
+
+  @override
+  String get sketchShortcutHelp => '快捷键';
+
+  @override
+  String get sketchChangePaperConfirmTitle => '变更纸张？';
+
+  @override
+  String get sketchChangePaperConfirmBody => '变更纸张或底图会清空画布，且无法撤销。';
+
+  @override
+  String get sketchChangePaperConfirm => '继续';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -23350,4 +23672,165 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get subagentProfileImageGenerationNoModel =>
       '尚未選擇圖片模型。請先在預設模型中選擇，再使用此設定檔。';
+
+  @override
+  String get sketchTooltip => '草圖';
+
+  @override
+  String get sketchTitle => '草圖';
+
+  @override
+  String get sketchInsert => '插入';
+
+  @override
+  String get sketchCancel => '取消';
+
+  @override
+  String get sketchDiscardTitle => '捨棄草圖？';
+
+  @override
+  String get sketchDiscardBody => '你的繪畫內容將會遺失。';
+
+  @override
+  String get sketchDiscardConfirm => '捨棄';
+
+  @override
+  String get sketchUndo => '復原';
+
+  @override
+  String get sketchRedo => '重做';
+
+  @override
+  String get sketchClear => '清空';
+
+  @override
+  String get sketchClearConfirmTitle => '清空畫布？';
+
+  @override
+  String get sketchClearConfirmBody => '你可以用復原鈕還原。';
+
+  @override
+  String get sketchPaper => '紙張';
+
+  @override
+  String get sketchPaperSquare => '正方形 (1:1)';
+
+  @override
+  String get sketchPaper4x3 => '橫式 (4:3)';
+
+  @override
+  String get sketchPaper3x4 => '直式 (3:4)';
+
+  @override
+  String get sketchPaper16x9 => '寬螢幕 (16:9)';
+
+  @override
+  String get sketchPaper9x16 => '直向 (9:16)';
+
+  @override
+  String get sketchPaperFit => '符合畫面';
+
+  @override
+  String get sketchBackground => '底圖';
+
+  @override
+  String get sketchBackgroundPick => '使用照片';
+
+  @override
+  String get sketchBackgroundRemove => '移除底圖';
+
+  @override
+  String get sketchBackgroundDecodeFailed => '無法載入這張圖片。';
+
+  @override
+  String get sketchBackgroundTooLarge => '圖片過大（上限 20 MB）。';
+
+  @override
+  String get sketchToolPen => '畫筆';
+
+  @override
+  String get sketchToolMarker => '麥克筆';
+
+  @override
+  String get sketchToolFlat => '平頭筆';
+
+  @override
+  String get sketchToolCalligraphy => '書法筆';
+
+  @override
+  String get sketchToolHighlighter => '螢光筆';
+
+  @override
+  String get sketchToolDashed => '虛線';
+
+  @override
+  String get sketchToolEraser => '橡皮擦';
+
+  @override
+  String get sketchToolText => '文字';
+
+  @override
+  String get sketchToolSelect => '選取';
+
+  @override
+  String get sketchWidth => '粗細';
+
+  @override
+  String get sketchCustomColor => '自訂顏色';
+
+  @override
+  String get sketchTextHint => '輸入文字';
+
+  @override
+  String get sketchTextConfirm => '完成';
+
+  @override
+  String get sketchDeleteSelection => '刪除選取';
+
+  @override
+  String get sketchCanvasLabel => '繪圖區';
+
+  @override
+  String get sketchEmptyHint => '在這裡畫點什麼';
+
+  @override
+  String get sketchAnnotateHint => '在原圖上圈畫';
+
+  @override
+  String get sketchExporting => '匯出中…';
+
+  @override
+  String get sketchCanvasFull => '畫布已滿。';
+
+  @override
+  String get sketchExportFailed => '草圖匯出失敗。';
+
+  @override
+  String get sketchExportTooLarge => '草圖太大。';
+
+  @override
+  String sketchSaveFailed(String error) {
+    return '無法儲存草圖：$error';
+  }
+
+  @override
+  String get sketchAnnotate => '標註';
+
+  @override
+  String get sketchAnnotateTooltip => '在這張圖片上繪圖';
+
+  @override
+  String get sketchAnnotateUnsupported => '這張圖片無法標註。';
+
+  @override
+  String get sketchShortcutHelp => '快捷鍵';
+
+  @override
+  String get sketchChangePaperConfirmTitle => '變更紙張？';
+
+  @override
+  String get sketchChangePaperConfirmBody => '變更紙張或底圖會清空畫布，且無法復原。';
+
+  @override
+  String get sketchChangePaperConfirm => '繼續';
 }

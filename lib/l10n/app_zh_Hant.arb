@@ -2648,11 +2648,32 @@
   "subagentTraceEmpty": "沒有記錄到工具呼叫。",
   "subagentTraceRunning": "執行中…",
   "subagentTraceStepMeta": "{ms} 毫秒 · {chars} 字元",
-  "@subagentTraceStepMeta": { "placeholders": { "ms": { "type": "String" }, "chars": { "type": "String" } } },
+  "@subagentTraceStepMeta": {
+    "placeholders": {
+      "ms": {
+        "type": "String"
+      },
+      "chars": {
+        "type": "String"
+      }
+    }
+  },
   "subagentTraceRunningTool": "正在執行 {tool}…",
-  "@subagentTraceRunningTool": { "placeholders": { "tool": { "type": "String" } } },
+  "@subagentTraceRunningTool": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      }
+    }
+  },
   "subagentDelegatedTo": "已委派給 {name}",
-  "@subagentDelegatedTo": { "placeholders": { "name": { "type": "String" } } },
+  "@subagentDelegatedTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "subagentDelegatedContinue": "繼續",
   "subagentDelegatedContinueHint": "在這個 session 繼續追問",
   "subagentDelegatedFailed": "子代理未能完成此任務。",
@@ -2717,7 +2738,13 @@
   "subagentProfileToolsCount": "{count} 個工具",
   "addonsSubagentEnable": "啟用子代理",
   "addonsSubagentProfileCount": "{count} 個子代理",
-  "@addonsSubagentProfileCount": { "placeholders": { "count": { "type": "String" } } },
+  "@addonsSubagentProfileCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "addonsSubagentPickHint": "選擇子代理以插入 @提及。",
   "subagentProfileContextMode": "上下文繼承",
   "subagentProfileContextNone": "隔離（不繼承）",
@@ -2770,5 +2797,58 @@
   "imageToolResendHint": "已選擇模型。請重新傳送請求以繼續。",
   "subagentProfileImageGeneration": "圖片生成",
   "subagentProfileImageGenerationSubtitle": "允許此設定檔呼叫 generate_image。使用「設定 > 預設模型」中的模型。唯讀設定檔無法使用。",
-  "subagentProfileImageGenerationNoModel": "尚未選擇圖片模型。請先在預設模型中選擇，再使用此設定檔。"
+  "subagentProfileImageGenerationNoModel": "尚未選擇圖片模型。請先在預設模型中選擇，再使用此設定檔。",
+  "sketchTooltip": "草圖",
+  "sketchTitle": "草圖",
+  "sketchInsert": "插入",
+  "sketchCancel": "取消",
+  "sketchDiscardTitle": "捨棄草圖？",
+  "sketchDiscardBody": "你的繪畫內容將會遺失。",
+  "sketchDiscardConfirm": "捨棄",
+  "sketchUndo": "復原",
+  "sketchRedo": "重做",
+  "sketchClear": "清空",
+  "sketchClearConfirmTitle": "清空畫布？",
+  "sketchClearConfirmBody": "你可以用復原鈕還原。",
+  "sketchPaper": "紙張",
+  "sketchPaperSquare": "正方形 (1:1)",
+  "sketchPaper4x3": "橫式 (4:3)",
+  "sketchPaper3x4": "直式 (3:4)",
+  "sketchPaper16x9": "寬螢幕 (16:9)",
+  "sketchPaper9x16": "直向 (9:16)",
+  "sketchPaperFit": "符合畫面",
+  "sketchBackground": "底圖",
+  "sketchBackgroundPick": "使用照片",
+  "sketchBackgroundRemove": "移除底圖",
+  "sketchBackgroundDecodeFailed": "無法載入這張圖片。",
+  "sketchBackgroundTooLarge": "圖片過大（上限 20 MB）。",
+  "sketchToolPen": "畫筆",
+  "sketchToolMarker": "麥克筆",
+  "sketchToolFlat": "平頭筆",
+  "sketchToolCalligraphy": "書法筆",
+  "sketchToolHighlighter": "螢光筆",
+  "sketchToolDashed": "虛線",
+  "sketchToolEraser": "橡皮擦",
+  "sketchToolText": "文字",
+  "sketchToolSelect": "選取",
+  "sketchWidth": "粗細",
+  "sketchCustomColor": "自訂顏色",
+  "sketchTextHint": "輸入文字",
+  "sketchTextConfirm": "完成",
+  "sketchDeleteSelection": "刪除選取",
+  "sketchCanvasLabel": "繪圖區",
+  "sketchEmptyHint": "在這裡畫點什麼",
+  "sketchAnnotateHint": "在原圖上圈畫",
+  "sketchExporting": "匯出中…",
+  "sketchCanvasFull": "畫布已滿。",
+  "sketchExportFailed": "草圖匯出失敗。",
+  "sketchExportTooLarge": "草圖太大。",
+  "sketchSaveFailed": "無法儲存草圖：{error}",
+  "sketchAnnotate": "標註",
+  "sketchAnnotateTooltip": "在這張圖片上繪圖",
+  "sketchAnnotateUnsupported": "這張圖片無法標註。",
+  "sketchShortcutHelp": "快捷鍵",
+  "sketchChangePaperConfirmTitle": "變更紙張？",
+  "sketchChangePaperConfirmBody": "變更紙張或底圖會清空畫布，且無法復原。",
+  "sketchChangePaperConfirm": "繼續"
 }

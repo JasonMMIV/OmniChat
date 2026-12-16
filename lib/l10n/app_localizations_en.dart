@@ -8122,4 +8122,167 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get subagentProfileImageGenerationNoModel =>
       'No image model selected. Choose one in Default Models before using this profile.';
+
+  @override
+  String get sketchTooltip => 'Sketch';
+
+  @override
+  String get sketchTitle => 'Sketch';
+
+  @override
+  String get sketchInsert => 'Insert';
+
+  @override
+  String get sketchCancel => 'Cancel';
+
+  @override
+  String get sketchDiscardTitle => 'Discard sketch?';
+
+  @override
+  String get sketchDiscardBody => 'Your drawing will be lost.';
+
+  @override
+  String get sketchDiscardConfirm => 'Discard';
+
+  @override
+  String get sketchUndo => 'Undo';
+
+  @override
+  String get sketchRedo => 'Redo';
+
+  @override
+  String get sketchClear => 'Clear';
+
+  @override
+  String get sketchClearConfirmTitle => 'Clear canvas?';
+
+  @override
+  String get sketchClearConfirmBody =>
+      'You can undo this with the undo button.';
+
+  @override
+  String get sketchPaper => 'Paper';
+
+  @override
+  String get sketchPaperSquare => 'Square (1:1)';
+
+  @override
+  String get sketchPaper4x3 => 'Landscape (4:3)';
+
+  @override
+  String get sketchPaper3x4 => 'Portrait (3:4)';
+
+  @override
+  String get sketchPaper16x9 => 'Wide (16:9)';
+
+  @override
+  String get sketchPaper9x16 => 'Tall (9:16)';
+
+  @override
+  String get sketchPaperFit => 'Fit screen';
+
+  @override
+  String get sketchBackground => 'Background';
+
+  @override
+  String get sketchBackgroundPick => 'Use a photo';
+
+  @override
+  String get sketchBackgroundRemove => 'Remove background';
+
+  @override
+  String get sketchBackgroundDecodeFailed => 'Couldn\'t load this image.';
+
+  @override
+  String get sketchBackgroundTooLarge => 'Image is too large (max 20 MB).';
+
+  @override
+  String get sketchToolPen => 'Pen';
+
+  @override
+  String get sketchToolMarker => 'Marker';
+
+  @override
+  String get sketchToolFlat => 'Flat pen';
+
+  @override
+  String get sketchToolCalligraphy => 'Calligraphy';
+
+  @override
+  String get sketchToolHighlighter => 'Highlighter';
+
+  @override
+  String get sketchToolDashed => 'Dashed';
+
+  @override
+  String get sketchToolEraser => 'Eraser';
+
+  @override
+  String get sketchToolText => 'Text';
+
+  @override
+  String get sketchToolSelect => 'Select';
+
+  @override
+  String get sketchWidth => 'Width';
+
+  @override
+  String get sketchCustomColor => 'Custom color';
+
+  @override
+  String get sketchTextHint => 'Enter text';
+
+  @override
+  String get sketchTextConfirm => 'Done';
+
+  @override
+  String get sketchDeleteSelection => 'Delete selection';
+
+  @override
+  String get sketchCanvasLabel => 'Drawing canvas';
+
+  @override
+  String get sketchEmptyHint => 'Draw something here';
+
+  @override
+  String get sketchAnnotateHint => 'Draw on the image';
+
+  @override
+  String get sketchExporting => 'Exporting…';
+
+  @override
+  String get sketchCanvasFull => 'Canvas is full.';
+
+  @override
+  String get sketchExportFailed => 'Couldn\'t export the sketch.';
+
+  @override
+  String get sketchExportTooLarge => 'Sketch is too large.';
+
+  @override
+  String sketchSaveFailed(String error) {
+    return 'Couldn\'t save the sketch: $error';
+  }
+
+  @override
+  String get sketchAnnotate => 'Annotate';
+
+  @override
+  String get sketchAnnotateTooltip => 'Draw on this image';
+
+  @override
+  String get sketchAnnotateUnsupported => 'This image can\'t be annotated.';
+
+  @override
+  String get sketchShortcutHelp => 'Shortcuts';
+
+  @override
+  String get sketchChangePaperConfirmTitle => 'Change paper?';
+
+  @override
+  String get sketchChangePaperConfirmBody =>
+      'Changing the paper or background clears the drawing. This can\'t be undone.';
+
+  @override
+  String get sketchChangePaperConfirm => 'Continue';
 }

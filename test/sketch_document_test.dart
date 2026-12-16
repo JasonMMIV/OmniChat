@@ -1,0 +1,322 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:OmniChat/core/services/sketch/sketch_document.dart';
+import 'package:OmniChat/features/sketch/controllers/sketch_editor_controller.dart';
+import 'package:OmniChat/features/sketch/models/sketch_tool.dart';
+
+SketchEditorController _makeController({
+  double width = 1000,
+  double height = 1000,
+}) {
+  return SketchEditorController(
+    paper: SketchPaper(width: width, height: height),
+  );
+}
+
+SketchStroke _stroke(String id, List<SketchPoint> points, {double width = 6}) {
+  return SketchStroke(
+    id: id,
+    brush: SketchBrushKind.pen,
+    color: 0xFF000000,
+    width: width,
+    points: points,
+  );
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('SketchDocument / controller', () {
+    test('stroke, erase and text commit in order', () {
+      final c = _makeController();
+      c.commitStroke(
+        brush: SketchBrushKind.pen,
+        color: 0xFF000000,
+        width: 6,
+        eraser: false,
+        points: const [SketchPoint(10, 10), SketchPoint(100, 10)],
+      );
+      c.commitStroke(
+        brush: SketchBrushKind.pen,
+        color: 0xFF000000,
+        width: 6,
+        eraser: true,
+        points: const [SketchPoint(20, 10), SketchPoint(30, 10)],
+      );
+      final id = c.addText(text: 'hello', x: 50, y: 50);
+      expect(id, isNotNull);
+      final elements = c.document.elements;
+      expect(elements.length, 3);
+      expect(elements[0], isA<StrokeElement>());
+      expect(elements[1], isA<EraseElement>());
+      expect(elements[2], isA<TextElement>());
+      final text = (elements[2] as TextElement).text;
+      expect(text.text, 'hello');
+      expect(text.bounds.width, greaterThan(0));
+      expect(text.bounds.height, greaterThan(0));
+      expect(c.document.hasDrawnContent, isTrue);
+      expect(c.canInsert, isTrue);
+    });
+
+    test('undo and redo restore snapshots', () {
+      final c = _makeController();
+      expect(c.canUndo, isFalse);
+      c.commitStroke(
+        brush: SketchBrushKind.marker,
+        color: 0xFFE53935,
+        width: 6,
+        eraser: false,
+        points: const [SketchPoint(0, 0), SketchPoint(50, 0)],
+      );
+      expect(c.document.elements.length, 1);
+      c.undo();
+      expect(c.document.elements, isEmpty);
+      expect(c.canRedo, isTrue);
+      c.redo();
+      expect(c.document.elements.length, 1);
+      expect(c.canRedo, isFalse);
+    });
+
+    test('clear is undoable', () {
+      final c = _makeController();
+      c.commitStroke(
+        brush: SketchBrushKind.pen,
+        color: 0xFF000000,
+        width: 6,
+        eraser: false,
+        points: const [SketchPoint(0, 0), SketchPoint(50, 0)],
+      );
+      c.clear();
+      expect(c.document.elements, isEmpty);
+      expect(c.hasDrawnContent, isFalse);
+      c.undo();
+      expect(c.document.elements.length, 1);
+      expect(c.hasDrawnContent, isTrue);
+    });
+
+    test('canvas limits block new elements after 1000 elements', () {
+      final c = _makeController();
+      final elements = List<SketchElement>.generate(
+        999,
+        (i) => StrokeElement(_stroke('s$i', const [SketchPoint(0, 0)])),
+      );
+      c.commit(SketchDocument(paper: c.paper, elements: elements, revision: 1));
+      expect(c.canStartNewElement, isTrue);
+      c.commitStroke(
+        brush: SketchBrushKind.pen,
+        color: 0xFF000000,
+        width: 6,
+        eraser: false,
+        points: const [SketchPoint(5, 5), SketchPoint(15, 5)],
+      );
+      expect(c.document.elements.length, 1000);
+      expect(c.isCanvasFull, isTrue);
+      expect(c.canStartNewElement, isFalse);
+    });
+
+    test('document point limit blocks new elements', () {
+      final c = _makeController();
+      final points = List<SketchPoint>.generate(
+        SketchLimits.maxDocumentPoints,
+        (i) => const SketchPoint(0, 0),
+      );
+      c.commit(
+        SketchDocument(
+          paper: c.paper,
+          elements: [StrokeElement(_stroke('big', points))],
+          revision: 1,
+        ),
+      );
+      expect(c.canStartNewElement, isFalse);
+    });
+
+    test('history keeps at most 100 entries', () {
+      final c = _makeController();
+      for (var i = 0; i < 130; i++) {
+        final next = SketchDocument(
+          paper: c.paper,
+          elements: c.document.elements,
+          revision: c.document.revision + 1,
+        );
+        c.commit(next);
+      }
+      var undone = 0;
+      while (c.canUndo) {
+        c.undo();
+        undone++;
+      }
+      expect(undone, SketchLimits.maxUndoEntries);
+    });
+
+    test('history stays within the 300k retained-point budget', () {
+      final c = _makeController();
+      final points = List<SketchPoint>.generate(
+        20000,
+        (i) => SketchPoint(i.toDouble() % 500, 0),
+      );
+      var maxSeen = 0;
+      for (var i = 0; i < 7; i++) {
+        final current = c.document.elements.toList()
+          ..add(StrokeElement(_stroke('s$i', points)));
+        c.commit(
+          SketchDocument(
+            paper: c.paper,
+            elements: current,
+            revision: c.document.revision + 1,
+          ),
+        );
+        expect(
+          c.retainedPointCount,
+          lessThanOrEqualTo(SketchLimits.maxRetainedHistoryPoints),
+        );
+        if (c.retainedPointCount > maxSeen) maxSeen = c.retainedPointCount;
+      }
+      expect(maxSeen, greaterThan(0));
+      var undone = 0;
+      while (c.canUndo) {
+        c.undo();
+        undone++;
+      }
+      expect(undone, lessThan(7));
+    });
+
+    test('transform commits new ids and keeps selection valid', () {
+      final c = _makeController();
+      c.commitStroke(
+        brush: SketchBrushKind.pen,
+        color: 0xFF000000,
+        width: 6,
+        eraser: false,
+        points: const [SketchPoint(10, 10), SketchPoint(100, 10)],
+      );
+      final original = c.document.elements.single;
+      expect(c.selectElementAt(50, 10.5), isTrue);
+      expect(c.selectedIds, {original.id});
+      expect(c.beginTransform(), isTrue);
+      c.updateTransform(scale: 2.0, dx: 10, dy: 5);
+      expect(c.selectionBounds, isNotNull);
+      c.commitTransform();
+      final transformed = c.document.elements.single;
+      expect(transformed.id, isNot(original.id));
+      expect(c.selectedIds, {transformed.id});
+      expect(c.document.elementById(original.id), isNull);
+      final stroke = (transformed as StrokeElement).stroke;
+      expect(stroke.width, closeTo(12, 1e-9));
+      final first = stroke.points.first;
+      expect(first.x, closeTo(30, 1e-9));
+      expect(first.y, closeTo(25, 1e-9));
+    });
+
+    test('transform scales around the given pivot', () {
+      final c = _makeController();
+      c.commitStroke(
+        brush: SketchBrushKind.pen,
+        color: 0xFF000000,
+        width: 6,
+        eraser: false,
+        points: const [SketchPoint(10, 10), SketchPoint(100, 10)],
+      );
+      expect(c.selectElementAt(50, 10.5), isTrue);
+      final bounds = c.selectionBounds!;
+      expect(bounds.left, closeTo(7, 1e-9));
+      expect(bounds.top, closeTo(7, 1e-9));
+      // Scale 2x around the top-left corner (7, 7).
+      expect(c.beginTransform(pivotX: 7, pivotY: 7), isTrue);
+      c.updateTransform(scale: 2.0);
+      final preview = c.selectionBounds!;
+      expect(preview.left, closeTo(7, 1e-9));
+      expect(preview.top, closeTo(7, 1e-9));
+      expect(preview.width, closeTo(192, 1e-9));
+      expect(preview.height, closeTo(12, 1e-9));
+      c.commitTransform();
+      final stroke = (c.document.elements.single as StrokeElement).stroke;
+      expect(stroke.width, closeTo(12, 1e-9));
+      expect(stroke.points.first.x, closeTo(13, 1e-9));
+      expect(stroke.points.first.y, closeTo(13, 1e-9));
+    });
+
+    test('new commit drops redo before trimming undo by point budget', () {
+      final c = _makeController();
+      final redoPoints = List<SketchPoint>.generate(
+        120000,
+        (i) => SketchPoint(i.toDouble() % 500, 0),
+      );
+      c.commit(
+        SketchDocument(
+          paper: c.paper,
+          elements: [StrokeElement(_stroke('a', redoPoints))],
+          revision: 1,
+        ),
+      );
+      c.undo();
+      expect(c.canRedo, isTrue);
+      final nextPoints = List<SketchPoint>.generate(
+        100000,
+        (i) => SketchPoint(i.toDouble() % 500, 0),
+      );
+      c.commit(
+        SketchDocument(
+          paper: c.paper,
+          elements: [StrokeElement(_stroke('b', nextPoints))],
+          revision: 2,
+        ),
+      );
+      // 100k current + 100k undo = 200k <= 300k; the old 120k redo entry
+      // must not count against the budget because commit clears it.
+      expect(c.canRedo, isFalse);
+      expect(c.canUndo, isTrue);
+      expect(
+        c.retainedPointCount,
+        lessThanOrEqualTo(SketchLimits.maxRetainedHistoryPoints),
+      );
+    });
+
+    test('deleteSelection removes selected elements and is undoable', () {
+      final c = _makeController();
+      c.commitStroke(
+        brush: SketchBrushKind.pen,
+        color: 0xFF000000,
+        width: 6,
+        eraser: false,
+        points: const [SketchPoint(10, 10), SketchPoint(100, 10)],
+      );
+      expect(c.selectElementAt(50, 10.5), isTrue);
+      c.deleteSelection();
+      expect(c.document.elements, isEmpty);
+      expect(c.hasSelection, isFalse);
+      c.undo();
+      expect(c.document.elements.length, 1);
+    });
+
+    test('replacePaper clears elements and history', () {
+      final c = _makeController();
+      c.commitStroke(
+        brush: SketchBrushKind.pen,
+        color: 0xFF000000,
+        width: 6,
+        eraser: false,
+        points: const [SketchPoint(0, 0), SketchPoint(30, 0)],
+      );
+      c.replacePaper(paper: const SketchPaper(width: 800, height: 600));
+      expect(c.document.elements, isEmpty);
+      expect(c.canUndo, isFalse);
+      expect(c.paper.width, 800);
+    });
+
+    test('tool switching clears selection; undo requires further step', () {
+      final c = _makeController();
+      c.commitStroke(
+        brush: SketchBrushKind.pen,
+        color: 0xFF000000,
+        width: 6,
+        eraser: false,
+        points: const [SketchPoint(10, 10), SketchPoint(100, 10)],
+      );
+      c.selectElementAt(50, 10.5);
+      expect(c.hasSelection, isTrue);
+      c.setTool(c.tool == SketchTool.pen ? SketchTool.eraser : SketchTool.pen);
+      expect(c.hasSelection, isFalse);
+      c.undo();
+      expect(c.hasSelection, isFalse);
+    });
+  });
+}

@@ -14936,6 +14936,324 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No image model selected. Choose one in Default Models before using this profile.'**
   String get subagentProfileImageGenerationNoModel;
+
+  /// No description provided for @sketchTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Sketch'**
+  String get sketchTooltip;
+
+  /// No description provided for @sketchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sketch'**
+  String get sketchTitle;
+
+  /// No description provided for @sketchInsert.
+  ///
+  /// In en, this message translates to:
+  /// **'Insert'**
+  String get sketchInsert;
+
+  /// No description provided for @sketchCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get sketchCancel;
+
+  /// No description provided for @sketchDiscardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard sketch?'**
+  String get sketchDiscardTitle;
+
+  /// No description provided for @sketchDiscardBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your drawing will be lost.'**
+  String get sketchDiscardBody;
+
+  /// No description provided for @sketchDiscardConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get sketchDiscardConfirm;
+
+  /// No description provided for @sketchUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get sketchUndo;
+
+  /// No description provided for @sketchRedo.
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get sketchRedo;
+
+  /// No description provided for @sketchClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get sketchClear;
+
+  /// No description provided for @sketchClearConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear canvas?'**
+  String get sketchClearConfirmTitle;
+
+  /// No description provided for @sketchClearConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You can undo this with the undo button.'**
+  String get sketchClearConfirmBody;
+
+  /// No description provided for @sketchPaper.
+  ///
+  /// In en, this message translates to:
+  /// **'Paper'**
+  String get sketchPaper;
+
+  /// No description provided for @sketchPaperSquare.
+  ///
+  /// In en, this message translates to:
+  /// **'Square (1:1)'**
+  String get sketchPaperSquare;
+
+  /// No description provided for @sketchPaper4x3.
+  ///
+  /// In en, this message translates to:
+  /// **'Landscape (4:3)'**
+  String get sketchPaper4x3;
+
+  /// No description provided for @sketchPaper3x4.
+  ///
+  /// In en, this message translates to:
+  /// **'Portrait (3:4)'**
+  String get sketchPaper3x4;
+
+  /// No description provided for @sketchPaper16x9.
+  ///
+  /// In en, this message translates to:
+  /// **'Wide (16:9)'**
+  String get sketchPaper16x9;
+
+  /// No description provided for @sketchPaper9x16.
+  ///
+  /// In en, this message translates to:
+  /// **'Tall (9:16)'**
+  String get sketchPaper9x16;
+
+  /// No description provided for @sketchPaperFit.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit screen'**
+  String get sketchPaperFit;
+
+  /// No description provided for @sketchBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'Background'**
+  String get sketchBackground;
+
+  /// No description provided for @sketchBackgroundPick.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a photo'**
+  String get sketchBackgroundPick;
+
+  /// No description provided for @sketchBackgroundRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove background'**
+  String get sketchBackgroundRemove;
+
+  /// No description provided for @sketchBackgroundDecodeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load this image.'**
+  String get sketchBackgroundDecodeFailed;
+
+  /// No description provided for @sketchBackgroundTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Image is too large (max 20 MB).'**
+  String get sketchBackgroundTooLarge;
+
+  /// No description provided for @sketchToolPen.
+  ///
+  /// In en, this message translates to:
+  /// **'Pen'**
+  String get sketchToolPen;
+
+  /// No description provided for @sketchToolMarker.
+  ///
+  /// In en, this message translates to:
+  /// **'Marker'**
+  String get sketchToolMarker;
+
+  /// No description provided for @sketchToolFlat.
+  ///
+  /// In en, this message translates to:
+  /// **'Flat pen'**
+  String get sketchToolFlat;
+
+  /// No description provided for @sketchToolCalligraphy.
+  ///
+  /// In en, this message translates to:
+  /// **'Calligraphy'**
+  String get sketchToolCalligraphy;
+
+  /// No description provided for @sketchToolHighlighter.
+  ///
+  /// In en, this message translates to:
+  /// **'Highlighter'**
+  String get sketchToolHighlighter;
+
+  /// No description provided for @sketchToolDashed.
+  ///
+  /// In en, this message translates to:
+  /// **'Dashed'**
+  String get sketchToolDashed;
+
+  /// No description provided for @sketchToolEraser.
+  ///
+  /// In en, this message translates to:
+  /// **'Eraser'**
+  String get sketchToolEraser;
+
+  /// No description provided for @sketchToolText.
+  ///
+  /// In en, this message translates to:
+  /// **'Text'**
+  String get sketchToolText;
+
+  /// No description provided for @sketchToolSelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Select'**
+  String get sketchToolSelect;
+
+  /// No description provided for @sketchWidth.
+  ///
+  /// In en, this message translates to:
+  /// **'Width'**
+  String get sketchWidth;
+
+  /// No description provided for @sketchCustomColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom color'**
+  String get sketchCustomColor;
+
+  /// No description provided for @sketchTextHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter text'**
+  String get sketchTextHint;
+
+  /// No description provided for @sketchTextConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get sketchTextConfirm;
+
+  /// No description provided for @sketchDeleteSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete selection'**
+  String get sketchDeleteSelection;
+
+  /// No description provided for @sketchCanvasLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Drawing canvas'**
+  String get sketchCanvasLabel;
+
+  /// No description provided for @sketchEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Draw something here'**
+  String get sketchEmptyHint;
+
+  /// No description provided for @sketchAnnotateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Draw on the image'**
+  String get sketchAnnotateHint;
+
+  /// No description provided for @sketchExporting.
+  ///
+  /// In en, this message translates to:
+  /// **'Exporting…'**
+  String get sketchExporting;
+
+  /// No description provided for @sketchCanvasFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Canvas is full.'**
+  String get sketchCanvasFull;
+
+  /// No description provided for @sketchExportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t export the sketch.'**
+  String get sketchExportFailed;
+
+  /// No description provided for @sketchExportTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Sketch is too large.'**
+  String get sketchExportTooLarge;
+
+  /// No description provided for @sketchSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save the sketch: {error}'**
+  String sketchSaveFailed(String error);
+
+  /// No description provided for @sketchAnnotate.
+  ///
+  /// In en, this message translates to:
+  /// **'Annotate'**
+  String get sketchAnnotate;
+
+  /// No description provided for @sketchAnnotateTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Draw on this image'**
+  String get sketchAnnotateTooltip;
+
+  /// No description provided for @sketchAnnotateUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This image can\'t be annotated.'**
+  String get sketchAnnotateUnsupported;
+
+  /// No description provided for @sketchShortcutHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Shortcuts'**
+  String get sketchShortcutHelp;
+
+  /// No description provided for @sketchChangePaperConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Change paper?'**
+  String get sketchChangePaperConfirmTitle;
+
+  /// No description provided for @sketchChangePaperConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Changing the paper or background clears the drawing. This can\'t be undone.'**
+  String get sketchChangePaperConfirmBody;
+
+  /// No description provided for @sketchChangePaperConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get sketchChangePaperConfirm;
 }
 
 class _AppLocalizationsDelegate

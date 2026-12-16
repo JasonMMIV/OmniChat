@@ -40,6 +40,7 @@ const List<ChatInputButtonSpec> chatInputButtonCatalog = [
   ),
   ChatInputButtonSpec(id: 'camera', icon: Lucide.Camera, label: _cameraLabel),
   ChatInputButtonSpec(id: 'photos', icon: Lucide.Image, label: _photosLabel),
+  ChatInputButtonSpec(id: 'sketch', icon: Lucide.Pencil, label: _sketchLabel),
   ChatInputButtonSpec(
     id: 'upload',
     icon: Lucide.Paperclip,
@@ -84,6 +85,7 @@ const List<String> chatInputButtonDefaultOrder = [
   'dictation',
   'camera',
   'photos',
+  'sketch',
   'upload',
   'reasoning',
   'aiTeam',
@@ -127,6 +129,7 @@ String _dictationLabel(AppLocalizations l10n) =>
     l10n.chatInputBarDictationTooltip;
 String _cameraLabel(AppLocalizations l10n) => l10n.bottomToolsSheetCamera;
 String _photosLabel(AppLocalizations l10n) => l10n.bottomToolsSheetPhotos;
+String _sketchLabel(AppLocalizations l10n) => l10n.sketchTooltip;
 String _uploadLabel(AppLocalizations l10n) => l10n.bottomToolsSheetUpload;
 String _reasoningLabel(AppLocalizations l10n) =>
     l10n.chatInputBarReasoningStrengthTooltip;

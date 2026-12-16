@@ -207,4 +207,17 @@ class Lucide {
   static const IconData workflow = lucide.LucideIcons.workflow;
   static const IconData Component = lucide.LucideIcons.component;
   static const IconData Puzzle = lucide.LucideIcons.puzzle;
+
+  // Sketch editor icons.
+  static const IconData Undo2 = lucide.LucideIcons.undo2;
+  static const IconData Redo2 = lucide.LucideIcons.redo2;
+  static const IconData Highlighter = lucide.LucideIcons.highlighter;
+
+  /// No dedicated marker glyph in lucide 4.0.3; penLine is the closest.
+  static const IconData Marker = lucide.LucideIcons.penLine;
+  static const IconData Brush = lucide.LucideIcons.brush;
+  static const IconData Paintbrush = lucide.LucideIcons.paintbrush;
+  static const IconData PenTool = lucide.LucideIcons.penTool;
+  static const IconData Lasso = lucide.LucideIcons.lasso;
+  static const IconData SquareDashed = lucide.LucideIcons.squareDashed;
 }

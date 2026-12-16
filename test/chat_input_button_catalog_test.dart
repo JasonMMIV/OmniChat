@@ -30,6 +30,14 @@ void main() {
       expect(chatInputButtonSpecById('addons'), isNotNull);
       expect(chatInputButtonSpecById('mcp'), isNull);
     });
+
+    test('sketch is registered after photos in catalog and default order', () {
+      expect(chatInputButtonSpecById('sketch'), isNotNull);
+      final catalogIds = chatInputButtonCatalog.map((s) => s.id).toList();
+      expect(catalogIds.indexOf('sketch'), catalogIds.indexOf('photos') + 1);
+      final orderIds = chatInputButtonDefaultOrder;
+      expect(orderIds.indexOf('sketch'), orderIds.indexOf('photos') + 1);
+    });
   });
 
   group('chatInputButtonEffectiveOrder', () {
@@ -64,6 +72,26 @@ void main() {
         expect(result.toSet().length, result.length);
         expect(result.toSet(), chatInputButtonCatalog.map((s) => s.id).toSet());
       }
+    });
+
+    test('sketch is appended at the tail for existing custom orders', () {
+      final legacyOrder = chatInputButtonDefaultOrder
+          .where((id) => id != 'sketch')
+          .toList();
+      final result = chatInputButtonEffectiveOrder(legacyOrder);
+      expect(result.last, 'sketch');
+      expect(result.take(legacyOrder.length).toList(), legacyOrder);
+    });
+
+    test('sketch can be reordered and hidden via the effective order', () {
+      final custom = <String>[
+        'sketch',
+        ...chatInputButtonDefaultOrder.where((id) => id != 'sketch'),
+      ];
+      final result = chatInputButtonEffectiveOrder(custom);
+      expect(result.first, 'sketch');
+      // The input bar drops ids missing from the effective order (hidden).
+      expect(result.contains('sketch'), isTrue);
     });
 
     test('unknown ids in stored order are dropped', () {

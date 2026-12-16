@@ -69,6 +69,8 @@ class ChatInputSection extends StatelessWidget {
     this.onPickCamera,
     this.onPickPhotos,
     this.onUploadFiles,
+    this.onSketch,
+    this.onAnnotateImage,
     this.onToggleInstructionInjection,
     this.onOpenSkills,
     this.onRequestRefreshSkills,
@@ -126,6 +128,8 @@ class ChatInputSection extends StatelessWidget {
   final VoidCallback? onPickCamera;
   final VoidCallback? onPickPhotos;
   final VoidCallback? onUploadFiles;
+  final VoidCallback? onSketch;
+  final ValueChanged<int>? onAnnotateImage;
   final VoidCallback? onToggleInstructionInjection;
   final VoidCallback? onOpenSkills;
   final VoidCallback? onRequestRefreshSkills;
@@ -270,6 +274,11 @@ class ChatInputSection extends StatelessWidget {
       onPickCamera: isTablet ? (isDesktop ? null : onPickCamera) : null,
       onPickPhotos: isTablet ? (isDesktop ? null : onPickPhotos) : null,
       onUploadFiles: isTablet ? onUploadFiles : null,
+      // Mobile (neither tablet nor desktop) reaches Sketch only from the
+      // BottomToolsSheet; tablet, wide desktop and narrow desktop use the
+      // action row / `+` menu.
+      onSketch: (isTablet || isDesktop) ? onSketch : null,
+      onAnnotateImage: onAnnotateImage,
       onToggleInstructionInjection: isTablet
           ? onToggleInstructionInjection
           : null,

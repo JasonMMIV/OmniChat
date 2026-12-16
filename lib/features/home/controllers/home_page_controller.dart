@@ -64,6 +64,8 @@ import '../services/translation_service.dart';
 import '../services/file_upload_service.dart';
 import '../utils/home_back_navigation.dart';
 import '../widgets/chat_input_bar.dart';
+import '../../sketch/models/sketch_request.dart';
+import '../../sketch/services/sketch_flow.dart';
 import '../../model/widgets/model_select_sheet.dart';
 
 /// Translation data for UI state (expanded/collapsed).
@@ -2384,6 +2386,49 @@ class HomePageController extends ChangeNotifier {
   Future<void> onPickPhotos() => _fileUploadService.onPickPhotos();
   Future<void> onPickCamera() => _fileUploadService.onPickCamera(_context);
   Future<void> onPickFiles() => _fileUploadService.onPickFiles();
+
+  Future<void> onSketch() async {
+    if (!_context.mounted) return;
+    final path = await SketchFlow.open(
+      _context,
+      request: const SketchRequest(),
+    );
+    if (path == null || !_context.mounted) return;
+    _mediaController.addImages(<String>[path]);
+  }
+
+  Future<void> onAnnotateImage(int index) async {
+    if (!_context.mounted) return;
+    // Close the preview first so returning from the editor never shows the
+    // stale image.
+    if (Navigator.of(_context).canPop()) {
+      Navigator.of(_context).maybePop();
+    }
+    final paths = _mediaController.imagePaths;
+    if (index < 0 || index >= paths.length) return;
+    final path = paths[index];
+    if (path.startsWith('data:') ||
+        path.startsWith('http://') ||
+        path.startsWith('https://')) {
+      final l10n = AppLocalizations.of(_context);
+      if (l10n != null && _context.mounted) {
+        showAppSnackBar(
+          _context,
+          message: l10n.sketchAnnotateUnsupported,
+          type: NotificationType.error,
+        );
+      }
+      return;
+    }
+    final newPath = await SketchFlow.open(
+      _context,
+      request: SketchRequest(backgroundPath: path),
+    );
+    if (newPath == null || !_context.mounted) return;
+    // Replace in place; never delete the old file (plan §12.3).
+    _mediaController.replaceImageAt(index, newPath);
+  }
+
   Future<int> importSharedFiles(List<Object?> files) =>
       _fileUploadService.importSharedFiles(files);
   Future<void> onFilesDroppedDesktop(List<XFile> files) =>

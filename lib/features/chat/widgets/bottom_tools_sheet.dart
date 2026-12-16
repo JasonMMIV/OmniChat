@@ -18,6 +18,7 @@ class BottomToolsSheet extends StatelessWidget {
     super.key,
     this.onCamera,
     this.onPhotos,
+    this.onSketch,
     this.onUpload,
     this.assistantId,
     this.overflowItems,
@@ -25,6 +26,7 @@ class BottomToolsSheet extends StatelessWidget {
 
   final VoidCallback? onCamera;
   final VoidCallback? onPhotos;
+  final VoidCallback? onSketch;
   final VoidCallback? onUpload;
   final String? assistantId;
   final List<DesktopContextMenuItem>? overflowItems;
@@ -170,6 +172,15 @@ class BottomToolsSheet extends StatelessWidget {
           icon: Lucide.Image,
           label: l10n.bottomToolsSheetPhotos,
           onTap: onPhotos,
+        ),
+      );
+    }
+    if (onSketch != null) {
+      allActions.add(
+        DesktopContextMenuItem(
+          icon: Lucide.Pencil,
+          label: l10n.sketchTooltip,
+          onTap: onSketch,
         ),
       );
     }

@@ -23,14 +23,18 @@ Future<void> showImagePreviewSheet(
   BuildContext context, {
   required File file,
   File? previewFile,
+  VoidCallback? onAnnotate,
 }) async {
   // On desktop platforms, show a custom dialog instead of bottom sheet
   if (PlatformUtils.isDesktopTarget) {
     await showDialog<void>(
       context: context,
       barrierDismissible: true,
-      builder: (ctx) =>
-          _ImagePreviewDesktopDialog(file: file, previewFile: previewFile),
+      builder: (ctx) => _ImagePreviewDesktopDialog(
+        file: file,
+        previewFile: previewFile,
+        onAnnotate: onAnnotate,
+      ),
     );
     return;
   }
@@ -49,15 +53,24 @@ Future<void> showImagePreviewSheet(
     ),
     builder: (ctx) => SafeArea(
       top: false,
-      child: _ImagePreviewSheet(file: file, previewFile: previewFile),
+      child: _ImagePreviewSheet(
+        file: file,
+        previewFile: previewFile,
+        onAnnotate: onAnnotate,
+      ),
     ),
   );
 }
 
 class _ImagePreviewDesktopDialog extends StatefulWidget {
-  const _ImagePreviewDesktopDialog({required this.file, this.previewFile});
+  const _ImagePreviewDesktopDialog({
+    required this.file,
+    this.previewFile,
+    this.onAnnotate,
+  });
   final File file;
   final File? previewFile;
+  final VoidCallback? onAnnotate;
 
   @override
   State<_ImagePreviewDesktopDialog> createState() =>
@@ -286,6 +299,14 @@ class _ImagePreviewDesktopDialogState
                         ),
                       ),
                       const Spacer(),
+                      if (widget.onAnnotate != null) ...[
+                        _DesktopIconButton(
+                          tooltip: l10n.sketchAnnotateTooltip,
+                          onTap: widget.onAnnotate,
+                          icon: const Icon(Lucide.Pencil, size: 18),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
                       _DesktopIconButton(
                         tooltip: l10n.shareProviderSheetCopyButton,
                         onTap: _onCopy,
@@ -357,9 +378,14 @@ class _ImagePreviewDesktopDialogState
 }
 
 class _ImagePreviewSheet extends StatefulWidget {
-  const _ImagePreviewSheet({required this.file, this.previewFile});
+  const _ImagePreviewSheet({
+    required this.file,
+    this.previewFile,
+    this.onAnnotate,
+  });
   final File file;
   final File? previewFile;
+  final VoidCallback? onAnnotate;
 
   @override
   State<_ImagePreviewSheet> createState() => _ImagePreviewSheetState();
@@ -737,6 +763,46 @@ class _ImagePreviewSheetState extends State<_ImagePreviewSheet> {
                                     ),
                                   ),
                                 ),
+                                if (widget.onAnnotate != null) ...[
+                                  const SizedBox(width: 12),
+                                  SizedBox(
+                                    width: 48,
+                                    height: 48,
+                                    child: Tooltip(
+                                      message: l10n.sketchAnnotateTooltip,
+                                      child: IosCardPress(
+                                        onTap: widget.onAnnotate,
+                                        borderRadius: BorderRadius.circular(12),
+                                        baseColor: cs.surface,
+                                        pressedBlendStrength:
+                                            Theme.of(context).brightness ==
+                                                Brightness.dark
+                                            ? 0.14
+                                            : 0.10,
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                            border: Border.all(
+                                              color: cs.outline.withOpacity(
+                                                0.25,
+                                              ),
+                                            ),
+                                          ),
+                                          child: Center(
+                                            child: Icon(
+                                              Lucide.Pencil,
+                                              color: cs.onSurface.withOpacity(
+                                                0.9,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                                 const SizedBox(width: 12),
                                 // Right main save button (no ripple)
                                 Expanded(

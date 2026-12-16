@@ -1414,6 +1414,8 @@ class _HomePageState extends State<HomePage>
       onPickCamera: _controller.onPickCamera,
       onPickPhotos: _controller.onPickPhotos,
       onUploadFiles: _controller.onPickFiles,
+      onSketch: _controller.onSketch,
+      onAnnotateImage: _controller.onAnnotateImage,
       onToggleInstructionInjection: _openInstructionInjectionPopover,
       onOpenSkills: _openSkillsMenu,
       onRequestRefreshSkills: () => unawaited(_refreshAutocompleteSkills()),
@@ -1744,22 +1746,58 @@ class _HomePageState extends State<HomePage>
 
   void _toggleTools(List<DesktopContextMenuItem>? overflowItems) {
     if (PlatformUtils.isDesktop) {
-      // Desktop usually doesn't have this 'More' sheet the same way
-    } else {
+      // Narrow desktop: the right-side `+` used to be a no-op. Open the same
+      // tools sheet in a dialog; tile callbacks stay null so Sketch / Upload
+      // appear once as overflow rows (deduplicated by label).
       final a = context.read<AssistantProvider>().currentAssistant;
-      showModalBottomSheet(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (_) => BottomToolsSheet(
-          overflowItems: overflowItems,
-          onCamera: _controller.onPickCamera,
-          onPhotos: _controller.onPickPhotos,
-          onUpload: _controller.onPickFiles,
-          assistantId: a?.id,
+      final l10n = AppLocalizations.of(context)!;
+      final items = <DesktopContextMenuItem>[...?overflowItems];
+      void addIfAbsent(DesktopContextMenuItem item) {
+        if (items.any((e) => e.label == item.label)) return;
+        items.add(item);
+      }
+
+      addIfAbsent(
+        DesktopContextMenuItem(
+          icon: Lucide.Pencil,
+          label: l10n.sketchTooltip,
+          onTap: _controller.onSketch,
         ),
       );
+      addIfAbsent(
+        DesktopContextMenuItem(
+          icon: Lucide.Paperclip,
+          label: l10n.bottomToolsSheetUpload,
+          onTap: _controller.onPickFiles,
+        ),
+      );
+      showDialog<void>(
+        context: context,
+        builder: (_) => Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 48,
+          ),
+          child: BottomToolsSheet(overflowItems: items, assistantId: a?.id),
+        ),
+      );
+      return;
     }
+    final a = context.read<AssistantProvider>().currentAssistant;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => BottomToolsSheet(
+        overflowItems: overflowItems,
+        onCamera: _controller.onPickCamera,
+        onPhotos: _controller.onPickPhotos,
+        onSketch: _controller.onSketch,
+        onUpload: _controller.onPickFiles,
+        assistantId: a?.id,
+      ),
+    );
   }
 
   Map<String, TranslationUiState> _buildTranslationUiStates() {

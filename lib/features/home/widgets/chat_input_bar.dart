@@ -48,6 +48,7 @@ import 'package:super_clipboard/super_clipboard.dart';
 
 import '../../../desktop/desktop_context_menu.dart';
 import '../../../core/services/haptics.dart';
+import '../../chat/widgets/image_preview_sheet.dart';
 import '../utils/chat_input_button_catalog.dart';
 import '../utils/composer_autocomplete.dart';
 import '../services/context_usage_service.dart';
@@ -109,6 +110,17 @@ class ChatInputBarController {
     _state?._clearFiles();
   }
 
+  /// 目前輸入列的圖片路徑（唯讀快照）。
+  List<String> get imagePaths =>
+      List<String>.unmodifiable(_state?._images ?? _pendingImages);
+
+  /// 以新檔替換第 [index] 張圖片；索引失效時 no-op。
+  void replaceImageAt(int index, String newPath) {
+    final s = _state;
+    if (s == null) return;
+    s._replaceImageAt(index, newPath);
+  }
+
   /// Insert `@<profileId> ` at the cursor. Used by the Add-ons subagent menu
   /// and by the delegated-result Continue action.
   void insertSubagentMention(String profileId) {
@@ -165,6 +177,8 @@ class ChatInputBar extends StatefulWidget {
     this.onPickCamera,
     this.onPickPhotos,
     this.onUploadFiles,
+    this.onSketch,
+    this.onAnnotateImage,
     this.onToggleInstructionInjection,
     this.onOpenSkills,
     this.onClearContext,
@@ -245,6 +259,8 @@ class ChatInputBar extends StatefulWidget {
   final VoidCallback? onPickCamera;
   final VoidCallback? onPickPhotos;
   final VoidCallback? onUploadFiles;
+  final VoidCallback? onSketch;
+  final ValueChanged<int>? onAnnotateImage;
   final VoidCallback? onToggleInstructionInjection;
   final VoidCallback? onOpenSkills;
   final VoidCallback? onClearContext;
@@ -493,6 +509,14 @@ class _ChatInputBarState extends State<ChatInputBar>
         await f.delete();
       }
     } catch (_) {}
+  }
+
+  void _replaceImageAt(int index, String newPath) {
+    if (index < 0 || index >= _images.length) return;
+    if (_images[index] == newPath) return;
+    // Never delete the old file here: it may still be referenced by a sent
+    // message or the turn queue (plan §12.3).
+    setState(() => _images[index] = newPath);
   }
 
   @override
@@ -2197,6 +2221,25 @@ class _ChatInputBarState extends State<ChatInputBar>
             );
           }
 
+          if (widget.onSketch != null) {
+            actions.add(
+              _OverflowAction(
+                id: 'sketch',
+                width: normalButtonW,
+                builder: () => _CompactIconButton(
+                  tooltip: l10n.sketchTooltip,
+                  icon: Lucide.Pencil,
+                  onTap: widget.onSketch,
+                ),
+                menu: DesktopContextMenuItem(
+                  icon: Lucide.Pencil,
+                  label: l10n.sketchTooltip,
+                  onTap: widget.onSketch,
+                ),
+              ),
+            );
+          }
+
           if (widget.onUploadFiles != null) {
             actions.add(
               _OverflowAction(
@@ -3092,21 +3135,31 @@ class _ChatInputBarState extends State<ChatInputBar>
                           separatorBuilder: (_, __) => const SizedBox(width: 8),
                           itemBuilder: (context, idx) {
                             final path = _images[idx];
+                            final onAnnotate = widget.onAnnotateImage;
                             return Stack(
                               clipBehavior: Clip.none,
                               children: [
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: Image.file(
-                                    File(path),
-                                    width: 64,
-                                    height: 64,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => Container(
+                                GestureDetector(
+                                  onTap: () => showImagePreviewSheet(
+                                    context,
+                                    file: File(path),
+                                    onAnnotate: onAnnotate == null
+                                        ? null
+                                        : () => onAnnotate(idx),
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: Image.file(
+                                      File(path),
                                       width: 64,
                                       height: 64,
-                                      color: Colors.black12,
-                                      child: const Icon(Icons.broken_image),
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => Container(
+                                        width: 64,
+                                        height: 64,
+                                        color: Colors.black12,
+                                        child: const Icon(Icons.broken_image),
+                                      ),
                                     ),
                                   ),
                                 ),
