@@ -1,21 +1,32 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:OmniChat/core/services/sketch/sketch_document.dart';
 import 'package:OmniChat/core/services/sketch/sketch_export_policy.dart';
+import 'package:OmniChat/features/sketch/controllers/sketch_editor_controller.dart';
 import 'package:OmniChat/features/sketch/models/sketch_request.dart';
 import 'package:OmniChat/features/sketch/painters/sketch_painter.dart';
+import 'package:OmniChat/features/sketch/services/sketch_exporter.dart';
 import 'package:OmniChat/features/sketch/services/sketch_flow.dart';
 import 'package:OmniChat/features/sketch/widgets/sketch_canvas.dart';
 import 'package:OmniChat/features/sketch/widgets/sketch_editor_page.dart';
+import 'package:OmniChat/features/sketch/widgets/sketch_paper_sheet.dart';
 import 'package:OmniChat/l10n/app_localizations.dart';
 import 'package:OmniChat/shared/widgets/snackbar.dart';
 
 Future<void> pumpEditor(
   WidgetTester tester, {
   SketchSaveHandler? saveHandler,
+  SketchRequest request = const SketchRequest(
+    initialRatio: SketchPaperRatio.square,
+  ),
+  SketchPaper paper = const SketchPaper(width: 1000, height: 1000),
+  ui.Image? backgroundImage,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -30,13 +41,9 @@ Future<void> pumpEditor(
                 Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => SketchEditorPage(
-                      request: const SketchRequest(
-                        initialRatio: SketchPaperRatio.square,
-                      ),
-                      initialPaper: const SketchPaper(
-                        width: 1000,
-                        height: 1000,
-                      ),
+                      request: request,
+                      initialPaper: paper,
+                      initialBackgroundImage: backgroundImage,
                       saveHandler: saveHandler,
                     ),
                   ),
@@ -199,6 +206,15 @@ void main() {
     expect(find.text('Sketch'), findsNothing);
     expect(find.byTooltip('Undo'), findsOneWidget);
     expect(find.byTooltip('Paper'), findsOneWidget);
+    // A selection adds the delete button; the narrow top bar must still fit.
+    await tester.ensureVisible(find.byTooltip('Select (V)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Select (V)'));
+    await tester.pump();
+    await tester.tapAt(tester.getCenter(find.byType(SketchCanvas)));
+    await tester.pump();
+    expect(find.byTooltip('Delete selection'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.tap(find.widgetWithText(FilledButton, 'Insert'));
     await tester.pump();
     expect(find.text('Exporting…'), findsOneWidget);
@@ -315,5 +331,134 @@ void main() {
     );
     AppSnackBarManager().dismissAll();
     await tester.pumpAndSettle(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('delete selection button removes the selected element', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    await drawStroke(tester);
+    expect(find.byTooltip('Delete selection'), findsNothing);
+    await tester.tap(find.byTooltip('Select (V)'));
+    await tester.pump();
+    await tester.tapAt(tester.getCenter(find.byType(SketchCanvas)));
+    await tester.pump();
+    expect(find.byTooltip('Delete selection'), findsOneWidget);
+    await tester.tap(find.byTooltip('Delete selection'));
+    await tester.pump();
+    expect(find.byTooltip('Delete selection'), findsNothing);
+    expect(
+      tester
+          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Insert'))
+          .onPressed,
+      isNull,
+    );
+  });
+
+  testWidgets('fit-screen initial paper applies after the first layout', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(
+          body: SketchEditorPage(
+            request: SketchRequest(),
+            initialPaper: SketchPaper(width: 1536, height: 1536),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(SketchCanvas), findsNothing);
+    await tester.pump();
+    expect(find.byType(SketchCanvas), findsOneWidget);
+    final paper = documentPainter(tester).document.paper;
+    expect(paper.width, 1536);
+    expect(paper.height, lessThan(1536));
+  });
+
+  testWidgets(
+    'annotate editor keeps Insert disabled until something is drawn',
+    (tester) async {
+      final src = img.Image(width: 100, height: 80);
+      img.fill(src, color: img.ColorRgb8(200, 200, 200));
+      final png = Uint8List.fromList(img.encodePng(src));
+      final bg = (await tester.runAsync(
+        () => SketchBackgroundLoader.decodeBytes(png),
+      ))!;
+      // The editor controller owns and disposes the background image on pop.
+
+      await pumpEditor(
+        tester,
+        request: const SketchRequest(backgroundPath: 'bg.png'),
+        paper: SketchPaper(
+          width: bg.width.toDouble(),
+          height: bg.height.toDouble(),
+          backgroundPath: 'bg.png',
+          backgroundPixelWidth: bg.width,
+          backgroundPixelHeight: bg.height,
+        ),
+        backgroundImage: bg,
+        saveHandler: (doc, image) async => '/tmp/annotated.png',
+      );
+      FilledButton insertButton() => tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Insert'),
+      );
+      expect(insertButton().onPressed, isNull);
+      await drawStroke(tester);
+      expect(insertButton().onPressed, isNotNull);
+      await tester.tap(find.widgetWithText(FilledButton, 'Insert'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SketchEditorPage), findsNothing);
+      expect(find.text('open-editor'), findsOneWidget);
+    },
+  );
+
+  testWidgets('paper sheet hides ratio choices while a photo underlay is set', (
+    tester,
+  ) async {
+    final blank = SketchEditorController(
+      paper: const SketchPaper(width: 1000, height: 1000),
+    );
+    final annotate = SketchEditorController(
+      paper: const SketchPaper(
+        width: 1000,
+        height: 800,
+        backgroundPath: 'bg.png',
+        backgroundPixelWidth: 1000,
+        backgroundPixelHeight: 800,
+      ),
+    );
+    addTearDown(blank.dispose);
+    addTearDown(annotate.dispose);
+
+    Widget host(SketchEditorController controller, SketchPaperRatio? ratio) {
+      return MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: SketchPaperSheet(
+            controller: controller,
+            activeRatio: ratio,
+            onSelectRatio: (_) {},
+            onPickBackground: () {},
+            onRemoveBackground: () {},
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(host(blank, SketchPaperRatio.square));
+    expect(find.text('Square (1:1)'), findsOneWidget);
+    expect(find.text('Use a photo'), findsOneWidget);
+
+    await tester.pumpWidget(host(annotate, null));
+    expect(find.text('Paper'), findsNothing);
+    expect(find.text('Square (1:1)'), findsNothing);
+    expect(find.text('Use a photo'), findsOneWidget);
+    expect(find.text('Remove background'), findsOneWidget);
   });
 }

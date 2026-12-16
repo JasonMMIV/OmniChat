@@ -57,7 +57,11 @@ class SketchShortcuts extends StatelessWidget {
       ): gated(() {
         if (controller.canRedo) controller.redo();
       }),
-      const SingleActivator(LogicalKeyboardKey.keyY, control: true): gated(() {
+      SingleActivator(
+        LogicalKeyboardKey.keyY,
+        control: !isMac,
+        meta: isMac,
+      ): gated(() {
         if (controller.canRedo) controller.redo();
       }),
       const SingleActivator(LogicalKeyboardKey.keyB): gated(

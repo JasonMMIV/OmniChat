@@ -89,28 +89,33 @@ class SketchPaperSheet extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              l10n.sketchPaper,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 8),
-            for (final (ratio, label) in ratioItems)
-              ListTile(
-                dense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                leading: Icon(
-                  ratio == SketchPaperRatio.fitScreen
-                      ? Lucide.Maximize2
-                      : Lucide.Ratio,
-                  size: 20,
+            if (!hasBackground) ...[
+              Text(
+                l10n.sketchPaper,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
                 ),
-                title: Text(label),
-                trailing: activeRatio == ratio && !hasBackground
-                    ? Icon(Lucide.Check, size: 18, color: cs.primary)
-                    : null,
-                onTap: () => _closeThen(context, () => onSelectRatio(ratio)),
               ),
-            const Divider(height: 20),
+              const SizedBox(height: 8),
+              for (final (ratio, label) in ratioItems)
+                ListTile(
+                  dense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  leading: Icon(
+                    ratio == SketchPaperRatio.fitScreen
+                        ? Lucide.Maximize2
+                        : Lucide.Ratio,
+                    size: 20,
+                  ),
+                  title: Text(label),
+                  trailing: activeRatio == ratio
+                      ? Icon(Lucide.Check, size: 18, color: cs.primary)
+                      : null,
+                  onTap: () => _closeThen(context, () => onSelectRatio(ratio)),
+                ),
+              const Divider(height: 20),
+            ],
             Text(
               l10n.sketchBackground,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),

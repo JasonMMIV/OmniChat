@@ -318,5 +318,38 @@ void main() {
       c.undo();
       expect(c.hasSelection, isFalse);
     });
+
+    test('addText is blocked when the canvas is full', () {
+      final c = _makeController();
+      final elements = List<SketchElement>.generate(
+        SketchLimits.maxElements,
+        (i) => StrokeElement(_stroke('s$i', const [SketchPoint(0, 0)])),
+      );
+      c.commit(SketchDocument(paper: c.paper, elements: elements, revision: 1));
+      expect(c.isCanvasFull, isTrue);
+      expect(c.addText(text: 'late', x: 10, y: 10), isNull);
+      expect(c.document.elements.length, SketchLimits.maxElements);
+    });
+
+    test('canInsert requires visible content even with a background paper', () {
+      final c = SketchEditorController(
+        paper: const SketchPaper(
+          width: 100,
+          height: 80,
+          backgroundPath: 'bg.png',
+          backgroundPixelWidth: 100,
+          backgroundPixelHeight: 80,
+        ),
+      );
+      expect(c.canInsert, isFalse);
+      c.commitStroke(
+        brush: SketchBrushKind.pen,
+        color: 0xFF000000,
+        width: 6,
+        eraser: false,
+        points: const [SketchPoint(10, 10), SketchPoint(60, 10)],
+      );
+      expect(c.canInsert, isTrue);
+    });
   });
 }

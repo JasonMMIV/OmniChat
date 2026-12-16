@@ -231,6 +231,8 @@ class _SketchEditorPageState extends State<SketchEditorPage> {
   }
 
   Future<void> _onSelectRatio(SketchPaperRatio ratio) async {
+    // Annotation mode keeps the photo aspect; ratios are blank-paper only.
+    if (_controller.paper.hasBackground) return;
     final area = _canvasAreaSize;
     final fitAspect = area.height > 0 ? area.width / area.height : 1.0;
     final aspect = SketchExportPolicy.resolveAspectRatio(
@@ -238,8 +240,7 @@ class _SketchEditorPageState extends State<SketchEditorPage> {
       fitAspectRatio: fitAspect,
     );
     // Selecting the ratio the paper already has must not wipe the drawing.
-    if (!_controller.paper.hasBackground &&
-        (_controller.paper.aspectRatio - aspect).abs() < 1e-3) {
+    if ((_controller.paper.aspectRatio - aspect).abs() < 1e-3) {
       if (_activeRatio != ratio) setState(() => _activeRatio = ratio);
       return;
     }
@@ -354,7 +355,16 @@ class _SketchEditorPageState extends State<SketchEditorPage> {
                         child: LayoutBuilder(
                           builder: (context, constraints) {
                             _canvasAreaSize = constraints.biggest;
+                            final waitingForFit =
+                                _needsFitPaper &&
+                                constraints.biggest.width > 0 &&
+                                constraints.biggest.height > 0;
                             _maybeApplyFitPaper(constraints.biggest);
+                            if (waitingForFit) {
+                              // Avoid flashing the square placeholder paper for
+                              // one frame before the fit-screen paper applies.
+                              return const SizedBox.expand();
+                            }
                             return SketchCanvas(
                               controller: _controller,
                               hintText:

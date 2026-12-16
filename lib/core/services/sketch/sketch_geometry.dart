@@ -59,9 +59,6 @@ class SketchRect {
     return SketchRect(l, t, r - l, b - t);
   }
 
-  SketchRect translate(double dx, double dy) =>
-      SketchRect(left + dx, top + dy, width, height);
-
   static SketchRect fromPoints(
     Iterable<SketchPoint> points, {
     double padding = 0,

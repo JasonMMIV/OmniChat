@@ -173,9 +173,9 @@ class SketchExporter {
       ui.Rect.fromLTWH(0, 0, spec.width.toDouble(), spec.height.toDouble()),
     );
     canvas.scale(spec.width / doc.paper.width, spec.height / doc.paper.height);
-    paintSketchScene(canvas, doc, backgroundImage, showSelection: false);
     final ui.Picture picture;
     try {
+      paintSketchScene(canvas, doc, backgroundImage, showSelection: false);
       picture = recorder.endRecording();
     } catch (_) {
       throw const SketchExportException('sketchExportFailed');

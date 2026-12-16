@@ -67,8 +67,9 @@ class SketchEditorController extends ChangeNotifier {
   bool get hasDrawnContent => _doc.hasDrawnContent;
   bool get hasElements => _doc.elements.isNotEmpty;
 
-  /// Annotation mode always has the underlay as content; blank mode needs ink.
-  bool get canInsert => _doc.paper.hasBackground || _doc.hasDrawnContent;
+  /// Both blank and annotation modes require at least one visible mark
+  /// (plan §16: nothing drawn keeps Insert disabled).
+  bool get canInsert => _doc.hasDrawnContent;
 
   /// Plan §7.4: a committed stroke may finish even when it fills the canvas,
   /// then new elements are blocked.
@@ -82,12 +83,20 @@ class SketchEditorController extends ChangeNotifier {
   int get retainedPointCount => _retainedPointCount();
 
   int _retainedPointCount() {
-    var total = _doc.pointCount;
+    // SketchDocument uses identity equality, so this set counts each snapshot
+    // once even though adjacent history entries share documents.
+    final docs = <SketchDocument>{_doc};
     for (final entry in _undo) {
-      total += math.max(entry.before.pointCount, entry.after.pointCount);
+      docs.add(entry.before);
+      docs.add(entry.after);
     }
     for (final entry in _redo) {
-      total += math.max(entry.before.pointCount, entry.after.pointCount);
+      docs.add(entry.before);
+      docs.add(entry.after);
+    }
+    var total = 0;
+    for (final doc in docs) {
+      total += doc.pointCount;
     }
     return total;
   }
@@ -243,6 +252,7 @@ class SketchEditorController extends ChangeNotifier {
     double? fontSize,
     int? color,
   }) {
+    if (!canStartNewElement) return null;
     var value = text.trim();
     if (value.isEmpty) return null;
     if (value.length > SketchLimits.maxTextLength) {

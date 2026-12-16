@@ -39,26 +39,6 @@ class SketchPaper {
 
   bool get hasBackground =>
       backgroundPath != null && backgroundPath!.isNotEmpty;
-
-  SketchPaper copyWith({
-    double? width,
-    double? height,
-    String? backgroundPath,
-    bool clearBackgroundPath = false,
-    int? backgroundPixelWidth,
-    int? backgroundPixelHeight,
-  }) {
-    return SketchPaper(
-      width: width ?? this.width,
-      height: height ?? this.height,
-      backgroundPath: clearBackgroundPath
-          ? null
-          : (backgroundPath ?? this.backgroundPath),
-      backgroundPixelWidth: backgroundPixelWidth ?? this.backgroundPixelWidth,
-      backgroundPixelHeight:
-          backgroundPixelHeight ?? this.backgroundPixelHeight,
-    );
-  }
 }
 
 class SketchStroke {

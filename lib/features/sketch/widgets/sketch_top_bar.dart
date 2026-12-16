@@ -91,6 +91,14 @@ class SketchTopBar extends StatelessWidget {
                         ? controller.redo
                         : null,
                   ),
+                  if (controller.hasSelection)
+                    barIcon(
+                      tooltip: l10n.sketchDeleteSelection,
+                      icon: Lucide.CircleX,
+                      onPressed: isExporting
+                          ? null
+                          : controller.deleteSelection,
+                    ),
                   barIcon(
                     tooltip: l10n.sketchClear,
                     icon: Lucide.Trash2,

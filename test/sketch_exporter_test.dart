@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -133,4 +134,49 @@ void main() {
       'sketchBackgroundDecodeFailed',
     );
   });
+
+  testWidgets(
+    'EXIF-rotated photo decodes orientation-aware and stays undistorted',
+    (tester) async {
+      // 2400x1600: left half red, right half blue; EXIF orientation 6 rotates
+      // the displayed image 90° CW to 1600x2400.
+      final src = img.Image(width: 2400, height: 1600);
+      img.fill(src, color: img.ColorRgb8(255, 0, 0));
+      img.fillRect(
+        src,
+        x1: 1200,
+        y1: 0,
+        x2: 2399,
+        y2: 1599,
+        color: img.ColorRgb8(0, 0, 255),
+      );
+      src.exif.imageIfd.orientation = 6;
+      final bytes = Uint8List.fromList(img.encodeJpg(src, quality: 90));
+
+      final decoded = await tester.runAsync(
+        () => SketchBackgroundLoader.decodeBytes(bytes),
+      );
+      expect(decoded, isNotNull);
+      // Long side capped at 2048 in the displayed (rotated) orientation.
+      expect(decoded!.width, 1365);
+      expect(decoded.height, 2048);
+
+      final rgba = await tester.runAsync(
+        () => decoded.toByteData(format: ui.ImageByteFormat.rawRgba),
+      );
+      final pixels = rgba!.buffer.asUint8List();
+      int idx(int x, int y) => (y * decoded.width + x) * 4;
+      // After the 90° CW rotation the original left (red) half is on top.
+      final top = idx(decoded.width ~/ 2, decoded.height ~/ 8);
+      expect(pixels[top], greaterThan(150));
+      expect(pixels[top + 2], lessThan(100));
+      final bottom = idx(
+        decoded.width ~/ 2,
+        decoded.height - decoded.height ~/ 8,
+      );
+      expect(pixels[bottom], lessThan(100));
+      expect(pixels[bottom + 2], greaterThan(150));
+      decoded.dispose();
+    },
+  );
 }

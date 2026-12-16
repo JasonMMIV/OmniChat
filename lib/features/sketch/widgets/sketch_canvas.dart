@@ -54,11 +54,6 @@ class _SketchCanvasState extends State<SketchCanvas> {
   Offset? _dragPivot;
   SketchRect? _boxSelectRect;
 
-  @override
-  void dispose() {
-    super.dispose();
-  }
-
   Offset _toPaper(Offset local) {
     final scale = _displayScale <= 0 ? 1.0 : _displayScale;
     return Offset(
@@ -190,6 +185,10 @@ class _SketchCanvasState extends State<SketchCanvas> {
 
     if (tool == SketchTool.text) {
       if (!_isInsidePaper(paperPoint)) return;
+      if (!controller.canStartNewElement) {
+        widget.onCanvasFull?.call();
+        return;
+      }
       _activePointer = event.pointer;
       _activeKind = event.kind;
       _dragMode = _DragMode.textTap;
