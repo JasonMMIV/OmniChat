@@ -980,25 +980,6 @@ class ProviderManager {
     }, cfg);
   }
 
-  /// Refresh the catalog when [apiModelId] is unknown, so a newly added model
-  /// can pick up its window/capabilities. Catalog hits skip the request.
-  static void refreshCatalogForModel(ProviderConfig cfg, String apiModelId) {
-    _runCatalogRefresh((client) async {
-      if (isOpenCodeBaseUrl(cfg.baseUrl)) {
-        await ModelCatalogService.instance.refreshOpenCodeForModel(
-          apiModelId,
-          providerId: cfg.catalogProviderId,
-          host: cfg.catalogHost,
-          client: client,
-        );
-      }
-      await ModelCatalogService.instance.refreshForModel(
-        apiModelId,
-        client: client,
-      );
-    }, cfg);
-  }
-
   static void _runCatalogRefresh(
     Future<void> Function(http.Client client) body,
     ProviderConfig cfg,

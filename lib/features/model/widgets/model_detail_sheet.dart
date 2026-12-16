@@ -274,6 +274,12 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
         _abilities
           ..clear()
           ..addAll(effective.abilities);
+        // Stored values that differ from the inferred base are user custom
+        // choices: keep them protected from catalog-install recomputation.
+        _typeTouched = _type != base.type;
+        _inputTouched = !_modalitySetEquals(_input, base.input);
+        _outputTouched = !_modalitySetEquals(_output, base.output);
+        _abilitiesTouched = !_abilitySetEquals(_abilities, base.abilities);
         // Token limits: a stored user override replaces the inferred prefill
         // (an absent key keeps the default already in the controllers).
         final ovContextWindow = ModelRegistry.parseIntOverride(
