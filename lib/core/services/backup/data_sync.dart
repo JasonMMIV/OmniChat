@@ -1,14 +1,13 @@
-import 'dart:async';
+import 'dart:async' show TimeoutException;
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive_io.dart';
 import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart'
-    hide SharedPreferencesAsync;
 import 'package:xml/xml.dart';
 
 import '../../models/answer_review.dart';
@@ -90,50 +89,60 @@ class DataSync {
       ),
       password: password,
     );
-
-    final cleanPath = active.path
-        .trim()
-        .replaceAll(RegExp(r'^/+'), '')
-        .replaceAll(RegExp(r'/+$'), '');
-    final dropboxFilePath = cleanPath.isEmpty
-        ? '/${p.basename(file.path)}'
-        : '/$cleanPath/${p.basename(file.path)}';
-
-    final uri = Uri.https('content.dropboxapi.com', '/2/files/upload');
-
-    final req = http.StreamedRequest('POST', uri);
-    req.headers.addAll({
-      'Authorization': 'Bearer ${active.accessToken}',
-      'Dropbox-API-Arg': _escapeDropboxHeaderJson({
-        'path': dropboxFilePath,
-        'mode': {'.tag': 'overwrite'},
-        'autorename': false,
-        'mute': false,
-        'strict_conflict': false,
-      }),
-      'Content-Type': 'application/octet-stream',
-    });
-
-    req.contentLength = await file.length();
-    // Start send() first so the request sink has a consumer; addStream then
-    // applies backpressure instead of buffering the whole zip in memory.
-    final responseFuture = req.send();
-    final uploadFuture = _streamFileToRequest(file, req);
     try {
-      // Increase timeout to 30 minutes to allow slow connections to upload large backup files
-      final streamedRes = await responseFuture.timeout(
-        const Duration(minutes: 30),
-      );
-      final res = await http.Response.fromStream(streamedRes);
-      await uploadFuture;
+      final cleanPath = active.path
+          .trim()
+          .replaceAll(RegExp(r'^/+'), '')
+          .replaceAll(RegExp(r'/+$'), '');
+      final dropboxFilePath = cleanPath.isEmpty
+          ? '/${p.basename(file.path)}'
+          : '/$cleanPath/${p.basename(file.path)}';
 
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        throw Exception('Dropbox 上傳失敗 (${res.statusCode}): ${res.body}');
+      final uri = Uri.https('content.dropboxapi.com', '/2/files/upload');
+
+      final req = http.StreamedRequest('POST', uri);
+      req.headers.addAll({
+        'Authorization': 'Bearer ${active.accessToken}',
+        'Dropbox-API-Arg': _escapeDropboxHeaderJson({
+          'path': dropboxFilePath,
+          'mode': {'.tag': 'overwrite'},
+          'autorename': false,
+          'mute': false,
+          'strict_conflict': false,
+        }),
+        'Content-Type': 'application/octet-stream',
+      });
+
+      req.contentLength = await file.length();
+      // Start send() first so the request sink has a consumer; addStream then
+      // applies backpressure instead of buffering the whole zip in memory.
+      final responseFuture = req.send();
+      final uploadFuture = _streamFileToRequest(file, req);
+      try {
+        // Increase timeout to 30 minutes to allow slow connections to upload large backup files
+        final streamedRes = await responseFuture.timeout(
+          const Duration(minutes: 30),
+        );
+        final res = await http.Response.fromStream(streamedRes);
+        await uploadFuture;
+
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          throw Exception('Dropbox 上傳失敗 (${res.statusCode}): ${res.body}');
+        }
+        return dropboxFilePath;
+      } catch (_) {
+        await _settleUpload(uploadFuture);
+        rethrow;
       }
-      return dropboxFilePath;
-    } catch (_) {
-      unawaited(uploadFuture.catchError((_) {}));
-      rethrow;
+    } finally {
+      try {
+        await file.delete();
+      } catch (error) {
+        FlutterLogger.log(
+          'Backup temp file cleanup failed: $error',
+          tag: 'backup',
+        );
+      }
     }
   }
 
@@ -197,13 +206,22 @@ class DataSync {
     return items;
   }
 
-  Future<ChatRestoreResult?> restoreFromDropbox(
+  /// Downloads a Dropbox backup into a uniquely named temp file.
+  ///
+  /// The caller owns the returned file and must delete it (for example in a
+  /// `finally` block). No download is repeated on password retries.
+  Future<File> downloadDropboxBackupToTemp(
     DropboxConfig cfg,
-    BackupFileItem item, {
-    RestoreMode mode = RestoreMode.overwrite,
-    String? backupPassword,
-  }) async {
+    BackupFileItem item,
+  ) async {
     final active = await _ensureDropboxConfig(cfg);
+    return _downloadDropboxBackup(active, item);
+  }
+
+  Future<File> _downloadDropboxBackup(
+    DropboxConfig active,
+    BackupFileItem item,
+  ) async {
     if (!active.isConnected) throw Exception('Dropbox未連結');
 
     final uri = Uri.https('content.dropboxapi.com', '/2/files/download');
@@ -223,22 +241,41 @@ class DataSync {
       throw Exception('Dropbox 下載失敗 (${res.statusCode}): ${res.body}');
     }
 
-    final tmpDir = await getTemporaryDirectory();
-    final file = File(p.join(tmpDir.path, item.displayName));
-    await file.writeAsBytes(res.bodyBytes);
-    final result = await _restoreFromBackupFile(
-      file,
-      WebDavConfig(
-        includeChats: active.includeChats,
-        includeFiles: active.includeFiles,
-      ),
-      mode: mode,
-      backupPassword: backupPassword,
-    );
+    return _writeRestoreTempFile(item.displayName, res.bodyBytes);
+  }
+
+  /// Convenience wrapper: download once, restore, then always delete the temp
+  /// file. Callers that prompt for a password should use
+  /// [downloadDropboxBackupToTemp] and restore from the downloaded file instead
+  /// so a retry does not download the archive again.
+  Future<ChatRestoreResult> restoreFromDropbox(
+    DropboxConfig cfg,
+    BackupFileItem item, {
+    RestoreMode mode = RestoreMode.overwrite,
+    String? backupPassword,
+  }) async {
+    final active = await _ensureDropboxConfig(cfg);
+    final file = await _downloadDropboxBackup(active, item);
     try {
-      await file.delete();
-    } catch (_) {}
-    return result;
+      return await _restoreFromBackupFile(
+        file,
+        WebDavConfig(
+          includeChats: active.includeChats,
+          includeFiles: active.includeFiles,
+        ),
+        mode: mode,
+        backupPassword: backupPassword,
+      );
+    } finally {
+      try {
+        await file.delete();
+      } catch (error) {
+        FlutterLogger.log(
+          'Backup temp file cleanup failed: $error',
+          tag: 'backup',
+        );
+      }
+    }
   }
 
   Future<void> deleteDropboxBackupFile(
@@ -380,7 +417,10 @@ class DataSync {
       final List<int> settingsBytes;
       if (encryptSettings) {
         settingsEntry = BackupCipher.encryptedSettingsEntry;
-        settingsBytes = BackupCipher.encryptSettings(settingsJson, password);
+        settingsBytes = await BackupCipher.encryptSettingsAsync(
+          settingsJson,
+          password,
+        );
       } else {
         settingsEntry = BackupCipher.plainSettingsEntry;
         settingsBytes = utf8.encode(settingsJson);
@@ -460,33 +500,44 @@ class DataSync {
 
   Future<void> backupToWebDav(WebDavConfig cfg, {String? password}) async {
     final file = await prepareBackupFile(cfg, password: password);
-    await _ensureCollection(cfg);
-    final target = _fileUri(cfg, p.basename(file.path));
-
-    // Stream the zip instead of reading it into one Uint8List. The server gets
-    // a Content-Length so WebDAV can reject incomplete uploads.
-    final req = http.StreamedRequest('PUT', target);
-    req.headers.addAll({
-      'content-type': 'application/zip',
-      ..._authHeaders(cfg),
-    });
-    req.contentLength = await file.length();
-    // Start send() first so the request sink has a consumer; addStream then
-    // applies backpressure instead of buffering the whole zip in memory.
-    final responseFuture = req.send();
-    final uploadFuture = _streamFileToRequest(file, req);
     try {
-      final streamedRes = await responseFuture.timeout(
-        const Duration(minutes: 30),
-      );
-      final res = await http.Response.fromStream(streamedRes);
-      await uploadFuture;
-      if (res.statusCode < 200 || res.statusCode >= 300) {
-        throw Exception('Upload failed: ${res.statusCode}: ${res.body}');
+      await _ensureCollection(cfg);
+      final target = _fileUri(cfg, p.basename(file.path));
+
+      // Stream the zip instead of reading it into one Uint8List. The server gets
+      // a Content-Length so WebDAV can reject incomplete uploads.
+      final req = http.StreamedRequest('PUT', target);
+      req.headers.addAll({
+        'content-type': 'application/zip',
+        ..._authHeaders(cfg),
+      });
+      req.contentLength = await file.length();
+      // Start send() first so the request sink has a consumer; addStream then
+      // applies backpressure instead of buffering the whole zip in memory.
+      final responseFuture = req.send();
+      final uploadFuture = _streamFileToRequest(file, req);
+      try {
+        final streamedRes = await responseFuture.timeout(
+          const Duration(minutes: 30),
+        );
+        final res = await http.Response.fromStream(streamedRes);
+        await uploadFuture;
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          throw Exception('Upload failed: ${res.statusCode}: ${res.body}');
+        }
+      } catch (_) {
+        await _settleUpload(uploadFuture);
+        rethrow;
       }
-    } catch (_) {
-      unawaited(uploadFuture.catchError((_) {}));
-      rethrow;
+    } finally {
+      try {
+        await file.delete();
+      } catch (error) {
+        FlutterLogger.log(
+          'Backup temp file cleanup failed: $error',
+          tag: 'backup',
+        );
+      }
     }
   }
 
@@ -501,6 +552,20 @@ class DataSync {
         await req.sink.close();
       } catch (_) {}
     }
+  }
+
+  /// Waits for a streaming upload to stop reading the temp file before the
+  /// caller deletes it: Windows keeps the file locked while a stream is still
+  /// active. A stalled upload must not block cleanup forever.
+  Future<void> _settleUpload(Future<void> uploadFuture) async {
+    try {
+      await uploadFuture.timeout(const Duration(seconds: 10));
+    } on TimeoutException {
+      FlutterLogger.log(
+        'Upload stream did not settle within 10s; temp cleanup may fail.',
+        tag: 'backup',
+      );
+    } catch (_) {}
   }
 
   Future<List<BackupFileItem>> listBackupFiles(WebDavConfig cfg) async {
@@ -600,29 +665,80 @@ class DataSync {
     return items;
   }
 
-  Future<ChatRestoreResult?> restoreFromWebDav(
+  /// Downloads a WebDAV backup into a uniquely named temp file.
+  ///
+  /// The caller owns the returned file and must delete it (for example in a
+  /// `finally` block). No download is repeated on password retries.
+  Future<File> downloadWebDavBackupToTemp(
+    WebDavConfig cfg,
+    BackupFileItem item,
+  ) async {
+    final res = await http.get(item.href, headers: _authHeaders(cfg));
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Download failed: ${res.statusCode}');
+    }
+    return _writeRestoreTempFile(item.displayName, res.bodyBytes);
+  }
+
+  /// Normalizes an archive entry name to path segments for safe extraction
+  /// (forward slashes, no empty, `.` or `..` segments).
+  static List<String> _normalizedEntryParts(String name) {
+    return name
+        .replaceAll('\\', '/')
+        .split('/')
+        .where((seg) => seg.isNotEmpty && seg != '.' && seg != '..')
+        .toList();
+  }
+
+  /// Writes a downloaded backup to a unique temp path so two restores in the
+  /// same second cannot overwrite each other. The `backup_restore_` prefix is
+  /// distinct from the `restore_` extraction directories created by the
+  /// legacy merge path.
+  Future<File> _writeRestoreTempFile(
+    String displayName,
+    List<int> bytes,
+  ) async {
+    final tmpDir = await getTemporaryDirectory();
+    final base = p.basename(displayName).trim();
+    final safeName = base.isEmpty ? 'backup.zip' : base;
+    final file = File(
+      p.join(
+        tmpDir.path,
+        'backup_restore_${DateTime.now().microsecondsSinceEpoch}_$safeName',
+      ),
+    );
+    await file.writeAsBytes(bytes);
+    return file;
+  }
+
+  /// Convenience wrapper: download once, restore, then always delete the temp
+  /// file. Callers that prompt for a password should use
+  /// [downloadWebDavBackupToTemp] and restore from the downloaded file instead
+  /// so a retry does not download the archive again.
+  Future<ChatRestoreResult> restoreFromWebDav(
     WebDavConfig cfg,
     BackupFileItem item, {
     RestoreMode mode = RestoreMode.overwrite,
     String? backupPassword,
   }) async {
-    final res = await http.get(item.href, headers: _authHeaders(cfg));
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw Exception('Download failed: ${res.statusCode}');
-    }
-    final tmpDir = await getTemporaryDirectory();
-    final file = File(p.join(tmpDir.path, item.displayName));
-    await file.writeAsBytes(res.bodyBytes);
-    final result = await _restoreFromBackupFile(
-      file,
-      cfg,
-      mode: mode,
-      backupPassword: backupPassword,
-    );
+    final file = await downloadWebDavBackupToTemp(cfg, item);
     try {
-      await file.delete();
-    } catch (_) {}
-    return result;
+      return await _restoreFromBackupFile(
+        file,
+        cfg,
+        mode: mode,
+        backupPassword: backupPassword,
+      );
+    } finally {
+      try {
+        await file.delete();
+      } catch (error) {
+        FlutterLogger.log(
+          'Backup temp file cleanup failed: $error',
+          tag: 'backup',
+        );
+      }
+    }
   }
 
   Future<void> deleteWebDavBackupFile(
@@ -640,12 +756,14 @@ class DataSync {
   Future<File> exportToFile(WebDavConfig cfg, {String? password}) =>
       prepareBackupFile(cfg, password: password);
 
-  Future<ChatRestoreResult?> restoreFromLocalFile(
+  Future<ChatRestoreResult> restoreFromLocalFile(
     File file,
     WebDavConfig cfg, {
     RestoreMode mode = RestoreMode.overwrite,
     bool restoreSettings = true,
     String? backupPassword,
+    @visibleForTesting
+    int maxSettingsEntryBytes = BackupCipher.maxSettingsEntryBytes,
   }) async {
     if (!await file.exists()) throw Exception('备份文件不存在');
     return _restoreFromBackupFile(
@@ -654,6 +772,7 @@ class DataSync {
       mode: mode,
       restoreSettings: restoreSettings,
       backupPassword: backupPassword,
+      maxSettingsEntryBytes: maxSettingsEntryBytes,
     );
   }
 
@@ -907,12 +1026,14 @@ class DataSync {
     sink.write('}');
   }
 
-  Future<ChatRestoreResult?> _restoreFromBackupFile(
+  Future<ChatRestoreResult> _restoreFromBackupFile(
     File file,
     WebDavConfig cfg, {
     RestoreMode mode = RestoreMode.overwrite,
     bool restoreSettings = true,
     String? backupPassword,
+    @visibleForTesting
+    int maxSettingsEntryBytes = BackupCipher.maxSettingsEntryBytes,
   }) async {
     // Overwrite restores run through the transactional staging/publish path:
     // nothing in the live database or attachment directories is cleared
@@ -929,734 +1050,799 @@ class DataSync {
       );
     }
 
+    // Counts describe what this legacy path actually applied: in merge mode a
+    // pre-existing conversation counts when it received new messages.
+    // settingsApplied is true because any settings failure throws above.
+    var restoredConversations = 0;
+    var restoredMessages = 0;
+    var filesRestored = false;
+
     // Extract to temp
     final tmp = await getTemporaryDirectory();
     final extractDir = Directory(
-      p.join(tmp.path, 'restore_${DateTime.now().millisecondsSinceEpoch}'),
+      p.join(tmp.path, 'restore_${DateTime.now().microsecondsSinceEpoch}'),
     );
     await extractDir.create(recursive: true);
-    final bytes = await file.readAsBytes();
-    final archive = ZipDecoder().decodeBytes(bytes);
-    for (final entry in archive) {
-      // Normalize entry name to use forward slashes and remove traversal
-      final normalized = entry.name.replaceAll('\\', '/');
-      final parts = normalized
-          .split('/')
-          .where((seg) => seg.isNotEmpty && seg != '.' && seg != '..')
-          .toList();
-      final outPath = p.joinAll([extractDir.path, ...parts]);
-      if (entry.isFile) {
-        final outFile = File(outPath)..createSync(recursive: true);
-        outFile.writeAsBytesSync(entry.content as List<int>);
-      } else {
-        Directory(outPath).createSync(recursive: true);
-      }
-    }
-
-    // Restore settings. Encrypted backups carry settings.enc.json instead of
-    // settings.json (see BackupCipher); plaintext backups keep working.
-    final settingsFile = File(
-      p.join(extractDir.path, BackupCipher.plainSettingsEntry),
-    );
-    final encryptedSettingsFile = File(
-      p.join(extractDir.path, BackupCipher.encryptedSettingsEntry),
-    );
-    final hasEncryptedSettings = await encryptedSettingsFile.exists();
-    if (restoreSettings &&
-        (hasEncryptedSettings || await settingsFile.exists())) {
-      try {
-        final Map<String, dynamic> map;
-        if (hasEncryptedSettings) {
-          map = BackupCipher.decodeSettingsEntry(
-            await encryptedSettingsFile.readAsBytes(),
-            encrypted: true,
-            password: backupPassword,
-          );
-        } else {
-          map = BackupCipher.decodeSettingsEntry(
-            await settingsFile.readAsBytes(),
-            encrypted: false,
-            password: backupPassword,
+    try {
+      final bytes = await file.readAsBytes();
+      final archive = ZipDecoder().decodeBytes(bytes);
+      for (final entry in archive) {
+        if (!entry.isFile) continue;
+        final parts = _normalizedEntryParts(entry.name);
+        if (parts.length != 1) continue;
+        // Check the header-declared size before decompressing the settings
+        // entry. This blocks corrupted archives from allocating huge buffers
+        // up front; it is a guard, not a full zip-bomb defense. It applies
+        // even when restoreSettings is false because the extraction loop
+        // below still decompresses every archive entry into memory.
+        if (parts.single == BackupCipher.encryptedSettingsEntry &&
+            entry.size > maxSettingsEntryBytes) {
+          throw const BackupEncryptionFormatException(
+            'settings entry is too large',
           );
         }
-        final prefs = await SharedPreferencesAsync.instance;
-        if (mode == RestoreMode.overwrite) {
-          // For overwrite mode, restore all settings
-          await prefs.restore(map);
-        } else {
-          // For merge mode, intelligently merge settings
-          final existing = await prefs.snapshot();
-
-          // Keys that should be merged as JSON arrays/objects
-          const mergeableKeys = {
-            'assistants_v1', // Assistant configurations
-            'provider_configs_v1', // Provider configurations
-            'pinned_models_v1', // Pinned models list
-            'providers_order_v1', // Provider order list
-            'search_services_v1', // Search services configuration
-            'assistant_tags_v1', // Ordered tag list [{id,name}]
-            'assistant_tag_map_v1', // assistantId -> tagId
-            'assistant_tag_collapsed_v1', // tagId -> bool
-            'memory_entries_v2', // typed long-term memory entries
-          };
-
-          for (final entry in map.entries) {
-            final key = entry.key;
-            final newValue = entry.value;
-
-            if (mergeableKeys.contains(key)) {
-              // Special handling for mergeable configurations
-              if (key == 'assistants_v1' && existing.containsKey(key)) {
-                // Merge assistants by ID with field-level rules.
-                // Preserve local avatar if already set to avoid clearing/overwriting.
-                try {
-                  final existingAssistants =
-                      jsonDecode(existing[key] as String) as List;
-                  final newAssistants = jsonDecode(newValue as String) as List;
-                  final assistantMap = <String, Map<String, dynamic>>{};
-
-                  // Seed map with existing assistants
-                  for (final a in existingAssistants) {
-                    if (a is Map && a.containsKey('id')) {
-                      // Store as mutable map<String, dynamic>
-                      assistantMap[a['id'].toString()] =
-                          Map<String, dynamic>.from(a as Map);
-                    }
-                  }
-
-                  // Merge with imported assistants
-                  for (final a in newAssistants) {
-                    if (a is Map && a.containsKey('id')) {
-                      final id = a['id'].toString();
-                      final incoming = Map<String, dynamic>.from(a as Map);
-
-                      if (!assistantMap.containsKey(id)) {
-                        // New assistant entirely
-                        assistantMap[id] = incoming;
-                        continue;
-                      }
-
-                      final local = assistantMap[id]!;
-
-                      // Start with default behavior: imported values override
-                      final merged = <String, dynamic>{...local, ...incoming};
-
-                      // Special rule: do not override existing non-empty avatar
-                      final localAvatar = (local['avatar'] ?? '').toString();
-                      final incomingAvatar = (incoming['avatar'] ?? '');
-                      if (localAvatar.trim().isNotEmpty) {
-                        // Keep local avatar regardless of imported value
-                        merged['avatar'] = localAvatar;
-                      } else {
-                        // Only take imported avatar if present (non-empty)
-                        final s = incomingAvatar is String
-                            ? incomingAvatar
-                            : incomingAvatar?.toString();
-                        if (s == null || s.trim().isEmpty) {
-                          merged['avatar'] = null;
-                        } else {
-                          merged['avatar'] = s;
-                        }
-                      }
-
-                      // Special rule: do not override existing non-empty background
-                      final localBg = (local['background'] ?? '').toString();
-                      final incomingBg = (incoming['background'] ?? '');
-                      if (localBg.trim().isNotEmpty) {
-                        // Keep local background regardless of imported value
-                        merged['background'] = localBg;
-                      } else {
-                        // Only take imported background if present (non-empty)
-                        final sb = incomingBg is String
-                            ? incomingBg
-                            : incomingBg?.toString();
-                        if (sb == null || sb.trim().isEmpty) {
-                          merged['background'] = null;
-                        } else {
-                          merged['background'] = sb;
-                        }
-                      }
-
-                      assistantMap[id] = merged;
-                    }
-                  }
-
-                  final mergedAssistants = assistantMap.values.toList();
-                  await prefs.restoreSingle(key, jsonEncode(mergedAssistants));
-                } catch (e) {
-                  // If merge fails, keep existing
-                }
-              } else if (key == 'provider_configs_v1' &&
-                  existing.containsKey(key)) {
-                // Merge provider configs: combine both maps
-                try {
-                  final existingConfigs = jsonDecode(
-                    existing[key] as String,
-                  ) as Map<String, dynamic>;
-                  final newConfigs =
-                      jsonDecode(newValue as String) as Map<String, dynamic>;
-
-                  // Merge configs, new values override existing for same keys
-                  final mergedConfigs = {...existingConfigs, ...newConfigs};
-                  await prefs.restoreSingle(key, jsonEncode(mergedConfigs));
-                } catch (e) {
-                  // If merge fails, keep existing
-                }
-              } else if (key == 'pinned_models_v1' &&
-                  existing.containsKey(key)) {
-                // Merge pinned models: combine and deduplicate
-                try {
-                  final existingModels =
-                      jsonDecode(existing[key] as String) as List;
-                  final newModels = jsonDecode(newValue as String) as List;
-                  final modelSet = <String>{};
-
-                  // Add all models to set for deduplication
-                  for (final model in existingModels) {
-                    if (model is String) modelSet.add(model);
-                  }
-                  for (final model in newModels) {
-                    if (model is String) modelSet.add(model);
-                  }
-
-                  await prefs.restoreSingle(key, jsonEncode(modelSet.toList()));
-                } catch (e) {
-                  // If merge fails, keep existing
-                }
-              } else if (key == 'memory_entries_v2') {
-                // Merge by (scope, assistantId, normalized content); on a
-                // conflict the newer updatedAt wins (M2-6).
-                try {
-                  final merged = MemoryStore.mergePayloads(
-                    existing[key] as String?,
-                    newValue as String?,
-                  );
-                  await prefs.restoreSingle(key, merged);
-                } catch (_) {
-                  // If merge fails, keep existing
-                }
-              } else if (key == 'assistant_tags_v1') {
-                // Merge tag list by id; keep existing order, append new tags at end (incoming order)
-                try {
-                  final existingStr = (existing[key] ?? '') as String?;
-                  final newStr = (newValue ?? '') as String?;
-                  final existingList =
-                      (existingStr == null || existingStr.isEmpty)
-                      ? <dynamic>[]
-                      : (jsonDecode(existingStr) as List);
-                  final newList = (newStr == null || newStr.isEmpty)
-                      ? <dynamic>[]
-                      : (jsonDecode(newStr) as List);
-
-                  // Map existing by id and maintain order
-                  final existingOrder = <String>[];
-                  final tagById = <String, Map<String, dynamic>>{};
-                  for (final e in existingList) {
-                    if (e is Map && e['id'] != null) {
-                      final id = e['id'].toString();
-                      existingOrder.add(id);
-                      tagById[id] = Map<String, dynamic>.from(e as Map);
-                    }
-                  }
-                  // Add new tags that don't exist yet
-                  for (final e in newList) {
-                    if (e is Map && e['id'] != null) {
-                      final id = e['id'].toString();
-                      if (!tagById.containsKey(id)) {
-                        tagById[id] = Map<String, dynamic>.from(e as Map);
-                        existingOrder.add(id);
-                      }
-                    }
-                  }
-                  final merged = [for (final id in existingOrder) tagById[id]]
-                      .whereType<Map<String, dynamic>>()
-                      .toList();
-                  await prefs.restoreSingle(key, jsonEncode(merged));
-                } catch (_) {
-                  // If merge fails, fall back to existing (no action)
-                }
-              } else if (key == 'assistant_tag_map_v1') {
-                // Merge assistant->tag mapping; prefer existing on conflicts
-                try {
-                  final existingStr = (existing[key] ?? '') as String?;
-                  final newStr = (newValue ?? '') as String?;
-                  final existingMap =
-                      (existingStr == null || existingStr.isEmpty)
-                      ? <String, dynamic>{}
-                      : (jsonDecode(existingStr) as Map<String, dynamic>);
-                  final newMap = (newStr == null || newStr.isEmpty)
-                      ? <String, dynamic>{}
-                      : (jsonDecode(newStr) as Map<String, dynamic>);
-                  final merged = <String, dynamic>{...newMap, ...existingMap};
-                  await prefs.restoreSingle(key, jsonEncode(merged));
-                } catch (_) {}
-              } else if (key == 'assistant_tag_collapsed_v1') {
-                // Merge collapse states; prefer existing on conflicts
-                try {
-                  final existingStr = (existing[key] ?? '') as String?;
-                  final newStr = (newValue ?? '') as String?;
-                  final existingMap =
-                      (existingStr == null || existingStr.isEmpty)
-                      ? <String, dynamic>{}
-                      : (jsonDecode(existingStr) as Map<String, dynamic>);
-                  final newMap = (newStr == null || newStr.isEmpty)
-                      ? <String, dynamic>{}
-                      : (jsonDecode(newStr) as Map<String, dynamic>);
-                  final merged = <String, dynamic>{...newMap, ...existingMap};
-                  await prefs.restoreSingle(key, jsonEncode(merged));
-                } catch (_) {}
-              } else if ((key == 'providers_order_v1' ||
-                      key == 'search_services_v1') &&
-                  existing.containsKey(key)) {
-                // For these lists, prefer the imported version if different
-                // This ensures new providers/services are properly ordered
-                await prefs.restoreSingle(key, newValue);
-              } else {
-                // For new keys, add them
-                await prefs.restoreSingle(key, newValue);
-              }
-            } else if (!existing.containsKey(key)) {
-              // For non-mergeable keys, only add if not existing
-              await prefs.restoreSingle(key, newValue);
-            }
-            // Skip existing non-mergeable keys to preserve user preferences
-          }
+        if (parts.single == BackupCipher.plainSettingsEntry &&
+            entry.size > maxSettingsEntryBytes) {
+          throw const ChatRestoreException(
+            'parse',
+            'settings entry is too large',
+          );
         }
-      } on BackupPasswordRequiredException {
-        rethrow;
-      } on BackupWrongPasswordException {
-        rethrow;
-      } on BackupEncryptionFormatException {
-        rethrow;
-      } catch (error) {
-        throw Exception('Settings restore failed: $error');
       }
-      // The in-memory memory cache must not survive a restore.
-      await MemoryStore.invalidateCache();
-    }
+      for (final entry in archive) {
+        // Normalize entry name to use forward slashes and remove traversal
+        final parts = _normalizedEntryParts(entry.name);
+        final outPath = p.joinAll([extractDir.path, ...parts]);
+        if (entry.isFile) {
+          final outFile = File(outPath)..createSync(recursive: true);
+          outFile.writeAsBytesSync(entry.content as List<int>);
+        } else {
+          Directory(outPath).createSync(recursive: true);
+        }
+      }
 
-    // Restore chats
-    final chatsFile = File(p.join(extractDir.path, 'chats.json'));
-    if (cfg.includeChats && await chatsFile.exists()) {
-      try {
-        final obj =
-            jsonDecode(await chatsFile.readAsString()) as Map<String, dynamic>;
-        final convs =
-            (obj['conversations'] as List?)
-                ?.map(
-                  (e) =>
-                      Conversation.fromJson((e as Map).cast<String, dynamic>()),
-                )
-                .toList() ??
-            const <Conversation>[];
-        final msgs =
-            (obj['messages'] as List?)
-                ?.map(
-                  (e) =>
-                      ChatMessage.fromJson((e as Map).cast<String, dynamic>()),
-                )
-                .toList() ??
-            const <ChatMessage>[];
-        final toolEvents =
-            ((obj['toolEvents'] as Map?) ?? const <String, dynamic>{}).map(
-              (k, v) => MapEntry(
-                k.toString(),
-                (v as List)
-                    .cast<Map>()
-                    .map((e) => e.cast<String, dynamic>())
-                    .toList(),
-              ),
+      // Restore settings. Encrypted backups carry settings.enc.json instead of
+      // settings.json (see BackupCipher); plaintext backups keep working.
+      final settingsFile = File(
+        p.join(extractDir.path, BackupCipher.plainSettingsEntry),
+      );
+      final encryptedSettingsFile = File(
+        p.join(extractDir.path, BackupCipher.encryptedSettingsEntry),
+      );
+      final hasEncryptedSettings = await encryptedSettingsFile.exists();
+      if (restoreSettings &&
+          (hasEncryptedSettings || await settingsFile.exists())) {
+        try {
+          final Map<String, dynamic> map;
+          if (hasEncryptedSettings) {
+            map = await BackupCipher.decodeSettingsEntryAsync(
+              await encryptedSettingsFile.readAsBytes(),
+              encrypted: true,
+              password: backupPassword,
             );
-        final backupMessageIds = msgs.map((m) => m.id).toSet();
-        final answerReviews = <String, Map<String, dynamic>>{};
-        final rawAnswerReviews = obj['answerReviews'];
-        if (rawAnswerReviews is Map) {
-          for (final entry in rawAnswerReviews.entries) {
-            final value = entry.value;
-            if (value is! Map) continue;
-            final map = value.cast<String, dynamic>();
-            final rawReport = map['report'];
-            if (rawReport is! Map) continue;
-            answerReviews[entry.key.toString()] = <String, dynamic>{
-              'report': rawReport.cast<String, dynamic>(),
-              'draft': map['draft'],
-              'status': map['status']?.toString() ?? kPartStatusCompleted,
+          } else {
+            map = await BackupCipher.decodeSettingsEntryAsync(
+              await settingsFile.readAsBytes(),
+              encrypted: false,
+              password: backupPassword,
+            );
+          }
+          final prefs = await SharedPreferencesAsync.instance;
+          if (mode == RestoreMode.overwrite) {
+            // For overwrite mode, restore all settings
+            await prefs.restore(map);
+          } else {
+            // For merge mode, intelligently merge settings
+            final existing = await prefs.snapshot();
+
+            // Keys that should be merged as JSON arrays/objects
+            const mergeableKeys = {
+              'assistants_v1', // Assistant configurations
+              'provider_configs_v1', // Provider configurations
+              'pinned_models_v1', // Pinned models list
+              'providers_order_v1', // Provider order list
+              'search_services_v1', // Search services configuration
+              'assistant_tags_v1', // Ordered tag list [{id,name}]
+              'assistant_tag_map_v1', // assistantId -> tagId
+              'assistant_tag_collapsed_v1', // tagId -> bool
+              'memory_entries_v2', // typed long-term memory entries
             };
-          }
-        }
-        final geminiThoughtSigs =
-            ((obj['geminiThoughtSigs'] as Map?) ?? const <String, dynamic>{})
-                .map((k, v) => MapEntry(k.toString(), v.toString()));
-        final workspaces = <String, String>{};
-        final rawWorkspaces = obj['workspaces'];
-        if (rawWorkspaces is Map) {
-          for (final entry in rawWorkspaces.entries) {
-            final path = entry.value?.toString().trim() ?? '';
-            if (path.isNotEmpty) workspaces[entry.key.toString()] = path;
-          }
-        }
-        final workspaceBindings = <String, WorkspaceConfig>{};
-        final rawWorkspaceBindings = obj['workspaceBindings'];
-        if (rawWorkspaceBindings is Map) {
-          for (final entry in rawWorkspaceBindings.entries) {
-            final config = WorkspaceConfig.fromJson(entry.value);
-            if (config.mode != WorkspaceMode.inheritProject) {
-              workspaceBindings[entry.key.toString()] = config;
+
+            for (final entry in map.entries) {
+              final key = entry.key;
+              final newValue = entry.value;
+
+              if (mergeableKeys.contains(key)) {
+                // Special handling for mergeable configurations
+                if (key == 'assistants_v1' && existing.containsKey(key)) {
+                  // Merge assistants by ID with field-level rules.
+                  // Preserve local avatar if already set to avoid clearing/overwriting.
+                  try {
+                    final existingAssistants =
+                        jsonDecode(existing[key] as String) as List;
+                    final newAssistants =
+                        jsonDecode(newValue as String) as List;
+                    final assistantMap = <String, Map<String, dynamic>>{};
+
+                    // Seed map with existing assistants
+                    for (final a in existingAssistants) {
+                      if (a is Map && a.containsKey('id')) {
+                        // Store as mutable map<String, dynamic>
+                        assistantMap[a['id'].toString()] =
+                            Map<String, dynamic>.from(a);
+                      }
+                    }
+
+                    // Merge with imported assistants
+                    for (final a in newAssistants) {
+                      if (a is Map && a.containsKey('id')) {
+                        final id = a['id'].toString();
+                        final incoming = Map<String, dynamic>.from(a);
+
+                        if (!assistantMap.containsKey(id)) {
+                          // New assistant entirely
+                          assistantMap[id] = incoming;
+                          continue;
+                        }
+
+                        final local = assistantMap[id]!;
+
+                        // Start with default behavior: imported values override
+                        final merged = <String, dynamic>{...local, ...incoming};
+
+                        // Special rule: do not override existing non-empty avatar
+                        final localAvatar = (local['avatar'] ?? '').toString();
+                        final incomingAvatar = (incoming['avatar'] ?? '');
+                        if (localAvatar.trim().isNotEmpty) {
+                          // Keep local avatar regardless of imported value
+                          merged['avatar'] = localAvatar;
+                        } else {
+                          // Only take imported avatar if present (non-empty)
+                          final s = incomingAvatar is String
+                              ? incomingAvatar
+                              : incomingAvatar?.toString();
+                          if (s == null || s.trim().isEmpty) {
+                            merged['avatar'] = null;
+                          } else {
+                            merged['avatar'] = s;
+                          }
+                        }
+
+                        // Special rule: do not override existing non-empty background
+                        final localBg = (local['background'] ?? '').toString();
+                        final incomingBg = (incoming['background'] ?? '');
+                        if (localBg.trim().isNotEmpty) {
+                          // Keep local background regardless of imported value
+                          merged['background'] = localBg;
+                        } else {
+                          // Only take imported background if present (non-empty)
+                          final sb = incomingBg is String
+                              ? incomingBg
+                              : incomingBg?.toString();
+                          if (sb == null || sb.trim().isEmpty) {
+                            merged['background'] = null;
+                          } else {
+                            merged['background'] = sb;
+                          }
+                        }
+
+                        assistantMap[id] = merged;
+                      }
+                    }
+
+                    final mergedAssistants = assistantMap.values.toList();
+                    await prefs.restoreSingle(
+                      key,
+                      jsonEncode(mergedAssistants),
+                    );
+                  } catch (e) {
+                    // If merge fails, keep existing
+                  }
+                } else if (key == 'provider_configs_v1' &&
+                    existing.containsKey(key)) {
+                  // Merge provider configs: combine both maps
+                  try {
+                    final existingConfigs = jsonDecode(
+                      existing[key] as String,
+                    ) as Map<String, dynamic>;
+                    final newConfigs =
+                        jsonDecode(newValue as String) as Map<String, dynamic>;
+
+                    // Merge configs, new values override existing for same keys
+                    final mergedConfigs = {...existingConfigs, ...newConfigs};
+                    await prefs.restoreSingle(key, jsonEncode(mergedConfigs));
+                  } catch (e) {
+                    // If merge fails, keep existing
+                  }
+                } else if (key == 'pinned_models_v1' &&
+                    existing.containsKey(key)) {
+                  // Merge pinned models: combine and deduplicate
+                  try {
+                    final existingModels =
+                        jsonDecode(existing[key] as String) as List;
+                    final newModels = jsonDecode(newValue as String) as List;
+                    final modelSet = <String>{};
+
+                    // Add all models to set for deduplication
+                    for (final model in existingModels) {
+                      if (model is String) modelSet.add(model);
+                    }
+                    for (final model in newModels) {
+                      if (model is String) modelSet.add(model);
+                    }
+
+                    await prefs.restoreSingle(
+                      key,
+                      jsonEncode(modelSet.toList()),
+                    );
+                  } catch (e) {
+                    // If merge fails, keep existing
+                  }
+                } else if (key == 'memory_entries_v2') {
+                  // Merge by (scope, assistantId, normalized content); on a
+                  // conflict the newer updatedAt wins (M2-6).
+                  try {
+                    final merged = MemoryStore.mergePayloads(
+                      existing[key] as String?,
+                      newValue as String?,
+                    );
+                    await prefs.restoreSingle(key, merged);
+                  } catch (_) {
+                    // If merge fails, keep existing
+                  }
+                } else if (key == 'assistant_tags_v1') {
+                  // Merge tag list by id; keep existing order, append new tags at end (incoming order)
+                  try {
+                    final existingStr = (existing[key] ?? '') as String?;
+                    final newStr = (newValue ?? '') as String?;
+                    final existingList =
+                        (existingStr == null || existingStr.isEmpty)
+                        ? <dynamic>[]
+                        : (jsonDecode(existingStr) as List);
+                    final newList = (newStr == null || newStr.isEmpty)
+                        ? <dynamic>[]
+                        : (jsonDecode(newStr) as List);
+
+                    // Map existing by id and maintain order
+                    final existingOrder = <String>[];
+                    final tagById = <String, Map<String, dynamic>>{};
+                    for (final e in existingList) {
+                      if (e is Map && e['id'] != null) {
+                        final id = e['id'].toString();
+                        existingOrder.add(id);
+                        tagById[id] = Map<String, dynamic>.from(e);
+                      }
+                    }
+                    // Add new tags that don't exist yet
+                    for (final e in newList) {
+                      if (e is Map && e['id'] != null) {
+                        final id = e['id'].toString();
+                        if (!tagById.containsKey(id)) {
+                          tagById[id] = Map<String, dynamic>.from(e);
+                          existingOrder.add(id);
+                        }
+                      }
+                    }
+                    final merged = [for (final id in existingOrder) tagById[id]]
+                        .whereType<Map<String, dynamic>>()
+                        .toList();
+                    await prefs.restoreSingle(key, jsonEncode(merged));
+                  } catch (_) {
+                    // If merge fails, fall back to existing (no action)
+                  }
+                } else if (key == 'assistant_tag_map_v1') {
+                  // Merge assistant->tag mapping; prefer existing on conflicts
+                  try {
+                    final existingStr = (existing[key] ?? '') as String?;
+                    final newStr = (newValue ?? '') as String?;
+                    final existingMap =
+                        (existingStr == null || existingStr.isEmpty)
+                        ? <String, dynamic>{}
+                        : (jsonDecode(existingStr) as Map<String, dynamic>);
+                    final newMap = (newStr == null || newStr.isEmpty)
+                        ? <String, dynamic>{}
+                        : (jsonDecode(newStr) as Map<String, dynamic>);
+                    final merged = <String, dynamic>{...newMap, ...existingMap};
+                    await prefs.restoreSingle(key, jsonEncode(merged));
+                  } catch (_) {}
+                } else if (key == 'assistant_tag_collapsed_v1') {
+                  // Merge collapse states; prefer existing on conflicts
+                  try {
+                    final existingStr = (existing[key] ?? '') as String?;
+                    final newStr = (newValue ?? '') as String?;
+                    final existingMap =
+                        (existingStr == null || existingStr.isEmpty)
+                        ? <String, dynamic>{}
+                        : (jsonDecode(existingStr) as Map<String, dynamic>);
+                    final newMap = (newStr == null || newStr.isEmpty)
+                        ? <String, dynamic>{}
+                        : (jsonDecode(newStr) as Map<String, dynamic>);
+                    final merged = <String, dynamic>{...newMap, ...existingMap};
+                    await prefs.restoreSingle(key, jsonEncode(merged));
+                  } catch (_) {}
+                } else if ((key == 'providers_order_v1' ||
+                        key == 'search_services_v1') &&
+                    existing.containsKey(key)) {
+                  // For these lists, prefer the imported version if different
+                  // This ensures new providers/services are properly ordered
+                  await prefs.restoreSingle(key, newValue);
+                } else {
+                  // For new keys, add them
+                  await prefs.restoreSingle(key, newValue);
+                }
+              } else if (!existing.containsKey(key)) {
+                // For non-mergeable keys, only add if not existing
+                await prefs.restoreSingle(key, newValue);
+              }
+              // Skip existing non-mergeable keys to preserve user preferences
             }
           }
+        } on BackupPasswordRequiredException {
+          rethrow;
+        } on BackupWrongPasswordException {
+          rethrow;
+        } on BackupEncryptionFormatException {
+          rethrow;
+        } on ChatRestoreException {
+          rethrow;
+        } catch (error) {
+          throw Exception('Settings restore failed: $error');
         }
-        for (final entry in workspaces.entries) {
-          workspaceBindings.putIfAbsent(
-            entry.key,
-            () => WorkspaceConfig.custom(entry.value),
-          );
-        }
-        final contextCheckpoints = <ContextCheckpoint>[];
-        final rawContextCheckpoints = obj['contextCheckpoints'];
-        if (rawContextCheckpoints is List) {
-          for (final raw in rawContextCheckpoints) {
-            if (raw is! Map) continue;
-            try {
-              final checkpoint = ContextCheckpoint.fromJson(
-                raw.cast<String, dynamic>(),
+        // The in-memory memory cache must not survive a restore.
+        await MemoryStore.invalidateCache();
+      }
+
+      // Restore chats
+      final chatsFile = File(p.join(extractDir.path, 'chats.json'));
+      if (cfg.includeChats && await chatsFile.exists()) {
+        try {
+          final obj = jsonDecode(
+            await chatsFile.readAsString(),
+          ) as Map<String, dynamic>;
+          final convs =
+              (obj['conversations'] as List?)
+                  ?.map(
+                    (e) => Conversation.fromJson(
+                      (e as Map).cast<String, dynamic>(),
+                    ),
+                  )
+                  .toList() ??
+              const <Conversation>[];
+          final msgs =
+              (obj['messages'] as List?)
+                  ?.map(
+                    (e) => ChatMessage.fromJson(
+                      (e as Map).cast<String, dynamic>(),
+                    ),
+                  )
+                  .toList() ??
+              const <ChatMessage>[];
+          final toolEvents =
+              ((obj['toolEvents'] as Map?) ?? const <String, dynamic>{}).map(
+                (k, v) => MapEntry(
+                  k.toString(),
+                  (v as List)
+                      .cast<Map>()
+                      .map((e) => e.cast<String, dynamic>())
+                      .toList(),
+                ),
               );
-              if (checkpoint.id.isNotEmpty &&
-                  checkpoint.conversationId.isNotEmpty &&
-                  checkpoint.summary.isNotEmpty) {
-                contextCheckpoints.add(checkpoint);
-              }
-            } catch (_) {}
+          final backupMessageIds = msgs.map((m) => m.id).toSet();
+          final answerReviews = <String, Map<String, dynamic>>{};
+          final rawAnswerReviews = obj['answerReviews'];
+          if (rawAnswerReviews is Map) {
+            for (final entry in rawAnswerReviews.entries) {
+              final value = entry.value;
+              if (value is! Map) continue;
+              final map = value.cast<String, dynamic>();
+              final rawReport = map['report'];
+              if (rawReport is! Map) continue;
+              answerReviews[entry.key.toString()] = <String, dynamic>{
+                'report': rawReport.cast<String, dynamic>(),
+                'draft': map['draft'],
+                'status': map['status']?.toString() ?? kPartStatusCompleted,
+              };
+            }
           }
-        }
-        final fileRecords = <String, List<FileRecord>>{};
-        final rawFileRecords = obj['fileRecords'];
-        if (rawFileRecords is Map) {
-          for (final entry in rawFileRecords.entries) {
-            if (entry.value is! List) continue;
-            final records = <FileRecord>[];
-            for (final rawRecord in entry.value as List) {
+          final geminiThoughtSigs =
+              ((obj['geminiThoughtSigs'] as Map?) ?? const <String, dynamic>{})
+                  .map((k, v) => MapEntry(k.toString(), v.toString()));
+          final workspaces = <String, String>{};
+          final rawWorkspaces = obj['workspaces'];
+          if (rawWorkspaces is Map) {
+            for (final entry in rawWorkspaces.entries) {
+              final path = entry.value?.toString().trim() ?? '';
+              if (path.isNotEmpty) workspaces[entry.key.toString()] = path;
+            }
+          }
+          final workspaceBindings = <String, WorkspaceConfig>{};
+          final rawWorkspaceBindings = obj['workspaceBindings'];
+          if (rawWorkspaceBindings is Map) {
+            for (final entry in rawWorkspaceBindings.entries) {
+              final config = WorkspaceConfig.fromJson(entry.value);
+              if (config.mode != WorkspaceMode.inheritProject) {
+                workspaceBindings[entry.key.toString()] = config;
+              }
+            }
+          }
+          for (final entry in workspaces.entries) {
+            workspaceBindings.putIfAbsent(
+              entry.key,
+              () => WorkspaceConfig.custom(entry.value),
+            );
+          }
+          final contextCheckpoints = <ContextCheckpoint>[];
+          final rawContextCheckpoints = obj['contextCheckpoints'];
+          if (rawContextCheckpoints is List) {
+            for (final raw in rawContextCheckpoints) {
+              if (raw is! Map) continue;
               try {
-                if (rawRecord is Map) {
-                  records.add(
-                    FileRecord.fromJson(Map<String, dynamic>.from(rawRecord)),
-                  );
+                final checkpoint = ContextCheckpoint.fromJson(
+                  raw.cast<String, dynamic>(),
+                );
+                if (checkpoint.id.isNotEmpty &&
+                    checkpoint.conversationId.isNotEmpty &&
+                    checkpoint.summary.isNotEmpty) {
+                  contextCheckpoints.add(checkpoint);
                 }
               } catch (_) {}
             }
-            if (records.isNotEmpty) fileRecords[entry.key.toString()] = records;
           }
-        }
-
-        if (mode == RestoreMode.overwrite) {
-          // Clear rows only: a routine restore must not reset the database
-          // installation or write the legacy-import-disabled sentinel. Local
-          // uploads are only replaced by the file section below when the
-          // archive actually contains an upload directory.
-          await chatService.clearAllChatRows();
-          final byConv = <String, List<ChatMessage>>{};
-          for (final m in msgs) {
-            (byConv[m.conversationId] ??= <ChatMessage>[]).add(m);
-          }
-          for (final c in convs) {
-            final list = byConv[c.id] ?? const <ChatMessage>[];
-            await chatService.restoreConversation(c, list);
-          }
-          // Tool events
-          for (final entry in toolEvents.entries) {
-            await chatService.setToolEvents(entry.key, entry.value);
-          }
-          for (final entry in answerReviews.entries) {
-            if (!backupMessageIds.contains(entry.key)) continue;
-            final data = entry.value;
-            try {
-              await chatService.upsertAnswerReview(
-                messageId: entry.key,
-                report: AnswerReviewReport.fromJson(
-                  data['report'] as Map<String, dynamic>,
-                ),
-                status: data['status'] as String? ?? kPartStatusCompleted,
-                draft: data['draft']?.toString(),
-              );
-            } catch (_) {}
-          }
-          for (final entry in geminiThoughtSigs.entries) {
-            await chatService.setGeminiThoughtSignature(entry.key, entry.value);
-          }
-          for (final entry in workspaceBindings.entries) {
-            await chatService.setConversationWorkspaceConfig(
-              entry.key,
-              entry.value,
-            );
-          }
-          for (final entry in fileRecords.entries) {
-            for (final record in entry.value) {
-              await chatService.addMessageFileRecord(entry.key, record);
+          final fileRecords = <String, List<FileRecord>>{};
+          final rawFileRecords = obj['fileRecords'];
+          if (rawFileRecords is Map) {
+            for (final entry in rawFileRecords.entries) {
+              if (entry.value is! List) continue;
+              final records = <FileRecord>[];
+              for (final rawRecord in entry.value as List) {
+                try {
+                  if (rawRecord is Map) {
+                    records.add(
+                      FileRecord.fromJson(Map<String, dynamic>.from(rawRecord)),
+                    );
+                  }
+                } catch (_) {}
+              }
+              if (records.isNotEmpty)
+                fileRecords[entry.key.toString()] = records;
             }
           }
-          for (final checkpoint in contextCheckpoints) {
-            await chatService.upsertContextCheckpoint(checkpoint);
-          }
-        } else {
-          // Merge mode reads existing tool events synchronously below; the
-          // SQLite facade loads them per conversation.
-          await chatService.ensureAllConversationsLoaded();
 
-          // Merge mode: Add only non-existing conversations and messages
-          final existingConvs = chatService.getAllConversations();
-          final existingConvIds = existingConvs.map((c) => c.id).toSet();
-
-          // Create a map of message IDs to avoid duplicates
-          final existingMsgIds = <String>{};
-          for (final conv in existingConvs) {
-            final messages = chatService.getMessages(conv.id);
-            existingMsgIds.addAll(messages.map((m) => m.id));
-          }
-
-          // Group messages by conversation
-          final byConv = <String, List<ChatMessage>>{};
-          for (final m in msgs) {
-            if (!existingMsgIds.contains(m.id)) {
+          if (mode == RestoreMode.overwrite) {
+            // Clear rows only: a routine restore must not reset the database
+            // installation or write the legacy-import-disabled sentinel. Local
+            // uploads are only replaced by the file section below when the
+            // archive actually contains an upload directory.
+            await chatService.clearAllChatRows();
+            final byConv = <String, List<ChatMessage>>{};
+            for (final m in msgs) {
               (byConv[m.conversationId] ??= <ChatMessage>[]).add(m);
             }
-          }
-
-          // Restore non-existing conversations and their messages
-          for (final c in convs) {
-            if (!existingConvIds.contains(c.id)) {
+            for (final c in convs) {
               final list = byConv[c.id] ?? const <ChatMessage>[];
               await chatService.restoreConversation(c, list);
-            } else if (byConv.containsKey(c.id)) {
-              // Conversation exists but has new messages
-              final newMessages = byConv[c.id]!;
-              for (final msg in newMessages) {
-                await chatService.addMessageDirectly(c.id, msg);
-              }
+              restoredConversations++;
+              restoredMessages += list.length;
             }
-          }
-
-          // Merge tool events
-          for (final entry in toolEvents.entries) {
-            final existing = chatService.getToolEvents(entry.key);
-            if (existing.isEmpty) {
+            // Tool events
+            for (final entry in toolEvents.entries) {
               await chatService.setToolEvents(entry.key, entry.value);
             }
-          }
-          for (final entry in answerReviews.entries) {
-            if (!backupMessageIds.contains(entry.key)) continue;
-            if (chatService.getAnswerReview(entry.key) != null) continue;
-            final data = entry.value;
-            try {
-              await chatService.upsertAnswerReview(
-                messageId: entry.key,
-                report: AnswerReviewReport.fromJson(
-                  data['report'] as Map<String, dynamic>,
-                ),
-                status: data['status'] as String? ?? kPartStatusCompleted,
-                draft: data['draft']?.toString(),
-              );
-            } catch (_) {}
-          }
-          for (final entry in geminiThoughtSigs.entries) {
-            final existingSig = chatService.getGeminiThoughtSignature(
-              entry.key,
-            );
-            if (existingSig == null || existingSig.isEmpty) {
+            for (final entry in answerReviews.entries) {
+              if (!backupMessageIds.contains(entry.key)) continue;
+              final data = entry.value;
+              try {
+                await chatService.upsertAnswerReview(
+                  messageId: entry.key,
+                  report: AnswerReviewReport.fromJson(
+                    data['report'] as Map<String, dynamic>,
+                  ),
+                  status: data['status'] as String? ?? kPartStatusCompleted,
+                  draft: data['draft']?.toString(),
+                );
+              } catch (_) {}
+            }
+            for (final entry in geminiThoughtSigs.entries) {
               await chatService.setGeminiThoughtSignature(
                 entry.key,
                 entry.value,
               );
             }
-          }
-          for (final entry in workspaceBindings.entries) {
-            if (chatService.getConversationWorkspaceConfig(entry.key) == null) {
+            for (final entry in workspaceBindings.entries) {
               await chatService.setConversationWorkspaceConfig(
                 entry.key,
                 entry.value,
               );
             }
-          }
-          for (final entry in fileRecords.entries) {
-            if (chatService.getMessageFileRecords(entry.key).isEmpty) {
+            for (final entry in fileRecords.entries) {
               for (final record in entry.value) {
                 await chatService.addMessageFileRecord(entry.key, record);
               }
             }
-          }
-          // Merge mode never creates a second active checkpoint for a
-          // conversation that already has one; a checkpoint-less conversation
-          // receives the backup's rows verbatim.
-          final checkpointConversations = <String>{
-            for (final checkpoint in contextCheckpoints)
-              checkpoint.conversationId,
-          };
-          for (final conversationId in checkpointConversations) {
-            if (chatService.getContextCheckpoints(conversationId).isNotEmpty) {
-              continue;
-            }
-            for (final checkpoint in contextCheckpoints.where(
-              (c) => c.conversationId == conversationId,
-            )) {
+            for (final checkpoint in contextCheckpoints) {
               await chatService.upsertContextCheckpoint(checkpoint);
             }
-          }
-        }
-      } catch (error) {
-        throw Exception('Chat history restore failed: $error');
-      }
-    }
+          } else {
+            // Merge mode reads existing tool events synchronously below; the
+            // SQLite facade loads them per conversation.
+            await chatService.ensureAllConversationsLoaded();
 
-    // Restore files
-    if (cfg.includeFiles) {
-      if (mode == RestoreMode.overwrite) {
-        // Overwrite mode: Delete existing directories and copy all
-        // Restore upload directory
-        final uploadSrc = Directory(p.join(extractDir.path, 'upload'));
-        if (await uploadSrc.exists()) {
-          final uploadFiles = uploadSrc
-              .listSync(recursive: true)
-              .whereType<File>()
-              .toList();
-          // An archive with only an empty upload/ entry must not wipe local
-          // files while restoring nothing.
-          if (uploadFiles.isNotEmpty) {
+            // Merge mode: Add only non-existing conversations and messages
+            final existingConvs = chatService.getAllConversations();
+            final existingConvIds = existingConvs.map((c) => c.id).toSet();
+
+            // Create a map of message IDs to avoid duplicates
+            final existingMsgIds = <String>{};
+            for (final conv in existingConvs) {
+              final messages = chatService.getMessages(conv.id);
+              existingMsgIds.addAll(messages.map((m) => m.id));
+            }
+
+            // Group messages by conversation
+            final byConv = <String, List<ChatMessage>>{};
+            for (final m in msgs) {
+              if (!existingMsgIds.contains(m.id)) {
+                (byConv[m.conversationId] ??= <ChatMessage>[]).add(m);
+              }
+            }
+
+            // Restore non-existing conversations and their messages
+            for (final c in convs) {
+              if (!existingConvIds.contains(c.id)) {
+                final list = byConv[c.id] ?? const <ChatMessage>[];
+                await chatService.restoreConversation(c, list);
+                restoredConversations++;
+                restoredMessages += list.length;
+              } else if (byConv.containsKey(c.id)) {
+                // Conversation exists but has new messages
+                final newMessages = byConv[c.id]!;
+                for (final msg in newMessages) {
+                  await chatService.addMessageDirectly(c.id, msg);
+                }
+                restoredConversations++;
+                restoredMessages += newMessages.length;
+              }
+            }
+
+            // Merge tool events
+            for (final entry in toolEvents.entries) {
+              final existing = chatService.getToolEvents(entry.key);
+              if (existing.isEmpty) {
+                await chatService.setToolEvents(entry.key, entry.value);
+              }
+            }
+            for (final entry in answerReviews.entries) {
+              if (!backupMessageIds.contains(entry.key)) continue;
+              if (chatService.getAnswerReview(entry.key) != null) continue;
+              final data = entry.value;
+              try {
+                await chatService.upsertAnswerReview(
+                  messageId: entry.key,
+                  report: AnswerReviewReport.fromJson(
+                    data['report'] as Map<String, dynamic>,
+                  ),
+                  status: data['status'] as String? ?? kPartStatusCompleted,
+                  draft: data['draft']?.toString(),
+                );
+              } catch (_) {}
+            }
+            for (final entry in geminiThoughtSigs.entries) {
+              final existingSig = chatService.getGeminiThoughtSignature(
+                entry.key,
+              );
+              if (existingSig == null || existingSig.isEmpty) {
+                await chatService.setGeminiThoughtSignature(
+                  entry.key,
+                  entry.value,
+                );
+              }
+            }
+            for (final entry in workspaceBindings.entries) {
+              if (chatService.getConversationWorkspaceConfig(entry.key) ==
+                  null) {
+                await chatService.setConversationWorkspaceConfig(
+                  entry.key,
+                  entry.value,
+                );
+              }
+            }
+            for (final entry in fileRecords.entries) {
+              if (chatService.getMessageFileRecords(entry.key).isEmpty) {
+                for (final record in entry.value) {
+                  await chatService.addMessageFileRecord(entry.key, record);
+                }
+              }
+            }
+            // Merge mode never creates a second active checkpoint for a
+            // conversation that already has one; a checkpoint-less conversation
+            // receives the backup's rows verbatim.
+            final checkpointConversations = <String>{
+              for (final checkpoint in contextCheckpoints)
+                checkpoint.conversationId,
+            };
+            for (final conversationId in checkpointConversations) {
+              if (chatService
+                  .getContextCheckpoints(conversationId)
+                  .isNotEmpty) {
+                continue;
+              }
+              for (final checkpoint in contextCheckpoints.where(
+                (c) => c.conversationId == conversationId,
+              )) {
+                await chatService.upsertContextCheckpoint(checkpoint);
+              }
+            }
+          }
+        } catch (error) {
+          throw Exception('Chat history restore failed: $error');
+        }
+      }
+
+      // Restore files
+      if (cfg.includeFiles) {
+        if (mode == RestoreMode.overwrite) {
+          // Overwrite mode: Delete existing directories and copy all
+          // Restore upload directory
+          final uploadSrc = Directory(p.join(extractDir.path, 'upload'));
+          if (await uploadSrc.exists()) {
+            final uploadFiles = uploadSrc
+                .listSync(recursive: true)
+                .whereType<File>()
+                .toList();
+            // An archive with only an empty upload/ entry must not wipe local
+            // files while restoring nothing.
+            if (uploadFiles.isNotEmpty) {
+              filesRestored = true;
+              final dst = await _getUploadDir();
+              if (await dst.exists()) {
+                try {
+                  await dst.delete(recursive: true);
+                } catch (_) {}
+              }
+              await dst.create(recursive: true);
+              for (final ent in uploadFiles) {
+                final rel = p.relative(ent.path, from: uploadSrc.path);
+                final target = File(p.join(dst.path, rel));
+                await target.parent.create(recursive: true);
+                await ent.copy(target.path);
+              }
+            }
+          }
+
+          // Restore images directory
+          final imagesSrc = Directory(p.join(extractDir.path, 'images'));
+          if (await imagesSrc.exists()) {
+            final imageFiles = imagesSrc
+                .listSync(recursive: true)
+                .whereType<File>()
+                .toList();
+            if (imageFiles.isNotEmpty) {
+              filesRestored = true;
+              final dst = await _getImagesDir();
+              if (await dst.exists()) {
+                try {
+                  await dst.delete(recursive: true);
+                } catch (_) {}
+              }
+              await dst.create(recursive: true);
+              for (final ent in imageFiles) {
+                final rel = p.relative(ent.path, from: imagesSrc.path);
+                final target = File(p.join(dst.path, rel));
+                await target.parent.create(recursive: true);
+                await ent.copy(target.path);
+              }
+            }
+          }
+
+          // Restore avatars directory
+          final avatarsSrc = Directory(p.join(extractDir.path, 'avatars'));
+          if (await avatarsSrc.exists()) {
+            final avatarFiles = avatarsSrc
+                .listSync(recursive: true)
+                .whereType<File>()
+                .toList();
+            if (avatarFiles.isNotEmpty) {
+              filesRestored = true;
+              final dst = await _getAvatarsDir();
+              if (await dst.exists()) {
+                try {
+                  await dst.delete(recursive: true);
+                } catch (_) {}
+              }
+              await dst.create(recursive: true);
+              for (final ent in avatarFiles) {
+                final rel = p.relative(ent.path, from: avatarsSrc.path);
+                final target = File(p.join(dst.path, rel));
+                await target.parent.create(recursive: true);
+                await ent.copy(target.path);
+              }
+            }
+          }
+        } else {
+          // Merge mode: Only copy non-existing files
+          // Merge upload directory
+          final uploadSrc = Directory(p.join(extractDir.path, 'upload'));
+          if (await uploadSrc.exists()) {
             final dst = await _getUploadDir();
-            if (await dst.exists()) {
-              try {
-                await dst.delete(recursive: true);
-              } catch (_) {}
+            if (!await dst.exists()) {
+              await dst.create(recursive: true);
             }
-            await dst.create(recursive: true);
-            for (final ent in uploadFiles) {
-              final rel = p.relative(ent.path, from: uploadSrc.path);
-              final target = File(p.join(dst.path, rel));
-              await target.parent.create(recursive: true);
-              await ent.copy(target.path);
+            for (final ent in uploadSrc.listSync(recursive: true)) {
+              if (ent is File) {
+                final rel = p.relative(ent.path, from: uploadSrc.path);
+                final target = File(p.join(dst.path, rel));
+                if (!await target.exists()) {
+                  filesRestored = true;
+                  await target.parent.create(recursive: true);
+                  await ent.copy(target.path);
+                }
+              }
             }
           }
-        }
 
-        // Restore images directory
-        final imagesSrc = Directory(p.join(extractDir.path, 'images'));
-        if (await imagesSrc.exists()) {
-          final imageFiles = imagesSrc
-              .listSync(recursive: true)
-              .whereType<File>()
-              .toList();
-          if (imageFiles.isNotEmpty) {
+          // Merge images directory
+          final imagesSrc = Directory(p.join(extractDir.path, 'images'));
+          if (await imagesSrc.exists()) {
             final dst = await _getImagesDir();
-            if (await dst.exists()) {
-              try {
-                await dst.delete(recursive: true);
-              } catch (_) {}
+            if (!await dst.exists()) {
+              await dst.create(recursive: true);
             }
-            await dst.create(recursive: true);
-            for (final ent in imageFiles) {
-              final rel = p.relative(ent.path, from: imagesSrc.path);
-              final target = File(p.join(dst.path, rel));
-              await target.parent.create(recursive: true);
-              await ent.copy(target.path);
+            for (final ent in imagesSrc.listSync(recursive: true)) {
+              if (ent is File) {
+                final rel = p.relative(ent.path, from: imagesSrc.path);
+                final target = File(p.join(dst.path, rel));
+                if (!await target.exists()) {
+                  filesRestored = true;
+                  await target.parent.create(recursive: true);
+                  await ent.copy(target.path);
+                }
+              }
             }
           }
-        }
 
-        // Restore avatars directory
-        final avatarsSrc = Directory(p.join(extractDir.path, 'avatars'));
-        if (await avatarsSrc.exists()) {
-          final avatarFiles = avatarsSrc
-              .listSync(recursive: true)
-              .whereType<File>()
-              .toList();
-          if (avatarFiles.isNotEmpty) {
+          // Merge avatars directory
+          final avatarsSrc = Directory(p.join(extractDir.path, 'avatars'));
+          if (await avatarsSrc.exists()) {
             final dst = await _getAvatarsDir();
-            if (await dst.exists()) {
-              try {
-                await dst.delete(recursive: true);
-              } catch (_) {}
+            if (!await dst.exists()) {
+              await dst.create(recursive: true);
             }
-            await dst.create(recursive: true);
-            for (final ent in avatarFiles) {
-              final rel = p.relative(ent.path, from: avatarsSrc.path);
-              final target = File(p.join(dst.path, rel));
-              await target.parent.create(recursive: true);
-              await ent.copy(target.path);
-            }
-          }
-        }
-      } else {
-        // Merge mode: Only copy non-existing files
-        // Merge upload directory
-        final uploadSrc = Directory(p.join(extractDir.path, 'upload'));
-        if (await uploadSrc.exists()) {
-          final dst = await _getUploadDir();
-          if (!await dst.exists()) {
-            await dst.create(recursive: true);
-          }
-          for (final ent in uploadSrc.listSync(recursive: true)) {
-            if (ent is File) {
-              final rel = p.relative(ent.path, from: uploadSrc.path);
-              final target = File(p.join(dst.path, rel));
-              if (!await target.exists()) {
-                await target.parent.create(recursive: true);
-                await ent.copy(target.path);
-              }
-            }
-          }
-        }
-
-        // Merge images directory
-        final imagesSrc = Directory(p.join(extractDir.path, 'images'));
-        if (await imagesSrc.exists()) {
-          final dst = await _getImagesDir();
-          if (!await dst.exists()) {
-            await dst.create(recursive: true);
-          }
-          for (final ent in imagesSrc.listSync(recursive: true)) {
-            if (ent is File) {
-              final rel = p.relative(ent.path, from: imagesSrc.path);
-              final target = File(p.join(dst.path, rel));
-              if (!await target.exists()) {
-                await target.parent.create(recursive: true);
-                await ent.copy(target.path);
-              }
-            }
-          }
-        }
-
-        // Merge avatars directory
-        final avatarsSrc = Directory(p.join(extractDir.path, 'avatars'));
-        if (await avatarsSrc.exists()) {
-          final dst = await _getAvatarsDir();
-          if (!await dst.exists()) {
-            await dst.create(recursive: true);
-          }
-          for (final ent in avatarsSrc.listSync(recursive: true)) {
-            if (ent is File) {
-              final rel = p.relative(ent.path, from: avatarsSrc.path);
-              final target = File(p.join(dst.path, rel));
-              if (!await target.exists()) {
-                await target.parent.create(recursive: true);
-                await ent.copy(target.path);
+            for (final ent in avatarsSrc.listSync(recursive: true)) {
+              if (ent is File) {
+                final rel = p.relative(ent.path, from: avatarsSrc.path);
+                final target = File(p.join(dst.path, rel));
+                if (!await target.exists()) {
+                  filesRestored = true;
+                  await target.parent.create(recursive: true);
+                  await ent.copy(target.path);
+                }
               }
             }
           }
         }
       }
+
+      // A restored backup may still carry the retired fetch MCP entry; migrate
+      // it into web_fetch_enabled_v1 exactly like a fresh app start.
+      try {
+        await McpProvider.applyLegacyFetchMigration();
+      } catch (_) {}
+      // A backup may also carry the pre-rename image server entry; keep its
+      // toggle state when renaming it to `Illustrate` / `illustrate`.
+      try {
+        await McpProvider.migrateBuiltinImageSearchToolName();
+      } catch (_) {}
+
+      return ChatRestoreResult(
+        restoredConversations: restoredConversations,
+        restoredMessages: restoredMessages,
+        filesRestored: filesRestored,
+        settingsApplied: true,
+      );
+    } finally {
+      try {
+        await extractDir.delete(recursive: true);
+      } catch (_) {}
     }
-
-    // A restored backup may still carry the retired fetch MCP entry; migrate
-    // it into web_fetch_enabled_v1 exactly like a fresh app start.
-    try {
-      await McpProvider.applyLegacyFetchMigration();
-    } catch (_) {}
-    // A backup may also carry the pre-rename image server entry; keep its
-    // toggle state when renaming it to `Illustrate` / `illustrate`.
-    try {
-      await McpProvider.migrateBuiltinImageSearchToolName();
-    } catch (_) {}
-
-    try {
-      await extractDir.delete(recursive: true);
-    } catch (_) {}
-    return null;
   }
 }

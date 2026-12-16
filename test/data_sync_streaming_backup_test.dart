@@ -19,8 +19,19 @@ import 'package:OmniChat/core/services/backup/backup_encryption.dart';
 import 'package:OmniChat/core/services/backup/backup_preflight.dart';
 import 'package:OmniChat/core/services/backup/data_sync.dart';
 import 'package:OmniChat/core/services/chat/chat_service.dart';
+import 'package:OmniChat/core/services/chat/storage/chat_backup_restorer.dart';
 import 'package:OmniChat/core/services/chat/storage/hive_chat_storage.dart';
 import 'package:OmniChat/core/services/chat/storage/sqlite_chat_storage.dart';
+
+/// Temp files/directories that a restore must not leave behind: downloaded
+/// cloud archives (`backup_restore_*`) and legacy merge extraction dirs
+/// (`restore_*`). Fixture files like `restore.zip` do not match either prefix.
+List<FileSystemEntity> _restoreTempLeftovers(Directory tempDir) {
+  return tempDir.listSync().where((entity) {
+    final name = p.basename(entity.path);
+    return name.startsWith('backup_restore_') || name.startsWith('restore_');
+  }).toList();
+}
 
 Future<File> _writeRestoreZip(
   Directory directory, {
@@ -333,7 +344,7 @@ void main() {
     );
 
     expect(result, isNotNull);
-    expect(result!.settingsApplied, isTrue);
+    expect(result.settingsApplied, isTrue);
     expect(await localUpload.exists(), isTrue);
     expect(await localUpload.readAsString(), 'local-only');
     expect(service.getAllConversations().single.id, 'restore-chat');
@@ -640,7 +651,7 @@ void main() {
       backupPassword: 'restore-pass-1',
     );
     expect(result, isNotNull);
-    expect(result!.settingsApplied, isTrue);
+    expect(result.settingsApplied, isTrue);
     expect(service.getAllConversations().single.id, 'restore-chat');
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('provider_configs_v1'), contains('sk-restored'));
@@ -668,7 +679,7 @@ void main() {
       mode: RestoreMode.overwrite,
     );
     expect(result, isNotNull);
-    expect(result!.settingsApplied, isTrue);
+    expect(result.settingsApplied, isTrue);
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getString('provider_configs_v1'), contains('sk-legacy'));
   });
@@ -738,7 +749,7 @@ void main() {
         backupPassword: 'mislabeled-pass',
       );
       expect(result, isNotNull);
-      expect(result!.settingsApplied, isTrue);
+      expect(result.settingsApplied, isTrue);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('provider_configs_v1'), contains('sk-mislabeled'));
     },
@@ -800,4 +811,546 @@ void main() {
       throwsA(isA<BackupEncryptionFormatException>()),
     );
   });
+
+  test('merge restore returns a non-null result, notifies onRestored and cleans temp', () async {
+    final backup = await _writeRestoreZip(
+      tempDir,
+      settings: <String, dynamic>{
+        'provider_configs_v1': '{"openai":{"apiKey":"sk-merged"}}',
+      },
+      uploadName: 'merged.txt',
+      uploadContent: 'merged upload',
+    );
+    final storage = SqliteChatStorage(
+      directory: appDir,
+      appVersion: 'test',
+      background: false,
+    );
+    final service = ChatService(storage: storage);
+    addTearDown(service.close);
+    await service.init();
+
+    final sync = DataSync(chatService: service);
+    final result = await sync.restoreFromLocalFile(
+      backup,
+      const WebDavConfig(includeChats: true, includeFiles: true),
+      mode: RestoreMode.merge,
+    );
+    expect(result.restoredConversations, 1);
+    expect(result.restoredMessages, 1);
+    expect(result.filesRestored, isTrue);
+    expect(result.settingsApplied, isTrue);
+    expect(service.getAllConversations().single.id, 'restore-chat');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('provider_configs_v1'), contains('sk-merged'));
+    expect(
+      await File(p.join(appDir.path, 'upload', 'merged.txt')).readAsString(),
+      'merged upload',
+    );
+    expect(_restoreTempLeftovers(tempDir), isEmpty);
+
+    var restoredEvents = 0;
+    final provider = BackupProvider(
+      chatService: service,
+      initialConfig: const WebDavConfig(
+        includeChats: true,
+        includeFiles: false,
+      ),
+      onRestored: () async {
+        restoredEvents++;
+      },
+    );
+    final merged = await provider.restoreFromLocalFile(
+      backup,
+      mode: RestoreMode.merge,
+    );
+    expect(merged, isNotNull);
+    expect(merged!.settingsApplied, isTrue);
+    expect(restoredEvents, 1);
+    expect(provider.message, isNull);
+    expect(_restoreTempLeftovers(tempDir), isEmpty);
+  });
+
+  test('merge restore cleans temp files after password failures', () async {
+    final backup = await _writeRestoreZip(
+      tempDir,
+      settings: <String, dynamic>{
+        'provider_configs_v1': '{"openai":{"apiKey":"sk-enc"}}',
+      },
+      settingsPassword: 'merge-pass-1',
+    );
+    final storage = SqliteChatStorage(
+      directory: appDir,
+      appVersion: 'test',
+      background: false,
+    );
+    final service = ChatService(storage: storage);
+    addTearDown(service.close);
+    await service.init();
+    final sync = DataSync(chatService: service);
+    const cfg = WebDavConfig(includeChats: true, includeFiles: false);
+
+    await expectLater(
+      sync.restoreFromLocalFile(backup, cfg, mode: RestoreMode.merge),
+      throwsA(isA<BackupPasswordRequiredException>()),
+    );
+    await expectLater(
+      sync.restoreFromLocalFile(
+        backup,
+        cfg,
+        mode: RestoreMode.merge,
+        backupPassword: 'wrong-password',
+      ),
+      throwsA(isA<BackupWrongPasswordException>()),
+    );
+    expect(_restoreTempLeftovers(tempDir), isEmpty);
+    expect(service.getAllConversations(), isEmpty);
+  });
+
+  test(
+    'merge restore rejects oversized settings entries before extraction',
+    () async {
+      final chatsBytes = utf8.encode(
+        jsonEncode(<String, dynamic>{
+          'version': 3,
+          'conversations': <dynamic>[
+            Conversation(id: 'chat-1', title: 'Big').toJson(),
+          ],
+          'messages': <dynamic>[],
+          'toolEvents': <String, dynamic>{},
+          'geminiThoughtSigs': <String, dynamic>{},
+          'workspaces': <String, dynamic>{},
+          'workspaceBindings': <String, dynamic>{},
+          'fileRecords': <String, dynamic>{},
+        }),
+      );
+      final bigPlain = utf8.encode(
+        jsonEncode(<String, dynamic>{'padding': 'x' * 2048}),
+      );
+      final bigEnvelope = utf8.encode(
+        jsonEncode(<String, dynamic>{
+          'format': 'omnichat-backup-settings',
+          'padding': 'x' * 2048,
+        }),
+      );
+      final plainArchive = Archive()
+        ..addFile(ArchiveFile('chats.json', chatsBytes.length, chatsBytes))
+        ..addFile(
+          ArchiveFile(
+            BackupCipher.plainSettingsEntry,
+            bigPlain.length,
+            bigPlain,
+          ),
+        );
+      final encryptedArchive = Archive()
+        ..addFile(ArchiveFile('chats.json', chatsBytes.length, chatsBytes))
+        ..addFile(
+          ArchiveFile(
+            BackupCipher.encryptedSettingsEntry,
+            bigEnvelope.length,
+            bigEnvelope,
+          ),
+        );
+      final plainFile = File(p.join(tempDir.path, 'big_plain.zip'));
+      await plainFile.writeAsBytes(ZipEncoder().encode(plainArchive));
+      final encryptedFile = File(p.join(tempDir.path, 'big_enc.zip'));
+      await encryptedFile.writeAsBytes(ZipEncoder().encode(encryptedArchive));
+
+      final storage = SqliteChatStorage(
+        directory: appDir,
+        appVersion: 'test',
+        background: false,
+      );
+      final service = ChatService(storage: storage);
+      addTearDown(service.close);
+      await service.init();
+      final sync = DataSync(chatService: service);
+      const cfg = WebDavConfig(includeChats: true, includeFiles: false);
+
+      await expectLater(
+        sync.restoreFromLocalFile(
+          plainFile,
+          cfg,
+          mode: RestoreMode.merge,
+          maxSettingsEntryBytes: 1024,
+        ),
+        throwsA(isA<ChatRestoreException>()),
+      );
+      await expectLater(
+        sync.restoreFromLocalFile(
+          encryptedFile,
+          cfg,
+          mode: RestoreMode.merge,
+          maxSettingsEntryBytes: 1024,
+        ),
+        throwsA(isA<BackupEncryptionFormatException>()),
+      );
+      expect(_restoreTempLeftovers(tempDir), isEmpty);
+      expect(service.getAllConversations(), isEmpty);
+    },
+  );
+
+  test(
+    'BackupProvider reports encryption status and cleans upload temp files',
+    () async {
+      final previousOverrides = HttpOverrides.current;
+      HttpOverrides.global = null;
+      addTearDown(() => HttpOverrides.global = previousOverrides);
+
+      final service = ChatService(storage: HiveChatStorage(directory: appDir));
+      addTearDown(service.close);
+      await service.init();
+
+      final uploads = <List<int>>[];
+      var failUploads = false;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        if (request.method == 'PROPFIND') {
+          request.response.statusCode = 207;
+          await request.response.close();
+          return;
+        }
+        if (request.method == 'PUT') {
+          final body = await request.fold<List<int>>(<int>[], (all, chunk) {
+            all.addAll(chunk);
+            return all;
+          });
+          if (failUploads) {
+            request.response.statusCode = 500;
+            await request.response.close();
+            return;
+          }
+          uploads.add(body);
+          request.response.statusCode = 201;
+          await request.response.close();
+          return;
+        }
+        request.response.statusCode = 405;
+        await request.response.close();
+      });
+
+      final provider = BackupProvider(
+        chatService: service,
+        initialConfig: WebDavConfig(
+          url: 'http://${server.address.address}:${server.port}',
+          includeChats: false,
+          includeFiles: false,
+        ),
+      );
+
+      final plain = await provider.backup(password: '');
+      expect(plain.success, isTrue);
+      expect(plain.encrypted, isFalse);
+      expect(provider.message, isNull);
+      expect(
+        ZipDecoder().decodeBytes(uploads.single).files.map((f) => f.name),
+        contains(BackupCipher.plainSettingsEntry),
+      );
+
+      final encrypted = await provider.backup(password: 'backup-pass-1');
+      expect(encrypted.success, isTrue);
+      expect(encrypted.encrypted, isTrue);
+      final encryptedNames = ZipDecoder()
+          .decodeBytes(uploads.last)
+          .files
+          .map((f) => f.name);
+      expect(encryptedNames, contains(BackupCipher.encryptedSettingsEntry));
+      expect(encryptedNames, isNot(contains(BackupCipher.plainSettingsEntry)));
+
+      failUploads = true;
+      final failed = await provider.backup(password: 'backup-pass-1');
+      expect(failed.success, isFalse);
+      expect(failed.encrypted, isTrue);
+      expect(failed.error, isNotNull);
+      expect(provider.message, isNotNull);
+
+      final leftovers = tempDir.listSync().whereType<File>().where(
+        (f) => p.basename(f.path).startsWith('omnichat_backup_'),
+      );
+      expect(leftovers, isEmpty);
+    },
+  );
+
+  test(
+    'WebDAV restore cleans temp files after wrong and correct passwords',
+    () async {
+      final previousOverrides = HttpOverrides.current;
+      HttpOverrides.global = null;
+      addTearDown(() => HttpOverrides.global = previousOverrides);
+
+      final backup = await _writeRestoreZip(
+        tempDir,
+        settings: <String, dynamic>{
+          'provider_configs_v1': '{"openai":{"apiKey":"sk-remote"}}',
+        },
+        settingsPassword: 'restore-pass-1',
+      );
+      final zipBytes = await backup.readAsBytes();
+      await backup.delete();
+
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        if (request.method == 'GET') {
+          request.response.statusCode = 200;
+          request.response.add(zipBytes);
+          await request.response.close();
+          return;
+        }
+        request.response.statusCode = 405;
+        await request.response.close();
+      });
+
+      final storage = SqliteChatStorage(
+        directory: appDir,
+        appVersion: 'test',
+        background: false,
+      );
+      final service = ChatService(storage: storage);
+      addTearDown(service.close);
+      await service.init();
+      final sync = DataSync(chatService: service);
+      final base = 'http://${server.address.address}:${server.port}';
+      final cfg = WebDavConfig(
+        url: base,
+        includeChats: true,
+        includeFiles: false,
+      );
+      final item = BackupFileItem(
+        href: Uri.parse('$base/omnichat_backups/backup.zip'),
+        displayName: 'backup.zip',
+        size: zipBytes.length,
+        lastModified: DateTime.utc(2026, 1, 1),
+      );
+
+      await expectLater(
+        sync.restoreFromWebDav(
+          cfg,
+          item,
+          mode: RestoreMode.overwrite,
+          backupPassword: 'wrong-password',
+        ),
+        throwsA(isA<BackupWrongPasswordException>()),
+      );
+      expect(service.getAllConversations(), isEmpty);
+      expect(_restoreTempLeftovers(tempDir), isEmpty);
+
+      final result = await sync.restoreFromWebDav(
+        cfg,
+        item,
+        mode: RestoreMode.overwrite,
+        backupPassword: 'restore-pass-1',
+      );
+      expect(result.settingsApplied, isTrue);
+      expect(service.getAllConversations().single.id, 'restore-chat');
+      expect(_restoreTempLeftovers(tempDir), isEmpty);
+    },
+  );
+
+  test('downloaded cloud backup restores without downloading again', () async {
+    final previousOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = previousOverrides);
+
+    final backup = await _writeRestoreZip(
+      tempDir,
+      settings: <String, dynamic>{
+        'provider_configs_v1': '{"openai":{"apiKey":"sk-once"}}',
+      },
+      settingsPassword: 'restore-pass-1',
+    );
+    final zipBytes = await backup.readAsBytes();
+    await backup.delete();
+
+    var getCount = 0;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      if (request.method == 'GET') {
+        getCount++;
+        request.response.statusCode = 200;
+        request.response.add(zipBytes);
+        await request.response.close();
+        return;
+      }
+      request.response.statusCode = 405;
+      await request.response.close();
+    });
+
+    final storage = SqliteChatStorage(
+      directory: appDir,
+      appVersion: 'test',
+      background: false,
+    );
+    final service = ChatService(storage: storage);
+    addTearDown(service.close);
+    await service.init();
+    var restoredEvents = 0;
+    final base = 'http://${server.address.address}:${server.port}';
+    final provider = BackupProvider(
+      chatService: service,
+      initialConfig: WebDavConfig(
+        url: base,
+        includeChats: true,
+        includeFiles: false,
+      ),
+      onRestored: () async {
+        restoredEvents++;
+      },
+    );
+    final item = BackupFileItem(
+      href: Uri.parse('$base/omnichat_backups/backup.zip'),
+      displayName: 'backup.zip',
+      size: zipBytes.length,
+      lastModified: DateTime.utc(2026, 1, 1),
+    );
+
+    final downloaded = await provider.downloadFromItem(item);
+    expect(downloaded, isNotNull);
+    final file = downloaded!;
+    expect(getCount, 1);
+    expect(p.basename(file.path), startsWith('backup_restore_'));
+    try {
+      await expectLater(
+        provider.restoreFromDownloadedFile(
+          file,
+          provider.config,
+          backupPassword: 'wrong-password',
+        ),
+        throwsA(isA<BackupWrongPasswordException>()),
+      );
+      expect(getCount, 1);
+      expect(provider.message, isNull);
+      expect(service.getAllConversations(), isEmpty);
+
+      final result = await provider.restoreFromDownloadedFile(
+        file,
+        provider.config,
+        backupPassword: 'restore-pass-1',
+      );
+      expect(result, isNotNull);
+      final restored = result!;
+      expect(restored.settingsApplied, isTrue);
+      expect(restored.restoredConversations, 1);
+      expect(restored.restoredMessages, 1);
+      expect(restoredEvents, 1);
+      expect(provider.message, isNull);
+      expect(getCount, 1);
+      expect(service.getAllConversations().single.id, 'restore-chat');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('provider_configs_v1'), contains('sk-once'));
+    } finally {
+      try {
+        await file.delete();
+      } catch (_) {}
+    }
+    expect(await file.exists(), isFalse);
+    expect(getCount, 1);
+    expect(_restoreTempLeftovers(tempDir), isEmpty);
+  });
+
+  test('cloud download failure returns null and stores a message', () async {
+    final previousOverrides = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = previousOverrides);
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      request.response.statusCode = 500;
+      await request.response.close();
+    });
+
+    final storage = SqliteChatStorage(
+      directory: appDir,
+      appVersion: 'test',
+      background: false,
+    );
+    final service = ChatService(storage: storage);
+    addTearDown(service.close);
+    await service.init();
+    final base = 'http://${server.address.address}:${server.port}';
+    final provider = BackupProvider(
+      chatService: service,
+      initialConfig: WebDavConfig(
+        url: base,
+        includeChats: true,
+        includeFiles: false,
+      ),
+    );
+    final item = BackupFileItem(
+      href: Uri.parse('$base/omnichat_backups/backup.zip'),
+      displayName: 'backup.zip',
+      size: 0,
+      lastModified: DateTime.utc(2026, 1, 1),
+    );
+
+    final file = await provider.downloadFromItem(item);
+    expect(file, isNull);
+    expect(provider.message, isNotNull);
+    expect(provider.busy, isFalse);
+    expect(_restoreTempLeftovers(tempDir), isEmpty);
+  });
+  test(
+    'restoreFromDownloadedFile honors the per-source include flags',
+    () async {
+      final backup = await _writeRestoreZip(
+        tempDir,
+        settings: <String, dynamic>{
+          'provider_configs_v1': '{"openai":{"apiKey":"sk-flags"}}',
+        },
+      );
+      final storage = SqliteChatStorage(
+        directory: appDir,
+        appVersion: 'test',
+        background: false,
+      );
+      final service = ChatService(storage: storage);
+      addTearDown(service.close);
+      await service.init();
+      // The provider's own config wants chats, but the Dropbox-derived config
+      // passed to restoreFromDownloadedFile asks for settings only.
+      final provider = BackupProvider(
+        chatService: service,
+        initialConfig: const WebDavConfig(
+          includeChats: true,
+          includeFiles: true,
+        ),
+      );
+
+      final result = await provider.restoreFromDownloadedFile(
+        backup,
+        const WebDavConfig(includeChats: false, includeFiles: false),
+      );
+      expect(result, isNotNull);
+      expect(result!.settingsApplied, isTrue);
+      expect(result.restoredConversations, 0);
+      expect(result.restoredMessages, 0);
+      expect(service.getAllConversations(), isEmpty);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('provider_configs_v1'), contains('sk-flags'));
+    },
+  );
+
+  test(
+    'Dropbox upload failure returns a failed result with encryption flag',
+    () async {
+      final service = ChatService(storage: HiveChatStorage(directory: appDir));
+      addTearDown(service.close);
+      await service.init();
+      final provider = BackupProvider(chatService: service);
+
+      final result = await provider.backupDropbox(
+        const DropboxConfig(),
+        password: 'dropbox-pass-1',
+      );
+      expect(result.success, isFalse);
+      expect(result.encrypted, isTrue);
+      expect(result.remotePath, isNull);
+      expect(result.error, isNotNull);
+      expect(provider.message, isNotNull);
+      expect(provider.busy, isFalse);
+    },
+  );
 }

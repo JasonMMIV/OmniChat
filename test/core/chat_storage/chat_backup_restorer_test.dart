@@ -9,6 +9,7 @@ import 'package:OmniChat/core/models/conversation.dart';
 import 'package:OmniChat/core/models/file_record.dart';
 import 'package:OmniChat/core/models/message_usage.dart';
 import 'package:OmniChat/core/models/workspace_config.dart';
+import 'package:OmniChat/core/services/backup/backup_encryption.dart';
 import 'package:OmniChat/core/services/chat/storage/app_database.dart';
 import 'package:OmniChat/core/services/chat/storage/chat_backup_restorer.dart';
 import 'package:OmniChat/core/services/chat/storage/chat_database_files.dart';
@@ -598,6 +599,114 @@ void main() {
         includeChats: false,
       );
       expect(await ChatBackupRestorer.containsChats(settingsOnly), isFalse);
+    },
+  );
+
+  test(
+    'oversized encrypted settings entry is rejected before decoding',
+    () async {
+      final chatsBytes = utf8.encode(
+        jsonEncode(
+          chatsJson(
+            conversations: <Conversation>[Conversation(id: 'c1', title: 'One')],
+            messages: <ChatMessage>[message('m1', 'c1', 'hello')],
+          ),
+        ),
+      );
+      final oversized = utf8.encode(
+        '{"format":"not-an-envelope","padding":"${'x' * 2048}"}',
+      );
+      final archive = Archive()
+        ..addFile(ArchiveFile('chats.json', chatsBytes.length, chatsBytes))
+        ..addFile(
+          ArchiveFile(
+            BackupCipher.encryptedSettingsEntry,
+            oversized.length,
+            oversized,
+          ),
+        );
+      final file = File('${directory.path}/oversized_encrypted.zip');
+      await file.writeAsBytes(ZipEncoder().encode(archive));
+
+      await expectLater(
+        restorer.parseAndValidate(file, maxSettingsEntryBytes: 1024),
+        throwsA(isA<BackupEncryptionFormatException>()),
+      );
+    },
+  );
+
+  test('oversized plaintext settings entry is a parse error', () async {
+    final chatsBytes = utf8.encode(
+      jsonEncode(
+        chatsJson(
+          conversations: <Conversation>[Conversation(id: 'c1', title: 'One')],
+          messages: <ChatMessage>[message('m1', 'c1', 'hello')],
+        ),
+      ),
+    );
+    final oversized = utf8.encode(
+      jsonEncode(<String, dynamic>{'padding': 'x' * 2048}),
+    );
+    final archive = Archive()
+      ..addFile(ArchiveFile('chats.json', chatsBytes.length, chatsBytes))
+      ..addFile(
+        ArchiveFile(
+          BackupCipher.plainSettingsEntry,
+          oversized.length,
+          oversized,
+        ),
+      );
+    final file = File('${directory.path}/oversized_plain.zip');
+    await file.writeAsBytes(ZipEncoder().encode(archive));
+
+    await expectLater(
+      restorer.parseAndValidate(file, maxSettingsEntryBytes: 1024),
+      throwsA(
+        isA<ChatRestoreException>().having(
+          (error) => error.stage,
+          'stage',
+          'parse',
+        ),
+      ),
+    );
+  });
+
+  test(
+    'encrypted settings under the cap decrypt through parseAndValidate',
+    () async {
+      final chatsBytes = utf8.encode(
+        jsonEncode(
+          chatsJson(
+            conversations: <Conversation>[Conversation(id: 'c1', title: 'One')],
+            messages: <ChatMessage>[message('m1', 'c1', 'hello')],
+          ),
+        ),
+      );
+      final envelope = BackupCipher.encryptSettings(
+        jsonEncode(<String, dynamic>{'some_key': 'encrypted-value'}),
+        'restore-pass-1',
+      );
+      final archive = Archive()
+        ..addFile(ArchiveFile('chats.json', chatsBytes.length, chatsBytes))
+        ..addFile(
+          ArchiveFile(
+            BackupCipher.encryptedSettingsEntry,
+            envelope.length,
+            envelope,
+          ),
+        );
+      final file = File('${directory.path}/encrypted_settings.zip');
+      await file.writeAsBytes(ZipEncoder().encode(archive));
+
+      final payload = await restorer.parseAndValidate(
+        file,
+        password: 'restore-pass-1',
+      );
+      expect(payload.settings?['some_key'], 'encrypted-value');
+      await expectLater(
+        restorer.parseAndValidate(file),
+        throwsA(isA<BackupPasswordRequiredException>()),
+      );
     },
   );
 }

@@ -19,12 +19,14 @@ import '../../../core/providers/backup_provider.dart';
 import '../../../core/providers/memory_provider.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/chat/chat_service.dart';
+import '../../../core/services/chat/storage/chat_backup_restorer.dart';
 import '../../../shared/widgets/ios_switch.dart';
 import '../../../core/services/backup/cherry_importer.dart';
 import '../../../core/services/backup/chatbox_importer.dart';
 import '../../../core/services/backup/dropbox_auth_service.dart';
 import '../../../core/services/backup/backup_encryption.dart';
 import '../../../shared/widgets/backup_password_dialog.dart';
+import '../utils/backup_error_text.dart';
 
 // File size formatter (B, KB, MB, GB)
 String _fmtBytes(int bytes) {
@@ -144,7 +146,6 @@ class _BackupPageState extends State<BackupPage> {
 
   Future<RestoreMode?> _chooseImportModeDialog(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final cardColor = isDark ? Colors.white10 : const Color(0xFFF7F7F9);
 
@@ -726,13 +727,22 @@ class _BackupPageState extends State<BackupPage> {
                                       context,
                                     );
                                     if (mode == null) return;
+                                    final dropboxRestoreCfg = WebDavConfig(
+                                      includeChats: dropboxCfg.includeChats,
+                                      includeFiles: dropboxCfg.includeFiles,
+                                    );
                                     final result =
-                                        await _runRestoreWithPasswordPrompt(
+                                        await _runRemoteRestoreWithPasswordPrompt(
                                           context,
-                                          (password) =>
-                                              vm.restoreDropboxFromItem(
+                                          download: () =>
+                                              vm.downloadDropboxFromItem(
                                                 dropboxCfg,
                                                 item,
+                                              ),
+                                          restore: (file, password) =>
+                                              vm.restoreFromDownloadedFile(
+                                                file,
+                                                dropboxRestoreCfg,
                                                 mode: mode,
                                                 backupPassword: password,
                                               ),
@@ -744,7 +754,7 @@ class _BackupPageState extends State<BackupPage> {
                                           failure.isNotEmpty) {
                                         showAppSnackBar(
                                           context,
-                                          message: failure,
+                                          message: backupErrorDetail(failure),
                                           type: NotificationType.error,
                                         );
                                       }
@@ -753,7 +763,8 @@ class _BackupPageState extends State<BackupPage> {
                                     if (!result.settingsApplied) {
                                       showAppSnackBar(
                                         context,
-                                        message: result.settingsError ?? 'Chat data was restored, but settings were not applied.',
+                                        message:
+                                            l10n.backupPageSettingsNotApplied,
                                         type: NotificationType.error,
                                       );
                                     }
@@ -792,7 +803,7 @@ class _BackupPageState extends State<BackupPage> {
                                 context,
                               );
                               if (password == null) return;
-                              await _runWithExportingOverlay(
+                              final result = await _runWithExportingOverlay(
                                 context,
                                 () => vm.backupDropbox(
                                   dropboxCfg,
@@ -800,21 +811,31 @@ class _BackupPageState extends State<BackupPage> {
                                 ),
                               );
                               if (!mounted) return;
-                              final rawMessage = vm.message;
-                              final isSuccess =
-                                  rawMessage != null &&
-                                  rawMessage.startsWith('OK:');
                               final String message;
-                              if (isSuccess) {
-                                final path = rawMessage.substring(3);
-                                message = 'Dropbox 備份上傳成功！檔案已儲存至：$path';
+                              if (result.success) {
+                                final path = result.remotePath ?? '';
+                                if (path.isEmpty) {
+                                  message = result.encrypted
+                                      ? l10n.backupPageBackupUploadedEncrypted
+                                      : l10n.backupPageBackupUploadedPlain;
+                                } else {
+                                  message = result.encrypted
+                                      ? l10n.backupPageBackupUploadedToPathEncrypted(
+                                          path,
+                                        )
+                                      : l10n.backupPageBackupUploadedToPathPlain(
+                                          path,
+                                        );
+                                }
                               } else {
-                                message = rawMessage ?? 'Dropbox 備份失敗';
+                                message = l10n.backupPageBackupFailed(
+                                  backupErrorDetail(result.error),
+                                );
                               }
                               showAppSnackBar(
                                 context,
                                 message: message,
-                                type: isSuccess
+                                type: result.success
                                     ? NotificationType.success
                                     : NotificationType.error,
                               );
@@ -930,13 +951,17 @@ class _BackupPageState extends State<BackupPage> {
                                     );
                                     if (mode == null) return;
                                     final result =
-                                        await _runRestoreWithPasswordPrompt(
+                                        await _runRemoteRestoreWithPasswordPrompt(
                                           context,
-                                          (password) => vm.restoreFromItem(
-                                            item,
-                                            mode: mode,
-                                            backupPassword: password,
-                                          ),
+                                          download: () =>
+                                              vm.downloadFromItem(item),
+                                          restore: (file, password) =>
+                                              vm.restoreFromDownloadedFile(
+                                                file,
+                                                cfg,
+                                                mode: mode,
+                                                backupPassword: password,
+                                              ),
                                         );
                                     if (!mounted) return;
                                     if (result == null) {
@@ -945,7 +970,7 @@ class _BackupPageState extends State<BackupPage> {
                                           failure.isNotEmpty) {
                                         showAppSnackBar(
                                           context,
-                                          message: failure,
+                                          message: backupErrorDetail(failure),
                                           type: NotificationType.error,
                                         );
                                       }
@@ -954,7 +979,8 @@ class _BackupPageState extends State<BackupPage> {
                                     if (!result.settingsApplied) {
                                       showAppSnackBar(
                                         context,
-                                        message: result.settingsError ?? 'Chat data was restored, but settings were not applied.',
+                                        message:
+                                            l10n.backupPageSettingsNotApplied,
                                         type: NotificationType.error,
                                       );
                                     }
@@ -993,18 +1019,27 @@ class _BackupPageState extends State<BackupPage> {
                                 context,
                               );
                               if (password == null) return;
-                              await _runWithExportingOverlay(
+                              final result = await _runWithExportingOverlay(
                                 context,
                                 () => vm.backup(password: password),
                               );
                               if (!mounted) return;
-                              final rawMessage = vm.message;
-                              final message =
-                                  rawMessage ?? l10n.backupPageBackupUploaded;
+                              final String message;
+                              if (result.success) {
+                                message = result.encrypted
+                                    ? l10n.backupPageBackupUploadedEncrypted
+                                    : l10n.backupPageBackupUploadedPlain;
+                              } else {
+                                message = l10n.backupPageBackupFailed(
+                                  backupErrorDetail(result.error),
+                                );
+                              }
                               showAppSnackBar(
                                 context,
                                 message: message,
-                                type: NotificationType.info,
+                                type: result.success
+                                    ? NotificationType.success
+                                    : NotificationType.error,
                               );
                             },
                     ),
@@ -1043,7 +1078,9 @@ class _BackupPageState extends State<BackupPage> {
           if (mounted) {
             showAppSnackBar(
               context,
-              message: l10n.backupPageBackupUploaded,
+              message: password.isNotEmpty
+                  ? l10n.backupPageExportSavedEncrypted
+                  : l10n.backupPageExportSavedPlain,
               type: NotificationType.success,
             );
           }
@@ -1051,7 +1088,7 @@ class _BackupPageState extends State<BackupPage> {
           if (mounted) {
             showAppSnackBar(
               context,
-              message: "Failed to save file: $e",
+              message: l10n.backupPageExportSaveFailed(backupErrorDetail('$e')),
               type: NotificationType.error,
             );
           }
@@ -1061,7 +1098,7 @@ class _BackupPageState extends State<BackupPage> {
       // iPad: anchor popover to the overlay's center
       Rect rect;
       final overlay = Overlay.of(context);
-      final ro = overlay?.context.findRenderObject();
+      final ro = overlay.context.findRenderObject();
       if (ro is RenderBox && ro.hasSize) {
         final center = ro.size.center(Offset.zero);
         final global = ro.localToGlobal(center);
@@ -1108,7 +1145,7 @@ class _BackupPageState extends State<BackupPage> {
       if (failure != null && failure.isNotEmpty) {
         showAppSnackBar(
           context,
-          message: failure,
+          message: backupErrorDetail(failure),
           type: NotificationType.error,
         );
       }
@@ -1117,9 +1154,7 @@ class _BackupPageState extends State<BackupPage> {
     if (!restoreResult.settingsApplied) {
       showAppSnackBar(
         context,
-        message:
-            restoreResult.settingsError ??
-            'Chat data was restored, but settings were not applied.',
+        message: l10n.backupPageSettingsNotApplied,
         type: NotificationType.error,
       );
     }
@@ -1197,6 +1232,66 @@ class _BackupPageState extends State<BackupPage> {
     }
   }
 
+  /// Downloads a cloud backup once and then restores it, re-prompting for the
+  /// backup password without downloading the archive again. The downloaded
+  /// temp file is deleted on every exit path, including cancel and errors; the
+  /// delete is not tied to `context.mounted`.
+  Future<ChatRestoreResult?> _runRemoteRestoreWithPasswordPrompt(
+    BuildContext context, {
+    required Future<File?> Function() download,
+    required Future<ChatRestoreResult?> Function(File file, String? password)
+    restore,
+  }) async {
+    final file = await _runWithImportingOverlay<File?>(context, download);
+    if (file == null) return null;
+    try {
+      if (!context.mounted) return null;
+      String? password;
+      String? errorText;
+      while (true) {
+        try {
+          return await _runWithImportingOverlay<ChatRestoreResult?>(
+            context,
+            () => restore(file, password),
+          );
+        } on BackupPasswordRequiredException {
+          errorText = null;
+        } on BackupWrongPasswordException {
+          if (!context.mounted) return null;
+          errorText = AppLocalizations.of(context)!
+              .backupPageEncryptionWrongPassword;
+        } on BackupEncryptionFormatException {
+          if (context.mounted) {
+            showAppSnackBar(
+              context,
+              message: AppLocalizations.of(context)!
+                  .backupPageEncryptionInvalidBackup,
+              type: NotificationType.error,
+            );
+          }
+          return null;
+        }
+        if (!context.mounted) return null;
+        final l10n = AppLocalizations.of(context)!;
+        final entered = await showDialog<String>(
+          context: context,
+          builder: (ctx) => BackupPasswordDialog(
+            title: l10n.backupPageEncryptionRequiredTitle,
+            hint: l10n.backupPageEncryptionRequiredHint,
+            errorText: errorText,
+            requirePassword: true,
+          ),
+        );
+        if (entered == null || !context.mounted) return null;
+        password = entered;
+      }
+    } finally {
+      try {
+        if (await file.exists()) await file.delete();
+      } catch (_) {}
+    }
+  }
+
   Future<void> _showWebDavSettingsSheet(
     BuildContext context,
     SettingsProvider settings,
@@ -1224,17 +1319,13 @@ class _InputRow extends StatelessWidget {
     required this.controller,
     this.hint,
     this.obscure = false,
-    this.enabled = true,
     this.suffix,
-    this.onChanged,
   });
   final String label;
   final TextEditingController controller;
   final String? hint;
   final bool obscure;
-  final bool enabled;
   final Widget? suffix;
-  final ValueChanged<String>? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1251,8 +1342,6 @@ class _InputRow extends StatelessWidget {
         TextField(
           controller: controller,
           obscureText: obscure,
-          enabled: enabled,
-          onChanged: onChanged,
           decoration: InputDecoration(
             hintText: hint,
             filled: true,

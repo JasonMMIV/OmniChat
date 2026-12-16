@@ -5,7 +5,7 @@ title: OmniChat Privacy Policy
 
 # OmniChat Privacy Policy
 
-_Last updated: 2026-12-15_
+_Last updated: 2026-12-16_
 
 This policy explains what data OmniChat ("the app") collects, stores, and shares. It applies to all platforms (Android, Windows, and others).
 
@@ -21,9 +21,9 @@ This policy explains what data OmniChat ("the app") collects, stores, and shares
 
 The following data is stored locally on your device:
 
-- **Chat history and messages** — stored in a local database (Hive) on your device.
+- **Chat history and messages** — stored in a local SQLite database on your device.
 - **Settings and preferences** — stored in local preferences.
-- **API keys and tokens** — provider keys and tokens are stored in the app's local data directory (protected by your OS account permissions); the Gemini Live API key is stored in the operating system's encrypted credential store (Android Keystore / Windows DPAPI) where supported. Settings inside backup files can optionally be encrypted with AES-GCM before they are uploaded to cloud storage. You are responsible for keeping these credentials private.
+- **API keys and tokens** — provider keys and tokens are stored in the app's local data directory (protected by your OS account permissions); the Gemini Live API key is stored in the operating system's encrypted credential store (Android Keystore / Windows DPAPI) where supported. Settings inside backup files can optionally be encrypted with AES-256-GCM before they are uploaded to cloud storage. You are responsible for keeping these credentials private.
 - **Voice recordings** — audio captured for voice chat is processed on your device and sent to the speech-recognition service you configured; temporary audio files may be kept locally.
 - **Temporary files** — HTML previews, images, and other temporary data may be written to your device's temporary directory.
 
@@ -41,6 +41,8 @@ Each of these providers has its own privacy policy, and the data you send them i
 ## 4. Backups and export
 
 OmniChat lets you export or back up your chat history and settings (for example, to a local file or to cloud storage you choose, such as Dropbox or WebDAV). **Backup files contain your chat history and may contain sensitive settings.** Keep backup files private and treat them like your passwords.
+
+If you set a backup password, the settings portion of the backup (`settings.json`: provider API keys, OAuth tokens, WebDAV/Dropbox credentials, proxy passwords) is encrypted with AES-256-GCM using a key derived from your password (Argon2id) before upload. This protects the **confidentiality** of those settings if a backup file or cloud storage is exposed. It does **not** guarantee integrity: if someone with write access to your cloud storage replaces the backup with a different file, OmniChat cannot detect it, and a plaintext backup is still accepted during restore. Chat history (`chats.json`) and attachments are not encrypted, and the app's local preferences remain stored in plaintext on your device.
 
 ## 5. Children
 

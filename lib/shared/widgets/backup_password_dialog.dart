@@ -56,7 +56,7 @@ class _BackupPasswordDialogState extends State<BackupPasswordDialog> {
     final l10n = AppLocalizations.of(context)!;
     final password = _passwordCtrl.text;
     if (widget.requirePassword && password.isEmpty) {
-      setState(() => _error = widget.hint);
+      setState(() => _error = l10n.backupPageEncryptionPasswordRequired);
       return;
     }
     if (widget.confirmPassword && password.isNotEmpty && password.length < 8) {

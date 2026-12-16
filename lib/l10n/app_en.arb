@@ -1540,7 +1540,7 @@
   "chatStorageRecoveryBody": "A previously installed chat database is missing. Choose how to recover your chat history.",
   "chatStorageRecoveryFailedBody": "Recovery did not finish. You can retry or choose a different option below.",
   "chatStorageRecoveryRestore": "Restore from backup",
-  "chatStorageRecoveryRestoreHint": "Choose an OmniChat backup zip. Current SQLite chat rows will be replaced.",
+  "chatStorageRecoveryRestoreHint": "Only chat history and attachments will be restored. Your current settings and API keys are left untouched, so no backup password is required.",
   "chatStorageRecoveryRebuild": "Rebuild from legacy Hive",
   "chatStorageRecoveryRebuildHint": "Recreate SQLite from the untouched Hive files. A backup is recommended first.",
   "chatStorageRecoveryReset": "Reset chat storage",
@@ -1549,14 +1549,14 @@
   "chatStorageRecoveryRebuilding": "Rebuilding from legacy Hive…",
   "chatStorageRecoveryResetting": "Resetting chat storage…",
   "chatStorageRecoveryConfirmRestoreTitle": "Restore this backup?",
-  "chatStorageRecoveryConfirmRestoreBody": "The current SQLite chat rows will be replaced. The backup file is not modified.",
+  "chatStorageRecoveryConfirmRestoreBody": "The current SQLite chat rows will be replaced. The backup file is not modified. Provider settings are kept as-is; use Settings → Backup & Restore for a full restore.",
   "chatStorageRecoveryConfirmRebuildTitle": "Rebuild from legacy Hive?",
   "chatStorageRecoveryConfirmRebuildBody": "SQLite will be recreated from the legacy Hive files. Hive files are not modified. Make a backup first if possible.",
   "chatStorageRecoveryConfirmResetTitle": "Reset chat storage?",
   "chatStorageRecoveryConfirmResetBody": "The SQLite chat database will be deleted and recreated empty. Legacy Hive files are kept, but they will not be imported automatically.",
   "chatStorageRecoveryCancel": "Cancel",
   "chatStorageRecoveryErrorTitle": "Recovery failed",
-  "chatStorageRecoveryRestoreDone": "Backup restored.",
+  "chatStorageRecoveryRestoreDone": "Chat history restored. Settings and API keys were not changed.",
   "chatStorageRecoveryRebuildDone": "Chat storage rebuilt from legacy Hive.",
   "chatStorageRecoveryResetDone": "Chat storage reset.",
   "chatStorageStartupChecking": "Checking the chat database…",
@@ -1945,7 +1945,44 @@
   "backupPageEncryptionRequiredTitle": "Encrypted backup",
   "backupPageEncryptionRequiredHint": "Enter the backup password to restore",
   "backupPageEncryptionInvalidBackup": "This backup's encrypted settings are damaged or unsupported",
-  "backupPageBackupUploaded": "Done",
+  "backupPageBackupUploadedEncrypted": "Backup uploaded (settings encrypted)",
+  "backupPageBackupUploadedPlain": "Backup uploaded (settings NOT encrypted)",
+  "backupPageBackupUploadedToPathEncrypted": "Backup uploaded to {path} (settings encrypted)",
+  "@backupPageBackupUploadedToPathEncrypted": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "backupPageBackupUploadedToPathPlain": "Backup uploaded to {path} (settings NOT encrypted)",
+  "@backupPageBackupUploadedToPathPlain": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "backupPageBackupFailed": "Backup failed: {detail}",
+  "@backupPageBackupFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "backupPageExportSavedEncrypted": "File saved (settings encrypted)",
+  "backupPageExportSavedPlain": "File saved (settings NOT encrypted)",
+  "backupPageExportSaveFailed": "Failed to save file: {detail}",
+  "@backupPageExportSaveFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "backupPageEncryptionPasswordRequired": "Enter the backup password",
+  "backupPageSettingsNotApplied": "Chat data was restored, but settings were not applied.",
   "backupPageLocalBackup": "Local",
   "backupPageImportBackupFile": "File",
   "backupPageImportFromChatbox": "Chatbox",

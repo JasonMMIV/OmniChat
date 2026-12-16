@@ -90,7 +90,7 @@
   "chatStorageRecoveryBody": "先前安裝的聊天資料庫已遺失。請選擇如何還原聊天記錄。",
   "chatStorageRecoveryFailedBody": "復原未完成。你可以重試，或選擇下方其他選項。",
   "chatStorageRecoveryRestore": "從備份還原",
-  "chatStorageRecoveryRestoreHint": "選擇 OmniChat 備份 zip。目前 SQLite 聊天記錄會被取代。",
+  "chatStorageRecoveryRestoreHint": "選擇 OmniChat 備份 zip。只會還原聊天記錄與附件；目前的設定與 API 金鑰不會被變更，因此不需要輸入備份密碼。",
   "chatStorageRecoveryRebuild": "從舊版 Hive 重建",
   "chatStorageRecoveryRebuildHint": "使用未修改的 Hive 檔案重建 SQLite。建議先備份。",
   "chatStorageRecoveryReset": "重置聊天儲存空間",
@@ -99,14 +99,14 @@
   "chatStorageRecoveryRebuilding": "正在從舊版 Hive 重建…",
   "chatStorageRecoveryResetting": "正在重置聊天儲存空間…",
   "chatStorageRecoveryConfirmRestoreTitle": "要還原此備份嗎？",
-  "chatStorageRecoveryConfirmRestoreBody": "目前 SQLite 聊天記錄會被取代。備份檔案不會被修改。",
+  "chatStorageRecoveryConfirmRestoreBody": "目前 SQLite 聊天記錄會被取代。備份檔案不會被修改。目前的供應商設定與 API 金鑰會保留現狀；若需要完整還原，請到「設定 → 備份與還原」操作。",
   "chatStorageRecoveryConfirmRebuildTitle": "要從舊版 Hive 重建嗎？",
   "chatStorageRecoveryConfirmRebuildBody": "將使用舊版 Hive 檔案重建 SQLite。Hive 檔案不會被修改。若可能，請先備份。",
   "chatStorageRecoveryConfirmResetTitle": "要重置聊天儲存空間嗎？",
   "chatStorageRecoveryConfirmResetBody": "SQLite 聊天資料庫將被刪除並重建為空白。舊版 Hive 檔案會保留，但不會自動匯入。",
   "chatStorageRecoveryCancel": "取消",
   "chatStorageRecoveryErrorTitle": "復原失敗",
-  "chatStorageRecoveryRestoreDone": "備份已還原。",
+  "chatStorageRecoveryRestoreDone": "聊天記錄已還原。設定與 API 金鑰未變更。",
   "chatStorageRecoveryRebuildDone": "已從舊版 Hive 重建聊天儲存空間。",
   "chatStorageRecoveryResetDone": "聊天儲存空間已重置。",
   "chatStorageStartupChecking": "正在檢查聊天資料庫…",
@@ -501,7 +501,44 @@
   "backupPageMergeMode": "智能合併",
   "backupPageMergeModeDescription": "僅添加不存在的資料（智能去重）",
   "backupPageRestore": "還原",
-  "backupPageBackupUploaded": "已上傳備份",
+  "backupPageBackupUploadedEncrypted": "備份已上傳（設定已加密）",
+  "backupPageBackupUploadedPlain": "備份已上傳（設定未加密）",
+  "backupPageBackupUploadedToPathEncrypted": "備份已上傳至 {path}（設定已加密）",
+  "@backupPageBackupUploadedToPathEncrypted": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "backupPageBackupUploadedToPathPlain": "備份已上傳至 {path}（設定未加密）",
+  "@backupPageBackupUploadedToPathPlain": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "backupPageBackupFailed": "備份失敗：{detail}",
+  "@backupPageBackupFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "backupPageExportSavedEncrypted": "檔案已儲存（設定已加密）",
+  "backupPageExportSavedPlain": "檔案已儲存（設定未加密）",
+  "backupPageExportSaveFailed": "儲存檔案失敗：{detail}",
+  "@backupPageExportSaveFailed": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "backupPageEncryptionPasswordRequired": "請輸入備份密碼",
+  "backupPageSettingsNotApplied": "聊天資料已還原，但設定未套用。",
   "backupPageBackup": "立即備份",
   "backupPageExportToFile": "匯出為檔案",
   "backupPageExporting": "正在匯出...",

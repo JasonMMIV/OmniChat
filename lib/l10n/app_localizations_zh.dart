@@ -3314,7 +3314,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatStorageRecoveryRestoreHint =>
-      '选择 OmniChat 备份 zip。当前 SQLite 聊天记录会被替换。';
+      '选择 OmniChat 备份 zip。只会还原聊天记录与附件；当前的设置与 API 密钥不会被更改，因此不需要输入备份密码。';
 
   @override
   String get chatStorageRecoveryRebuild => '从旧版 Hive 重建';
@@ -3342,7 +3342,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chatStorageRecoveryConfirmRestoreBody =>
-      '当前 SQLite 聊天记录会被替换。备份文件不会被修改。';
+      '当前 SQLite 聊天记录会被替换。备份文件不会被修改。当前的供应商设置与 API 密钥会保持现状；若需要完整还原，请到「设置 → 备份与还原」操作。';
 
   @override
   String get chatStorageRecoveryConfirmRebuildTitle => '要从旧版 Hive 重建吗？';
@@ -3365,7 +3365,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chatStorageRecoveryErrorTitle => '恢复失败';
 
   @override
-  String get chatStorageRecoveryRestoreDone => '备份已还原。';
+  String get chatStorageRecoveryRestoreDone => '聊天记录已还原。设置与 API 密钥未变更。';
 
   @override
   String get chatStorageRecoveryRebuildDone => '已从旧版 Hive 重建聊天存储。';
@@ -4276,7 +4276,42 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupPageEncryptionInvalidBackup => '备份中的加密设置已损坏或版本不受支持';
 
   @override
-  String get backupPageBackupUploaded => '已上传备份';
+  String get backupPageBackupUploadedEncrypted => '备份已上传（设置已加密）';
+
+  @override
+  String get backupPageBackupUploadedPlain => '备份已上传（设置未加密）';
+
+  @override
+  String backupPageBackupUploadedToPathEncrypted(String path) {
+    return '备份已上传至 $path（设置已加密）';
+  }
+
+  @override
+  String backupPageBackupUploadedToPathPlain(String path) {
+    return '备份已上传至 $path（设置未加密）';
+  }
+
+  @override
+  String backupPageBackupFailed(String detail) {
+    return '备份失败：$detail';
+  }
+
+  @override
+  String get backupPageExportSavedEncrypted => '文件已保存（设置已加密）';
+
+  @override
+  String get backupPageExportSavedPlain => '文件已保存（设置未加密）';
+
+  @override
+  String backupPageExportSaveFailed(String detail) {
+    return '保存文件失败：$detail';
+  }
+
+  @override
+  String get backupPageEncryptionPasswordRequired => '请输入备份密码';
+
+  @override
+  String get backupPageSettingsNotApplied => '聊天数据已还原，但设置未应用。';
 
   @override
   String get backupPageLocalBackup => '本地备份';
@@ -11054,7 +11089,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get chatStorageRecoveryRestoreHint =>
-      '选择 OmniChat 备份 zip。当前 SQLite 聊天记录会被替换。';
+      '选择 OmniChat 备份 zip。只会还原聊天记录与附件；当前的设置与 API 密钥不会被更改，因此不需要输入备份密码。';
 
   @override
   String get chatStorageRecoveryRebuild => '从旧版 Hive 重建';
@@ -11082,7 +11117,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get chatStorageRecoveryConfirmRestoreBody =>
-      '当前 SQLite 聊天记录会被替换。备份文件不会被修改。';
+      '当前 SQLite 聊天记录会被替换。备份文件不会被修改。当前的供应商设置与 API 密钥会保持现状；若需要完整还原，请到「设置 → 备份与还原」操作。';
 
   @override
   String get chatStorageRecoveryConfirmRebuildTitle => '要从旧版 Hive 重建吗？';
@@ -11105,7 +11140,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get chatStorageRecoveryErrorTitle => '恢复失败';
 
   @override
-  String get chatStorageRecoveryRestoreDone => '备份已还原。';
+  String get chatStorageRecoveryRestoreDone => '聊天记录已还原。设置与 API 密钥未变更。';
 
   @override
   String get chatStorageRecoveryRebuildDone => '已从旧版 Hive 重建聊天存储。';
@@ -12016,7 +12051,42 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get backupPageEncryptionInvalidBackup => '备份中的加密设置已损坏或版本不受支持';
 
   @override
-  String get backupPageBackupUploaded => '已上传备份';
+  String get backupPageBackupUploadedEncrypted => '备份已上传（设置已加密）';
+
+  @override
+  String get backupPageBackupUploadedPlain => '备份已上传（设置未加密）';
+
+  @override
+  String backupPageBackupUploadedToPathEncrypted(String path) {
+    return '备份已上传至 $path（设置已加密）';
+  }
+
+  @override
+  String backupPageBackupUploadedToPathPlain(String path) {
+    return '备份已上传至 $path（设置未加密）';
+  }
+
+  @override
+  String backupPageBackupFailed(String detail) {
+    return '备份失败：$detail';
+  }
+
+  @override
+  String get backupPageExportSavedEncrypted => '文件已保存（设置已加密）';
+
+  @override
+  String get backupPageExportSavedPlain => '文件已保存（设置未加密）';
+
+  @override
+  String backupPageExportSaveFailed(String detail) {
+    return '保存文件失败：$detail';
+  }
+
+  @override
+  String get backupPageEncryptionPasswordRequired => '请输入备份密码';
+
+  @override
+  String get backupPageSettingsNotApplied => '聊天数据已还原，但设置未应用。';
 
   @override
   String get backupPageLocalBackup => '本地备份';
@@ -18704,7 +18774,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get chatStorageRecoveryRestoreHint =>
-      '選擇 OmniChat 備份 zip。目前 SQLite 聊天記錄會被取代。';
+      '選擇 OmniChat 備份 zip。只會還原聊天記錄與附件；目前的設定與 API 金鑰不會被變更，因此不需要輸入備份密碼。';
 
   @override
   String get chatStorageRecoveryRebuild => '從舊版 Hive 重建';
@@ -18732,7 +18802,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get chatStorageRecoveryConfirmRestoreBody =>
-      '目前 SQLite 聊天記錄會被取代。備份檔案不會被修改。';
+      '目前 SQLite 聊天記錄會被取代。備份檔案不會被修改。目前的供應商設定與 API 金鑰會保留現狀；若需要完整還原，請到「設定 → 備份與還原」操作。';
 
   @override
   String get chatStorageRecoveryConfirmRebuildTitle => '要從舊版 Hive 重建嗎？';
@@ -18755,7 +18825,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get chatStorageRecoveryErrorTitle => '復原失敗';
 
   @override
-  String get chatStorageRecoveryRestoreDone => '備份已還原。';
+  String get chatStorageRecoveryRestoreDone => '聊天記錄已還原。設定與 API 金鑰未變更。';
 
   @override
   String get chatStorageRecoveryRebuildDone => '已從舊版 Hive 重建聊天儲存空間。';
@@ -19666,7 +19736,42 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get backupPageEncryptionInvalidBackup => '備份中的加密設定已損毀或版本不受支援';
 
   @override
-  String get backupPageBackupUploaded => '已上傳備份';
+  String get backupPageBackupUploadedEncrypted => '備份已上傳（設定已加密）';
+
+  @override
+  String get backupPageBackupUploadedPlain => '備份已上傳（設定未加密）';
+
+  @override
+  String backupPageBackupUploadedToPathEncrypted(String path) {
+    return '備份已上傳至 $path（設定已加密）';
+  }
+
+  @override
+  String backupPageBackupUploadedToPathPlain(String path) {
+    return '備份已上傳至 $path（設定未加密）';
+  }
+
+  @override
+  String backupPageBackupFailed(String detail) {
+    return '備份失敗：$detail';
+  }
+
+  @override
+  String get backupPageExportSavedEncrypted => '檔案已儲存（設定已加密）';
+
+  @override
+  String get backupPageExportSavedPlain => '檔案已儲存（設定未加密）';
+
+  @override
+  String backupPageExportSaveFailed(String detail) {
+    return '儲存檔案失敗：$detail';
+  }
+
+  @override
+  String get backupPageEncryptionPasswordRequired => '請輸入備份密碼';
+
+  @override
+  String get backupPageSettingsNotApplied => '聊天資料已還原，但設定未套用。';
 
   @override
   String get backupPageLocalBackup => '本機備份';

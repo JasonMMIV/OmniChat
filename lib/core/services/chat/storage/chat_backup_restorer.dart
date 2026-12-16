@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:archive/archive_io.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:uuid/uuid.dart';
 
 import '../../../models/chat_message.dart';
@@ -145,6 +146,8 @@ class ChatBackupRestorer {
     File archive, {
     String? password,
     bool includeSettings = true,
+    @visibleForTesting
+    int maxSettingsEntryBytes = BackupCipher.maxSettingsEntryBytes,
   }) async {
     if (!await archive.exists()) {
       throw const ChatRestoreException('parse', 'The backup file is missing.');
@@ -191,18 +194,31 @@ class ChatBackupRestorer {
           BackupCipher.plainSettingsEntry,
         );
         if (encryptedSettingsEntry != null && encryptedSettingsEntry.isFile) {
+          if (encryptedSettingsEntry.size > maxSettingsEntryBytes) {
+            throw const BackupEncryptionFormatException(
+              'settings entry is too large',
+            );
+          }
           final settingsBytes = encryptedSettingsEntry.readBytes();
           if (settingsBytes != null && settingsBytes.isNotEmpty) {
-            settings = BackupCipher.decodeSettingsEntry(
+            settings = await BackupCipher.decodeSettingsEntryAsync(
               settingsBytes,
               encrypted: true,
               password: password,
             );
           }
         } else if (plainSettingsEntry != null && plainSettingsEntry.isFile) {
+          if (plainSettingsEntry.size > maxSettingsEntryBytes) {
+            // Plaintext settings, not encryption: this is a malformed payload,
+            // not a damaged encrypted envelope.
+            throw const ChatRestoreException(
+              'parse',
+              'settings entry is too large',
+            );
+          }
           final settingsBytes = plainSettingsEntry.readBytes();
           if (settingsBytes != null && settingsBytes.isNotEmpty) {
-            settings = BackupCipher.decodeSettingsEntry(
+            settings = await BackupCipher.decodeSettingsEntryAsync(
               settingsBytes,
               encrypted: false,
               password: password,

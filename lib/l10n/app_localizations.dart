@@ -6312,7 +6312,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatStorageRecoveryRestoreHint.
   ///
   /// In en, this message translates to:
-  /// **'Choose an OmniChat backup zip. Current SQLite chat rows will be replaced.'**
+  /// **'Only chat history and attachments will be restored. Your current settings and API keys are left untouched, so no backup password is required.'**
   String get chatStorageRecoveryRestoreHint;
 
   /// No description provided for @chatStorageRecoveryRebuild.
@@ -6366,7 +6366,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatStorageRecoveryConfirmRestoreBody.
   ///
   /// In en, this message translates to:
-  /// **'The current SQLite chat rows will be replaced. The backup file is not modified.'**
+  /// **'The current SQLite chat rows will be replaced. The backup file is not modified. Provider settings are kept as-is; use Settings → Backup & Restore for a full restore.'**
   String get chatStorageRecoveryConfirmRestoreBody;
 
   /// No description provided for @chatStorageRecoveryConfirmRebuildTitle.
@@ -6408,7 +6408,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatStorageRecoveryRestoreDone.
   ///
   /// In en, this message translates to:
-  /// **'Backup restored.'**
+  /// **'Chat history restored. Settings and API keys were not changed.'**
   String get chatStorageRecoveryRestoreDone;
 
   /// No description provided for @chatStorageRecoveryRebuildDone.
@@ -8133,11 +8133,65 @@ abstract class AppLocalizations {
   /// **'This backup\'s encrypted settings are damaged or unsupported'**
   String get backupPageEncryptionInvalidBackup;
 
-  /// No description provided for @backupPageBackupUploaded.
+  /// No description provided for @backupPageBackupUploadedEncrypted.
   ///
   /// In en, this message translates to:
-  /// **'Done'**
-  String get backupPageBackupUploaded;
+  /// **'Backup uploaded (settings encrypted)'**
+  String get backupPageBackupUploadedEncrypted;
+
+  /// No description provided for @backupPageBackupUploadedPlain.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup uploaded (settings NOT encrypted)'**
+  String get backupPageBackupUploadedPlain;
+
+  /// No description provided for @backupPageBackupUploadedToPathEncrypted.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup uploaded to {path} (settings encrypted)'**
+  String backupPageBackupUploadedToPathEncrypted(String path);
+
+  /// No description provided for @backupPageBackupUploadedToPathPlain.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup uploaded to {path} (settings NOT encrypted)'**
+  String backupPageBackupUploadedToPathPlain(String path);
+
+  /// No description provided for @backupPageBackupFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup failed: {detail}'**
+  String backupPageBackupFailed(String detail);
+
+  /// No description provided for @backupPageExportSavedEncrypted.
+  ///
+  /// In en, this message translates to:
+  /// **'File saved (settings encrypted)'**
+  String get backupPageExportSavedEncrypted;
+
+  /// No description provided for @backupPageExportSavedPlain.
+  ///
+  /// In en, this message translates to:
+  /// **'File saved (settings NOT encrypted)'**
+  String get backupPageExportSavedPlain;
+
+  /// No description provided for @backupPageExportSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to save file: {detail}'**
+  String backupPageExportSaveFailed(String detail);
+
+  /// No description provided for @backupPageEncryptionPasswordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the backup password'**
+  String get backupPageEncryptionPasswordRequired;
+
+  /// No description provided for @backupPageSettingsNotApplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat data was restored, but settings were not applied.'**
+  String get backupPageSettingsNotApplied;
 
   /// No description provided for @backupPageLocalBackup.
   ///

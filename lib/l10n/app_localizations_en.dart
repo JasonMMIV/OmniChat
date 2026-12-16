@@ -3369,7 +3369,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatStorageRecoveryRestoreHint =>
-      'Choose an OmniChat backup zip. Current SQLite chat rows will be replaced.';
+      'Only chat history and attachments will be restored. Your current settings and API keys are left untouched, so no backup password is required.';
 
   @override
   String get chatStorageRecoveryRebuild => 'Rebuild from legacy Hive';
@@ -3399,7 +3399,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatStorageRecoveryConfirmRestoreBody =>
-      'The current SQLite chat rows will be replaced. The backup file is not modified.';
+      'The current SQLite chat rows will be replaced. The backup file is not modified. Provider settings are kept as-is; use Settings → Backup & Restore for a full restore.';
 
   @override
   String get chatStorageRecoveryConfirmRebuildTitle =>
@@ -3423,7 +3423,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatStorageRecoveryErrorTitle => 'Recovery failed';
 
   @override
-  String get chatStorageRecoveryRestoreDone => 'Backup restored.';
+  String get chatStorageRecoveryRestoreDone =>
+      'Chat history restored. Settings and API keys were not changed.';
 
   @override
   String get chatStorageRecoveryRebuildDone =>
@@ -4370,7 +4371,48 @@ class AppLocalizationsEn extends AppLocalizations {
       'This backup\'s encrypted settings are damaged or unsupported';
 
   @override
-  String get backupPageBackupUploaded => 'Done';
+  String get backupPageBackupUploadedEncrypted =>
+      'Backup uploaded (settings encrypted)';
+
+  @override
+  String get backupPageBackupUploadedPlain =>
+      'Backup uploaded (settings NOT encrypted)';
+
+  @override
+  String backupPageBackupUploadedToPathEncrypted(String path) {
+    return 'Backup uploaded to $path (settings encrypted)';
+  }
+
+  @override
+  String backupPageBackupUploadedToPathPlain(String path) {
+    return 'Backup uploaded to $path (settings NOT encrypted)';
+  }
+
+  @override
+  String backupPageBackupFailed(String detail) {
+    return 'Backup failed: $detail';
+  }
+
+  @override
+  String get backupPageExportSavedEncrypted =>
+      'File saved (settings encrypted)';
+
+  @override
+  String get backupPageExportSavedPlain =>
+      'File saved (settings NOT encrypted)';
+
+  @override
+  String backupPageExportSaveFailed(String detail) {
+    return 'Failed to save file: $detail';
+  }
+
+  @override
+  String get backupPageEncryptionPasswordRequired =>
+      'Enter the backup password';
+
+  @override
+  String get backupPageSettingsNotApplied =>
+      'Chat data was restored, but settings were not applied.';
 
   @override
   String get backupPageLocalBackup => 'Local';

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -64,6 +65,12 @@ class BackupCipher {
   // A hostile backup must not be able to demand an unbounded decrypt buffer.
   static const int _maxCiphertextBytes = 64 * 1024 * 1024;
 
+  /// Upper bound for the settings entry read from a backup archive before it
+  /// is decompressed. The ciphertext cap (64 MiB) inflates to about 85.3 MiB
+  /// once base64 encoded, so 100 MiB keeps the guard consistent with the
+  /// existing decryption limits.
+  static const int maxSettingsEntryBytes = 100 * 1024 * 1024;
+
   static bool isEncryptedPayload(Map<String, dynamic> json) =>
       json['format'] == envelopeFormat;
 
@@ -95,6 +102,36 @@ class BackupCipher {
     return decoded;
   }
 
+  /// Isolate-backed wrapper around [decodeSettingsEntry] for production
+  /// callers.
+  ///
+  /// Preserves the synchronous decoder's behavior for a plaintext entry that
+  /// actually holds an encrypted envelope: it still goes through the async
+  /// decrypt path instead of failing with an opaque JSON error.
+  static Future<Map<String, dynamic>> decodeSettingsEntryAsync(
+    List<int> bytes, {
+    required bool encrypted,
+    String? password,
+  }) async {
+    if (encrypted) {
+      return _decodeSettingsObject(
+        await decryptSettingsAsync(bytes, password ?? ''),
+      );
+    }
+    final decoded = jsonDecode(utf8.decode(bytes));
+    if (decoded is Map<String, dynamic> && isEncryptedPayload(decoded)) {
+      return _decodeSettingsObject(
+        await decryptSettingsAsync(bytes, password ?? ''),
+      );
+    }
+    if (decoded is! Map<String, dynamic>) {
+      // Plaintext settings, not encryption: let callers treat this like any
+      // other malformed settings payload instead of an encryption failure.
+      throw const FormatException('Settings payload is not a JSON object.');
+    }
+    return decoded;
+  }
+
   static Map<String, dynamic> _decodeSettingsObject(String json) {
     final decoded = jsonDecode(json);
     if (decoded is! Map<String, dynamic>) {
@@ -106,6 +143,10 @@ class BackupCipher {
   }
 
   /// Encrypts [settingsJson] into a versioned JSON envelope.
+  ///
+  /// [random] is a test-only seam for deterministic envelopes (Golden Vector
+  /// tests). Production callers must omit it so salt/nonce come from
+  /// [Random.secure]; [encryptSettingsAsync] intentionally does not expose it.
   static Uint8List encryptSettings(
     String settingsJson,
     String password, {
@@ -154,6 +195,23 @@ class BackupCipher {
     };
     return Uint8List.fromList(utf8.encode(jsonEncode(envelope)));
   }
+
+  /// Isolate-backed wrapper around [encryptSettings] for production callers.
+  ///
+  /// Argon2id (19 MiB, 2 passes) can block the UI isolate for 1-3 seconds on
+  /// low-end devices, so key derivation runs off the UI isolate. Salt and
+  /// nonce always come from [Random.secure]; no [Random] seam is exposed here
+  /// because a custom generator is not sendable across isolates.
+  static Future<Uint8List> encryptSettingsAsync(
+    String settingsJson,
+    String password,
+  ) => Isolate.run(() => encryptSettings(settingsJson, password));
+
+  /// Isolate-backed wrapper around [decryptSettings] for production callers.
+  static Future<String> decryptSettingsAsync(
+    List<int> envelopeBytes,
+    String password,
+  ) => Isolate.run(() => decryptSettings(envelopeBytes, password));
 
   /// Decrypts an envelope produced by [encryptSettings].
   static String decryptSettings(List<int> envelopeBytes, String password) {
