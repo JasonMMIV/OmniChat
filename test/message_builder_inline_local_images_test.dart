@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:OmniChat/core/services/chat/chat_service.dart';
 import 'package:OmniChat/features/home/services/message_builder_service.dart';
+import 'package:OmniChat/utils/markdown_media_sanitizer.dart';
 
 /// 1x1 transparent PNG.
 const String _onePixelPng =
@@ -76,4 +77,23 @@ void main() {
       expect(identical(apiMessages[3]['content'], structured), isTrue);
     });
   });
+
+  test(
+    'MarkdownMediaSanitizer.inlineLocalImagesToBase64 still serves export',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('omni_export_inline_');
+      addTearDown(() async {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      });
+      final file = File('${dir.path}${Platform.pathSeparator}export.png');
+      await file.writeAsBytes(base64Decode(_onePixelPng));
+
+      final out = await MarkdownMediaSanitizer.inlineLocalImagesToBase64(
+        '![image](${file.path})',
+      );
+
+      expect(out, contains('data:image/png;base64,'));
+      expect(out, isNot(contains(file.path)));
+    },
+  );
 }

@@ -514,11 +514,13 @@ class MessageGenerationService {
       }
     } catch (_) {}
 
-    // Apply context limit and inline images
+    // Apply context limit. Local Markdown images are intentionally NOT
+    // inlined here anymore: ChatApiService normalizes every local image at
+    // transport time (per protocol target / model tier) via
+    // VisionRequestImagePlanner.
     if (applyContextLimit) {
       messageBuilderService.applyContextLimit(apiMessages, assistant);
     }
-    await messageBuilderService.inlineLocalImages(apiMessages);
 
     // The reference index names the conversations; the token itself is data
     // the model must not read as a command, so strip it from the user turn

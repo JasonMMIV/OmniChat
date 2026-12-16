@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/api/chat_api_service.dart';
+import '../../../core/services/api/vision_image_codec.dart';
 
 /// OCR 缓存条目
 class OcrCacheEntry {
@@ -81,6 +82,9 @@ class OcrService {
       extraBody: null,
       stream: false,
       imageAspectRatio: null,
+      // OCR gets the high-fidelity spec (PNG 2.5 MB / JPEG 3 MB pass-through,
+      // long edge >= 2576 px where supported) so small text stays readable.
+      visionImageProfile: VisionImageProfile.ocr,
     );
 
     String out = '';

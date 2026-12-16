@@ -98,7 +98,8 @@ void main() {
         expect(plan.totalImages, 1);
         final resolution = plan.byMessageIndex[1]!;
         expect(resolution.images, hasLength(1));
-        expect(resolution.images.single.mime, 'image/jpeg');
+        // Small clean PNGs pass through losslessly (smart pass-through).
+        expect(resolution.images.single.mime, 'image/png');
         expect(resolution.images.single.bytes, isNotEmpty);
         expect(resolution.cleanText, isNot(contains('[image:')));
         expect(resolution.cleanText, contains('Format: PNG'));
@@ -799,11 +800,14 @@ void main() {
       // The generated-image store writes RGBA PNGs; the image API emits a
       // handful of anti-aliased pixels just below 255. Keeping the channel
       // would keep the huge PNG payload that stalled image-bearing turns.
+      // The PNG must exceed the 150 KB pass-through threshold so the codec
+      // re-encodes (a small PNG is now forwarded losslessly as-is).
       final path = p.join(dir.path, 'near_opaque.png');
-      final image = img.Image(width: 64, height: 48, numChannels: 4);
-      img.fill(image, color: img.ColorRgba8(10, 20, 30, 255));
+      final image = _noiseRgbaImage(320, 240);
       image.setPixelRgba(0, 0, 10, 20, 30, 240);
-      await File(path).writeAsBytes(img.encodePng(image));
+      final pngBytes = img.encodePng(image);
+      expect(pngBytes.length, greaterThan(150 * 1024));
+      await File(path).writeAsBytes(pngBytes);
 
       final encoded = await const ToolImageCodec().normalize(
         path: path,
@@ -811,6 +815,21 @@ void main() {
       );
 
       expect(encoded.mime, 'image/jpeg');
+    });
+
+    test('small clean PNG passes through without recompression', () async {
+      final path = p.join(dir.path, 'small.png');
+      final pngBytes = _pngBytes();
+      await File(path).writeAsBytes(pngBytes);
+
+      final encoded = await const ToolImageCodec().normalize(
+        path: path,
+        target: ToolImageTarget.claude,
+      );
+
+      expect(encoded.wasPassThrough, isTrue);
+      expect(encoded.mime, 'image/png');
+      expect(encoded.bytes.length, lessThanOrEqualTo(pngBytes.length));
     });
 
     test('rejects corrupt bytes', () async {
@@ -858,4 +877,17 @@ List<int> _pngBytes() {
   final image = img.Image(width: 24, height: 16, numChannels: 3);
   img.fill(image, color: img.ColorRgb8(200, 30, 40));
   return img.encodePng(image);
+}
+
+img.Image _noiseRgbaImage(int width, int height) {
+  final image = img.Image(width: width, height: height, numChannels: 4);
+  var s = 0x9E3779B9;
+  for (final pixel in image) {
+    s = (s * 1664525 + 1013904223) & 0xFFFFFFFF;
+    pixel.r = s & 0xFF;
+    pixel.g = (s >> 8) & 0xFF;
+    pixel.b = (s >> 16) & 0xFF;
+    pixel.a = 255;
+  }
+  return image;
 }

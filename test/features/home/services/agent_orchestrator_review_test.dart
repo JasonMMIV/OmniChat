@@ -1801,7 +1801,15 @@ void main() {
     final tempFile = File(
       '${Directory.systemTemp.path}/omnichat_review_img_${DateTime.now().microsecondsSinceEpoch}.png',
     );
-    await tempFile.writeAsBytes(const <int>[137, 80, 78, 71, 13, 10, 26, 10]);
+    // A real 1x1 PNG: the unified vision codec validates magic bytes and a
+    // decodable header before attaching an image (a bare PNG signature now
+    // degrades to a text placeholder).
+    await tempFile.writeAsBytes(
+      base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk'
+        'YAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+      ),
+    );
     addTearDown(() async {
       if (await tempFile.exists()) await tempFile.delete();
     });

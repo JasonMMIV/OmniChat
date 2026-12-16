@@ -6,7 +6,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:OmniChat/core/providers/model_provider.dart';
 import 'package:OmniChat/core/providers/settings_provider.dart';
 import 'package:OmniChat/core/services/api/chat_api_service.dart';
 import 'package:OmniChat/core/services/api/tool_result_images.dart';
@@ -338,7 +337,8 @@ void main() {
     expect(content.first['type'], 'text');
     final imageBlock = content.firstWhere((b) => b['type'] == 'image') as Map;
     expect(imageBlock['source']['type'], 'base64');
-    expect(imageBlock['source']['media_type'], 'image/jpeg');
+    // Small clean PNGs pass through losslessly (smart pass-through).
+    expect(imageBlock['source']['media_type'], 'image/png');
     expect((imageBlock['source']['data'] as String), isNotEmpty);
   });
 
@@ -362,7 +362,7 @@ void main() {
       expect(parts.first['type'], 'input_text');
       final imagePart =
           parts.firstWhere((p) => p['type'] == 'input_image') as Map;
-      expect(imagePart['image_url'], startsWith('data:image/jpeg;base64,'));
+      expect(imagePart['image_url'], startsWith('data:image/png;base64,'));
     },
   );
 
@@ -383,7 +383,7 @@ void main() {
     expect(functionResponse['id'], 'call_1');
     final parts = functionResponse['parts'] as List;
     final inline = (parts.single as Map)['inlineData'] as Map;
-    expect(inline['mimeType'], 'image/jpeg');
+    expect(inline['mimeType'], 'image/png');
     expect((inline['data'] as String), isNotEmpty);
   });
   test(
@@ -405,7 +405,7 @@ void main() {
       expect(functionResponse['id'], 'call_1');
       final parts = functionResponse['parts'] as List;
       final inline = (parts.single as Map)['inlineData'] as Map;
-      expect(inline['mimeType'], 'image/jpeg');
+      expect(inline['mimeType'], 'image/png');
       expect((inline['data'] as String), isNotEmpty);
     },
   );
@@ -435,7 +435,7 @@ void main() {
           parts.firstWhere((p) => p['type'] == 'image_url') as Map;
       expect(
         imagePart['image_url']['url'],
-        startsWith('data:image/jpeg;base64,'),
+        startsWith('data:image/png;base64,'),
       );
     },
   );

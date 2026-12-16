@@ -50,7 +50,6 @@ import '../auth/oauth_http_client.dart';
 import '../auth/oauth_pkce.dart';
 import '../auth/claude_oauth_request.dart';
 import '../../models/provider_oauth.dart';
-import '../logging/flutter_logger.dart';
 import '../agent/compaction/context_trim.dart';
 import '../file/session_outputs.dart';
 import '../file/tool_image_access_ledger.dart';
@@ -58,6 +57,8 @@ import '../mcp/mcp_screenshot_store.dart';
 import '../model_catalog/model_catalog.dart';
 import '../tools/tool_result_caps.dart';
 import 'tool_result_images.dart';
+import 'vision_image_codec.dart';
+import 'vision_request_image_planner.dart';
 export 'chat_stream_chunk.dart'
     show ChatStreamChunk, ToolCallInfo, ToolResultInfo, ToolCallHandler;
 
@@ -892,6 +893,29 @@ class ChatApiService {
     return parsed;
   }
 
+  static String _visionBasename(String path) {
+    final cleaned = path.trim().replaceAll('\\', '/');
+    final idx = cleaned.lastIndexOf('/');
+    return idx >= 0 ? cleaned.substring(idx + 1) : cleaned;
+  }
+
+  static NativeInputProtocol? _nativeProtocolForTarget(
+    VisionImageTarget? target,
+  ) {
+    switch (target) {
+      case VisionImageTarget.claude:
+        return NativeInputProtocol.claude;
+      case VisionImageTarget.responses:
+        return NativeInputProtocol.responses;
+      case VisionImageTarget.gemini:
+        return NativeInputProtocol.gemini;
+      case VisionImageTarget.openAiChat:
+        return NativeInputProtocol.openAiChat;
+      case null:
+        return null;
+    }
+  }
+
   static String _mimeFromPath(String path) {
     final lower = path.toLowerCase();
     // Images
@@ -899,6 +923,9 @@ class ChatApiService {
     if (lower.endsWith('.png')) return 'image/png';
     if (lower.endsWith('.webp')) return 'image/webp';
     if (lower.endsWith('.gif')) return 'image/gif';
+    if (lower.endsWith('.heic')) return 'image/heic';
+    if (lower.endsWith('.heif')) return 'image/heif';
+    if (lower.endsWith('.bmp')) return 'image/bmp';
     // Video
     if (lower.endsWith('.mp4')) return 'video/mp4';
     if (lower.endsWith('.mpeg') || lower.endsWith('.mpg')) return 'video/mpeg';
@@ -1543,6 +1570,9 @@ class ChatApiService {
     // prefixes (plan C15). Callers pass the conversation id; never random.
     String? sessionId,
     ToolImagePolicy? toolImagePolicy,
+    // Vision usage profile (user attachments by default; OCR passes `ocr` for
+    // its high-fidelity spec). The profile only affects image normalization.
+    VisionImageProfile visionImageProfile = VisionImageProfile.user,
     // L1 retry settings. `standard` is the historical behaviour (main chat,
     // Answer Review, AI Team, voice); subagents pass a policy that honours
     // `Retry-After` and charges every 429 sleep to a per-run budget
@@ -1583,6 +1613,22 @@ class ChatApiService {
     final bool canImageInput = effectiveModelInfo.input.contains(
       Modality.image,
     );
+    final bool usingOpenAiImagesApi =
+        kind == ProviderKind.openai &&
+        shouldUseOpenAIImagesApi(config, modelId);
+    // Unified vision target for user/assistant/OCR images. Gemini 2.x is
+    // covered for user images; tool-result images keep the Gemini 3+ gate
+    // below. The OpenAI Images API path is explicitly excluded.
+    VisionImageTarget? visionTarget;
+    if (kind == ProviderKind.claude) {
+      visionTarget = VisionImageTarget.claude;
+    } else if (kind == ProviderKind.google) {
+      visionTarget = VisionImageTarget.gemini;
+    } else if (kind == ProviderKind.openai && !usingOpenAiImagesApi) {
+      visionTarget = config.useResponseApi == true
+          ? VisionImageTarget.responses
+          : VisionImageTarget.openAiChat;
+    }
     ToolImageTarget? toolImageTarget;
     if (toolImagePolicy != null) {
       if (kind == ProviderKind.claude) {
@@ -1591,8 +1637,7 @@ class ChatApiService {
         if (isGemini3OrNewer(_apiModelId(config, modelId))) {
           toolImageTarget = ToolImageTarget.gemini;
         }
-      } else if (kind == ProviderKind.openai &&
-          !shouldUseOpenAIImagesApi(config, modelId)) {
+      } else if (kind == ProviderKind.openai && !usingOpenAiImagesApi) {
         toolImageTarget = config.useResponseApi == true
             ? ToolImageTarget.responses
             : ToolImageTarget.openAiChat;
@@ -1647,7 +1692,91 @@ class ChatApiService {
       while (true) {
         final flags = StreamAttemptFlags();
         var imagePlan = ToolImagePlan.empty;
-        if (!toolImagesSuppressed && toolImagePolicy != null) {
+        var visionPlan = VisionRequestImagePlan.empty;
+        if (visionTarget != null) {
+          try {
+            ToolImagePlan? toolPlanOverride;
+            ResolvedToolImagePolicy? toolBuildPolicy;
+            if (toolImagePolicy != null) {
+              if (toolImagesSuppressed) {
+                toolPlanOverride = ToolImagePlan.empty;
+              } else if (toolImagePolicy.providerRejectedThisRun) {
+                toolPlanOverride = ToolImagePlan.skipped(
+                  messages: truncatedMessages,
+                  state: ToolImageSendState.providerRejected,
+                  detail:
+                      'The provider rejected tool images earlier in this run.',
+                  // Chat Completions only ever sends the final tool group;
+                  // older groups were never attempted as images, so do not
+                  // label them rejected.
+                  tailOnly: toolImageTarget == VisionImageTarget.openAiChat,
+                );
+              } else if (!toolImagePolicy.enabled) {
+                toolPlanOverride = ToolImagePlan.skipped(
+                  messages: truncatedMessages,
+                  state: ToolImageSendState.settingOff,
+                );
+              } else if (resolvedToolImagePolicy != null &&
+                  toolImageTarget != null) {
+                toolBuildPolicy = resolvedToolImagePolicy;
+              } else {
+                toolPlanOverride = ToolImagePlan.skipped(
+                  messages: truncatedMessages,
+                  state: ToolImageSendState.transportUnsupported,
+                );
+              }
+            }
+            visionPlan = await VisionRequestImagePlanner.build(
+              messages: truncatedMessages,
+              target: visionTarget,
+              profile: visionImageProfile,
+              modelId: _apiModelId(config, modelId),
+              userImagePaths: userImagePaths,
+              canImageInput: canImageInput,
+              toolImageTarget: toolImageTarget,
+              toolImagePolicy: toolBuildPolicy,
+              toolPlanOverride: toolPlanOverride,
+              nativeProtocol: _nativeProtocolForTarget(visionTarget),
+              fixPath: SandboxPathResolver.fix,
+            );
+            imagePlan = visionPlan.toolImagePlan;
+            for (final error in imagePlan.errors) {
+              FlutterLogger.log(
+                'tool-image skipped ${error.code}: ${error.detail}',
+                tag: 'chat-api',
+              );
+            }
+            if (visionPlan.messageImageCount > 0 ||
+                visionPlan.toolImagePlan.totalImages > 0 ||
+                visionPlan.issues.isNotEmpty ||
+                visionPlan.omittedCount > 0) {
+              final issueCodes = visionPlan.issues
+                  .map((e) => '${e.code}:${e.name}')
+                  .take(6)
+                  .join(',');
+              FlutterLogger.log(
+                'vision-image target=${visionTarget.name} '
+                'profile=${visionImageProfile.name} '
+                'images=${visionPlan.messageImageCount} '
+                'passThrough=${visionPlan.passThroughCount} '
+                'omitted=${visionPlan.omittedCount} '
+                'bytes=${visionPlan.totalInputBytes}->'
+                '${visionPlan.totalOutputBytes}'
+                '${issueCodes.isEmpty ? '' : ' issues=$issueCodes'}',
+                tag: 'chat-api',
+              );
+            }
+          } catch (e) {
+            FlutterLogger.log('vision-image plan failed: $e', tag: 'chat-api');
+          }
+          if (imagePlan.statusesByToolCallId.isNotEmpty) {
+            yield _toolImageStatusChunk(
+              imagePlan.statusesByToolCallId.values,
+              modelId,
+            );
+          }
+        } else if (!toolImagesSuppressed && toolImagePolicy != null) {
+          // OpenAI Images API path: no vision planner / no codec compression.
           try {
             if (toolImagePolicy.providerRejectedThisRun) {
               imagePlan = ToolImagePlan.skipped(
@@ -1655,23 +1784,11 @@ class ChatApiService {
                 state: ToolImageSendState.providerRejected,
                 detail:
                     'The provider rejected tool images earlier in this run.',
-                // Chat Completions only ever sends the final tool group; older
-                // groups were never attempted as images, so do not label them
-                // rejected.
-                tailOnly: toolImageTarget == ToolImageTarget.openAiChat,
               );
             } else if (!toolImagePolicy.enabled) {
               imagePlan = ToolImagePlan.skipped(
                 messages: truncatedMessages,
                 state: ToolImageSendState.settingOff,
-              );
-            } else if (resolvedToolImagePolicy != null &&
-                toolImageTarget != null) {
-              imagePlan = await ToolImagePlan.build(
-                messages: truncatedMessages,
-                policy: resolvedToolImagePolicy,
-                target: toolImageTarget,
-                canImageInput: canImageInput,
               );
             } else {
               imagePlan = ToolImagePlan.skipped(
@@ -1734,6 +1851,7 @@ class ChatApiService {
                 webFetchEnabled: webFetchEnabled,
                 imageAspectRatio: imageAspectRatio,
                 imagePlan: imagePlan,
+                visionPlan: visionPlan,
                 flags: flags,
                 debugRequestId: debugRequestId ?? rid,
                 sessionId: sessionId,
@@ -1761,6 +1879,7 @@ class ChatApiService {
                 stream: stream,
                 webFetchEnabled: webFetchEnabled,
                 imagePlan: imagePlan,
+                visionPlan: visionPlan,
                 flags: flags,
               ),
               rid,
@@ -1786,6 +1905,7 @@ class ChatApiService {
                 stream: stream,
                 webFetchEnabled: webFetchEnabled,
                 imagePlan: imagePlan,
+                visionPlan: visionPlan,
                 flags: flags,
               ),
               rid,
@@ -3299,6 +3419,7 @@ class ChatApiService {
     bool webFetchEnabled = true,
     String? imageAspectRatio,
     ToolImagePlan? imagePlan,
+    VisionRequestImagePlan? visionPlan,
     StreamAttemptFlags? flags,
     // Wire-capture diagnostics: tag for the on-error wire logger (see
     // [sendMessageStream.debugRequestId]).
@@ -3609,6 +3730,52 @@ class ChatApiService {
           if (raw.trim().isEmpty || raw.trim() == '\n\n') continue;
         }
 
+        // Unified planner path: one clean text + normalized images per
+        // message. Assistant turns never carry input_image blocks here; the
+        // planner already attached their newest valid image to the tail user
+        // turn (deduped) per ADR-7.
+        final msgPlan = visionPlan?.byMessageIndex[i];
+        if (msgPlan != null) {
+          if (isAssistant) {
+            input.add({
+              'type': 'message',
+              'role': 'assistant',
+              'status': 'completed',
+              'content': <Map<String, dynamic>>[
+                {'type': 'output_text', 'text': msgPlan.cleanText},
+              ],
+            });
+            continue;
+          }
+          final parts = <Map<String, dynamic>>[];
+          final nativeParts = _nativeInputPartsFor(
+            m,
+            NativeInputProtocol.responses,
+          );
+          if (msgPlan.cleanText.isNotEmpty) {
+            parts.add({'type': 'input_text', 'text': msgPlan.cleanText});
+          }
+          for (final image in msgPlan.images) {
+            parts.add({
+              'type': 'input_image',
+              'image_url':
+                  'data:${image.mime};base64,${base64Encode(image.bytes)}',
+            });
+          }
+          for (final url in msgPlan.remoteImageUrls) {
+            parts.add({'type': 'input_image', 'image_url': url});
+          }
+          for (final video in msgPlan.videos) {
+            parts.add({
+              'type': 'input_text',
+              'text': '[video: ${_visionBasename(video)}]',
+            });
+          }
+          if (nativeParts.isNotEmpty) parts.addAll(nativeParts);
+          input.add({'role': roleRaw, 'content': parts.isEmpty ? '' : parts});
+          continue;
+        }
+
         // Only parse images if there are images to process
         final hasMarkdownImages = raw.contains('![') && raw.contains('](');
         final hasCustomImages = raw.contains('[image:');
@@ -3817,6 +3984,75 @@ class ChatApiService {
             }
           }
           mm.add(copy);
+          continue;
+        }
+
+        // Unified planner path. Assistant turns stay plain strings (never base64
+        // in assistant text); user turns carry normalized images / videos.
+        final msgPlan = visionPlan?.byMessageIndex[i];
+        if (msgPlan != null) {
+          if (role == 'assistant') {
+            mm.add({
+              'role': 'assistant',
+              'content': msgPlan.cleanText,
+              if (needsReasoningEcho)
+                'reasoning_content': _reasoningEchoValue(
+                  m['reasoning_content'],
+                ),
+            });
+            continue;
+          }
+          final nativeParts = _nativeInputPartsFor(
+            m,
+            NativeInputProtocol.openAiChat,
+          );
+          // Strict text-only OpenAI-compatible endpoints reject array content.
+          // Markup that produced no media (missing local image, literal
+          // placeholder, SVG data URI) must stay a plain string.
+          if (msgPlan.images.isEmpty &&
+              msgPlan.remoteImageUrls.isEmpty &&
+              msgPlan.videos.isEmpty &&
+              nativeParts.isEmpty) {
+            mm.add({'role': role, 'content': msgPlan.cleanText});
+            continue;
+          }
+          final parts = <Map<String, dynamic>>[];
+          if (msgPlan.cleanText.isNotEmpty) {
+            parts.add({'type': 'text', 'text': msgPlan.cleanText});
+          }
+          for (final image in msgPlan.images) {
+            parts.add({
+              'type': 'image_url',
+              'image_url': {
+                'url': 'data:${image.mime};base64,${base64Encode(image.bytes)}',
+              },
+            });
+          }
+          for (final url in msgPlan.remoteImageUrls) {
+            parts.add({
+              'type': 'image_url',
+              'image_url': {'url': url},
+            });
+          }
+          for (final video in msgPlan.videos) {
+            final bool isInlineUrl =
+                video.startsWith('http://') ||
+                video.startsWith('https://') ||
+                video.startsWith('data:');
+            final String dataUrl = isInlineUrl
+                ? video
+                : await _encodeBase64File(video, withPrefix: true);
+            parts.add({
+              'type': 'video_url',
+              'video_url': {'url': dataUrl},
+            });
+          }
+          if (nativeParts.isNotEmpty) parts.addAll(nativeParts);
+          // DeepSeek v4.1 Flash rejects an array with no text block.
+          if (msgPlan.cleanText.isEmpty && parts.isNotEmpty) {
+            parts.insert(0, {'type': 'text', 'text': ''});
+          }
+          mm.add({'role': role, 'content': parts});
           continue;
         }
 
@@ -5244,6 +5480,7 @@ class ChatApiService {
     bool stream = true,
     bool webFetchEnabled = true,
     ToolImagePlan? imagePlan,
+    VisionRequestImagePlan? visionPlan,
     StreamAttemptFlags? flags,
   }) async* {
     final upstreamModelId = _apiModelId(config, modelId);
@@ -5348,51 +5585,99 @@ class ChatApiService {
         // Carried so the last-message block builder can append the prebuilt
         // `document` blocks (multimodal plan B3).
         if (m['_native_input'] != null) '_native_input': m['_native_input'],
+        // Planner lookup key after system/tool messages are filtered out.
+        '_vision_index': i,
       });
     }
 
-    // Transform last user message to include images per Anthropic schema
+    // Build the final Anthropic message list. The unified planner supplies
+    // per-message clean text + normalized images; when a message has no plan
+    // entry (planner disabled / structured content) the legacy paths below
+    // remain available as an emergency fallback.
     final initialMessages = <Map<String, dynamic>>[];
     for (int i = 0; i < nonSystemMessages.length; i++) {
       final m = nonSystemMessages[i];
       final isLast = i == nonSystemMessages.length - 1;
-      // Only string-content user messages can be image-transformed. Replayed
-      // tool_result messages carry List content (blocks) — never run them
-      // through the image pipeline or their blocks get replaced.
+      final sourceIndex = (m['_vision_index'] as int?) ?? -1;
+      final msgPlan = sourceIndex >= 0
+          ? visionPlan?.byMessageIndex[sourceIndex]
+          : null;
+      // Replayed tool_result messages carry List content (blocks) — never run
+      // them through the image pipeline or their blocks get replaced.
       final nativeBlocks = _nativeInputPartsFor(m, NativeInputProtocol.claude);
-      // Native parts (`_native_input`) are per-message: they must survive
-      // every round, not only while the message is last. The kernel's
-      // follow-up appends assistant/tool messages after the user turn, so a
-      // last-only gate would silently drop documents on round 2 (F3).
-      final wantsImageTransform = isLast && userImagePaths?.isNotEmpty == true;
-      if ((wantsImageTransform || nativeBlocks.isNotEmpty) &&
-          (m['role'] == 'user') &&
-          (m['content'] is String)) {
-        final parts = <Map<String, dynamic>>[];
-        final text = (m['content'] ?? '').toString();
-        if (text.isNotEmpty) parts.add({'type': 'text', 'text': text});
-        if (nativeBlocks.isNotEmpty) parts.addAll(nativeBlocks);
-        if (userImagePaths != null) {
-          for (final p in userImagePaths) {
-            if (p.startsWith('http') || p.startsWith('data:')) {
-              parts.add({'type': 'text', 'text': p});
-            } else {
-              final mime = _mimeFromPath(p);
-              final b64 = await _encodeBase64File(p, withPrefix: false);
-              parts.add({
-                'type': 'image',
-                'source': {'type': 'base64', 'media_type': mime, 'data': b64},
-              });
+      final role = m['role'] ?? 'user';
+      final content = m['content'] ?? '';
+
+      if (role == 'user' && content is String) {
+        if (msgPlan != null) {
+          final parts = <Map<String, dynamic>>[];
+          if (msgPlan.cleanText.isNotEmpty) {
+            parts.add({'type': 'text', 'text': msgPlan.cleanText});
+          }
+          if (nativeBlocks.isNotEmpty) parts.addAll(nativeBlocks);
+          for (final image in msgPlan.images) {
+            parts.add({
+              'type': 'image',
+              'source': {
+                'type': 'base64',
+                'media_type': image.mime,
+                'data': base64Encode(image.bytes),
+              },
+            });
+          }
+          for (final url in msgPlan.remoteImageUrls) {
+            parts.add({
+              'type': 'image',
+              'source': {'type': 'url', 'url': url},
+            });
+          }
+          for (final video in msgPlan.videos) {
+            parts.add({
+              'type': 'text',
+              'text': '[video: ${_visionBasename(video)}]',
+            });
+          }
+          initialMessages.add({
+            'role': 'user',
+            'content': parts.isEmpty ? '' : parts,
+          });
+          continue;
+        }
+
+        // Native parts (`_native_input`) are per-message: they must survive
+        // every round, not only while the message is last. The kernel's
+        // follow-up appends assistant/tool messages after the user turn, so a
+        // last-only gate would silently drop documents on round 2 (F3).
+        final wantsImageTransform =
+            isLast && userImagePaths?.isNotEmpty == true;
+        if (wantsImageTransform || nativeBlocks.isNotEmpty) {
+          final parts = <Map<String, dynamic>>[];
+          final text = content;
+          if (text.isNotEmpty) parts.add({'type': 'text', 'text': text});
+          if (nativeBlocks.isNotEmpty) parts.addAll(nativeBlocks);
+          if (userImagePaths != null) {
+            for (final p in userImagePaths) {
+              if (p.startsWith('http') || p.startsWith('data:')) {
+                parts.add({'type': 'text', 'text': p});
+              } else {
+                final mime = _mimeFromPath(p);
+                final b64 = await _encodeBase64File(p, withPrefix: false);
+                parts.add({
+                  'type': 'image',
+                  'source': {'type': 'base64', 'media_type': mime, 'data': b64},
+                });
+              }
             }
           }
+          initialMessages.add({'role': 'user', 'content': parts});
+          continue;
         }
-        initialMessages.add({'role': 'user', 'content': parts});
-      } else {
-        initialMessages.add({
-          'role': m['role'] ?? 'user',
-          'content': m['content'] ?? '',
-        });
       }
+
+      final cleanedContent = (msgPlan != null && content is String)
+          ? msgPlan.cleanText
+          : content;
+      initialMessages.add({'role': role, 'content': cleanedContent});
     }
 
     // Map OpenAI-style tools to Anthropic custom tools (client tools)
@@ -6400,6 +6685,157 @@ class ChatApiService {
     );
   }
 
+  /// Gemini `parts` for one neutral message. Shared by the streaming and
+  /// non-streaming builders so both transports encode vision identically.
+  static Future<List<Map<String, dynamic>>> _buildGeminiContentParts({
+    required Map<String, dynamic> msg,
+    required String raw,
+    required String role,
+    required bool isLast,
+    required int messageIndex,
+    required VisionRequestImagePlan? visionPlan,
+    required List<String>? userImagePaths,
+  }) async {
+    final nativeParts = _nativeInputPartsFor(msg, NativeInputProtocol.gemini);
+    final msgPlan = visionPlan?.byMessageIndex[messageIndex];
+    final parts = <Map<String, dynamic>>[];
+
+    if (msgPlan != null) {
+      // The planner scans raw persisted content, so a replayed Gemini model
+      // turn can still carry its thought-signature comment inside cleanText.
+      // Strip it before it leaks into a visible text part (the transport
+      // already extracted the signature meta from the raw message).
+      final planText = _extractGeminiThoughtMeta(msgPlan.cleanText).cleanedText
+          .trim();
+      if (planText.isNotEmpty) {
+        parts.add({'text': planText});
+      }
+      for (final image in msgPlan.images) {
+        parts.add({
+          'inline_data': {
+            'mime_type': image.mime,
+            'data': base64Encode(image.bytes),
+          },
+        });
+      }
+      for (final url in msgPlan.remoteImageUrls) {
+        parts.add({'text': '(image) $url'});
+      }
+      for (final video in msgPlan.videos) {
+        if (video.startsWith('data:')) {
+          final mime = _mimeFromDataUrl(video);
+          final idx = video.indexOf('base64,');
+          if (idx > 0) {
+            parts.add({
+              'inline_data': {
+                'mime_type': mime,
+                'data': video.substring(idx + 7),
+              },
+            });
+          } else {
+            parts.add({'text': '(video) $video'});
+          }
+        } else if (video.startsWith('http://') ||
+            video.startsWith('https://')) {
+          parts.add({'text': '(video) $video'});
+        } else {
+          try {
+            final mime = _mimeFromPath(video);
+            final b64 = await _encodeBase64File(video, withPrefix: false);
+            parts.add({
+              'inline_data': {'mime_type': mime, 'data': b64},
+            });
+          } catch (_) {
+            parts.add({'text': '[video: ${_visionBasename(video)}]'});
+          }
+        }
+      }
+      if (nativeParts.isNotEmpty) parts.addAll(nativeParts);
+      return parts;
+    }
+
+    // Legacy path (planner disabled / structured content): unchanged.
+    final seenSources = <String>{};
+    String normalizeSrc(String src) {
+      if (src.startsWith('http') || src.startsWith('data:')) return src;
+      try {
+        return SandboxPathResolver.fix(src);
+      } catch (_) {
+        return src;
+      }
+    }
+
+    final hasMarkdownImages = raw.contains('![') && raw.contains('](');
+    final hasCustomImages = raw.contains('[image:');
+    final hasAttachedImages =
+        isLast && role == 'user' && (userImagePaths?.isNotEmpty == true);
+    if (hasMarkdownImages ||
+        hasCustomImages ||
+        hasAttachedImages ||
+        nativeParts.isNotEmpty) {
+      final parsed = await _parseTextAndImages(
+        raw,
+        // Gemini API 目前无法直接拉取远程 http(s) 图片
+        allowRemoteImages: false,
+        allowLocalImages: true,
+        keepRemoteMarkdownText: true,
+      );
+      if (parsed.text.isNotEmpty) parts.add({'text': parsed.text});
+      for (final ref in parsed.images) {
+        final normalized = normalizeSrc(ref.src);
+        if (!seenSources.add(normalized)) continue;
+        if (ref.kind == 'data') {
+          final mime = _mimeFromDataUrl(ref.src);
+          final idx = ref.src.indexOf('base64,');
+          if (idx > 0) {
+            final b64 = ref.src.substring(idx + 7);
+            parts.add({
+              'inline_data': {'mime_type': mime, 'data': b64},
+            });
+          } else {
+            parts.add({'text': ref.src});
+          }
+        } else if (ref.kind == 'path') {
+          final mime = _mimeFromPath(ref.src);
+          final b64 = await _encodeBase64File(ref.src, withPrefix: false);
+          parts.add({
+            'inline_data': {'mime_type': mime, 'data': b64},
+          });
+        } else {
+          parts.add({'text': '(image) ${ref.src}'});
+        }
+      }
+      if (hasAttachedImages) {
+        for (final p in userImagePaths!) {
+          final normalized = normalizeSrc(p);
+          if (!seenSources.add(normalized)) continue;
+          if (p.startsWith('data:')) {
+            final mime = _mimeFromDataUrl(p);
+            final idx = p.indexOf('base64,');
+            if (idx > 0) {
+              final b64 = p.substring(idx + 7);
+              parts.add({
+                'inline_data': {'mime_type': mime, 'data': b64},
+              });
+            }
+          } else if (!(p.startsWith('http://') || p.startsWith('https://'))) {
+            final mime = _mimeFromPath(p);
+            final b64 = await _encodeBase64File(p, withPrefix: false);
+            parts.add({
+              'inline_data': {'mime_type': mime, 'data': b64},
+            });
+          } else {
+            parts.add({'text': '(image) ${p}'});
+          }
+        }
+      }
+      if (nativeParts.isNotEmpty) parts.addAll(nativeParts);
+    } else if (raw.isNotEmpty) {
+      parts.add({'text': raw});
+    }
+    return parts;
+  }
+
   static Stream<ChatStreamChunk> _sendGoogleStream(
     http.Client client,
     ProviderConfig config,
@@ -6416,6 +6852,7 @@ class ChatApiService {
     bool stream = true,
     bool webFetchEnabled = true,
     ToolImagePlan? imagePlan,
+    VisionRequestImagePlan? visionPlan,
     StreamAttemptFlags? flags,
   }) async* {
     // Resolve the upstream id once: capability checks for thought signatures
@@ -6552,7 +6989,6 @@ class ChatApiService {
         }
         final role = role0 == 'assistant' ? 'model' : 'user';
         final isLast = i == messages.length - 1;
-        final parts = <Map<String, dynamic>>[];
         final meta = _signatureMetaForProvider(
           _extractGeminiThoughtMeta((msg['content'] ?? '').toString()),
           config: config,
@@ -6560,89 +6996,15 @@ class ChatApiService {
           message: msg,
         );
         final raw = meta.cleanedText;
-        final seenSources = <String>{};
-        String normalizeSrc(String src) {
-          if (src.startsWith('http') || src.startsWith('data:')) return src;
-          try {
-            return SandboxPathResolver.fix(src);
-          } catch (_) {
-            return src;
-          }
-        }
-
-        final hasMarkdownImages = raw.contains('![') && raw.contains('](');
-        final hasCustomImages = raw.contains('[image:');
-        final hasAttachedImages =
-            isLast && role == 'user' && (userImagePaths?.isNotEmpty == true);
-        final nativeParts = _nativeInputPartsFor(
-          msg,
-          NativeInputProtocol.gemini,
+        final parts = await _buildGeminiContentParts(
+          msg: msg,
+          raw: raw,
+          role: role,
+          isLast: isLast,
+          messageIndex: i,
+          visionPlan: visionPlan,
+          userImagePaths: userImagePaths,
         );
-        if (hasMarkdownImages ||
-            hasCustomImages ||
-            hasAttachedImages ||
-            nativeParts.isNotEmpty) {
-          final parsed = await _parseTextAndImages(
-            raw,
-            // Gemini API 目前无法直接拉取远程 http(s) 图片
-            allowRemoteImages: false,
-            allowLocalImages: true,
-            keepRemoteMarkdownText: true,
-          );
-          if (parsed.text.isNotEmpty) parts.add({'text': parsed.text});
-          for (final ref in parsed.images) {
-            final normalized = normalizeSrc(ref.src);
-            if (!seenSources.add(normalized)) continue;
-            if (ref.kind == 'data') {
-              final mime = _mimeFromDataUrl(ref.src);
-              final idx = ref.src.indexOf('base64,');
-              if (idx > 0) {
-                final b64 = ref.src.substring(idx + 7);
-                parts.add({
-                  'inline_data': {'mime_type': mime, 'data': b64},
-                });
-              } else {
-                parts.add({'text': ref.src});
-              }
-            } else if (ref.kind == 'path') {
-              final mime = _mimeFromPath(ref.src);
-              final b64 = await _encodeBase64File(ref.src, withPrefix: false);
-              parts.add({
-                'inline_data': {'mime_type': mime, 'data': b64},
-              });
-            } else {
-              parts.add({'text': '(image) ${ref.src}'});
-            }
-          }
-          if (hasAttachedImages) {
-            for (final p in userImagePaths!) {
-              final normalized = normalizeSrc(p);
-              if (!seenSources.add(normalized)) continue;
-              if (p.startsWith('data:')) {
-                final mime = _mimeFromDataUrl(p);
-                final idx = p.indexOf('base64,');
-                if (idx > 0) {
-                  final b64 = p.substring(idx + 7);
-                  parts.add({
-                    'inline_data': {'mime_type': mime, 'data': b64},
-                  });
-                }
-              } else if (!(p.startsWith('http://') ||
-                  p.startsWith('https://'))) {
-                final mime = _mimeFromPath(p);
-                final b64 = await _encodeBase64File(p, withPrefix: false);
-                parts.add({
-                  'inline_data': {'mime_type': mime, 'data': b64},
-                });
-              } else {
-                parts.add({'text': '(image) ${p}'});
-              }
-            }
-          }
-          if (nativeParts.isNotEmpty) parts.addAll(nativeParts);
-        } else {
-          if (raw.isNotEmpty) parts.add({'text': raw});
-        }
         // YouTube URL ingestion as file_data parts (Gemini official API)
         // Only inject on the last user message of this request.
         if (role == 'user' && isLast && enableYoutube) {
@@ -6985,7 +7347,6 @@ class ChatApiService {
       }
       final role = role0 == 'assistant' ? 'model' : 'user';
       final isLast = i == messages.length - 1;
-      final parts = <Map<String, dynamic>>[];
       final meta = _signatureMetaForProvider(
         _extractGeminiThoughtMeta((msg['content'] ?? '').toString()),
         config: config,
@@ -6993,91 +7354,15 @@ class ChatApiService {
         message: msg,
       );
       final raw = meta.cleanedText;
-      final seenSources = <String>{};
-      String normalizeSrc(String src) {
-        if (src.startsWith('http') || src.startsWith('data:')) return src;
-        try {
-          return SandboxPathResolver.fix(src);
-        } catch (_) {
-          return src;
-        }
-      }
-
-      // Only parse images if there are images to process
-      final hasMarkdownImages = raw.contains('![') && raw.contains('](');
-      final hasCustomImages = raw.contains('[image:');
-      final hasAttachedImages =
-          isLast && role == 'user' && (userImagePaths?.isNotEmpty == true);
-      final nativeParts = _nativeInputPartsFor(msg, NativeInputProtocol.gemini);
-      if (hasMarkdownImages ||
-          hasCustomImages ||
-          hasAttachedImages ||
-          nativeParts.isNotEmpty) {
-        final parsed = await _parseTextAndImages(
-          raw,
-          // Gemini API 目前无法直接拉取远程 http(s) 图片
-          allowRemoteImages: false,
-          allowLocalImages: true,
-          keepRemoteMarkdownText: true,
-        );
-        if (parsed.text.isNotEmpty) parts.add({'text': parsed.text});
-        // Images extracted from this message's text
-        for (final ref in parsed.images) {
-          final normalized = normalizeSrc(ref.src);
-          if (!seenSources.add(normalized)) continue;
-          if (ref.kind == 'data') {
-            final mime = _mimeFromDataUrl(ref.src);
-            final idx = ref.src.indexOf('base64,');
-            if (idx > 0) {
-              final b64 = ref.src.substring(idx + 7);
-              parts.add({
-                'inline_data': {'mime_type': mime, 'data': b64},
-              });
-            } else {
-              // If malformed data URL, include as plain text fallback
-              parts.add({'text': ref.src});
-            }
-          } else if (ref.kind == 'path') {
-            final mime = _mimeFromPath(ref.src);
-            final b64 = await _encodeBase64File(ref.src, withPrefix: false);
-            parts.add({
-              'inline_data': {'mime_type': mime, 'data': b64},
-            });
-          } else {
-            // Remote URL: Gemini official API doesn't fetch http(s) here; keep short reference
-            parts.add({'text': '(image) ${ref.src}'});
-          }
-        }
-        if (hasAttachedImages) {
-          for (final p in userImagePaths!) {
-            final normalized = normalizeSrc(p);
-            if (!seenSources.add(normalized)) continue;
-            if (p.startsWith('data:')) {
-              final mime = _mimeFromDataUrl(p);
-              final idx = p.indexOf('base64,');
-              if (idx > 0) {
-                final b64 = p.substring(idx + 7);
-                parts.add({
-                  'inline_data': {'mime_type': mime, 'data': b64},
-                });
-              }
-            } else if (!(p.startsWith('http://') || p.startsWith('https://'))) {
-              final mime = _mimeFromPath(p);
-              final b64 = await _encodeBase64File(p, withPrefix: false);
-              parts.add({
-                'inline_data': {'mime_type': mime, 'data': b64},
-              });
-            } else {
-              // http url fallback reference text
-              parts.add({'text': '(image) ${p}'});
-            }
-          }
-        }
-        if (nativeParts.isNotEmpty) parts.addAll(nativeParts);
-      } else {
-        // No images, use simple text content
-        if (raw.isNotEmpty) parts.add({'text': raw});
-      }
+      final parts = await _buildGeminiContentParts(
+        msg: msg,
+        raw: raw,
+        role: role,
+        isLast: isLast,
+        messageIndex: i,
+        visionPlan: visionPlan,
+        userImagePaths: userImagePaths,
+      );
       // YouTube URL ingestion as file_data parts (Gemini official API)
       // Only inject on the last user message of this request.
       if (role == 'user' && isLast && enableYoutube) {

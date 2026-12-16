@@ -1094,6 +1094,11 @@ class MessageBuilderService {
   /// (`//host/...`). Treating those as local paths made Windows resolve them
   /// as UNC shares and blocked the UI isolate for 10-25s per host. They are
   /// also the largest messages, so skipping them keeps assembly cheap.
+  @Deprecated(
+    'Local images are normalized at transport time by '
+    'VisionRequestImagePlanner; use '
+    'MarkdownMediaSanitizer.inlineLocalImagesToBase64 for export/share.',
+  )
   Future<void> inlineLocalImages(List<Map<String, dynamic>> apiMessages) async {
     for (final message in apiMessages) {
       if (message['role'] == 'tool') continue;

@@ -14,6 +14,7 @@
 // to the original text marker, never to a failed turn.
 
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -182,6 +183,7 @@ class ToolImagePlan {
     this.byMessageIndex = const <int, ToolImageResolution>{},
     this.tailUserImages = const <ToolImagePayload>[],
     this.totalImages = 0,
+    this.totalBase64Bytes = 0,
     this.errors = const <ToolImageError>[],
     this.statusesByToolCallId = const <String, ToolImageSendStatus>{},
   });
@@ -195,6 +197,10 @@ class ToolImagePlan {
   final List<ToolImagePayload> tailUserImages;
 
   final int totalImages;
+
+  /// Sum of base64-encoded lengths of every attached tool image (the wire
+  /// payload the request budget is measured against).
+  final int totalBase64Bytes;
   final List<ToolImageError> errors;
 
   /// Per-tool-call send outcome. Unlike [byMessageIndex] this is populated even
@@ -215,14 +221,19 @@ class ToolImagePlan {
     required ResolvedToolImagePolicy policy,
     required ToolImageTarget target,
     required bool canImageInput,
-    ToolImageCodec codec = const ToolImageCodec(),
+    VisionImageCodec codec = const VisionImageCodec(),
+    int? maxTotalBase64Bytes,
+    int? maxImages,
   }) async {
     if (messages.isEmpty) return ToolImagePlan.empty;
 
     final skipState = !policy.enabled
         ? ToolImageSendState.settingOff
         : (!canImageInput ? ToolImageSendState.modelUnsupported : null);
-    final maxPerRequest = target.maxImagesPerRequest;
+    final targetCap = target.maxImagesPerRequest;
+    final maxPerRequest = maxImages == null
+        ? targetCap
+        : math.min(targetCap, math.max(0, maxImages));
     final maxPerMessage = target.maxImagesPerToolMessage;
     final byMessageIndex = <int, ToolImageResolution>{};
     final tailImages = <ToolImagePayload>[];
@@ -230,6 +241,8 @@ class ToolImagePlan {
     final seenPaths = <String>{};
     final statusesByToolCallId = <String, ToolImageSendStatus>{};
     var totalImages = 0;
+    var totalBase64Bytes = 0;
+    var budgetExhausted = false;
     var hitLimit = false;
     var statusCount = 0;
 
@@ -253,7 +266,8 @@ class ToolImagePlan {
     }
 
     for (var i = messages.length - 1; i >= 0; i--) {
-      if (totalImages >= maxPerRequest) {
+      if (skipState == null &&
+          (totalImages >= maxPerRequest || budgetExhausted)) {
         hitLimit = true;
         break;
       }
@@ -283,10 +297,17 @@ class ToolImagePlan {
       final messageImages = <ToolImagePayload>[];
       final messageErrors = <ToolImageError>[];
       final attachedMarkers = <ToolImageMarker>[];
+      var budgetHitOnMessage = false;
 
       for (final marker in markers) {
         if (messageImages.length >= maxPerMessage ||
             totalImages >= maxPerRequest) {
+          break;
+        }
+        if (maxTotalBase64Bytes != null &&
+            totalBase64Bytes >= maxTotalBase64Bytes) {
+          budgetHitOnMessage = true;
+          budgetExhausted = true;
           break;
         }
         final rawPath = marker.path.trim();
@@ -357,11 +378,19 @@ class ToolImagePlan {
         }
 
         try {
-          final encoded = await codec.normalize(
+          final encoded = await codec.normalizeFile(
             path: canonical,
             target: target,
-            maxRawBytes: policy.maxRawBytes,
+            profile: VisionImageProfile.tool,
+            maxRawBytesOverride: policy.maxRawBytes,
           );
+          final encodedBase64 = base64EncodedLength(encoded.bytes.length);
+          if (maxTotalBase64Bytes != null &&
+              totalBase64Bytes + encodedBase64 > maxTotalBase64Bytes) {
+            budgetHitOnMessage = true;
+            budgetExhausted = true;
+            break;
+          }
           messageImages.add(
             ToolImagePayload(
               path: canonical,
@@ -373,6 +402,7 @@ class ToolImagePlan {
           seenPaths.add(normalizedCanonical);
           attachedMarkers.add(marker);
           totalImages++;
+          totalBase64Bytes += encodedBase64;
         } on ToolImageCodecException catch (e) {
           final error = ToolImageError(e.code, canonical, e.message);
           messageErrors.add(error);
@@ -406,6 +436,12 @@ class ToolImagePlan {
           statusesByToolCallId[toolCallId] = ToolImageSendStatus(
             toolCallId: toolCallId,
             state: ToolImageSendState.attached,
+          );
+        } else if (budgetHitOnMessage) {
+          statusesByToolCallId[toolCallId] = ToolImageSendStatus(
+            toolCallId: toolCallId,
+            state: ToolImageSendState.limitReached,
+            detail: 'The request image budget was exceeded.',
           );
         }
       }
@@ -453,6 +489,7 @@ class ToolImagePlan {
       byMessageIndex: byMessageIndex,
       tailUserImages: tailImages,
       totalImages: totalImages,
+      totalBase64Bytes: totalBase64Bytes,
       errors: allErrors,
       statusesByToolCallId: statusesByToolCallId,
     );
@@ -510,6 +547,7 @@ ToolImageSendState _stateForError(String code) {
     case 'image_changed':
       return ToolImageSendState.changed;
     case 'image_too_large':
+    case 'image_too_many_pixels':
       return ToolImageSendState.tooLarge;
     case 'image_unsupported_format':
       return ToolImageSendState.unsupportedFormat;
