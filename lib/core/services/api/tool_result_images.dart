@@ -21,7 +21,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import '../../../utils/markdown_media_sanitizer.dart';
-import 'tool_image_codec.dart';
+import 'vision_image_codec.dart';
 import 'tool_image_send_status.dart';
 
 export 'tool_image_codec.dart' show ToolImageEncoded, ToolImageTarget;
@@ -56,7 +56,7 @@ class ToolImagePayload {
 
   /// Canonical absolute path on disk.
   final String path;
-  final ToolImageEncoded encoded;
+  final VisionImageEncoded encoded;
 
   /// Unique per `functionResponse` (Gemini); also useful for diagnostics.
   final String displayName;
@@ -98,7 +98,7 @@ class ToolImagePolicy {
     this.workspaceRoot,
     this.enabled = true,
     this.extraAllowedRoots = const <String>[],
-    this.maxRawBytes = ToolImageCodec.defaultMaxRawBytes,
+    this.maxRawBytes = VisionImageCodec.defaultMaxRawBytes,
   });
 
   final String? workspaceRoot;
@@ -150,7 +150,7 @@ class ResolvedToolImagePolicy {
     required this.allowedRoots,
     this.trustedPaths = const <String>{},
     this.enabled = true,
-    this.maxRawBytes = ToolImageCodec.defaultMaxRawBytes,
+    this.maxRawBytes = VisionImageCodec.defaultMaxRawBytes,
   });
 
   final List<String> allowedRoots;
@@ -219,7 +219,7 @@ class ToolImagePlan {
   static Future<ToolImagePlan> build({
     required List<Map<String, dynamic>> messages,
     required ResolvedToolImagePolicy policy,
-    required ToolImageTarget target,
+    required VisionImageTarget target,
     required bool canImageInput,
     VisionImageCodec codec = const VisionImageCodec(),
     int? maxTotalBase64Bytes,
@@ -230,11 +230,11 @@ class ToolImagePlan {
     final skipState = !policy.enabled
         ? ToolImageSendState.settingOff
         : (!canImageInput ? ToolImageSendState.modelUnsupported : null);
-    final targetCap = target.maxImagesPerRequest;
+    final targetCap = target == VisionImageTarget.openAiChat ? 4 : 8;
     final maxPerRequest = maxImages == null
         ? targetCap
         : math.min(targetCap, math.max(0, maxImages));
-    final maxPerMessage = target.maxImagesPerToolMessage;
+    const maxPerMessage = 4;
     final byMessageIndex = <int, ToolImageResolution>{};
     final tailImages = <ToolImagePayload>[];
     final allErrors = <ToolImageError>[];
@@ -250,7 +250,7 @@ class ToolImagePlan {
     // tool group is eligible. Earlier groups stay as text markers so replaying
     // a long history does not inject a user turn per tool round.
     var tailStart = messages.length;
-    if (target == ToolImageTarget.openAiChat) {
+    if (target == VisionImageTarget.openAiChat) {
       if (skipState != null) {
         // Nothing will be sent, so scan every marker-bearing tool message to
         // explain why. The tail-group restriction only applies to actual
@@ -273,7 +273,7 @@ class ToolImagePlan {
       }
       final message = messages[i];
       if ((message['role'] ?? '').toString() != 'tool') continue;
-      if (target == ToolImageTarget.openAiChat && i < tailStart) continue;
+      if (target == VisionImageTarget.openAiChat && i < tailStart) continue;
       if (_skipsAutoAttach(message)) continue;
 
       final text = _toolContent(message);
@@ -403,7 +403,7 @@ class ToolImagePlan {
           attachedMarkers.add(marker);
           totalImages++;
           totalBase64Bytes += encodedBase64;
-        } on ToolImageCodecException catch (e) {
+        } on VisionImageCodecException catch (e) {
           final error = ToolImageError(e.code, canonical, e.message);
           messageErrors.add(error);
           allErrors.add(error);
@@ -448,7 +448,7 @@ class ToolImagePlan {
 
       if (messageImages.isEmpty) continue;
 
-      if (target == ToolImageTarget.openAiChat) {
+      if (target == VisionImageTarget.openAiChat) {
         tailImages.addAll(messageImages);
       } else {
         byMessageIndex[i] = ToolImageResolution(
@@ -465,7 +465,7 @@ class ToolImagePlan {
     if (hitLimit && skipState == null) {
       var limitStatusCount = statusesByToolCallId.length;
       for (var i = messages.length - 1; i >= 0; i--) {
-        if (target == ToolImageTarget.openAiChat && i < tailStart) continue;
+        if (target == VisionImageTarget.openAiChat && i < tailStart) continue;
         final message = messages[i];
         if ((message['role'] ?? '').toString() != 'tool') continue;
         if (_skipsAutoAttach(message)) continue;
@@ -552,6 +552,7 @@ ToolImageSendState _stateForError(String code) {
     case 'image_unsupported_format':
       return ToolImageSendState.unsupportedFormat;
     case 'image_decode_failed':
+    case 'image_encode_failed':
       return ToolImageSendState.decodeFailed;
     default:
       return ToolImageSendState.unknown;

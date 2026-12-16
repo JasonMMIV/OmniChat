@@ -1,7 +1,14 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:OmniChat/core/services/api/tool_image_codec.dart';
+import 'package:OmniChat/core/services/api/tool_image_codec.dart'
+    show
+        ToolImageCache,
+        ToolImageCodec,
+        ToolImageCodecException,
+        ToolImageTarget,
+        ToolImageTargetLimits;
+import 'package:OmniChat/core/services/api/vision_image_codec.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
@@ -573,28 +580,38 @@ void main() {
       final bytes = img.encodePng(_gradientImage(24, 16));
       await File(path).writeAsBytes(bytes);
 
+      // ignore: deprecated_member_use_from_same_package
       final encoded = await const ToolImageCodec().normalize(
         path: path,
+        // ignore: deprecated_member_use_from_same_package
         target: ToolImageTarget.claude,
       );
       expect(encoded.mime, 'image/png');
       expect(encoded.wasPassThrough, isTrue);
 
+      // ignore: deprecated_member_use_from_same_package
       expect(ToolImageTarget.claude.maxLongestEdge, 1568);
+      // ignore: deprecated_member_use_from_same_package
       expect(ToolImageTarget.gemini.maxLongestEdge, 2048);
+      // ignore: deprecated_member_use_from_same_package
       expect(ToolImageTarget.claude.maxImagesPerRequest, 8);
+      // ignore: deprecated_member_use_from_same_package
       expect(ToolImageTarget.openAiChat.maxImagesPerRequest, 4);
+      // ignore: deprecated_member_use_from_same_package
       expect(ToolImageTarget.openAiChat.maxImagesPerToolMessage, 4);
-      // ignore: deprecated_member_use
+      // ignore: deprecated_member_use_from_same_package
       expect(ToolImageTarget.claude.maxEncodedBytes, (5033164 ~/ 4) * 3);
 
       await expectLater(
+        // ignore: deprecated_member_use_from_same_package
         const ToolImageCodec().normalize(
           path: path,
+          // ignore: deprecated_member_use_from_same_package
           target: ToolImageTarget.claude,
           maxRawBytes: 32,
         ),
         throwsA(
+          // ignore: deprecated_member_use_from_same_package
           isA<ToolImageCodecException>().having(
             (e) => e.code,
             'code',
@@ -602,6 +619,7 @@ void main() {
           ),
         ),
       );
+      // ignore: deprecated_member_use_from_same_package
       ToolImageCache.clear();
     });
   });

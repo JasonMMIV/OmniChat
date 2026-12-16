@@ -649,19 +649,12 @@ Future<(Uint8List, String, int, int, bool, bool)> _runNormalization({
     );
   } on VisionImageCodecException {
     rethrow;
-  } catch (_) {
-    return _normalizeImageWork(
-      bytes,
-      mime,
-      maxLongestEdge,
-      maxBase64Bytes,
-      qualities,
-      minDownscaleEdge,
-      needsRotate,
-      originalWidth,
-      originalHeight,
-      numFrames,
-      candidateOriginal,
+  } catch (e) {
+    // Never re-run a failing or OOM-prone decode synchronously on the UI
+    // isolate; fail cleanly so callers degrade to a text placeholder.
+    throw VisionImageCodecException(
+      'image_encode_failed',
+      'Image normalization failed in worker isolate: $e',
     );
   }
 }

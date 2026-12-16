@@ -19,6 +19,7 @@ class _CaptureServer {
   final List<Map<String, dynamic>> bodies = <Map<String, dynamic>>[];
   final List<Uint8List> rawBodies = <Uint8List>[];
   final List<String> paths = <String>[];
+  final List<String> methods = <String>[];
 
   Future<void> start() async {
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -34,16 +35,23 @@ class _CaptureServer {
     bodies.clear();
     rawBodies.clear();
     paths.clear();
+    methods.clear();
   }
 
   Future<void> _handle(HttpRequest req) async {
+    methods.add(req.method);
+    paths.add(req.uri.path);
+    if (req.method == 'HEAD') {
+      req.response.statusCode = 200;
+      await req.response.close();
+      return;
+    }
     final chunks = <int>[];
     await for (final chunk in req) {
       chunks.addAll(chunk);
     }
     final bytes = Uint8List.fromList(chunks);
     final raw = utf8.decode(bytes, allowMalformed: true);
-    paths.add(req.uri.path);
     Map<String, dynamic>? json;
     try {
       final decoded = jsonDecode(raw);
@@ -557,6 +565,72 @@ void main() {
     final raw = server.rawBodies.first;
     expect(_containsBytes(raw, <int>[0x89, 0x50, 0x4E, 0x47]), isTrue);
     expect(_containsBytes(raw, <int>[0xFF, 0xD8, 0xFF]), isFalse);
+  });
+
+  test('remote markdown images in user and assistant turns never probe HEAD or attach remote vision blocks', () async {
+    final probeUrl = '${server.baseUrl}/probe.png';
+    final userText = 'check ![u]($probeUrl)';
+    final assistantText = 'here ![a]($probeUrl)';
+    final messages = <Map<String, dynamic>>[
+      <String, dynamic>{'role': 'user', 'content': userText},
+      <String, dynamic>{'role': 'assistant', 'content': assistantText},
+      <String, dynamic>{'role': 'user', 'content': 'thanks'},
+    ];
+
+    // 1. OpenAI Responses
+    await send(
+      config(modelId: 'gpt-test-model', useResponseApi: true),
+      'gpt-test-model',
+      messages,
+    );
+    expect(server.methods, isNot(contains('HEAD')));
+    expect(server.paths, isNot(contains('/probe.png')));
+    final responsesEncoded = jsonEncode(lastBody());
+    expect(responsesEncoded, isNot(contains('"input_image"')));
+    expect(responsesEncoded, contains(userText));
+    expect(responsesEncoded, contains(assistantText));
+
+    // 2. OpenAI Chat Completions
+    server.clear();
+    await send(
+      config(modelId: 'gpt-test-model', useResponseApi: false),
+      'gpt-test-model',
+      messages,
+    );
+    expect(server.methods, isNot(contains('HEAD')));
+    expect(server.paths, isNot(contains('/probe.png')));
+    final chatMsgs = (lastBody()['messages'] as List).cast<Map>();
+    expect(chatMsgs[0]['content'], userText);
+    expect(chatMsgs[1]['content'], assistantText);
+    expect(jsonEncode(lastBody()), isNot(contains('"image_url"')));
+
+    // 3. Claude
+    server.clear();
+    await send(
+      config(kind: ProviderKind.claude, modelId: 'claude-test-model'),
+      'claude-test-model',
+      messages,
+    );
+    expect(server.methods, isNot(contains('HEAD')));
+    expect(server.paths, isNot(contains('/probe.png')));
+    final claudeEncoded = jsonEncode(lastBody());
+    expect(claudeEncoded, isNot(contains('"type":"image"')));
+    expect(claudeEncoded, contains(userText));
+    expect(claudeEncoded, contains(assistantText));
+
+    // 4. Gemini
+    server.clear();
+    await send(
+      config(kind: ProviderKind.google, modelId: 'gemini-2.5-pro-test'),
+      'gemini-2.5-pro-test',
+      messages,
+    );
+    expect(server.methods, isNot(contains('HEAD')));
+    expect(server.paths, isNot(contains('/probe.png')));
+    final geminiEncoded = jsonEncode(lastBody());
+    expect(geminiEncoded, isNot(contains('"inline_data"')));
+    expect(geminiEncoded, contains(userText));
+    expect(geminiEncoded, contains(assistantText));
   });
 }
 

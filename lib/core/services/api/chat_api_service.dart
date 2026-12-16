@@ -1629,18 +1629,18 @@ class ChatApiService {
           ? VisionImageTarget.responses
           : VisionImageTarget.openAiChat;
     }
-    ToolImageTarget? toolImageTarget;
+    VisionImageTarget? toolImageTarget;
     if (toolImagePolicy != null) {
       if (kind == ProviderKind.claude) {
-        toolImageTarget = ToolImageTarget.claude;
+        toolImageTarget = VisionImageTarget.claude;
       } else if (kind == ProviderKind.google) {
         if (isGemini3OrNewer(_apiModelId(config, modelId))) {
-          toolImageTarget = ToolImageTarget.gemini;
+          toolImageTarget = VisionImageTarget.gemini;
         }
       } else if (kind == ProviderKind.openai && !usingOpenAiImagesApi) {
         toolImageTarget = config.useResponseApi == true
-            ? ToolImageTarget.responses
-            : ToolImageTarget.openAiChat;
+            ? VisionImageTarget.responses
+            : VisionImageTarget.openAiChat;
       }
     }
     ResolvedToolImagePolicy? resolvedToolImagePolicy;
@@ -3776,6 +3776,51 @@ class ChatApiService {
           continue;
         }
 
+        final plannerActive =
+            visionPlan != null &&
+            visionPlan.normalizeUserImages &&
+            m['content'] is String;
+        // Prebuilt `input_file` items (multimodal plan B3). Responses has no
+        // native audio input, so only PDFs are present here.
+        final nativeParts = _nativeInputPartsFor(
+          m,
+          NativeInputProtocol.responses,
+        );
+        if (plannerActive) {
+          if (nativeParts.isNotEmpty) {
+            final parts = <Map<String, dynamic>>[];
+            if (raw.isNotEmpty) {
+              parts.add({
+                'type': isAssistant ? 'output_text' : 'input_text',
+                'text': raw,
+              });
+            }
+            parts.addAll(nativeParts);
+            if (isAssistant) {
+              input.add({
+                'type': 'message',
+                'role': 'assistant',
+                'status': 'completed',
+                'content': parts,
+              });
+            } else {
+              input.add({'role': roleRaw, 'content': parts});
+            }
+          } else if (isAssistant) {
+            input.add({
+              'type': 'message',
+              'role': 'assistant',
+              'status': 'completed',
+              'content': [
+                {'type': 'output_text', 'text': raw},
+              ],
+            });
+          } else {
+            input.add({'role': roleRaw, 'content': raw});
+          }
+          continue;
+        }
+
         // Only parse images if there are images to process
         final hasMarkdownImages = raw.contains('![') && raw.contains('](');
         final hasCustomImages = raw.contains('[image:');
@@ -3786,12 +3831,6 @@ class ChatApiService {
         // For the last user message, also attach the last assistant image if available
         final shouldAttachAssistantImage =
             isLast && (m['role'] == 'user') && lastAssistantImageUrl != null;
-        // Prebuilt `input_file` items (multimodal plan B3). Responses has no
-        // native audio input, so only PDFs are present here.
-        final nativeParts = _nativeInputPartsFor(
-          m,
-          NativeInputProtocol.responses,
-        );
 
         if (hasMarkdownImages ||
             hasCustomImages ||
@@ -4056,6 +4095,46 @@ class ChatApiService {
           continue;
         }
 
+        final plannerActive =
+            visionPlan != null &&
+            visionPlan.normalizeUserImages &&
+            m['content'] is String;
+        // Native audio/PDF parts were serialized at assembly time. Appending
+        // the ready-made blocks here keeps the base64 work (and its budget
+        // guard) out of every retry/follow-up round.
+        final nativeParts = _nativeInputPartsFor(
+          m,
+          NativeInputProtocol.openAiChat,
+        );
+        if (plannerActive) {
+          if (nativeParts.isNotEmpty) {
+            // Always include a text block (even when empty) so strict
+            // OpenAI-compatible validators (e.g. DeepSeek) accept the array.
+            final parts = <Map<String, dynamic>>[
+              {'type': 'text', 'text': raw},
+              ...nativeParts,
+            ];
+            mm.add({
+              'role': role,
+              'content': parts,
+              if (needsReasoningEcho && role == 'assistant')
+                'reasoning_content': _reasoningEchoValue(
+                  m['reasoning_content'],
+                ),
+            });
+          } else {
+            mm.add({
+              'role': role,
+              'content': raw,
+              if (needsReasoningEcho && role == 'assistant')
+                'reasoning_content': _reasoningEchoValue(
+                  m['reasoning_content'],
+                ),
+            });
+          }
+          continue;
+        }
+
         // Only parse images if there are images to process. Assistant
         // messages carrying tool_calls and role:'tool' messages are preserved
         // verbatim above and must never enter this branch. A plain assistant
@@ -4073,13 +4152,6 @@ class ChatApiService {
             hasMultimodalEligibleRole && raw.contains('[image:');
         final hasAttachedImages =
             isLast && (userImagePaths?.isNotEmpty == true) && (role == 'user');
-        // Native audio/PDF parts were serialized at assembly time. Appending
-        // the ready-made blocks here keeps the base64 work (and its budget
-        // guard) out of every retry/follow-up round.
-        final nativeParts = _nativeInputPartsFor(
-          m,
-          NativeInputProtocol.openAiChat,
-        );
 
         if (hasMarkdownImages ||
             hasCustomImages ||
@@ -5648,14 +5720,16 @@ class ChatApiService {
         // every round, not only while the message is last. The kernel's
         // follow-up appends assistant/tool messages after the user turn, so a
         // last-only gate would silently drop documents on round 2 (F3).
+        final plannerActive =
+            visionPlan != null && visionPlan.normalizeUserImages;
         final wantsImageTransform =
-            isLast && userImagePaths?.isNotEmpty == true;
+            !plannerActive && isLast && userImagePaths?.isNotEmpty == true;
         if (wantsImageTransform || nativeBlocks.isNotEmpty) {
           final parts = <Map<String, dynamic>>[];
           final text = content;
           if (text.isNotEmpty) parts.add({'type': 'text', 'text': text});
           if (nativeBlocks.isNotEmpty) parts.addAll(nativeBlocks);
-          if (userImagePaths != null) {
+          if (wantsImageTransform && userImagePaths != null) {
             for (final p in userImagePaths) {
               if (p.startsWith('http') || p.startsWith('data:')) {
                 parts.add({'type': 'text', 'text': p});
@@ -6750,6 +6824,16 @@ class ChatApiService {
           }
         }
       }
+      if (nativeParts.isNotEmpty) parts.addAll(nativeParts);
+      return parts;
+    }
+
+    final plannerActive =
+        visionPlan != null &&
+        visionPlan.normalizeUserImages &&
+        msg['content'] is String;
+    if (plannerActive) {
+      if (raw.isNotEmpty) parts.add({'text': raw});
       if (nativeParts.isNotEmpty) parts.addAll(nativeParts);
       return parts;
     }

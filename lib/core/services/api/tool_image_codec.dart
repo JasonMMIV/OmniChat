@@ -20,11 +20,21 @@ export 'vision_image_codec.dart'
         detectVisionImageMime,
         isClaudeHighResVisionModel;
 
+@Deprecated(
+  'Transitional shim; use VisionImageTarget from vision_image_codec.dart.',
+)
 typedef ToolImageTarget = VisionImageTarget;
+@Deprecated(
+  'Transitional shim; use VisionImageEncoded from vision_image_codec.dart.',
+)
 typedef ToolImageEncoded = VisionImageEncoded;
+@Deprecated(
+  'Transitional shim; use VisionImageCodecException from vision_image_codec.dart.',
+)
 typedef ToolImageCodecException = VisionImageCodecException;
 
-extension ToolImageTargetLimits on ToolImageTarget {
+@Deprecated('Transitional shim; use VisionImageSpec.resolve instead.')
+extension ToolImageTargetLimits on VisionImageTarget {
   /// Legacy binary ceiling. Prefer [VisionImageSpec.maxBase64Bytes], which is
   /// measured on the base64-encoded payload actually placed on the wire.
   @Deprecated('Use VisionImageSpec.maxBase64Bytes')
@@ -47,36 +57,42 @@ extension ToolImageTargetLimits on ToolImageTarget {
   /// Legacy tool-request cap. Kept unchanged (Chat Completions 4 / native 8):
   /// combined user+tool request caps live on [VisionImageSpec].
   int get maxImagesPerRequest => switch (this) {
-    ToolImageTarget.openAiChat => 4,
+    VisionImageTarget.openAiChat => 4,
     _ => 8,
   };
 }
 
 /// Legacy cache facade delegating to [VisionImageCache].
+@Deprecated(
+  'Transitional shim; use VisionImageCache from vision_image_codec.dart.',
+)
 abstract final class ToolImageCache {
   ToolImageCache._();
 
   static int get maxEntries => VisionImageCache.maxEntries;
   static int get maxBytes => VisionImageCache.maxBytes;
 
-  static ToolImageEncoded? get(String key) => VisionImageCache.get(key);
+  static VisionImageEncoded? get(String key) => VisionImageCache.get(key);
 
-  static void put(String key, ToolImageEncoded value) =>
+  static void put(String key, VisionImageEncoded value) =>
       VisionImageCache.put(key, value);
 
   static void clear() => VisionImageCache.clear();
 }
 
 /// Decodes, resizes and re-encodes tool-result images.
+@Deprecated(
+  'Transitional shim; use VisionImageCodec with VisionImageProfile.tool.',
+)
 class ToolImageCodec {
   const ToolImageCodec();
 
   /// Raw input ceiling before decoding. Bounded to keep memory predictable.
   static const int defaultMaxRawBytes = VisionImageCodec.defaultMaxRawBytes;
 
-  Future<ToolImageEncoded> normalize({
+  Future<VisionImageEncoded> normalize({
     required String path,
-    required ToolImageTarget target,
+    required VisionImageTarget target,
     int maxRawBytes = defaultMaxRawBytes,
   }) {
     return const VisionImageCodec().normalizeFile(

@@ -66,6 +66,22 @@ class _CountingCodec extends VisionImageCodec {
   }
 }
 
+class _FailingCodec extends VisionImageCodec {
+  @override
+  Future<VisionImageEncoded> normalizeFile({
+    required String path,
+    required VisionImageTarget target,
+    VisionImageProfile profile = VisionImageProfile.tool,
+    String? modelId,
+    int? maxRawBytesOverride,
+  }) {
+    throw const VisionImageCodecException(
+      'image_encode_failed',
+      'worker isolate failed',
+    );
+  }
+}
+
 void main() {
   setUp(VisionImageCache.clear);
   tearDown(VisionImageCache.clear);
@@ -275,6 +291,31 @@ void main() {
     expect(
       plan.statusesByToolCallId['call_bomb']?.state,
       ToolImageSendState.tooLarge,
+    );
+  });
+
+  test('maps image_encode_failed to ToolImageSendState.decodeFailed', () async {
+    final path = await writePng('encode_fail.png');
+    final policy = ToolImagePolicy(workspaceRoot: workspace.path).resolve();
+    final plan = await ToolImagePlan.build(
+      messages: <Map<String, dynamic>>[
+        <String, dynamic>{
+          'role': 'tool',
+          'name': 'file_view_image',
+          'tool_call_id': 'call_fail',
+          'content': '[image:$path]',
+        },
+      ],
+      policy: policy,
+      target: VisionImageTarget.claude,
+      canImageInput: true,
+      codec: _FailingCodec(),
+    );
+    expect(plan.totalImages, 0);
+    expect(plan.errors.single.code, 'image_encode_failed');
+    expect(
+      plan.statusesByToolCallId['call_fail']?.state,
+      ToolImageSendState.decodeFailed,
     );
   });
 
@@ -507,48 +548,84 @@ void main() {
     );
   });
 
-  test('remote markdown images: Gemini keeps text without probing; others keep text and attach', () async {
-    const raw = 'see ![alt](https://example.com/x.png)';
-    final probeCalls = <String>[];
-    Future<bool> validator(String url) async {
-      probeCalls.add(url);
-      return true;
-    }
+  test(
+    'remote markdown images stay plain text without probing across targets',
+    () async {
+      const raw = 'see ![alt](https://example.com/x.png)';
+      for (final target in VisionImageTarget.values) {
+        final plan = await VisionRequestImagePlanner.build(
+          messages: <Map<String, dynamic>>[
+            <String, dynamic>{'role': 'user', 'content': raw},
+          ],
+          target: target,
+          profile: VisionImageProfile.user,
+          canImageInput: true,
+        );
+        final entry = plan.byMessageIndex[0]!;
+        expect(entry.remoteImageUrls, isEmpty);
+        expect(entry.images, isEmpty);
+        expect(entry.cleanText, raw);
+      }
+    },
+  );
 
-    final gemini = await VisionRequestImagePlanner.build(
-      messages: <Map<String, dynamic>>[
-        <String, dynamic>{'role': 'user', 'content': raw},
-      ],
-      target: VisionImageTarget.gemini,
-      profile: VisionImageProfile.user,
-      canImageInput: true,
-      remoteUrlValidator: validator,
-    );
-    expect(probeCalls, isEmpty);
-    expect(gemini.byMessageIndex[0]!.remoteImageUrls, isEmpty);
-    expect(
-      gemini.byMessageIndex[0]!.cleanText,
-      contains('![alt](https://example.com/x.png)'),
-    );
+  test(
+    'explicit remote markers and userImagePaths attach where supported',
+    () async {
+      const raw = 'see [image:https://example.com/x.png]';
+      for (final target in const <VisionImageTarget>[
+        VisionImageTarget.responses,
+        VisionImageTarget.claude,
+        VisionImageTarget.openAiChat,
+      ]) {
+        final plan = await VisionRequestImagePlanner.build(
+          messages: <Map<String, dynamic>>[
+            <String, dynamic>{'role': 'user', 'content': raw},
+          ],
+          target: target,
+          profile: VisionImageProfile.user,
+          canImageInput: true,
+          userImagePaths: const <String>['https://example.com/y.png'],
+        );
+        final entry = plan.byMessageIndex[0]!;
+        expect(entry.remoteImageUrls, <String>[
+          'https://example.com/x.png',
+          'https://example.com/y.png',
+        ]);
+        expect(entry.cleanText, 'see');
+      }
 
-    final responses = await VisionRequestImagePlanner.build(
-      messages: <Map<String, dynamic>>[
-        <String, dynamic>{'role': 'user', 'content': raw},
-      ],
-      target: VisionImageTarget.responses,
-      profile: VisionImageProfile.user,
-      canImageInput: true,
-      remoteUrlValidator: validator,
-    );
-    expect(probeCalls, <String>['https://example.com/x.png']);
-    expect(responses.byMessageIndex[0]!.remoteImageUrls, <String>[
-      'https://example.com/x.png',
-    ]);
-    expect(
-      responses.byMessageIndex[0]!.cleanText,
-      contains('![alt](https://example.com/x.png)'),
-    );
-  });
+      final gemini = await VisionRequestImagePlanner.build(
+        messages: <Map<String, dynamic>>[
+          <String, dynamic>{'role': 'user', 'content': raw},
+        ],
+        target: VisionImageTarget.gemini,
+        profile: VisionImageProfile.user,
+        canImageInput: true,
+        userImagePaths: const <String>['https://example.com/y.png'],
+      );
+      expect(gemini.byMessageIndex[0]!.remoteImageUrls, <String>[
+        'https://example.com/y.png',
+      ]);
+      expect(gemini.byMessageIndex[0]!.cleanText, raw);
+
+      final nonVision = await VisionRequestImagePlanner.build(
+        messages: <Map<String, dynamic>>[
+          <String, dynamic>{'role': 'user', 'content': raw},
+        ],
+        target: VisionImageTarget.responses,
+        profile: VisionImageProfile.user,
+        canImageInput: false,
+        userImagePaths: const <String>['https://example.com/y.png'],
+      );
+      expect(nonVision.byMessageIndex[0]!.remoteImageUrls, isEmpty);
+      expect(nonVision.byMessageIndex[0]!.cleanText, contains(raw));
+      expect(
+        nonVision.byMessageIndex[0]!.cleanText,
+        contains('[image: https://example.com/y.png]'),
+      );
+    },
+  );
 
   test(
     'UNC userImagePaths degrade to a placeholder instead of an empty draft',

@@ -21,7 +21,6 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 
 import '../../../utils/markdown_media_sanitizer.dart';
@@ -157,14 +156,12 @@ class VisionRequestImagePlanner {
     NativeInputProtocol? nativeProtocol,
     String Function(String path)? fixPath,
     VisionImageCodec codec = const VisionImageCodec(),
-    Future<bool> Function(String url)? remoteUrlValidator,
   }) async {
     final spec = VisionImageSpec.resolve(
       target: target,
       profile: profile,
       modelId: modelId,
     );
-    final validateRemoteUrl = remoteUrlValidator ?? _defaultRemoteValidator;
     final nativeUsed = _nativeInputBase64Bytes(messages, nativeProtocol);
     final remainingBudget = _Budget(
       base64: math.max(0, spec.maxTotalBase64Bytes - nativeUsed),
@@ -281,7 +278,6 @@ class VisionRequestImagePlanner {
                 budget: remainingBudget,
                 stats: stats,
                 seenKeys: seenKeys,
-                validateRemoteUrl: validateRemoteUrl,
               )
             : _MessageScanResult(
                 cleanText: content,
@@ -347,7 +343,11 @@ class VisionRequestImagePlanner {
               continue;
             }
             if (path.startsWith('http://') || path.startsWith('https://')) {
-              if (seenKeys.add('url:$path')) remote.add(path);
+              if (canImageInput || target == VisionImageTarget.gemini) {
+                if (seenKeys.add('url:$path')) remote.add(path);
+              } else {
+                cleanText = _appendPlaceholder(cleanText, '[image: $path]');
+              }
               continue;
             }
             if (MarkdownMediaSanitizer.isNetworkShapedPath(path) ||
@@ -690,7 +690,6 @@ Future<_MessageScanResult> _scanMessageMarkup({
   required _Budget budget,
   required _PlanStats stats,
   required Set<String> seenKeys,
-  required Future<bool> Function(String url) validateRemoteUrl,
 }) async {
   final matches = _findMarkupMatches(raw);
   if (matches.isEmpty) {
@@ -758,19 +757,13 @@ Future<_MessageScanResult> _scanMessageMarkup({
     }
 
     if (url.startsWith('http://') || url.startsWith('https://')) {
-      if (!allowRemoteImages) {
+      if (isMarkdown || !allowRemoteImages) {
+        // Remote Markdown images stay plain text so planning never performs
+        // network HEAD probes and dead links in pasted Markdown cannot trigger
+        // upstream provider 400 errors. Explicit `[image:https://...]` markers
+        // still attach when remote images are allowed.
         buf.write(full);
         continue;
-      }
-      if (isMarkdown) {
-        final ok = await validateRemoteUrl(url);
-        if (!ok) {
-          buf.write(full);
-          continue;
-        }
-        // Parity with legacy `_parseTextAndImages(keepRemoteMarkdownText: true)`:
-        // keep the Markdown visible while attaching the verified URL.
-        buf.write(full);
       }
       if (seenKeys.add('url:$url')) remote.add(url);
       changed = true;
@@ -1559,25 +1552,4 @@ String _appendPlaceholder(String text, String placeholder) {
   final trimmed = text.trim();
   if (trimmed.isEmpty) return placeholder;
   return '$trimmed\n$placeholder';
-}
-
-Future<bool> _defaultRemoteValidator(String url) async {
-  try {
-    final uri = Uri.tryParse(url);
-    if (uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) {
-      return false;
-    }
-    final client = http.Client();
-    try {
-      final resp = await client.head(uri).timeout(const Duration(seconds: 5));
-      final code = resp.statusCode;
-      if (code >= 200 && code < 400) return true;
-      if (code == 405 || code == 501) return true;
-      return false;
-    } finally {
-      client.close();
-    }
-  } catch (_) {
-    return false;
-  }
 }
