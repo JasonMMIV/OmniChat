@@ -1927,6 +1927,8 @@
   "backupPageBackupManagement": "Manage",
   "backupPageChatsLabel": "Chats",
   "backupPageFilesLabel": "Files",
+  "backupPageEncryptSettingsLabel": "Encrypt backup settings",
+  "backupPageEncryptSettingsHint": "Encrypts only the settings file in a backup (API keys, credentials). Chats and attachments are not encrypted; a password is required for every backup.",
   "backupPageWebDavBackup": "WebDAV",
   "backupPageWebDavServerSettings": "Settings",
   "backupPageTestConnection": "Test",

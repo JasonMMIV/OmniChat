@@ -374,6 +374,10 @@ class SettingsProvider extends ChangeNotifier {
   static const String _academicConfigKey = 'academic_search_config_v1';
   static const String _webDavConfigKey = 'webdav_config_v1';
   static const String _dropboxConfigKey = 'dropbox_config_v1';
+  // Backup settings encryption toggle: when false (default) backups keep a
+  // plaintext `settings.json`; when true the UI prompts for a password and the
+  // settings entry is encrypted (AES-256-GCM, see BackupCipher).
+  static const String _backupEncryptSettingsKey = 'backup_encrypt_settings_v1';
   // Global network proxy
   static const String _globalProxyEnabledKey = 'global_proxy_enabled_v1';
   static const String _globalProxyTypeKey =
@@ -1582,6 +1586,8 @@ class SettingsProvider extends ChangeNotifier {
     if (_liveApiModel.isEmpty) _liveApiModel = VoiceCallDefaults.defaultModel;
     _liveApiVoice = (prefs.getString(_liveApiVoiceKey) ?? '').trim();
     if (_liveApiVoice.isEmpty) _liveApiVoice = VoiceCallDefaults.defaultVoice;
+    // backup settings encryption toggle (default off = plaintext backup)
+    _backupEncryptSettings = prefs.getBool(_backupEncryptSettingsKey) ?? false;
     // webdav config
     final webdavStr = prefs.getString(_webDavConfigKey);
     if (webdavStr != null && webdavStr.isNotEmpty) {
@@ -2310,6 +2316,19 @@ class SettingsProvider extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_dropboxConfigKey, jsonEncode(cfg.toJson()));
+  }
+
+  /// Whether chat backups encrypt the `settings.json` entry with a password.
+  ///
+  /// Defaults to false so backups stay plaintext unless the user opts in via
+  /// the backup page toggle (manual §7.3: encryption is optional, not forced).
+  bool _backupEncryptSettings = false;
+  bool get backupEncryptSettings => _backupEncryptSettings;
+  Future<void> setBackupEncryptSettings(bool value) async {
+    _backupEncryptSettings = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_backupEncryptSettingsKey, value);
   }
 
   Future<void> _initSearchConnectivityTests() async {

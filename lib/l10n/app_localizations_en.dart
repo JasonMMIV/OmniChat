@@ -4312,6 +4312,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get backupPageFilesLabel => 'Files';
 
   @override
+  String get backupPageEncryptSettingsLabel => 'Encrypt backup settings';
+
+  @override
+  String get backupPageEncryptSettingsHint =>
+      'Encrypts only the settings file in a backup (API keys, credentials). Chats and attachments are not encrypted; a password is required for every backup.';
+
+  @override
   String get backupPageWebDavBackup => 'WebDAV';
 
   @override

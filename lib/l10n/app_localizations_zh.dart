@@ -4222,6 +4222,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupPageFilesLabel => '文件';
 
   @override
+  String get backupPageEncryptSettingsLabel => '加密备份设置';
+
+  @override
+  String get backupPageEncryptSettingsHint =>
+      '仅加密备份中的设置文件（API 密钥、凭证）；聊天与附件不加密，每次备份都需输入密码。';
+
+  @override
   String get backupPageWebDavBackup => 'WebDAV 备份';
 
   @override
@@ -12158,6 +12165,13 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get backupPageFilesLabel => '文件';
 
   @override
+  String get backupPageEncryptSettingsLabel => '加密备份设置';
+
+  @override
+  String get backupPageEncryptSettingsHint =>
+      '仅加密备份中的设置文件（API 密钥、凭证）；聊天与附件不加密，每次备份都需输入密码。';
+
+  @override
   String get backupPageWebDavBackup => 'WebDAV 备份';
 
   @override
@@ -20002,6 +20016,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get backupPageFilesLabel => '檔案';
+
+  @override
+  String get backupPageEncryptSettingsLabel => '加密備份設定';
+
+  @override
+  String get backupPageEncryptSettingsHint =>
+      '僅加密備份中的設定檔（API 金鑰、憑證）；聊天與附件不加密，每次備份皆需輸入密碼。';
 
   @override
   String get backupPageWebDavBackup => 'WebDAV 備份';

@@ -433,6 +433,8 @@
   "backupPagePath": "路径",
   "backupPageChatsLabel": "聊天记录",
   "backupPageFilesLabel": "文件",
+  "backupPageEncryptSettingsLabel": "加密备份设置",
+  "backupPageEncryptSettingsHint": "仅加密备份中的设置文件（API 密钥、凭证）；聊天与附件不加密，每次备份都需输入密码。",
   "backupPageTestDone": "测试完成",
   "backupPageTestConnection": "测试连接",
   "backupPageRestartRequired": "需要重启应用",

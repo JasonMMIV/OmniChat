@@ -351,6 +351,15 @@ class _BackupPageState extends State<BackupPage> {
                         vm.updateDropboxConfig(newDb);
                       },
                     ),
+                    _iosDivider(context),
+                    _iosSwitchRow(
+                      context,
+                      icon: Lucide.KeyRound,
+                      label: l10n.backupPageEncryptSettingsLabel,
+                      subtitle: l10n.backupPageEncryptSettingsHint,
+                      value: settings.backupEncryptSettings,
+                      onChanged: settings.setBackupEncryptSettings,
+                    ),
                   ],
                 ),
 
@@ -362,7 +371,11 @@ class _BackupPageState extends State<BackupPage> {
                       context,
                       icon: Lucide.Export,
                       label: l10n.backupPageExportToFile,
-                      onTap: () => _doExport(context, vm),
+                      onTap: () => _doExport(
+                        context,
+                        vm,
+                        encrypt: settings.backupEncryptSettings,
+                      ),
                     ),
                     _iosDivider(context),
                     _iosNavRow(
@@ -799,10 +812,13 @@ class _BackupPageState extends State<BackupPage> {
                       onTap: (vm.busy || !dropboxCfg.isConnected)
                           ? null
                           : () async {
-                              final password = await _showBackupPasswordDialog(
-                                context,
-                              );
-                              if (password == null) return;
+                              String? password;
+                              if (settings.backupEncryptSettings) {
+                                password = await _showBackupPasswordDialog(
+                                  context,
+                                );
+                                if (password == null) return;
+                              }
                               final result = await _runWithExportingOverlay(
                                 context,
                                 () => vm.backupDropbox(
@@ -1015,10 +1031,13 @@ class _BackupPageState extends State<BackupPage> {
                       onTap: vm.busy
                           ? null
                           : () async {
-                              final password = await _showBackupPasswordDialog(
-                                context,
-                              );
-                              if (password == null) return;
+                              String? password;
+                              if (settings.backupEncryptSettings) {
+                                password = await _showBackupPasswordDialog(
+                                  context,
+                                );
+                                if (password == null) return;
+                              }
                               final result = await _runWithExportingOverlay(
                                 context,
                                 () => vm.backup(password: password),
@@ -1053,10 +1072,17 @@ class _BackupPageState extends State<BackupPage> {
     );
   }
 
-  Future<void> _doExport(BuildContext context, BackupProvider vm) async {
+  Future<void> _doExport(
+    BuildContext context,
+    BackupProvider vm, {
+    required bool encrypt,
+  }) async {
     final l10n = AppLocalizations.of(context)!;
-    final password = await _showBackupPasswordDialog(context);
-    if (password == null) return;
+    String? password;
+    if (encrypt) {
+      password = await _showBackupPasswordDialog(context);
+      if (password == null) return;
+    }
     final file = await _runWithExportingOverlay(
       context,
       () => vm.exportToFile(password: password),
@@ -1078,7 +1104,7 @@ class _BackupPageState extends State<BackupPage> {
           if (mounted) {
             showAppSnackBar(
               context,
-              message: password.isNotEmpty
+              message: password != null && password.isNotEmpty
                   ? l10n.backupPageExportSavedEncrypted
                   : l10n.backupPageExportSavedPlain,
               type: NotificationType.success,
@@ -1749,6 +1775,7 @@ Widget _iosSwitchRow(
   BuildContext context, {
   IconData? icon,
   required String label,
+  String? subtitle,
   required bool value,
   required ValueChanged<bool> onChanged,
 }) {
@@ -1763,7 +1790,10 @@ Widget _iosSwitchRow(
         base: baseColor,
         builder: (c) {
           return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+            padding: EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: subtitle == null ? 2 : 8,
+            ),
             child: Row(
               children: [
                 if (icon != null) ...[
@@ -1771,7 +1801,24 @@ Widget _iosSwitchRow(
                   const SizedBox(width: 12),
                 ],
                 Expanded(
-                  child: Text(label, style: TextStyle(fontSize: 15, color: c)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(label, style: TextStyle(fontSize: 15, color: c)),
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.3,
+                            color: cs.onSurface.withValues(alpha: 0.6),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ), //, fontWeight: FontWeight.w500))),
                 IosSwitch(value: value, onChanged: onChanged),
               ],

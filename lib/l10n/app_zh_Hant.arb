@@ -488,6 +488,8 @@
   "backupPagePath": "路徑",
   "backupPageChatsLabel": "聊天記錄",
   "backupPageFilesLabel": "檔案",
+  "backupPageEncryptSettingsLabel": "加密備份設定",
+  "backupPageEncryptSettingsHint": "僅加密備份中的設定檔（API 金鑰、憑證）；聊天與附件不加密，每次備份皆需輸入密碼。",
   "backupPageTestDone": "測試完成",
   "backupPageTestConnection": "測試連線",
   "backupPageRestartRequired": "需要重啟應用程式",

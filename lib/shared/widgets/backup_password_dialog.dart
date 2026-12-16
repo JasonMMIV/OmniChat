@@ -8,7 +8,9 @@ import '../animations/widgets.dart';
 /// Password prompt for encrypted backups.
 ///
 /// Export sets [confirmPassword] and enforces the minimum length, because it
-/// creates a new password. Restore sets [requirePassword] and must accept
+/// creates a new password; empty submissions are rejected there too, since the
+/// encryption toggle on the backup page owns the plaintext choice. Restore
+/// sets [requirePassword] and must accept
 /// whatever password produced the archive — including shorter passwords from
 /// older builds or other clients — so the length rule does not apply there.
 class BackupPasswordDialog extends StatefulWidget {
@@ -55,7 +57,12 @@ class _BackupPasswordDialogState extends State<BackupPasswordDialog> {
   void _submit() {
     final l10n = AppLocalizations.of(context)!;
     final password = _passwordCtrl.text;
-    if (widget.requirePassword && password.isEmpty) {
+    // Both modes reject an empty password: restoring needs it to decrypt, and
+    // when creating a backup the encryption toggle on the backup page owns the
+    // plaintext choice, so an empty submission must not silently produce a
+    // plaintext backup while the user believes encryption is on.
+    if (password.isEmpty &&
+        (widget.requirePassword || widget.confirmPassword)) {
       setState(() => _error = l10n.backupPageEncryptionPasswordRequired);
       return;
     }

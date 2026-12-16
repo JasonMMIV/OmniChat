@@ -8025,6 +8025,18 @@ abstract class AppLocalizations {
   /// **'Files'**
   String get backupPageFilesLabel;
 
+  /// No description provided for @backupPageEncryptSettingsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypt backup settings'**
+  String get backupPageEncryptSettingsLabel;
+
+  /// No description provided for @backupPageEncryptSettingsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypts only the settings file in a backup (API keys, credentials). Chats and attachments are not encrypted; a password is required for every backup.'**
+  String get backupPageEncryptSettingsHint;
+
   /// No description provided for @backupPageWebDavBackup.
   ///
   /// In en, this message translates to:
