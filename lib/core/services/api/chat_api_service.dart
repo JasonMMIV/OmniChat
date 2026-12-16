@@ -3214,41 +3214,28 @@ class ChatApiService {
     return capabilities.supportsAdaptiveThinking;
   }
 
-  // Clean JSON Schema for Google Gemini API strict validation
-  // Google requires array types to have 'items' field
-  static Map<String, dynamic> _cleanSchemaForGemini(
+  // Structural JSON Schema repair shared by every transport.
+  //
+  // Ensures objects carry a `properties` map, arrays carry `items`, and every
+  // `required` entry exists in `properties`. Only adds missing structure; it
+  // never removes schema keywords (OpenAI / Claude keep `additionalProperties`,
+  // numeric bounds and `default` — Phase 1 §2.3).
+  static Map<String, dynamic> _repairSchemaStructure(
     Map<String, dynamic> schema,
   ) {
     final result = Map<String, dynamic>.from(schema);
 
-    // Recursively fix 'properties' if present
-    Map<String, dynamic> props = const <String, dynamic>{};
-    if (result['properties'] is Map) {
-      props = Map<String, dynamic>.from(result['properties'] as Map);
-    } else if ((result['type'] ?? '').toString() == 'object') {
-      // Ensure objects always have a properties map for Gemini validation
-      props = <String, dynamic>{};
-    }
-    if (props.isNotEmpty || result['type'] == 'object') {
-      props.forEach((key, value) {
-        if (value is Map) {
-          final propMap = Map<String, dynamic>.from(value as Map);
-          // print('[ChatApi/Schema] Property $key: type=${propMap['type']}, hasItems=${propMap.containsKey('items')}');
-          // If type is array but items is missing, add a permissive items schema
-          if (propMap['type'] == 'array' && !propMap.containsKey('items')) {
-            // print('[ChatApi/Schema] Adding items to array property: $key');
-            propMap['items'] = {'type': 'string'}; // Default to string array
-          }
-          // Recursively clean nested objects
-          if (propMap['type'] == 'object' &&
-              propMap.containsKey('properties')) {
-            propMap['properties'] = _cleanSchemaForGemini({
-              'properties': propMap['properties'],
-            })['properties'];
-          }
-          props[key] = propMap;
-        }
-      });
+    final rawProps = result['properties'];
+    final isObject = result['type'] == 'object';
+    if (rawProps is Map || isObject) {
+      final props = <String, dynamic>{};
+      if (rawProps is Map) {
+        rawProps.forEach((key, value) {
+          props[key.toString()] = value is Map
+              ? _repairSchemaStructure(Map<String, dynamic>.from(value))
+              : value;
+        });
+      }
 
       // Gemini requires every entry in `required` to exist in `properties`
       final req = result['required'];
@@ -3256,7 +3243,7 @@ class ChatApiService {
         for (final r in req) {
           final name = r.toString();
           if (!props.containsKey(name)) {
-            props[name] = {
+            props[name] = <String, dynamic>{
               'type': 'string',
             }; // Fallback to a simple string field
           }
@@ -3265,17 +3252,78 @@ class ChatApiService {
       result['properties'] = props;
     }
 
-    // Handle array items recursively
+    // Handle array items recursively (top-level and nested arrays alike).
     if (result['items'] is Map) {
-      result['items'] = _cleanSchemaForGemini(
-        result['items'] as Map<String, dynamic>,
+      result['items'] = _repairSchemaStructure(
+        Map<String, dynamic>.from(result['items'] as Map),
       );
+    } else if (result['type'] == 'array' && result['items'] is! Map) {
+      // Missing, boolean (`items: true` is valid JSON Schema but not a Gemini
+      // Schema message) or tuple-list `items` — fall back to a permissive
+      // string array.
+      result['items'] = <String, dynamic>{'type': 'string'};
     }
 
     return result;
   }
 
-  // Clean OpenAI-format tools for compatibility with strict backends (like Gemini via NewAPI)
+  // Gemini Developer API (generativelanguage v1beta) only accepts a strict
+  // subset of JSON Schema keywords; any other key fails the request with
+  // 400 INVALID_ARGUMENT ("Unknown name ..."). Native Gemini transport only:
+  // OpenAI / Claude paths keep these keywords (Phase 1 §2.3).
+  static const Set<String> _geminiSchemaAllowedKeys = <String>{
+    'type',
+    'description',
+    'properties',
+    'required',
+    'items',
+    'enum',
+    'minimum',
+    'maximum',
+    'minLength',
+    'maxLength',
+    'minItems',
+    'maxItems',
+    'nullable',
+  };
+
+  static Map<String, dynamic> _sanitizeSchemaForGemini(
+    Map<String, dynamic> schema,
+  ) {
+    final result = Map<String, dynamic>.from(schema);
+
+    // Clean children before filtering this node's keys so synthesized
+    // `properties` / `items` survive.
+    if (result['properties'] is Map) {
+      final props = <String, dynamic>{};
+      (result['properties'] as Map).forEach((key, value) {
+        props[key.toString()] = value is Map
+            ? _sanitizeSchemaForGemini(Map<String, dynamic>.from(value))
+            : value;
+      });
+      result['properties'] = props;
+    }
+    if (result['items'] is Map) {
+      result['items'] = _sanitizeSchemaForGemini(
+        Map<String, dynamic>.from(result['items'] as Map),
+      );
+    }
+
+    result.removeWhere((key, _) => !_geminiSchemaAllowedKeys.contains(key));
+    return result;
+  }
+
+  // Clean JSON Schema for Google Gemini API strict validation.
+  //
+  // Structural repair first (missing `items` / `properties` / `required`
+  // entries), then strip keywords the Developer API rejects (for example
+  // `additionalProperties`, `default`, `format`, `anyOf`). Native Gemini
+  // transport only — OpenAI-compatible paths must call
+  // `_repairSchemaStructure` so they keep `additionalProperties` and bounds.
+  static Map<String, dynamic> _cleanSchemaForGemini(
+    Map<String, dynamic> schema,
+  ) => _sanitizeSchemaForGemini(_repairSchemaStructure(schema));
+
   static Map<String, dynamic> _openRouterWebFetchEntry(
     ProviderConfig config,
     String modelId,
@@ -3321,6 +3369,10 @@ class ChatApiService {
     return out;
   }
 
+  // Repair OpenAI-format tool schemas before sending to compatible backends.
+  // Structural repairs only: OpenAI / Claude keep `additionalProperties` and
+  // numeric bounds (Phase 1 §2.3). The native Gemini transport applies its
+  // strict keyword whitelist separately in `_sanitizeSchemaForGemini`.
   static List<Map<String, dynamic>> _cleanToolsForCompatibility(
     List<Map<String, dynamic>> tools,
   ) {
@@ -3331,8 +3383,10 @@ class ChatApiService {
         final fnMap = Map<String, dynamic>.from(fn as Map);
         final params = fnMap['parameters'];
         if (params is Map) {
-          fnMap['parameters'] = _cleanSchemaForGemini(
-            params as Map<String, dynamic>,
+          // Structural repairs only: OpenAI / Claude keep
+          // `additionalProperties` and numeric bounds (Phase 1 §2.3).
+          fnMap['parameters'] = _repairSchemaStructure(
+            Map<String, dynamic>.from(params),
           );
         }
         result['function'] = fnMap;
@@ -3342,6 +3396,20 @@ class ChatApiService {
     // print('[ChatApi/Tools] Cleaned ${cleaned.length} tools: ${jsonEncode(cleaned)}');
     return cleaned;
   }
+
+  /// Test seam — Gemini-only schema cleanup (structural repair + strict
+  /// keyword whitelist) used by the native Gemini transport.
+  @visibleForTesting
+  static Map<String, dynamic> debugCleanSchemaForGemini(
+    Map<String, dynamic> schema,
+  ) => _cleanSchemaForGemini(schema);
+
+  /// Test seam — OpenAI Chat Completions compatibility cleanup (structural
+  /// repair only; keeps `additionalProperties` and numeric bounds).
+  @visibleForTesting
+  static List<Map<String, dynamic>> debugCleanToolsForCompatibility(
+    List<Map<String, dynamic>> tools,
+  ) => _cleanToolsForCompatibility(tools);
 
   // Convert Chat Completions style tools to Responses API style
   // { type: 'function', name, description?, parameters?, strict? }
