@@ -8171,7 +8171,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'You can undo this with the undo button.';
 
   @override
-  String get sketchPaper => 'Paper';
+  String get sketchPaper => 'Canvas';
 
   @override
   String get sketchPaperSquare => 'Square (1:1)';
@@ -8216,7 +8216,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sketchToolFlat => 'Flat pen';
 
   @override
-  String get sketchToolCalligraphy => 'Calligraphy';
+  String get sketchToolCalligraphy => 'Calligraphy brush';
 
   @override
   String get sketchToolHighlighter => 'Highlighter';
@@ -8281,11 +8281,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sketchAnnotateUnsupported => 'This image can\'t be annotated.';
 
   @override
-  String get sketchChangePaperConfirmTitle => 'Change paper?';
+  String get sketchChangePaperConfirmTitle => 'Change canvas?';
 
   @override
   String get sketchChangePaperConfirmBody =>
-      'Changing the paper or background clears the drawing. This can\'t be undone.';
+      'Changing the canvas or background clears the drawing. This can\'t be undone.';
 
   @override
   String get sketchChangePaperConfirm => 'Continue';

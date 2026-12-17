@@ -138,9 +138,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Marker'), findsOneWidget);
     expect(find.text('Flat pen'), findsOneWidget);
-    expect(find.text('Calligraphy'), findsOneWidget);
+    expect(find.text('Calligraphy brush'), findsOneWidget);
     expect(find.text('Highlighter'), findsOneWidget);
     expect(find.text('Dashed'), findsOneWidget);
+    expect(find.byIcon(Lucide.Brush), findsOneWidget);
+    expect(find.byIcon(Lucide.Paintbrush), findsNothing);
+    expect(find.byIcon(Lucide.SquareDashed), findsNothing);
 
     await tester.tap(find.text('Marker'));
     await tester.pumpAndSettle();
@@ -233,7 +236,11 @@ void main() {
           )
           .first,
     );
-    expect(toolRow.mainAxisAlignment, MainAxisAlignment.spaceBetween);
+    expect(toolRow.mainAxisAlignment, MainAxisAlignment.center);
+    expect(
+      find.descendant(of: widthButton, matching: find.byType(CustomPaint)),
+      findsNothing,
+    );
     final custom = find.byTooltip('Custom color');
     expect(
       tester.getCenter(custom).dy,
@@ -369,7 +376,7 @@ void main() {
 
   test('brushes carry distinct width scales and opacity', () {
     expect(SketchBrushKind.pen.widthScale, 1.0);
-    expect(SketchBrushKind.marker.widthScale, 1.0);
+    expect(SketchBrushKind.marker.widthScale, 1.6);
     expect(SketchBrushKind.flat.widthScale, 2.5);
     expect(SketchBrushKind.calligraphy.widthScale, 2.5);
     expect(SketchBrushKind.highlighter.widthScale, 4.0);
@@ -377,4 +384,55 @@ void main() {
     expect(SketchBrushKind.highlighter.opacity, 0.4);
     expect(SketchBrushKind.pen.opacity, 1.0);
   });
+
+  testWidgets(
+    'toolbar with crop fits 320px phone without overflow and centers on 1200px desktop',
+    (tester) async {
+      final controller = SketchEditorController(
+        paper: const SketchPaper(
+          width: 1200,
+          height: 800,
+          backgroundPath: 'bg.png',
+          backgroundPixelWidth: 1200,
+          backgroundPixelHeight: 800,
+        ),
+      );
+      addTearDown(controller.dispose);
+      expect(controller.canCrop, isTrue);
+
+      Widget host(double width) => MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(
+              width: width,
+              child: SketchToolBar(controller: controller),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(host(320));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byTooltip('Crop (X)'), findsOneWidget);
+
+      await tester.pumpWidget(host(1200));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final widthBtn = find.byTooltip('Width: 6');
+      final cropBtn = find.byTooltip('Crop (X)');
+      final leftEdge = tester.getTopLeft(widthBtn).dx;
+      final rightEdge = tester.getTopRight(cropBtn).dx;
+      final groupMidX = (leftEdge + rightEdge) / 2;
+      final barCenterX = tester.getCenter(find.byType(SketchToolBar)).dx;
+      expect(groupMidX, closeTo(barCenterX, 1.0));
+      // 6 buttons * 40px + 5 gaps * 10px = 290px total span.
+      expect(rightEdge - leftEdge, closeTo(290.0, 1.0));
+    },
+  );
 }

@@ -316,4 +316,194 @@ void main() {
       expect(inkPx.b, greaterThan(180));
     },
   );
+
+  testWidgets('overlapping calligraphy stroke has no white winding holes', (
+    tester,
+  ) async {
+    // Tight 180-degree hairpin / self-overlap on thick calligraphy brush.
+    // Paper 200x200 exports at 1536x1536 (scale 7.68).
+    final doc = SketchDocument(
+      paper: const SketchPaper(width: 200, height: 200),
+      elements: const [
+        StrokeElement(
+          SketchStroke(
+            id: 'c1',
+            brush: SketchBrushKind.calligraphy,
+            color: 0xFF000000,
+            width: 14,
+            points: [
+              SketchPoint(40, 100),
+              SketchPoint(120, 100),
+              SketchPoint(120, 102),
+              SketchPoint(40, 102),
+            ],
+          ),
+        ),
+      ],
+    );
+    final result = await tester.runAsync(
+      () => SketchExporter.export(doc, null),
+    );
+    expect(result, isNotNull);
+    final decoded = img.decodePng(result!.bytes)!;
+    // Check pixels all along the overlapping centerline (y=776 in 1536 space).
+    for (final x in [450, 600, 750, 880]) {
+      final px = decoded.getPixel(x, 776);
+      expect(px.r, lessThan(40), reason: 'white hole at x=$x');
+      expect(px.g, lessThan(40), reason: 'white hole at x=$x');
+      expect(px.b, lessThan(40), reason: 'white hole at x=$x');
+    }
+
+    // Self-crossing calligraphy X stroke at crossing center (100,100 -> 768,768).
+    final crossDoc = SketchDocument(
+      paper: const SketchPaper(width: 200, height: 200),
+      elements: const [
+        StrokeElement(
+          SketchStroke(
+            id: 'c2',
+            brush: SketchBrushKind.calligraphy,
+            color: 0xFF000000,
+            width: 14,
+            points: [
+              SketchPoint(50, 50),
+              SketchPoint(150, 150),
+              SketchPoint(150, 50),
+              SketchPoint(50, 150),
+            ],
+          ),
+        ),
+      ],
+    );
+    final crossResult = await tester.runAsync(
+      () => SketchExporter.export(crossDoc, null),
+    );
+    final crossDecoded = img.decodePng(crossResult!.bytes)!;
+    final crossCenter = crossDecoded.getPixel(768, 768);
+    expect(crossCenter.r, lessThan(40));
+    expect(crossCenter.g, lessThan(40));
+    expect(crossCenter.b, lessThan(40));
+
+    // Overlapping pen hairpin has no white winding holes along centerline.
+    final penDoc = SketchDocument(
+      paper: const SketchPaper(width: 200, height: 200),
+      elements: const [
+        StrokeElement(
+          SketchStroke(
+            id: 'p1',
+            brush: SketchBrushKind.pen,
+            color: 0xFF000000,
+            width: 14,
+            points: [
+              SketchPoint(40, 100),
+              SketchPoint(120, 100),
+              SketchPoint(120, 102),
+              SketchPoint(40, 102),
+            ],
+          ),
+        ),
+      ],
+    );
+    final penResult = await tester.runAsync(
+      () => SketchExporter.export(penDoc, null),
+    );
+    final penDecoded = img.decodePng(penResult!.bytes)!;
+    for (final x in [450, 600, 750, 880]) {
+      final px = penDecoded.getPixel(x, 776);
+      expect(px.r, lessThan(40), reason: 'pen white hole at x=$x');
+      expect(px.g, lessThan(40), reason: 'pen white hole at x=$x');
+      expect(px.b, lessThan(40), reason: 'pen white hole at x=$x');
+    }
+  });
+
+  testWidgets(
+    '45-degree flat pen stroke stays continuous and overlapping flat stroke has no white holes',
+    (tester) async {
+      final diagDoc = SketchDocument(
+        paper: const SketchPaper(width: 200, height: 200),
+        elements: const [
+          StrokeElement(
+            SketchStroke(
+              id: 'f1',
+              brush: SketchBrushKind.flat,
+              color: 0xFF000000,
+              width: 10,
+              points: [SketchPoint(40, 40), SketchPoint(160, 160)],
+            ),
+          ),
+        ],
+      );
+      final diagResult = await tester.runAsync(
+        () => SketchExporter.export(diagDoc, null),
+      );
+      final diagDecoded = img.decodePng(diagResult!.bytes)!;
+      final mid = diagDecoded.getPixel(768, 768);
+      expect(mid.r, lessThan(40));
+      expect(mid.g, lessThan(40));
+      expect(mid.b, lessThan(40));
+
+      final hairpinDoc = SketchDocument(
+        paper: const SketchPaper(width: 200, height: 200),
+        elements: const [
+          StrokeElement(
+            SketchStroke(
+              id: 'f2',
+              brush: SketchBrushKind.flat,
+              color: 0xFF000000,
+              width: 10,
+              points: [
+                SketchPoint(40, 100),
+                SketchPoint(120, 100),
+                SketchPoint(120, 102),
+                SketchPoint(40, 102),
+              ],
+            ),
+          ),
+        ],
+      );
+      final hairpinResult = await tester.runAsync(
+        () => SketchExporter.export(hairpinDoc, null),
+      );
+      final hairpinDecoded = img.decodePng(hairpinResult!.bytes)!;
+      for (final x in [450, 600, 750, 880]) {
+        final px = hairpinDecoded.getPixel(x, 776);
+        expect(px.r, lessThan(40), reason: 'flat white hole at x=$x');
+        expect(px.g, lessThan(40), reason: 'flat white hole at x=$x');
+        expect(px.b, lessThan(40), reason: 'flat white hole at x=$x');
+      }
+    },
+  );
+
+  testWidgets('marker renders noticeably wider than pen at the same width', (
+    tester,
+  ) async {
+    Future<int> strokeSpan(SketchBrushKind brush) async {
+      final doc = SketchDocument(
+        paper: const SketchPaper(width: 200, height: 200),
+        elements: [
+          StrokeElement(
+            SketchStroke(
+              id: 's',
+              brush: brush,
+              color: 0xFF000000,
+              width: 10,
+              points: const [SketchPoint(40, 100), SketchPoint(160, 100)],
+            ),
+          ),
+        ],
+      );
+      final result = await tester.runAsync(
+        () => SketchExporter.export(doc, null),
+      );
+      final decoded = img.decodePng(result!.bytes)!;
+      var darkRows = 0;
+      for (var y = 600; y < 936; y++) {
+        if (decoded.getPixel(768, y).r < 128) darkRows++;
+      }
+      return darkRows;
+    }
+
+    final penRows = await strokeSpan(SketchBrushKind.pen);
+    final markerRows = await strokeSpan(SketchBrushKind.marker);
+    expect(markerRows, greaterThan((penRows * 1.4).round()));
+  });
 }

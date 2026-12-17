@@ -9,6 +9,7 @@ enum SketchBrushKind { pen, marker, calligraphy, highlighter, dashed, flat }
 extension SketchBrushKindMetrics on SketchBrushKind {
   /// Drawn width relative to the selected brush width.
   double get widthScale => switch (this) {
+    SketchBrushKind.marker => 1.6,
     SketchBrushKind.flat => 2.5,
     SketchBrushKind.calligraphy => 2.5,
     SketchBrushKind.highlighter => 4.0,

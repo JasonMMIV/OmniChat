@@ -110,5 +110,8 @@ void main() {
     expect(hant['sketchToolMarker'], '麥克筆');
     expect(hant['sketchUndo'], '復原');
     expect(hant['sketchToolCrop'], '裁切');
+    expect(hant['sketchToolPen'], '鋼筆');
+    expect(hant['sketchToolCalligraphy'], '毛筆');
+    expect(hant['sketchPaper'], '畫布');
   });
 }

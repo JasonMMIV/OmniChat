@@ -18,32 +18,37 @@ class SketchColorBar extends StatelessWidget {
       builder: (context, _) {
         final isErasing = controller.isErasing;
         final usingCustom = controller.usingCustomColor;
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            for (var i = 0; i < SketchPalette.presetColors.length; i++)
-              _SwatchButton(
-                color: SketchPalette.presetColors[i],
-                selected:
-                    !isErasing &&
-                    !usingCustom &&
-                    controller.color == SketchPalette.presetColors[i],
-                tooltip: '${i + 1}',
-                onTap: () {
-                  Haptics.light();
-                  controller.usePresetColor(SketchPalette.presetColors[i]);
-                },
-              ),
-            _CustomColorButton(
-              customColor: controller.customColor,
-              selected: !isErasing && usingCustom,
-              tooltip: l10n.sketchCustomColor,
-              onTap: () {
-                Haptics.light();
-                controller.onCustomColorTap();
-              },
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 380),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                for (var i = 0; i < SketchPalette.presetColors.length; i++)
+                  _SwatchButton(
+                    color: SketchPalette.presetColors[i],
+                    selected:
+                        !isErasing &&
+                        !usingCustom &&
+                        controller.color == SketchPalette.presetColors[i],
+                    tooltip: '${i + 1}',
+                    onTap: () {
+                      Haptics.light();
+                      controller.usePresetColor(SketchPalette.presetColors[i]);
+                    },
+                  ),
+                _CustomColorButton(
+                  customColor: controller.customColor,
+                  selected: !isErasing && usingCustom,
+                  tooltip: l10n.sketchCustomColor,
+                  onTap: () {
+                    Haptics.light();
+                    controller.onCustomColorTap();
+                  },
+                ),
+              ],
             ),
-          ],
+          ),
         );
       },
     );

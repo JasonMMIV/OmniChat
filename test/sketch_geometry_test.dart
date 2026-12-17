@@ -48,20 +48,6 @@ void main() {
       expect(out.first.x, 0);
     });
 
-    test('ribbonPolygon offsets left and right around a horizontal line', () {
-      const points = <SketchPoint>[SketchPoint(0, 0), SketchPoint(10, 0)];
-      final polygon = SketchGeometry.ribbonPolygon(points, (i, dx, dy) => 2.0);
-      expect(polygon.length, 4);
-      expect(polygon[0].x, closeTo(0, 1e-9));
-      expect(polygon[0].y, closeTo(2, 1e-9));
-      expect(polygon[1].x, closeTo(10, 1e-9));
-      expect(polygon[1].y, closeTo(2, 1e-9));
-      expect(polygon[2].x, closeTo(10, 1e-9));
-      expect(polygon[2].y, closeTo(-2, 1e-9));
-      expect(polygon[3].x, closeTo(0, 1e-9));
-      expect(polygon[3].y, closeTo(-2, 1e-9));
-    });
-
     test('dashedSegments splits a straight line into dash segments', () {
       const points = <SketchPoint>[SketchPoint(0, 0), SketchPoint(10, 0)];
       final segments = SketchGeometry.dashedSegments(
@@ -96,6 +82,25 @@ void main() {
         SketchGeometry.flatNibHalfWidth(100, -math.sin(angle), math.cos(angle)),
         closeTo(50, 1e-6),
       );
+    });
+
+    test('flatNibTangentOffset returns exact non-degenerate ellipse tangent for all angles', () {
+      final t45 = SketchGeometry.flatNibTangentOffset(100, 1, 1);
+      expect(t45.x + t45.y, closeTo(0, 1e-6));
+      expect(math.sqrt(t45.x * t45.x + t45.y * t45.y), closeTo(10.0, 1e-6));
+
+      final t135 = SketchGeometry.flatNibTangentOffset(100, -1, 1);
+      expect(-t135.x + t135.y, closeTo(0, 1e-6));
+      expect(math.sqrt(t135.x * t135.x + t135.y * t135.y), closeTo(50.0, 1e-6));
+
+      final tHoriz = SketchGeometry.flatNibTangentOffset(100, 1, 0);
+      expect(
+        tHoriz.y.abs(),
+        closeTo(SketchGeometry.flatNibHalfWidth(100, 1, 0), 1e-6),
+      );
+
+      expect(SketchGeometry.flatNibTangentOffset(100, 0, 0), (x: 0.0, y: 0.0));
+      expect(SketchGeometry.flatNibTangentOffset(0, 10, 10), (x: 0.0, y: 0.0));
     });
 
     test('calligraphy and pen tapers match rikkahub ranges', () {

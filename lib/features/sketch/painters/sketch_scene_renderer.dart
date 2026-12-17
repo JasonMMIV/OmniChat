@@ -130,26 +130,64 @@ List<double> _cumulativeDistances(List<SketchPoint> points) {
   return out;
 }
 
-/// Subdivides long segments so distance-based tapers stay local to the ends
-/// even when a stroke has only a few sampled points.
-List<SketchPoint> _densifyForTaper(List<SketchPoint> points, double maxStep) {
+/// Subdivides only the leading [startTaper] and trailing [endTaper] spans of
+/// [points] so distance-based tapers stay smooth and accurate without adding
+/// redundant draw calls across long middle segments.
+List<SketchPoint> _densifyTaperZones(
+  List<SketchPoint> points, {
+  required double maxStep,
+  required double startTaper,
+  required double endTaper,
+}) {
   if (points.length < 2) return points;
+  final cum = _cumulativeDistances(points);
+  final total = cum.last;
+  if (total <= 1e-6) return points;
   final step = math.max(0.5, maxStep);
+  final taperEndStart = math.max(0.0, total - endTaper);
   final out = <SketchPoint>[points.first];
+
   for (var i = 1; i < points.length; i++) {
     final a = points[i - 1];
     final b = points[i];
-    final dx = b.x - a.x;
-    final dy = b.y - a.y;
-    final len = math.sqrt(dx * dx + dy * dy);
-    final steps = math.max(1, (len / step).ceil());
-    for (var s = 1; s <= steps; s++) {
-      if (s == steps) {
-        out.add(b);
-      } else {
-        out.add(SketchGeometry.lerpPoint(a, b, s / steps));
+    final d0 = cum[i - 1];
+    final d1 = cum[i];
+    final segLen = d1 - d0;
+    if (segLen <= 1e-9) {
+      out.add(b);
+      continue;
+    }
+    var lastEmittedD = d0;
+    void emitAt(double d) {
+      if (d > lastEmittedD + 1e-6 && d < d1 - 1e-6) {
+        out.add(SketchGeometry.lerpPoint(a, b, (d - d0) / segLen));
+        lastEmittedD = d;
       }
     }
+
+    void emitSubdivided(double fromD, double toD) {
+      if (toD <= fromD + 1e-6) return;
+      final steps = math.max(1, ((toD - fromD) / step).ceil());
+      for (var s = 1; s <= steps; s++) {
+        emitAt(fromD + (toD - fromD) * (s / steps));
+      }
+    }
+
+    final s0 = d0;
+    final s1 = math.min(d1, startTaper);
+    if (s1 > s0 + 1e-6) {
+      emitSubdivided(s0, s1);
+    }
+
+    final e0 = math.max(math.max(d0, taperEndStart), s1);
+    final e1 = d1;
+    if (e0 > lastEmittedD + 1e-6 && e0 < d1 - 1e-6) {
+      emitAt(e0);
+    }
+    if (e1 > e0 + 1e-6) {
+      emitSubdivided(e0, e1);
+    }
+    out.add(b);
   }
   return out;
 }
@@ -171,7 +209,7 @@ void paintSketchStroke(Canvas canvas, SketchStroke stroke) {
         canvas,
         stroke,
         color,
-        stroke.width,
+        size,
         cap: StrokeCap.round,
         join: StrokeJoin.round,
       );
@@ -202,19 +240,27 @@ void _paintPenRibbon(Canvas canvas, SketchStroke stroke, Color color) {
     canvas.drawCircle(Offset(p.x, p.y), radius, Paint()..color = color);
     return;
   }
-  final dense = _densifyForTaper(points, stroke.width * 0.5);
+  final dense = _densifyTaperZones(
+    points,
+    maxStep: stroke.width * 0.5,
+    startTaper: stroke.width * 0.6,
+    endTaper: stroke.width * 2.0,
+  );
   final distances = _cumulativeDistances(dense);
   final total = distances.last;
   final size = stroke.width;
-  final polygon = SketchGeometry.ribbonPolygon(dense, (i, dx, dy) {
+  final radii = List<double>.generate(dense.length, (i) {
     final edge = SketchGeometry.penEdgeFactor(
       distanceTraveled: distances[i],
       distanceRemaining: total - distances[i],
       size: size,
     );
-    return size * SketchGeometry.penWidthFactor(dense[i].pressure) * edge / 2;
+    return math.max(
+      0.75,
+      size * SketchGeometry.penWidthFactor(dense[i].pressure) * edge / 2,
+    );
   });
-  _paintPolygon(canvas, polygon, color);
+  _paintVariableWidthStroke(canvas, dense, radii, color);
 }
 
 void _paintFlatRibbon(
@@ -224,26 +270,46 @@ void _paintFlatRibbon(
   double size,
 ) {
   final points = stroke.points;
-  if (points.length == 1) {
-    final p = points.first;
+  if (points.isEmpty || size <= 0) return;
+  final paint = Paint()
+    ..color = color
+    ..style = PaintingStyle.fill
+    ..isAntiAlias = true;
+  final nibOval = Rect.fromCenter(
+    center: Offset.zero,
+    width: size,
+    height: size * SketchGeometry.flatNibAspect,
+  );
+  void drawNib(SketchPoint p) {
     canvas.save();
     canvas.translate(p.x, p.y);
     canvas.rotate(SketchGeometry.flatNibAngle);
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset.zero,
-        width: size,
-        height: size * SketchGeometry.flatNibAspect,
-      ),
-      Paint()..color = color,
-    );
+    canvas.drawOval(nibOval, paint);
     canvas.restore();
-    return;
   }
-  final polygon = SketchGeometry.ribbonPolygon(points, (i, dx, dy) {
-    return SketchGeometry.flatNibHalfWidth(size, dx, dy);
-  });
-  _paintPolygon(canvas, polygon, color);
+
+  drawNib(points.first);
+  if (points.length == 1) return;
+
+  final quadPath = Path();
+  for (var i = 1; i < points.length; i++) {
+    final a = points[i - 1];
+    final b = points[i];
+    final dx = b.x - a.x;
+    final dy = b.y - a.y;
+    if (dx * dx + dy * dy > 1e-8) {
+      final t = SketchGeometry.flatNibTangentOffset(size, dx, dy);
+      quadPath
+        ..reset()
+        ..moveTo(a.x + t.x, a.y + t.y)
+        ..lineTo(b.x + t.x, b.y + t.y)
+        ..lineTo(b.x - t.x, b.y - t.y)
+        ..lineTo(a.x - t.x, a.y - t.y)
+        ..close();
+      canvas.drawPath(quadPath, paint);
+    }
+    drawNib(b);
+  }
 }
 
 void _paintCalligraphyRibbon(
@@ -260,28 +326,70 @@ void _paintCalligraphyRibbon(
     canvas.drawCircle(Offset(p.x, p.y), radius, Paint()..color = color);
     return;
   }
-  final dense = _densifyForTaper(points, size * 0.4);
+  final dense = _densifyTaperZones(
+    points,
+    maxStep: size * 0.4,
+    startTaper: size,
+    endTaper: size * 2.5,
+  );
   final distances = _cumulativeDistances(dense);
   final total = distances.last;
-  final polygon = SketchGeometry.ribbonPolygon(dense, (i, dx, dy) {
+  final radii = List<double>.generate(dense.length, (i) {
     final start = SketchGeometry.calligraphyStartFactor(distances[i], size);
     final end = SketchGeometry.calligraphyEndFactor(total - distances[i], size);
     final pressure = SketchGeometry.calligraphyPressureFactor(
       dense[i].pressure,
     );
-    return size * start * end * pressure / 2;
+    return math.max(0.75, size * start * end * pressure / 2);
   });
-  _paintPolygon(canvas, polygon, color);
+  _paintVariableWidthStroke(canvas, dense, radii, color);
 }
 
-void _paintPolygon(Canvas canvas, List<SketchPoint> polygon, Color color) {
-  if (polygon.length < 3) return;
-  final path = Path()..moveTo(polygon.first.x, polygon.first.y);
-  for (var i = 1; i < polygon.length; i++) {
-    path.lineTo(polygon[i].x, polygon[i].y);
+/// Paints a variable-width stroke using strictly convex circles and tangent
+/// quads so self-overlapping strokes never cancel winding or leave white holes.
+void _paintVariableWidthStroke(
+  Canvas canvas,
+  List<SketchPoint> points,
+  List<double> radii,
+  Color color,
+) {
+  if (points.isEmpty) return;
+  final paint = Paint()
+    ..color = color
+    ..style = PaintingStyle.fill
+    ..isAntiAlias = true;
+  canvas.drawCircle(Offset(points.first.x, points.first.y), radii.first, paint);
+  final quadPath = Path();
+  for (var i = 1; i < points.length; i++) {
+    final a = points[i - 1];
+    final b = points[i];
+    final rA = radii[i - 1];
+    final rB = radii[i];
+    final dx = b.x - a.x;
+    final dy = b.y - a.y;
+    final d = math.sqrt(dx * dx + dy * dy);
+    if (d > (rA - rB).abs() + 1e-4) {
+      final ux = dx / d;
+      final uy = dy / d;
+      final px = -uy;
+      final py = ux;
+      final sinA = ((rA - rB) / d).clamp(-1.0, 1.0);
+      final cosA = math.sqrt(math.max(0.0, 1.0 - sinA * sinA));
+      final lx = ux * sinA + px * cosA;
+      final ly = uy * sinA + py * cosA;
+      final rx = ux * sinA - px * cosA;
+      final ry = uy * sinA - py * cosA;
+      quadPath
+        ..reset()
+        ..moveTo(a.x + lx * rA, a.y + ly * rA)
+        ..lineTo(b.x + lx * rB, b.y + ly * rB)
+        ..lineTo(b.x + rx * rB, b.y + ry * rB)
+        ..lineTo(a.x + rx * rA, a.y + ry * rA)
+        ..close();
+      canvas.drawPath(quadPath, paint);
+    }
+    canvas.drawCircle(Offset(b.x, b.y), rB, paint);
   }
-  path.close();
-  canvas.drawPath(path, Paint()..color = color);
 }
 
 Path _buildPolylinePath(List<SketchPoint> points) {

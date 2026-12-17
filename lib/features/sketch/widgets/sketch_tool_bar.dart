@@ -25,11 +25,11 @@ IconData _brushIcon(SketchTool tool) {
     case SketchTool.flat:
       return Lucide.PenTool;
     case SketchTool.calligraphy:
-      return Lucide.Paintbrush;
+      return Lucide.Brush;
     case SketchTool.highlighter:
       return Lucide.Highlighter;
     case SketchTool.dashed:
-      return Lucide.SquareDashed;
+      return Lucide.Minus;
     case SketchTool.eraser:
     case SketchTool.text:
     case SketchTool.select:
@@ -79,6 +79,64 @@ String? _brushShortcut(SketchTool tool) {
   }
 }
 
+Widget _buildBrushIcon(SketchTool tool, {required double size, Color? color}) {
+  if (tool == SketchTool.dashed) {
+    return _DashedLineIcon(size: size, color: color);
+  }
+  return Icon(_brushIcon(tool), size: size, color: color);
+}
+
+class _DashedLineIcon extends StatelessWidget {
+  const _DashedLineIcon({required this.size, this.color});
+
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolvedColor =
+        color ??
+        IconTheme.of(context).color ??
+        Theme.of(context).colorScheme.onSurface;
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _DashedLineIconPainter(color: resolvedColor),
+    );
+  }
+}
+
+class _DashedLineIconPainter extends CustomPainter {
+  const _DashedLineIconPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final y = size.height / 2;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (size.width * 0.1).clamp(1.6, 2.6)
+      ..strokeCap = StrokeCap.round;
+    const segments = <(double, double)>[
+      (0.12, 0.28),
+      (0.42, 0.58),
+      (0.72, 0.88),
+    ];
+    for (final (start, end) in segments) {
+      canvas.drawLine(
+        Offset(size.width * start, y),
+        Offset(size.width * end, y),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedLineIconPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
 String _withShortcut(String label, String? shortcut) =>
     shortcut == null ? label : '$label ($shortcut)';
 
@@ -108,7 +166,8 @@ class SketchToolBar extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                mainAxisAlignment: MainAxisAlignment.center,
+                spacing: 10,
                 children: [
                   _SketchWidthMenu(controller: controller, l10n: l10n),
                   _SketchBrushMenu(controller: controller, l10n: l10n),
@@ -166,7 +225,8 @@ class _SketchBrushMenu extends StatelessWidget {
       alignmentOffset: const Offset(0, 4),
       builder: (context, menuController, _) {
         return _ToolToggleButton(
-          icon: _brushIcon(activeBrush),
+          iconBuilder: (color) =>
+              _buildBrushIcon(activeBrush, size: 20, color: color),
           tooltip: _withShortcut(
             _brushLabel(l10n, activeBrush),
             _brushShortcut(activeBrush),
@@ -189,7 +249,7 @@ class _SketchBrushMenu extends StatelessWidget {
       menuChildren: [
         for (final tool in _brushTools)
           MenuItemButton(
-            leadingIcon: Icon(_brushIcon(tool), size: 20),
+            leadingIcon: _buildBrushIcon(tool, size: 20),
             trailingIcon: activeBrush == tool
                 ? const Icon(Lucide.Check, size: 18)
                 : null,
@@ -351,49 +411,30 @@ class _WidthMenuTriggerState extends State<_WidthMenuTrigger> {
               child: SizedBox(
                 width: 40,
                 height: 40,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    AnimatedContainer(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 120),
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: bg,
+                    border: widget.menuOpen
+                        ? null
+                        : Border.all(
+                            color: cs.onSurface.withValues(alpha: 0.14),
+                          ),
+                  ),
+                  child: Center(
+                    child: AnimatedContainer(
                       duration: const Duration(milliseconds: 120),
-                      width: 40,
-                      height: 40,
+                      width: _widthDotSize(widget.width),
+                      height: _widthDotSize(widget.width),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: bg,
-                        border: widget.menuOpen
-                            ? null
-                            : Border.all(
-                                color: cs.onSurface.withValues(alpha: 0.14),
-                              ),
-                      ),
-                      child: Center(
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 120),
-                          width: _widthDotSize(widget.width),
-                          height: _widthDotSize(widget.width),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: fg,
-                          ),
-                        ),
+                        color: fg,
                       ),
                     ),
-                    Positioned(
-                      right: 7,
-                      bottom: 7,
-                      child: CustomPaint(
-                        size: const Size(5, 5),
-                        painter: _MenuCornerCuePainter(
-                          color:
-                              (widget.menuOpen
-                                      ? cs.onSecondaryContainer
-                                      : cs.onSurfaceVariant)
-                                  .withValues(alpha: 0.75),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -404,35 +445,17 @@ class _WidthMenuTriggerState extends State<_WidthMenuTrigger> {
   }
 }
 
-class _MenuCornerCuePainter extends CustomPainter {
-  const _MenuCornerCuePainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..moveTo(size.width, 0)
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(path, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(covariant _MenuCornerCuePainter oldDelegate) =>
-      oldDelegate.color != color;
-}
-
 class _ToolToggleButton extends StatefulWidget {
   const _ToolToggleButton({
-    required this.icon,
+    this.icon,
+    this.iconBuilder,
     required this.tooltip,
     required this.selected,
     required this.onTap,
-  });
+  }) : assert(icon != null || iconBuilder != null);
 
-  final IconData icon;
+  final IconData? icon;
+  final Widget Function(Color color)? iconBuilder;
   final String tooltip;
   final bool selected;
   final VoidCallback onTap;
@@ -495,7 +518,9 @@ class _ToolToggleButtonState extends State<_ToolToggleButton> {
                           : Colors.transparent,
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(widget.icon, size: 20, color: fg),
+                    child: widget.iconBuilder != null
+                        ? Center(child: widget.iconBuilder!(fg))
+                        : Icon(widget.icon, size: 20, color: fg),
                   ),
                 ),
               ),

@@ -15030,7 +15030,7 @@ abstract class AppLocalizations {
   /// No description provided for @sketchPaper.
   ///
   /// In en, this message translates to:
-  /// **'Paper'**
+  /// **'Canvas'**
   String get sketchPaper;
 
   /// No description provided for @sketchPaperSquare.
@@ -15120,7 +15120,7 @@ abstract class AppLocalizations {
   /// No description provided for @sketchToolCalligraphy.
   ///
   /// In en, this message translates to:
-  /// **'Calligraphy'**
+  /// **'Calligraphy brush'**
   String get sketchToolCalligraphy;
 
   /// No description provided for @sketchToolHighlighter.
@@ -15246,13 +15246,13 @@ abstract class AppLocalizations {
   /// No description provided for @sketchChangePaperConfirmTitle.
   ///
   /// In en, this message translates to:
-  /// **'Change paper?'**
+  /// **'Change canvas?'**
   String get sketchChangePaperConfirmTitle;
 
   /// No description provided for @sketchChangePaperConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'Changing the paper or background clears the drawing. This can\'t be undone.'**
+  /// **'Changing the canvas or background clears the drawing. This can\'t be undone.'**
   String get sketchChangePaperConfirmBody;
 
   /// No description provided for @sketchChangePaperConfirm.

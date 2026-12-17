@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:OmniChat/core/services/sketch/sketch_document.dart';
 import 'package:OmniChat/core/services/sketch/sketch_export_policy.dart';
+import 'package:OmniChat/core/services/sketch/sketch_geometry.dart';
 import 'package:OmniChat/features/sketch/controllers/sketch_editor_controller.dart';
 import 'package:OmniChat/features/sketch/models/sketch_request.dart';
 import 'package:OmniChat/features/sketch/painters/sketch_painter.dart';
@@ -306,7 +307,7 @@ void main() {
     // Compact widths drop the title but keep every action reachable.
     expect(find.text('Sketch'), findsNothing);
     expect(find.byTooltip('Undo'), findsOneWidget);
-    expect(find.byTooltip('Paper'), findsOneWidget);
+    expect(find.byTooltip('Canvas'), findsOneWidget);
     // A selection adds the delete button; the narrow top bar must still fit.
     await tester.ensureVisible(find.byTooltip('Select (V)'));
     await tester.pumpAndSettle();
@@ -637,7 +638,7 @@ void main() {
     expect(find.text('Use a photo'), findsOneWidget);
 
     await tester.pumpWidget(host(annotate, null));
-    expect(find.text('Paper'), findsNothing);
+    expect(find.text('Canvas'), findsNothing);
     expect(find.text('Square (1:1)'), findsNothing);
     expect(find.text('Use a photo'), findsOneWidget);
     expect(find.text('Remove background'), findsOneWidget);
@@ -822,4 +823,76 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('1920 × 1080'), findsOneWidget);
   });
+
+  testWidgets(
+    'speed-synthesized pen pressure scales in screen dp across paper sizes',
+    (tester) async {
+      Future<double> swipeEndPressure(SketchPaper paper, ui.Image? bg) async {
+        await pumpEditor(
+          tester,
+          request: paper.hasBackground
+              ? SketchRequest(backgroundPath: paper.backgroundPath)
+              : const SketchRequest(initialRatio: SketchPaperRatio.square),
+          paper: paper,
+          backgroundImage: bg,
+        );
+        final canvas = find.byType(SketchCanvas);
+        final center = tester.getCenter(canvas);
+        // 16 screen dp per 50ms = 320 dp/s (raw pressure ~0.733).
+        var pos = center - const Offset(40, 0);
+        var t = Duration.zero;
+        final pointer = TestPointer(1, ui.PointerDeviceKind.touch);
+        await tester.sendEventToBinding(pointer.down(pos, timeStamp: t));
+        await tester.pump();
+        for (var i = 0; i < 6; i++) {
+          t += const Duration(milliseconds: 50);
+          pos += const Offset(16, 0);
+          await tester.sendEventToBinding(pointer.move(pos, timeStamp: t));
+          await tester.pump();
+        }
+        await tester.sendEventToBinding(
+          pointer.up(timeStamp: t + const Duration(milliseconds: 16)),
+        );
+        await tester.pump();
+        final doc = documentPainter(tester).document;
+        final stroke = (doc.elements.last as StrokeElement).stroke;
+        final pressures = stroke.points.map((p) => p.pressure).toList();
+        expect(
+          pressures.every((p) => p > SketchGeometry.minPressure + 0.35),
+          isTrue,
+        );
+        final endP = pressures.last;
+        await tester.tap(find.byTooltip('Cancel'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Discard'));
+        await tester.pumpAndSettle();
+        return endP;
+      }
+
+      final blankPressure = await swipeEndPressure(
+        const SketchPaper(width: 400, height: 400),
+        null,
+      );
+
+      final src = img.Image(width: 200, height: 200);
+      img.fill(src, color: img.ColorRgb8(220, 220, 220));
+      final png = Uint8List.fromList(img.encodePng(src));
+      final bg = (await tester.runAsync(
+        () => SketchBackgroundLoader.decodeBytes(png),
+      ))!;
+
+      final largePaperPressure = await swipeEndPressure(
+        const SketchPaper(
+          width: 2000,
+          height: 2000,
+          backgroundPath: 'bg.png',
+          backgroundPixelWidth: 200,
+          backgroundPixelHeight: 200,
+        ),
+        bg,
+      );
+
+      expect((blankPressure - largePaperPressure).abs(), lessThan(0.05));
+    },
+  );
 }

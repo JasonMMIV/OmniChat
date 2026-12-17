@@ -7941,7 +7941,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sketchClearConfirmBody => '你可以用撤销按钮还原。';
 
   @override
-  String get sketchPaper => '纸张';
+  String get sketchPaper => '画布';
 
   @override
   String get sketchPaperSquare => '正方形 (1:1)';
@@ -7977,7 +7977,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sketchBackgroundTooLarge => '图片过大（上限 20 MB）。';
 
   @override
-  String get sketchToolPen => '画笔';
+  String get sketchToolPen => '钢笔';
 
   @override
   String get sketchToolMarker => '马克笔';
@@ -7986,7 +7986,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sketchToolFlat => '平头笔';
 
   @override
-  String get sketchToolCalligraphy => '书法笔';
+  String get sketchToolCalligraphy => '毛笔';
 
   @override
   String get sketchToolHighlighter => '荧光笔';
@@ -8051,10 +8051,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sketchAnnotateUnsupported => '这张图片无法标注。';
 
   @override
-  String get sketchChangePaperConfirmTitle => '变更纸张？';
+  String get sketchChangePaperConfirmTitle => '变更画布？';
 
   @override
-  String get sketchChangePaperConfirmBody => '变更纸张或底图会清空画布，且无法撤销。';
+  String get sketchChangePaperConfirmBody => '变更画布或底图会清空内容，且无法撤销。';
 
   @override
   String get sketchChangePaperConfirm => '继续';
@@ -15812,7 +15812,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get sketchClearConfirmBody => '你可以用撤销按钮还原。';
 
   @override
-  String get sketchPaper => '纸张';
+  String get sketchPaper => '画布';
 
   @override
   String get sketchPaperSquare => '正方形 (1:1)';
@@ -15848,7 +15848,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get sketchBackgroundTooLarge => '图片过大（上限 20 MB）。';
 
   @override
-  String get sketchToolPen => '画笔';
+  String get sketchToolPen => '钢笔';
 
   @override
   String get sketchToolMarker => '马克笔';
@@ -15857,7 +15857,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get sketchToolFlat => '平头笔';
 
   @override
-  String get sketchToolCalligraphy => '书法笔';
+  String get sketchToolCalligraphy => '毛笔';
 
   @override
   String get sketchToolHighlighter => '荧光笔';
@@ -15922,10 +15922,10 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get sketchAnnotateUnsupported => '这张图片无法标注。';
 
   @override
-  String get sketchChangePaperConfirmTitle => '变更纸张？';
+  String get sketchChangePaperConfirmTitle => '变更画布？';
 
   @override
-  String get sketchChangePaperConfirmBody => '变更纸张或底图会清空画布，且无法撤销。';
+  String get sketchChangePaperConfirmBody => '变更画布或底图会清空内容，且无法撤销。';
 
   @override
   String get sketchChangePaperConfirm => '继续';
@@ -23782,7 +23782,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get sketchClearConfirmBody => '你可以用復原鈕還原。';
 
   @override
-  String get sketchPaper => '紙張';
+  String get sketchPaper => '畫布';
 
   @override
   String get sketchPaperSquare => '正方形 (1:1)';
@@ -23818,7 +23818,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get sketchBackgroundTooLarge => '圖片過大（上限 20 MB）。';
 
   @override
-  String get sketchToolPen => '畫筆';
+  String get sketchToolPen => '鋼筆';
 
   @override
   String get sketchToolMarker => '麥克筆';
@@ -23827,7 +23827,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get sketchToolFlat => '平頭筆';
 
   @override
-  String get sketchToolCalligraphy => '書法筆';
+  String get sketchToolCalligraphy => '毛筆';
 
   @override
   String get sketchToolHighlighter => '螢光筆';
@@ -23892,10 +23892,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get sketchAnnotateUnsupported => '這張圖片無法標註。';
 
   @override
-  String get sketchChangePaperConfirmTitle => '變更紙張？';
+  String get sketchChangePaperConfirmTitle => '變更畫布？';
 
   @override
-  String get sketchChangePaperConfirmBody => '變更紙張或底圖會清空畫布，且無法復原。';
+  String get sketchChangePaperConfirmBody => '變更畫布或底圖會清空內容，且無法復原。';
 
   @override
   String get sketchChangePaperConfirm => '繼續';

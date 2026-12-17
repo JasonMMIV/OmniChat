@@ -41,93 +41,100 @@ class SketchCropBar extends StatelessWidget {
         final px = controller.cropPreviewPixels;
         return Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                height: 36,
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final ratio in SketchCropRatio.values)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: _RatioChip(
-                            label: _cropRatioLabel(l10n, ratio),
-                            selected: controller.cropRatio == ratio,
-                            onTap: () {
-                              Haptics.light();
-                              controller.setCropRatio(ratio);
-                            },
-                          ),
-                        ),
-                      TextButton.icon(
-                        onPressed: () {
-                          Haptics.light();
-                          controller.resetCrop();
-                        },
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          minimumSize: const Size(0, 34),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        icon: const Icon(Lucide.RotateCcw, size: 15),
-                        label: Text(l10n.sketchCropReset),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  TextButton(
-                    onPressed: controller.cancelCropMode,
-                    child: Text(l10n.sketchCancel),
+                  SizedBox(
+                    height: 36,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final ratio in SketchCropRatio.values)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: _RatioChip(
+                                label: _cropRatioLabel(l10n, ratio),
+                                selected: controller.cropRatio == ratio,
+                                onTap: () {
+                                  Haptics.light();
+                                  controller.setCropRatio(ratio);
+                                },
+                              ),
+                            ),
+                          TextButton.icon(
+                            onPressed: () {
+                              Haptics.light();
+                              controller.resetCrop();
+                            },
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
+                              minimumSize: const Size(0, 34),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            icon: const Icon(Lucide.RotateCcw, size: 15),
+                            label: Text(l10n.sketchCropReset),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                  if (px != null)
-                    Flexible(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: cs.onSurface.withValues(alpha: 0.07),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              '${px.width} × ${px.height}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: cs.onSurface,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      TextButton(
+                        onPressed: controller.cancelCropMode,
+                        child: Text(l10n.sketchCancel),
+                      ),
+                      if (px != null)
+                        Flexible(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: cs.onSurface.withValues(alpha: 0.07),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  '${px.width} × ${px.height}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: cs.onSurface,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
+                      FilledButton.icon(
+                        onPressed: () {
+                          Haptics.light();
+                          controller.applyCrop();
+                        },
+                        icon: const Icon(Lucide.Check, size: 18),
+                        label: Text(l10n.sketchCropApply),
                       ),
-                    ),
-                  FilledButton.icon(
-                    onPressed: () {
-                      Haptics.light();
-                      controller.applyCrop();
-                    },
-                    icon: const Icon(Lucide.Check, size: 18),
-                    label: Text(l10n.sketchCropApply),
+                    ],
                   ),
                 ],
               ),
-            ],
+            ),
           ),
         );
       },

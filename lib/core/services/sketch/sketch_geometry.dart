@@ -184,50 +184,6 @@ class SketchGeometry {
     double padding = 0,
   }) => SketchRect.fromPoints(points, padding: padding);
 
-  /// Builds a closed ribbon polygon around [points].
-  ///
-  /// [halfWidthAt] returns the half width at point [index] given the unit
-  /// travel direction (dirX, dirY). Left side (positive normal) is emitted
-  /// first, then the right side reversed.
-  static List<SketchPoint> ribbonPolygon(
-    List<SketchPoint> points,
-    double Function(int index, double dirX, double dirY) halfWidthAt,
-  ) {
-    if (points.isEmpty) return const <SketchPoint>[];
-    if (points.length == 1) {
-      final p = points.first;
-      final hw = math.max(0.75, halfWidthAt(0, 1, 0));
-      return <SketchPoint>[
-        SketchPoint(p.x + hw, p.y),
-        SketchPoint(p.x, p.y + hw),
-        SketchPoint(p.x - hw, p.y),
-        SketchPoint(p.x, p.y - hw),
-      ];
-    }
-    final left = <SketchPoint>[];
-    final right = <SketchPoint>[];
-    for (var i = 0; i < points.length; i++) {
-      final prev = i > 0 ? points[i - 1] : points[i];
-      final next = i < points.length - 1 ? points[i + 1] : points[i];
-      var dx = next.x - prev.x;
-      var dy = next.y - prev.y;
-      final len = math.sqrt(dx * dx + dy * dy);
-      if (len <= 1e-6) {
-        dx = 1;
-        dy = 0;
-      } else {
-        dx /= len;
-        dy /= len;
-      }
-      final nx = -dy;
-      final ny = dx;
-      final hw = math.max(0.75, halfWidthAt(i, dx, dy));
-      left.add(SketchPoint(points[i].x + nx * hw, points[i].y + ny * hw));
-      right.add(SketchPoint(points[i].x - nx * hw, points[i].y - ny * hw));
-    }
-    return <SketchPoint>[...left, ...right.reversed];
-  }
-
   /// Maps pressure 0.25..1.0 to 35%..100% pen width.
   static double penWidthFactor(double pressure) {
     final t =
@@ -246,6 +202,37 @@ class SketchGeometry {
     final s = math.sin(diff);
     final c = math.cos(diff);
     return size / 2 * math.sqrt(s * s + flatNibAspect * flatNibAspect * c * c);
+  }
+
+  /// World-space offset from the nib center to the exact tangent point of the
+  /// rotated flat-nib ellipse for a segment travelling along `(dx, dy)`.
+  ///
+  /// Sweeping `+-offset` from A to B produces a strictly convex parallelogram
+  /// tangent to both end nib ovals at every travel angle, including 45° along
+  /// [flatNibAngle] where the major-axis vector alone would collapse to zero area.
+  static ({double x, double y}) flatNibTangentOffset(
+    double size,
+    double dx,
+    double dy,
+  ) {
+    if (size <= 0) return (x: 0.0, y: 0.0);
+    final len = math.sqrt(dx * dx + dy * dy);
+    if (len <= 1e-9) return (x: 0.0, y: 0.0);
+    final nx = -dy / len;
+    final ny = dx / len;
+    final ux = math.cos(flatNibAngle);
+    final uy = math.sin(flatNibAngle);
+    final wx = -uy;
+    final wy = ux;
+    final nu = nx * ux + ny * uy;
+    final nw = nx * wx + ny * wy;
+    final a = size / 2;
+    final b = a * flatNibAspect;
+    final denom = math.sqrt(a * a * nu * nu + b * b * nw * nw);
+    if (denom <= 1e-12) return (x: 0.0, y: 0.0);
+    final tu = (a * a * nu) / denom;
+    final tw = (b * b * nw) / denom;
+    return (x: tu * ux + tw * wx, y: tu * uy + tw * wy);
   }
 
   static double _easeOut(double t) {

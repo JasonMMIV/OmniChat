@@ -54,6 +54,7 @@ class _SketchCanvasState extends State<SketchCanvas> {
   double _activeWidth = SketchPalette.defaultWidth;
   Duration? _lastMoveTime;
   Offset? _lastPaperPoint;
+  double _smoothedPressure = 1.0;
 
   _DragMode _dragMode = _DragMode.none;
   Offset? _dragStartPaper;
@@ -131,20 +132,26 @@ class _SketchCanvasState extends State<SketchCanvas> {
     if (event.kind == PointerDeviceKind.stylus && event.pressure > 0) {
       return event.pressure.clamp(0.0, 1.0).toDouble();
     }
-    // Rikkahub only varies width by speed for calligraphy; other brushes use
-    // full width without a stylus pressure signal.
-    if (_activeBrush == SketchBrushKind.calligraphy) {
+    // Synthesize pressure from movement speed for variable-width brushes
+    // (Pen and Calligraphy) when there is no stylus pressure signal.
+    if (_activeBrush == SketchBrushKind.pen ||
+        _activeBrush == SketchBrushKind.calligraphy) {
       final lastTime = _lastMoveTime;
       final lastPoint = _lastPaperPoint;
       if (lastTime != null && lastPoint != null) {
         final dtMicros = (event.timeStamp - lastTime).inMicroseconds;
         if (dtMicros > 1000) {
           final dtSeconds = dtMicros / 1000000.0;
-          final distance = (paperPoint - lastPoint).distance;
+          final scale = _displayScale <= 0 ? 1.0 : _displayScale;
+          final distance = (paperPoint - lastPoint).distance * scale;
           final speed = distance / dtSeconds;
-          return SketchGeometry.pressureFromSpeed(speed);
+          final raw = SketchGeometry.pressureFromSpeed(speed);
+          final alpha = 1.0 - math.exp(-dtSeconds / 0.038);
+          _smoothedPressure += (raw - _smoothedPressure) * alpha;
+          return _smoothedPressure;
         }
       }
+      return _smoothedPressure;
     }
     return 1.0;
   }
@@ -169,6 +176,7 @@ class _SketchCanvasState extends State<SketchCanvas> {
     _activeIsEraser = false;
     _lastMoveTime = null;
     _lastPaperPoint = null;
+    _smoothedPressure = 1.0;
   }
 
   void _releasePointer({bool releaseStylus = true}) {
@@ -231,6 +239,7 @@ class _SketchCanvasState extends State<SketchCanvas> {
           event.kind == PointerDeviceKind.stylus && event.pressure > 0
           ? event.pressure.clamp(0.0, 1.0).toDouble()
           : 1.0;
+      _smoothedPressure = initialPressure;
       setState(() {
         _activeStroke = SketchStroke(
           id: 'active',

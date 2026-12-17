@@ -266,7 +266,7 @@ void main() {
       expect(find.byType(SketchCropBar), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
       await tester.pump();
-      expect(find.byTooltip('Calligraphy (C)'), findsOneWidget);
+      expect(find.byTooltip('Calligraphy brush (C)'), findsOneWidget);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
 
