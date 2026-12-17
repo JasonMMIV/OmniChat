@@ -9,6 +9,7 @@ import '../../../l10n/app_localizations.dart';
 import '../controllers/sketch_editor_controller.dart';
 import '../models/sketch_tool.dart';
 import '../painters/sketch_painter.dart';
+import 'sketch_crop_overlay.dart';
 
 enum _DragMode { none, move, scale, boxSelect, textTap }
 
@@ -62,6 +63,48 @@ class _SketchCanvasState extends State<SketchCanvas> {
   String? _lastTextTapId;
   Duration? _lastTextTapTime;
   Offset? _lastTextTapPaper;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onControllerChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant SketchCanvas oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller, widget.controller)) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      widget.controller.addListener(_onControllerChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    if (widget.controller.isCropping) {
+      _abortActiveInteraction();
+    }
+  }
+
+  void _abortActiveInteraction({bool notify = true}) {
+    final hadTransform =
+        _dragMode == _DragMode.move || _dragMode == _DragMode.scale;
+    final hadState =
+        _activePointer != null ||
+        _activeStroke != null ||
+        _dragMode != _DragMode.none ||
+        _boxSelectRect != null;
+    _discardActiveStroke();
+    _releasePointer();
+    _resetDrag(notify: false);
+    if (hadTransform) widget.controller.cancelTransform();
+    if (notify && hadState && mounted) setState(() {});
+  }
 
   Offset _toPaper(Offset local) {
     final scale = _displayScale <= 0 ? 1.0 : _displayScale;
@@ -141,6 +184,7 @@ class _SketchCanvasState extends State<SketchCanvas> {
   void _onPointerDown(PointerDownEvent event) {
     if (!_isPrimaryPressed(event)) return;
     final controller = widget.controller;
+    if (controller.isCropping) return;
     if (controller.pickingColor) controller.closeColorPicker();
 
     // Palm rejection: a stylus down cancels any active touch stroke and blocks
@@ -247,8 +291,12 @@ class _SketchCanvasState extends State<SketchCanvas> {
 
   void _onPointerMove(PointerMoveEvent event) {
     if (event.pointer != _activePointer) return;
-    final paperPoint = _toPaper(event.localPosition);
     final controller = widget.controller;
+    if (controller.isCropping) {
+      _abortActiveInteraction();
+      return;
+    }
+    final paperPoint = _toPaper(event.localPosition);
 
     final active = _activeStroke;
     if (active != null) {
@@ -325,8 +373,12 @@ class _SketchCanvasState extends State<SketchCanvas> {
 
   void _onPointerUp(PointerUpEvent event) {
     if (event.pointer != _activePointer) return;
-    final kind = _activeKind;
     final controller = widget.controller;
+    if (controller.isCropping) {
+      _abortActiveInteraction();
+      return;
+    }
+    final kind = _activeKind;
     final active = _activeStroke;
     if (active != null) {
       final wasEraser = _activeIsEraser;
@@ -473,7 +525,8 @@ class _SketchCanvasState extends State<SketchCanvas> {
               viewport.width / paper.width,
               viewport.height / paper.height,
             );
-            final scale = fit.isFinite && fit > 0 ? fit : 1.0;
+            final rawScale = fit.isFinite && fit > 0 ? fit : 1.0;
+            final scale = controller.isCropping ? rawScale * 0.94 : rawScale;
             final origin = Offset(
               (viewport.width - paper.width * scale) / 2,
               (viewport.height - paper.height * scale) / 2,
@@ -486,7 +539,7 @@ class _SketchCanvasState extends State<SketchCanvas> {
               paper.width * scale,
               paper.height * scale,
             );
-            final showHint = !controller.hasDrawnContent;
+            final showHint = !controller.hasChanges && !controller.isCropping;
             return Semantics(
               label: AppLocalizations.of(context)?.sketchCanvasLabel ?? '',
               child: Listener(
@@ -588,6 +641,14 @@ class _SketchCanvasState extends State<SketchCanvas> {
                           ),
                         ),
                       ),
+                      if (controller.isCropping && controller.cropRect != null)
+                        Positioned.fill(
+                          child: SketchCropOverlay(
+                            controller: controller,
+                            origin: origin,
+                            displayScale: scale,
+                          ),
+                        ),
                     ],
                   ),
                 ),

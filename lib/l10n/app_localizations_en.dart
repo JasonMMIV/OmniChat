@@ -8289,4 +8289,31 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sketchChangePaperConfirm => 'Continue';
+
+  @override
+  String get sketchToolCrop => 'Crop';
+
+  @override
+  String get sketchCropTitle => 'Crop image';
+
+  @override
+  String get sketchCropApply => 'Apply';
+
+  @override
+  String get sketchCropReset => 'Reset';
+
+  @override
+  String get sketchCropRatioFree => 'Free';
+
+  @override
+  String get sketchCropRatioOriginal => 'Original';
+
+  @override
+  String get sketchWidthThin => 'Thin';
+
+  @override
+  String get sketchWidthMedium => 'Medium';
+
+  @override
+  String get sketchWidthThick => 'Thick';
 }

@@ -1,19 +1,32 @@
 import 'dart:math' as math;
 
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:OmniChat/core/services/sketch/sketch_document.dart';
 import 'package:OmniChat/core/services/sketch/sketch_export_policy.dart';
 import 'package:OmniChat/features/sketch/controllers/sketch_editor_controller.dart';
 import 'package:OmniChat/features/sketch/models/sketch_request.dart';
 import 'package:OmniChat/features/sketch/painters/sketch_painter.dart';
+import 'package:OmniChat/features/sketch/services/sketch_exporter.dart';
 import 'package:OmniChat/features/sketch/widgets/sketch_canvas.dart';
 import 'package:OmniChat/features/sketch/widgets/sketch_color_picker.dart';
 import 'package:OmniChat/features/sketch/widgets/sketch_editor_page.dart';
+import 'package:OmniChat/features/sketch/widgets/sketch_tool_bar.dart';
 import 'package:OmniChat/icons/lucide_adapter.dart';
 import 'package:OmniChat/l10n/app_localizations.dart';
 
-Future<void> pumpEditor(WidgetTester tester) async {
+Future<void> pumpEditor(
+  WidgetTester tester, {
+  SketchRequest request = const SketchRequest(
+    initialRatio: SketchPaperRatio.square,
+  ),
+  SketchPaper paper = const SketchPaper(width: 1000, height: 1000),
+  ui.Image? backgroundImage,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       locale: const Locale('en'),
@@ -26,11 +39,10 @@ Future<void> pumpEditor(WidgetTester tester) async {
               onPressed: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(
-                    builder: (_) => const SketchEditorPage(
-                      request: SketchRequest(
-                        initialRatio: SketchPaperRatio.square,
-                      ),
-                      initialPaper: SketchPaper(width: 1000, height: 1000),
+                    builder: (_) => SketchEditorPage(
+                      request: request,
+                      initialPaper: paper,
+                      initialBackgroundImage: backgroundImage,
                     ),
                   ),
                 );
@@ -196,16 +208,32 @@ void main() {
     expect(after.document.elements.whereType<EraseElement>(), isNotEmpty);
   });
 
-  testWidgets('width options share the tool row and scale to dp width', (
+  testWidgets('width collapses into one menu button and scales to dp width', (
     tester,
   ) async {
     await pumpEditor(tester);
-    final width12 = find.byTooltip('Width: 12');
+    final widthButton = find.byTooltip('Width: 6');
     final brushButton = find.byTooltip('Pen (B)');
-    expect(find.byTooltip('Width: 3'), findsOneWidget);
-    expect(find.byTooltip('Width: 6'), findsOneWidget);
-    expect(width12, findsOneWidget);
-    expect(tester.getCenter(width12).dy, tester.getCenter(brushButton).dy);
+    expect(widthButton, findsOneWidget);
+    expect(find.byTooltip('Width: 3'), findsNothing);
+    expect(find.byTooltip('Width: 12'), findsNothing);
+    expect(tester.getCenter(widthButton).dy, tester.getCenter(brushButton).dy);
+    expect(
+      find.descendant(
+        of: find.byType(SketchToolBar),
+        matching: find.byType(Spacer),
+      ),
+      findsNothing,
+    );
+    final toolRow = tester.widget<Row>(
+      find
+          .descendant(
+            of: find.byType(SketchToolBar),
+            matching: find.byType(Row),
+          )
+          .first,
+    );
+    expect(toolRow.mainAxisAlignment, MainAxisAlignment.spaceBetween);
     final custom = find.byTooltip('Custom color');
     expect(
       tester.getCenter(custom).dy,
@@ -217,13 +245,58 @@ void main() {
     final stroke1 = (painter1.document.elements.single as StrokeElement).stroke;
     expect(stroke1.width, closeTo(6 / painter1.displayScale, 1e-6));
 
-    await tester.tap(width12);
-    await tester.pump();
+    await tester.tap(widthButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Thin (3)'), findsOneWidget);
+    expect(find.text('Medium (6)'), findsOneWidget);
+    expect(find.text('Thick (12)'), findsOneWidget);
+
+    await tester.tap(find.text('Thick (12)'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Width: 12'), findsOneWidget);
     await drawStroke(tester);
     final painter2 = documentPainter(tester);
     final stroke2 = (painter2.document.elements.last as StrokeElement).stroke;
     expect(stroke2.width, closeTo(12 / painter2.displayScale, 1e-6));
   });
+
+  testWidgets(
+    'crop button is hidden on blank paper and at right end with background',
+    (tester) async {
+      await pumpEditor(tester);
+      expect(find.byTooltip('Crop (X)'), findsNothing);
+      expect(find.byIcon(Lucide.Crop), findsNothing);
+      await tester.tap(find.byTooltip('Cancel'));
+      await tester.pumpAndSettle();
+
+      final src = img.Image(width: 120, height: 90);
+      img.fill(src, color: img.ColorRgb8(200, 200, 200));
+      final png = Uint8List.fromList(img.encodePng(src));
+      final bg = (await tester.runAsync(
+        () => SketchBackgroundLoader.decodeBytes(png),
+      ))!;
+
+      await pumpEditor(
+        tester,
+        request: const SketchRequest(backgroundPath: 'bg.png'),
+        paper: SketchPaper(
+          width: bg.width.toDouble(),
+          height: bg.height.toDouble(),
+          backgroundPath: 'bg.png',
+          backgroundPixelWidth: bg.width,
+          backgroundPixelHeight: bg.height,
+        ),
+        backgroundImage: bg,
+      );
+      final cropButton = find.byTooltip('Crop (X)');
+      final eraserButton = find.byTooltip('Eraser (E)');
+      expect(cropButton, findsOneWidget);
+      expect(
+        tester.getCenter(cropButton).dx,
+        greaterThan(tester.getCenter(eraserButton).dx),
+      );
+    },
+  );
 
   testWidgets('custom color opens a gradient picker without HSV labels', (
     tester,

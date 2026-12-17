@@ -1,17 +1,27 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:OmniChat/core/services/sketch/sketch_document.dart';
 import 'package:OmniChat/core/services/sketch/sketch_export_policy.dart';
 import 'package:OmniChat/features/sketch/models/sketch_request.dart';
 import 'package:OmniChat/features/sketch/painters/sketch_painter.dart';
+import 'package:OmniChat/features/sketch/services/sketch_exporter.dart';
 import 'package:OmniChat/features/sketch/widgets/sketch_canvas.dart';
+import 'package:OmniChat/features/sketch/widgets/sketch_crop_bar.dart';
 import 'package:OmniChat/features/sketch/widgets/sketch_editor_page.dart';
 import 'package:OmniChat/l10n/app_localizations.dart';
 
 Future<void> pumpEditor(
   WidgetTester tester, {
   SketchSaveHandler? saveHandler,
+  SketchRequest request = const SketchRequest(
+    initialRatio: SketchPaperRatio.square,
+  ),
+  SketchPaper paper = const SketchPaper(width: 1000, height: 1000),
+  ui.Image? backgroundImage,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -26,13 +36,9 @@ Future<void> pumpEditor(
                 Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => SketchEditorPage(
-                      request: const SketchRequest(
-                        initialRatio: SketchPaperRatio.square,
-                      ),
-                      initialPaper: const SketchPaper(
-                        width: 1000,
-                        height: 1000,
-                      ),
+                      request: request,
+                      initialPaper: paper,
+                      initialBackgroundImage: backgroundImage,
                       saveHandler: saveHandler,
                     ),
                   ),
@@ -249,4 +255,58 @@ void main() {
     expect(saved, 0);
     expect(find.byType(SketchEditorPage), findsOneWidget);
   });
+
+  testWidgets(
+    'X enters crop on background only; Esc exits crop and Enter applies',
+    (tester) async {
+      await pumpEditor(tester);
+      // Blank paper ignores X and keeps C bound to Calligraphy.
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
+      await tester.pump();
+      expect(find.byType(SketchCropBar), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.pump();
+      expect(find.byTooltip('Calligraphy (C)'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+
+      final src = img.Image(width: 200, height: 100);
+      img.fill(src, color: img.ColorRgb8(200, 200, 200));
+      final png = Uint8List.fromList(img.encodePng(src));
+      final bg = (await tester.runAsync(
+        () => SketchBackgroundLoader.decodeBytes(png),
+      ))!;
+
+      await pumpEditor(
+        tester,
+        request: const SketchRequest(backgroundPath: 'bg.png'),
+        paper: SketchPaper(
+          width: bg.width.toDouble(),
+          height: bg.height.toDouble(),
+          backgroundPath: 'bg.png',
+          backgroundPixelWidth: bg.width,
+          backgroundPixelHeight: bg.height,
+        ),
+        backgroundImage: bg,
+      );
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
+      await tester.pumpAndSettle();
+      expect(find.byType(SketchCropBar), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(SketchCropBar), findsNothing);
+      expect(find.byType(SketchEditorPage), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1:1'));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.byType(SketchCropBar), findsNothing);
+      expect(documentPainter(tester).document.isCropped, isTrue);
+    },
+  );
 }

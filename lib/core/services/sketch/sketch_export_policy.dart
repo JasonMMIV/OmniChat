@@ -45,6 +45,17 @@ enum SketchPaperRatio {
   fitScreen,
 }
 
+/// Crop aspect ratio choices exposed while cropping a background image.
+enum SketchCropRatio {
+  free,
+  original,
+  square,
+  landscape4x3,
+  portrait3x4,
+  wide16x9,
+  tall9x16,
+}
+
 class SketchExportPolicy {
   SketchExportPolicy._();
 
@@ -81,6 +92,31 @@ class SketchExportPolicy {
     return fitAspectRatio;
   }
 
+  /// Target aspect ratio (width / height) for [ratio], or null for freeform.
+  static double? cropAspectRatio(
+    SketchCropRatio ratio, {
+    required double originalAspectRatio,
+  }) {
+    switch (ratio) {
+      case SketchCropRatio.free:
+        return null;
+      case SketchCropRatio.original:
+        return originalAspectRatio.isFinite && originalAspectRatio > 0
+            ? originalAspectRatio
+            : 1.0;
+      case SketchCropRatio.square:
+        return 1.0;
+      case SketchCropRatio.landscape4x3:
+        return 4 / 3;
+      case SketchCropRatio.portrait3x4:
+        return 3 / 4;
+      case SketchCropRatio.wide16x9:
+        return 16 / 9;
+      case SketchCropRatio.tall9x16:
+        return 9 / 16;
+    }
+  }
+
   /// Blank paper logical size; the long side is [longSide].
   static ({double width, double height}) blankPaperSize(
     double aspectRatio, {
@@ -95,14 +131,13 @@ class SketchExportPolicy {
 
   /// Export spec for a document:
   /// - blank paper: PNG, long side 1536
-  /// - photo background: JPEG q90, follows decoded background pixels (≤2048)
+  /// - photo background: JPEG q90, follows decoded/cropped pixels (≤2048)
   static SketchExportSpec forDocument(SketchDocument doc) {
     final paper = doc.paper;
-    if (paper.hasBackground &&
-        paper.backgroundPixelWidth > 0 &&
-        paper.backgroundPixelHeight > 0) {
-      final w = paper.backgroundPixelWidth.toDouble();
-      final h = paper.backgroundPixelHeight.toDouble();
+    final bgSrc = paper.effectiveBackgroundSrcRect;
+    if (bgSrc != null && bgSrc.width > 0 && bgSrc.height > 0) {
+      final w = bgSrc.width;
+      final h = bgSrc.height;
       final longSide = math.max(w, h);
       final scale = longSide > maxBackgroundLongSide
           ? maxBackgroundLongSide / longSide

@@ -2795,5 +2795,14 @@
   "sketchAnnotateUnsupported": "这张图片无法标注。",
   "sketchChangePaperConfirmTitle": "变更纸张？",
   "sketchChangePaperConfirmBody": "变更纸张或底图会清空画布，且无法撤销。",
-  "sketchChangePaperConfirm": "继续"
+  "sketchChangePaperConfirm": "继续",
+  "sketchToolCrop": "裁剪",
+  "sketchCropTitle": "裁剪图片",
+  "sketchCropApply": "应用",
+  "sketchCropReset": "重置",
+  "sketchCropRatioFree": "自由",
+  "sketchCropRatioOriginal": "原始",
+  "sketchWidthThin": "细",
+  "sketchWidthMedium": "中",
+  "sketchWidthThick": "粗"
 }

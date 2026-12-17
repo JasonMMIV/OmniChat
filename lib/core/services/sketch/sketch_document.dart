@@ -42,6 +42,7 @@ class SketchPaper {
     this.backgroundPath,
     this.backgroundPixelWidth = 0,
     this.backgroundPixelHeight = 0,
+    this.backgroundSrcRect,
   });
 
   final double width;
@@ -52,10 +53,31 @@ class SketchPaper {
   final int backgroundPixelWidth;
   final int backgroundPixelHeight;
 
+  /// Optional crop rectangle in decoded [backgroundImage] source pixel
+  /// coordinates. When null, the full decoded background image is drawn.
+  final SketchRect? backgroundSrcRect;
+
   double get aspectRatio => height <= 0 ? 1.0 : width / height;
 
   bool get hasBackground =>
       backgroundPath != null && backgroundPath!.isNotEmpty;
+
+  bool get isCropped => hasBackground && backgroundSrcRect != null;
+
+  SketchRect? get effectiveBackgroundSrcRect {
+    if (!hasBackground ||
+        backgroundPixelWidth <= 0 ||
+        backgroundPixelHeight <= 0) {
+      return null;
+    }
+    return backgroundSrcRect ??
+        SketchRect(
+          0,
+          0,
+          backgroundPixelWidth.toDouble(),
+          backgroundPixelHeight.toDouble(),
+        );
+  }
 }
 
 class SketchStroke {
@@ -209,6 +231,11 @@ class SketchDocument {
   /// True when at least one visible mark (stroke or text) exists.
   bool get hasDrawnContent =>
       elements.any((e) => e is StrokeElement || e is TextElement);
+
+  bool get isCropped => paper.isCropped;
+
+  /// True when the document has visible marks or a cropped background.
+  bool get hasChanges => hasDrawnContent || isCropped;
 
   SketchElement? elementById(String id) {
     for (final element in elements) {

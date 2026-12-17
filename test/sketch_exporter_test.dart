@@ -257,4 +257,63 @@ void main() {
       decoded.dispose();
     },
   );
+
+  testWidgets(
+    'cropped background exports only cropped region and shifted ink',
+    (tester) async {
+      // 80x40 image: left half red, right half blue.
+      final src = img.Image(width: 80, height: 40);
+      img.fill(src, color: img.ColorRgb8(220, 20, 20));
+      img.fillRect(
+        src,
+        x1: 40,
+        y1: 0,
+        x2: 79,
+        y2: 39,
+        color: img.ColorRgb8(20, 20, 220),
+      );
+      final srcPng = Uint8List.fromList(img.encodePng(src));
+      final bg = (await tester.runAsync(
+        () => SketchBackgroundLoader.decodeBytes(srcPng),
+      ))!;
+      addTearDown(bg.dispose);
+
+      // Cropped to the right (blue) half: 40x40 starting at x=40.
+      final doc = SketchDocument(
+        paper: SketchPaper(
+          width: 40,
+          height: 40,
+          backgroundPath: 'bg.png',
+          backgroundPixelWidth: bg.width,
+          backgroundPixelHeight: bg.height,
+          backgroundSrcRect: const SketchRect(40, 0, 40, 40),
+        ),
+        elements: const [
+          StrokeElement(
+            SketchStroke(
+              id: 's1',
+              brush: SketchBrushKind.marker,
+              color: 0xFFFFFFFF,
+              width: 8,
+              points: [SketchPoint(10, 20), SketchPoint(30, 20)],
+            ),
+          ),
+        ],
+      );
+      final result = await tester.runAsync(
+        () => SketchExporter.export(doc, bg),
+      );
+      expect(result, isNotNull);
+      final decoded = img.decodeJpg(result!.bytes)!;
+      expect(decoded.width, 40);
+      expect(decoded.height, 40);
+      final bgPx = decoded.getPixel(5, 5);
+      expect(bgPx.b, greaterThan(150));
+      expect(bgPx.r, lessThan(80));
+      final inkPx = decoded.getPixel(20, 20);
+      expect(inkPx.r, greaterThan(180));
+      expect(inkPx.g, greaterThan(180));
+      expect(inkPx.b, greaterThan(180));
+    },
+  );
 }

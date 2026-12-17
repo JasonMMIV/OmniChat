@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:OmniChat/core/services/sketch/sketch_document.dart';
@@ -14,8 +14,11 @@ import 'package:OmniChat/features/sketch/painters/sketch_painter.dart';
 import 'package:OmniChat/features/sketch/services/sketch_exporter.dart';
 import 'package:OmniChat/features/sketch/services/sketch_flow.dart';
 import 'package:OmniChat/features/sketch/widgets/sketch_canvas.dart';
+import 'package:OmniChat/features/sketch/widgets/sketch_crop_bar.dart';
+import 'package:OmniChat/features/sketch/widgets/sketch_crop_overlay.dart';
 import 'package:OmniChat/features/sketch/widgets/sketch_editor_page.dart';
 import 'package:OmniChat/features/sketch/widgets/sketch_paper_sheet.dart';
+import 'package:OmniChat/features/sketch/widgets/sketch_tool_bar.dart';
 import 'package:OmniChat/l10n/app_localizations.dart';
 import 'package:OmniChat/shared/widgets/snackbar.dart';
 
@@ -178,16 +181,20 @@ void main() {
     expect(text.fontSize, lessThan(48));
 
     final canvasCenter = tester.getCenter(find.byType(SketchCanvas));
-    await tester.tap(find.byTooltip('Width: 12'));
-    await tester.pump();
+    await tester.tap(find.byTooltip('Width: 6'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Thick (12)'));
+    await tester.pumpAndSettle();
     await tester.tapAt(canvasCenter + const Offset(-80, 60));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Hi');
     await tester.tap(find.widgetWithText(FilledButton, 'Done'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Width: 3'));
-    await tester.pump();
+    await tester.tap(find.byTooltip('Width: 12'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Thin (3)'));
+    await tester.pumpAndSettle();
     await tester.tapAt(canvasCenter + const Offset(80, 60));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Hi');
@@ -634,5 +641,185 @@ void main() {
     expect(find.text('Square (1:1)'), findsNothing);
     expect(find.text('Use a photo'), findsOneWidget);
     expect(find.text('Remove background'), findsOneWidget);
+  });
+
+  testWidgets('crop flow enables Insert/Undo and prompts discard on close', (
+    tester,
+  ) async {
+    final src = img.Image(width: 200, height: 100);
+    img.fill(src, color: img.ColorRgb8(200, 200, 200));
+    final png = Uint8List.fromList(img.encodePng(src));
+    final bg = (await tester.runAsync(
+      () => SketchBackgroundLoader.decodeBytes(png),
+    ))!;
+
+    await pumpEditor(
+      tester,
+      request: const SketchRequest(backgroundPath: 'bg.png'),
+      paper: SketchPaper(
+        width: bg.width.toDouble(),
+        height: bg.height.toDouble(),
+        backgroundPath: 'bg.png',
+        backgroundPixelWidth: bg.width,
+        backgroundPixelHeight: bg.height,
+      ),
+      backgroundImage: bg,
+    );
+
+    expect(iconButtonByTooltip(tester, 'Insert').onPressed, isNull);
+    await tester.tap(find.byTooltip('Crop (X)'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SketchCropBar), findsOneWidget);
+    expect(find.byType(SketchCropOverlay), findsOneWidget);
+    expect(find.byType(SketchToolBar), findsNothing);
+    expect(find.text('Crop image'), findsOneWidget);
+
+    await tester.tap(find.text('1:1'));
+    await tester.pump();
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SketchCropBar), findsNothing);
+    expect(find.byType(SketchToolBar), findsOneWidget);
+    expect(documentPainter(tester).document.isCropped, isTrue);
+    expect(iconButtonByTooltip(tester, 'Insert').onPressed, isNotNull);
+    expect(iconButtonByTooltip(tester, 'Undo').onPressed, isNotNull);
+
+    // Closing with only a crop change asks for discard confirmation.
+    await tester.tap(find.byTooltip('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard sketch?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SketchEditorPage), findsOneWidget);
+  });
+
+  testWidgets('crop overlay smoothly shrinks locked corner and moves box', (
+    tester,
+  ) async {
+    final c = SketchEditorController(
+      paper: const SketchPaper(
+        width: 200,
+        height: 100,
+        backgroundPath: 'bg.png',
+        backgroundPixelWidth: 200,
+        backgroundPixelHeight: 100,
+      ),
+    );
+    addTearDown(c.dispose);
+    c.enterCropMode();
+    c.setCropRatio(SketchCropRatio.square);
+    // Centered 100x100 square -> screen (100, 0, 200, 200) at scale 2.0.
+    expect(c.cropRect, const SketchRect(50, 0, 100, 100));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 440,
+              height: 240,
+              child: ListenableBuilder(
+                listenable: c,
+                builder: (context, _) => SketchCropOverlay(
+                  controller: c,
+                  origin: const Offset(20, 20),
+                  displayScale: 2.0,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Drag bottom-right corner (320, 220) left by 40 screen px (dy = 0).
+    // Orthogonal projection should shrink the square smoothly instead of stalling.
+    final cornerGesture = await tester.startGesture(const Offset(320, 220));
+    await cornerGesture.moveBy(const Offset(-40, 0));
+    await cornerGesture.up();
+    await tester.pump();
+    expect(c.cropRect!.width, closeTo(c.cropRect!.height, 1e-6));
+    expect(c.cropRect!.width, lessThan(100));
+
+    final beforeLeft = c.cropRect!.left;
+    final moveGesture = await tester.startGesture(
+      Offset(20 + c.cropRect!.centerX * 2, 20 + c.cropRect!.centerY * 2),
+    );
+    await moveGesture.moveBy(const Offset(20, 0));
+    await moveGesture.up();
+    await tester.pump();
+    expect(c.cropRect!.left, closeTo(beforeLeft + 10, 1e-6));
+  });
+
+  testWidgets('entering crop mode mid-stroke aborts active stroke cleanly', (
+    tester,
+  ) async {
+    final src = img.Image(width: 200, height: 100);
+    img.fill(src, color: img.ColorRgb8(200, 200, 200));
+    final png = Uint8List.fromList(img.encodePng(src));
+    final bg = (await tester.runAsync(
+      () => SketchBackgroundLoader.decodeBytes(png),
+    ))!;
+
+    await pumpEditor(
+      tester,
+      request: const SketchRequest(backgroundPath: 'bg.png'),
+      paper: SketchPaper(
+        width: bg.width.toDouble(),
+        height: bg.height.toDouble(),
+        backgroundPath: 'bg.png',
+        backgroundPixelWidth: bg.width,
+        backgroundPixelHeight: bg.height,
+      ),
+      backgroundImage: bg,
+    );
+
+    final center = tester.getCenter(find.byType(SketchCanvas));
+    final gesture = await tester.startGesture(center - const Offset(30, 0));
+    await gesture.moveBy(const Offset(20, 0));
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyX);
+    await tester.pumpAndSettle();
+    expect(find.byType(SketchCropBar), findsOneWidget);
+
+    await gesture.up();
+    await tester.pump();
+    expect(documentPainter(tester).document.elements, isEmpty);
+  });
+
+  testWidgets('crop bar fits a 320px narrow phone without overflow', (
+    tester,
+  ) async {
+    final c = SketchEditorController(
+      paper: const SketchPaper(
+        width: 1920,
+        height: 1080,
+        backgroundPath: 'bg.png',
+        backgroundPixelWidth: 1920,
+        backgroundPixelHeight: 1080,
+      ),
+    );
+    addTearDown(c.dispose);
+    c.enterCropMode();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(width: 320, child: SketchCropBar(controller: c)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('1920 × 1080'), findsOneWidget);
   });
 }

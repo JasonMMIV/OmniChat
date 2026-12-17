@@ -2851,5 +2851,14 @@
   "sketchAnnotateUnsupported": "這張圖片無法標註。",
   "sketchChangePaperConfirmTitle": "變更紙張？",
   "sketchChangePaperConfirmBody": "變更紙張或底圖會清空畫布，且無法復原。",
-  "sketchChangePaperConfirm": "繼續"
+  "sketchChangePaperConfirm": "繼續",
+  "sketchToolCrop": "裁切",
+  "sketchCropTitle": "裁切圖片",
+  "sketchCropApply": "套用",
+  "sketchCropReset": "重設",
+  "sketchCropRatioFree": "自由",
+  "sketchCropRatioOriginal": "原始",
+  "sketchWidthThin": "細",
+  "sketchWidthMedium": "中",
+  "sketchWidthThick": "粗"
 }

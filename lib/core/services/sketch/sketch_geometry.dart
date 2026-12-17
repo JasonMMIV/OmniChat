@@ -379,4 +379,80 @@ class SketchGeometry {
     if (current.length >= 2) segments.add(current);
     return segments;
   }
+
+  /// Clamps [rect] inside `[0, paperWidth] x [0, paperHeight]` while keeping
+  /// at least [minSize] (or explicit [minWidth] / [minHeight]) on each axis.
+  static SketchRect clampCropRect(
+    SketchRect rect, {
+    required double paperWidth,
+    required double paperHeight,
+    required double minSize,
+    double? minWidth,
+    double? minHeight,
+  }) {
+    if (paperWidth <= 0 || paperHeight <= 0) {
+      return const SketchRect(0, 0, 0, 0);
+    }
+    final minW = math.min(paperWidth, math.max(1.0, minWidth ?? minSize));
+    final minH = math.min(paperHeight, math.max(1.0, minHeight ?? minSize));
+    final width = rect.width.clamp(minW, paperWidth).toDouble();
+    final height = rect.height.clamp(minH, paperHeight).toDouble();
+    final left = rect.left.clamp(0.0, paperWidth - width).toDouble();
+    final top = rect.top.clamp(0.0, paperHeight - height).toDouble();
+    return SketchRect(left, top, width, height);
+  }
+
+  /// Fits a crop rectangle around [current]'s center to [targetAspect] inside
+  /// `[0, paperWidth] x [0, paperHeight]`, preserving [targetAspect] even on
+  /// small or extreme-aspect papers.
+  static SketchRect fitCropRectToAspect(
+    SketchRect current, {
+    required double targetAspect,
+    required double paperWidth,
+    required double paperHeight,
+    required double minSize,
+  }) {
+    if (paperWidth <= 0 || paperHeight <= 0) {
+      return const SketchRect(0, 0, 0, 0);
+    }
+    final aspect = targetAspect.isFinite && targetAspect > 0
+        ? targetAspect
+        : 1.0;
+    final clampedCur = clampCropRect(
+      current,
+      paperWidth: paperWidth,
+      paperHeight: paperHeight,
+      minSize: minSize,
+    );
+    final maxBoxW = math.min(paperWidth, paperHeight * aspect);
+    final minBoxW = math.min(maxBoxW, math.max(minSize, minSize * aspect));
+    var w = clampedCur.width;
+    var h = w / aspect;
+    if (h > clampedCur.height) {
+      h = clampedCur.height;
+      w = h * aspect;
+    }
+    w = w.clamp(math.min(minBoxW, maxBoxW), maxBoxW).toDouble();
+    h = w / aspect;
+    final left = (clampedCur.centerX - w / 2)
+        .clamp(0.0, math.max(0.0, paperWidth - w))
+        .toDouble();
+    final top = (clampedCur.centerY - h / 2)
+        .clamp(0.0, math.max(0.0, paperHeight - h))
+        .toDouble();
+    return SketchRect(left, top, w, h);
+  }
+
+  /// True when [rect] covers the full paper within [epsilon] on every edge.
+  static bool isFullPaperRect(
+    SketchRect rect,
+    double paperWidth,
+    double paperHeight, {
+    double epsilon = 0.5,
+  }) {
+    return rect.left.abs() <= epsilon &&
+        rect.top.abs() <= epsilon &&
+        (rect.width - paperWidth).abs() <= epsilon &&
+        (rect.height - paperHeight).abs() <= epsilon;
+  }
 }

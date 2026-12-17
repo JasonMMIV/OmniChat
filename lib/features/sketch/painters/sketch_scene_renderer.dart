@@ -57,14 +57,18 @@ void paintSketchScene(
 
   // 2. Background image (outside the ink layer, so the eraser cannot touch it).
   if (backgroundImage != null) {
+    final bgSrc = doc.paper.backgroundSrcRect;
+    final srcRect = bgSrc != null
+        ? Rect.fromLTWH(bgSrc.left, bgSrc.top, bgSrc.width, bgSrc.height)
+        : Rect.fromLTWH(
+            0,
+            0,
+            backgroundImage.width.toDouble(),
+            backgroundImage.height.toDouble(),
+          );
     canvas.drawImageRect(
       backgroundImage,
-      Rect.fromLTWH(
-        0,
-        0,
-        backgroundImage.width.toDouble(),
-        backgroundImage.height.toDouble(),
-      ),
+      srcRect,
       paperRect,
       Paint()..filterQuality = FilterQuality.medium,
     );

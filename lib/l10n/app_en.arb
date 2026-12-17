@@ -3532,5 +3532,14 @@
   "sketchAnnotateUnsupported": "This image can't be annotated.",
   "sketchChangePaperConfirmTitle": "Change paper?",
   "sketchChangePaperConfirmBody": "Changing the paper or background clears the drawing. This can't be undone.",
-  "sketchChangePaperConfirm": "Continue"
+  "sketchChangePaperConfirm": "Continue",
+  "sketchToolCrop": "Crop",
+  "sketchCropTitle": "Crop image",
+  "sketchCropApply": "Apply",
+  "sketchCropReset": "Reset",
+  "sketchCropRatioFree": "Free",
+  "sketchCropRatioOriginal": "Original",
+  "sketchWidthThin": "Thin",
+  "sketchWidthMedium": "Medium",
+  "sketchWidthThick": "Thick"
 }

@@ -16,6 +16,7 @@ import '../services/sketch_exporter.dart';
 import '../services/sketch_storage.dart';
 import 'sketch_canvas.dart';
 import 'sketch_color_picker.dart';
+import 'sketch_crop_bar.dart';
 import 'sketch_paper_sheet.dart';
 import 'sketch_shortcuts.dart';
 import 'sketch_text_dialog.dart';
@@ -121,7 +122,7 @@ class _SketchEditorPageState extends State<SketchEditorPage> {
   }
 
   Future<bool> _confirmDiscard() async {
-    if (!_controller.hasDrawnContent) return true;
+    if (!_controller.hasChanges) return true;
     final l10n = AppLocalizations.of(context)!;
     final result = await showDialog<bool>(
       context: context,
@@ -152,6 +153,10 @@ class _SketchEditorPageState extends State<SketchEditorPage> {
 
   void _handleEscape() {
     if (_exporting) return;
+    if (_controller.isCropping) {
+      _controller.cancelCropMode();
+      return;
+    }
     if (_controller.pickingColor) {
       _controller.closeColorPicker();
       return;
@@ -164,7 +169,7 @@ class _SketchEditorPageState extends State<SketchEditorPage> {
   }
 
   Future<bool> _confirmChangePaper() async {
-    if (!_controller.hasDrawnContent) return true;
+    if (!_controller.hasChanges) return true;
     final l10n = AppLocalizations.of(context)!;
     final result = await showDialog<bool>(
       context: context,
@@ -210,7 +215,12 @@ class _SketchEditorPageState extends State<SketchEditorPage> {
   }
 
   Future<void> _handleInsert() async {
-    if (_exporting || !_controller.canInsert) return;
+    if (_exporting) return;
+    if (_controller.isCropping) {
+      _controller.applyCrop();
+      return;
+    }
+    if (!_controller.canInsert) return;
     final l10n = AppLocalizations.of(context)!;
     setState(() => _exporting = true);
     final releaseBackground = _controller.retainBackgroundForExport();
@@ -365,6 +375,10 @@ class _SketchEditorPageState extends State<SketchEditorPage> {
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
           if (didPop) return;
+          if (_controller.isCropping) {
+            _controller.cancelCropMode();
+            return;
+          }
           unawaited(_handleCloseRequest());
         },
         child: ColoredBox(
@@ -408,7 +422,7 @@ class _SketchEditorPageState extends State<SketchEditorPage> {
                                     controller: _controller,
                                     hintText:
                                         _controller.paper.hasBackground &&
-                                            !_controller.hasDrawnContent
+                                            !_controller.hasChanges
                                         ? l10n.sketchAnnotateHint
                                         : l10n.sketchEmptyHint,
                                     onTextTap: (point, fontSize) => unawaited(
@@ -423,7 +437,8 @@ class _SketchEditorPageState extends State<SketchEditorPage> {
                                     ),
                                   ),
                                 ),
-                                if (_controller.pickingColor)
+                                if (_controller.pickingColor &&
+                                    !_controller.isCropping)
                                   Align(
                                     alignment: Alignment.bottomCenter,
                                     child: Padding(
@@ -444,7 +459,9 @@ class _SketchEditorPageState extends State<SketchEditorPage> {
                         ),
                       ),
                     ),
-                    SketchToolBar(controller: _controller),
+                    _controller.isCropping
+                        ? SketchCropBar(controller: _controller)
+                        : SketchToolBar(controller: _controller),
                   ],
                 );
               },

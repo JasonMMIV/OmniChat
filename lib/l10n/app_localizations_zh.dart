@@ -8058,6 +8058,33 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sketchChangePaperConfirm => '继续';
+
+  @override
+  String get sketchToolCrop => '裁剪';
+
+  @override
+  String get sketchCropTitle => '裁剪图片';
+
+  @override
+  String get sketchCropApply => '应用';
+
+  @override
+  String get sketchCropReset => '重置';
+
+  @override
+  String get sketchCropRatioFree => '自由';
+
+  @override
+  String get sketchCropRatioOriginal => '原始';
+
+  @override
+  String get sketchWidthThin => '细';
+
+  @override
+  String get sketchWidthMedium => '中';
+
+  @override
+  String get sketchWidthThick => '粗';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -15902,6 +15929,33 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get sketchChangePaperConfirm => '继续';
+
+  @override
+  String get sketchToolCrop => '裁剪';
+
+  @override
+  String get sketchCropTitle => '裁剪图片';
+
+  @override
+  String get sketchCropApply => '应用';
+
+  @override
+  String get sketchCropReset => '重置';
+
+  @override
+  String get sketchCropRatioFree => '自由';
+
+  @override
+  String get sketchCropRatioOriginal => '原始';
+
+  @override
+  String get sketchWidthThin => '细';
+
+  @override
+  String get sketchWidthMedium => '中';
+
+  @override
+  String get sketchWidthThick => '粗';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -23845,4 +23899,31 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get sketchChangePaperConfirm => '繼續';
+
+  @override
+  String get sketchToolCrop => '裁切';
+
+  @override
+  String get sketchCropTitle => '裁切圖片';
+
+  @override
+  String get sketchCropApply => '套用';
+
+  @override
+  String get sketchCropReset => '重設';
+
+  @override
+  String get sketchCropRatioFree => '自由';
+
+  @override
+  String get sketchCropRatioOriginal => '原始';
+
+  @override
+  String get sketchWidthThin => '細';
+
+  @override
+  String get sketchWidthMedium => '中';
+
+  @override
+  String get sketchWidthThick => '粗';
 }

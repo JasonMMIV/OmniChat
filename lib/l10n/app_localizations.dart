@@ -15260,6 +15260,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Continue'**
   String get sketchChangePaperConfirm;
+
+  /// No description provided for @sketchToolCrop.
+  ///
+  /// In en, this message translates to:
+  /// **'Crop'**
+  String get sketchToolCrop;
+
+  /// No description provided for @sketchCropTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Crop image'**
+  String get sketchCropTitle;
+
+  /// No description provided for @sketchCropApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get sketchCropApply;
+
+  /// No description provided for @sketchCropReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get sketchCropReset;
+
+  /// No description provided for @sketchCropRatioFree.
+  ///
+  /// In en, this message translates to:
+  /// **'Free'**
+  String get sketchCropRatioFree;
+
+  /// No description provided for @sketchCropRatioOriginal.
+  ///
+  /// In en, this message translates to:
+  /// **'Original'**
+  String get sketchCropRatioOriginal;
+
+  /// No description provided for @sketchWidthThin.
+  ///
+  /// In en, this message translates to:
+  /// **'Thin'**
+  String get sketchWidthThin;
+
+  /// No description provided for @sketchWidthMedium.
+  ///
+  /// In en, this message translates to:
+  /// **'Medium'**
+  String get sketchWidthMedium;
+
+  /// No description provided for @sketchWidthThick.
+  ///
+  /// In en, this message translates to:
+  /// **'Thick'**
+  String get sketchWidthThick;
 }
 
 class _AppLocalizationsDelegate

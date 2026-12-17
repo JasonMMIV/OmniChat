@@ -221,4 +221,5 @@ class Lucide {
   static const IconData PenTool = lucide.LucideIcons.penTool;
   static const IconData Lasso = lucide.LucideIcons.lasso;
   static const IconData SquareDashed = lucide.LucideIcons.squareDashed;
+  static const IconData Crop = lucide.LucideIcons.crop;
 }

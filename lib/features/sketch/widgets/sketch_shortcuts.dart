@@ -37,7 +37,7 @@ class SketchShortcuts extends StatelessWidget {
       LogicalKeyboardKey.digit6,
     ];
     VoidCallback gated(VoidCallback action) => () {
-      if (isExporting) return;
+      if (isExporting || controller.isCropping) return;
       action();
     };
 
@@ -91,6 +91,19 @@ class SketchShortcuts extends StatelessWidget {
       const SingleActivator(LogicalKeyboardKey.keyV): gated(
         () => controller.setTool(SketchTool.select),
       ),
+      const SingleActivator(LogicalKeyboardKey.keyX): gated(() {
+        if (controller.canCrop) controller.enterCropMode();
+      }),
+      const SingleActivator(LogicalKeyboardKey.enter): () {
+        if (!isExporting && controller.isCropping) {
+          controller.applyCrop();
+        }
+      },
+      const SingleActivator(LogicalKeyboardKey.numpadEnter): () {
+        if (!isExporting && controller.isCropping) {
+          controller.applyCrop();
+        }
+      },
       for (var i = 0; i < digitKeys.length; i++)
         SingleActivator(digitKeys[i]): gated(
           () => controller.usePresetColor(SketchPalette.presetColors[i]),

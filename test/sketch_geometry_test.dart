@@ -136,5 +136,60 @@ void main() {
       final bounds = SketchGeometry.boundsOfPoints(points, padding: 2);
       expect(bounds, const SketchRect(8, 18, 24, 34));
     });
+
+    test('clampCropRect and fitCropRectToAspect stay inside paper bounds', () {
+      final clamped = SketchGeometry.clampCropRect(
+        const SketchRect(-20, 10, 250, 10),
+        paperWidth: 200,
+        paperHeight: 150,
+        minSize: 30,
+      );
+      expect(clamped.left, 0);
+      expect(clamped.top, 10);
+      expect(clamped.width, 200);
+      expect(clamped.height, 30);
+
+      final fitted = SketchGeometry.fitCropRectToAspect(
+        const SketchRect(20, 10, 160, 120),
+        targetAspect: 1.0,
+        paperWidth: 200,
+        paperHeight: 150,
+        minSize: 30,
+      );
+      expect(fitted.width, closeTo(fitted.height, 1e-6));
+      expect(fitted.left >= 0 && fitted.right <= 200, isTrue);
+      expect(fitted.top >= 0 && fitted.bottom <= 150, isTrue);
+      expect(fitted.centerX, closeTo(100, 1e-6));
+      expect(fitted.centerY, closeTo(70, 1e-6));
+
+      expect(
+        SketchGeometry.isFullPaperRect(
+          const SketchRect(0.2, 0.1, 199.8, 149.9),
+          200,
+          150,
+        ),
+        isTrue,
+      );
+      expect(
+        SketchGeometry.isFullPaperRect(
+          const SketchRect(10, 0, 190, 150),
+          200,
+          150,
+        ),
+        isFalse,
+      );
+
+      // Extreme narrow paper (40x400) with 16:9 aspect preserves exact ratio.
+      final narrow = SketchGeometry.fitCropRectToAspect(
+        const SketchRect(0, 0, 40, 400),
+        targetAspect: 16 / 9,
+        paperWidth: 40,
+        paperHeight: 400,
+        minSize: 16,
+      );
+      expect(narrow.width / narrow.height, closeTo(16 / 9, 1e-6));
+      expect(narrow.left >= 0 && narrow.right <= 40, isTrue);
+      expect(narrow.top >= 0 && narrow.bottom <= 400, isTrue);
+    });
   });
 }

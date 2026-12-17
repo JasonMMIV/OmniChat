@@ -62,6 +62,15 @@ void main() {
       'sketchChangePaperConfirmTitle',
       'sketchChangePaperConfirmBody',
       'sketchChangePaperConfirm',
+      'sketchToolCrop',
+      'sketchCropTitle',
+      'sketchCropApply',
+      'sketchCropReset',
+      'sketchCropRatioFree',
+      'sketchCropRatioOriginal',
+      'sketchWidthThin',
+      'sketchWidthMedium',
+      'sketchWidthThick',
     ];
     for (final key in required) {
       expect(en[key], isA<String>(), reason: 'en.$key');
@@ -100,5 +109,6 @@ void main() {
     expect(hant['sketchToolHighlighter'], '螢光筆');
     expect(hant['sketchToolMarker'], '麥克筆');
     expect(hant['sketchUndo'], '復原');
+    expect(hant['sketchToolCrop'], '裁切');
   });
 }

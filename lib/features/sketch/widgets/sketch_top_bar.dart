@@ -63,6 +63,37 @@ class SketchTopBar extends StatelessWidget {
           builder: (context, constraints) {
             final width = constraints.maxWidth;
             final compact = width < 400;
+            if (controller.isCropping) {
+              return SizedBox(
+                height: 56,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: compact ? 2 : 4),
+                  child: Row(
+                    children: [
+                      barIcon(
+                        tooltip: l10n.sketchCancel,
+                        icon: Lucide.X,
+                        size: 22,
+                        onPressed: isExporting
+                            ? null
+                            : controller.cancelCropMode,
+                      ),
+                      Expanded(
+                        child: Text(
+                          l10n.sketchCropTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
             final showTitle = !compact && (!isExporting || width >= 420);
             final hideHistory = isExporting && width < 380;
 

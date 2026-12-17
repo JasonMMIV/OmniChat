@@ -128,4 +128,51 @@ void main() {
     expect(photoFallback.width, 1536);
     expect(photoFallback.height, 1152);
   });
+
+  test('cropped photo exports JPEG at cropped source dimensions (≤2048)', () {
+    final cropped = SketchDocument(
+      paper: const SketchPaper(
+        width: 800,
+        height: 600,
+        backgroundPath: '/tmp/a.jpg',
+        backgroundPixelWidth: 3200,
+        backgroundPixelHeight: 2400,
+        backgroundSrcRect: SketchRect(100, 100, 1200, 900),
+      ),
+    );
+    final spec = SketchExportPolicy.forDocument(cropped);
+    expect(spec.format, SketchExportFormat.jpeg);
+    expect(spec.width, 1200);
+    expect(spec.height, 900);
+
+    final croppedHuge = SketchDocument(
+      paper: const SketchPaper(
+        width: 800,
+        height: 600,
+        backgroundPath: '/tmp/b.jpg',
+        backgroundPixelWidth: 4000,
+        backgroundPixelHeight: 3000,
+        backgroundSrcRect: SketchRect(0, 0, 3000, 1500),
+      ),
+    );
+    final hugeSpec = SketchExportPolicy.forDocument(croppedHuge);
+    expect(hugeSpec.format, SketchExportFormat.jpeg);
+    expect(hugeSpec.width, 2048);
+    expect(hugeSpec.height, 1024);
+
+    expect(
+      SketchExportPolicy.cropAspectRatio(
+        SketchCropRatio.free,
+        originalAspectRatio: 4 / 3,
+      ),
+      isNull,
+    );
+    expect(
+      SketchExportPolicy.cropAspectRatio(
+        SketchCropRatio.original,
+        originalAspectRatio: 4 / 3,
+      ),
+      closeTo(4 / 3, 1e-9),
+    );
+  });
 }

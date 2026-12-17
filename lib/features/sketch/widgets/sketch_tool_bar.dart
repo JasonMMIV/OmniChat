@@ -108,24 +108,9 @@ class SketchToolBar extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  for (var i = 0; i < SketchPalette.widths.length; i++)
-                    Padding(
-                      padding: EdgeInsets.only(
-                        right: i == SketchPalette.widths.length - 1 ? 0 : 4,
-                      ),
-                      child: _WidthOption(
-                        width: SketchPalette.widths[i],
-                        selected: controller.width == SketchPalette.widths[i],
-                        tooltip:
-                            '${l10n.sketchWidth}: ${SketchPalette.widths[i].round()}',
-                        onTap: () {
-                          Haptics.light();
-                          controller.setWidth(SketchPalette.widths[i]);
-                        },
-                      ),
-                    ),
-                  const Spacer(),
+                  _SketchWidthMenu(controller: controller, l10n: l10n),
                   _SketchBrushMenu(controller: controller, l10n: l10n),
                   _ToolToggleButton(
                     icon: Lucide.Type,
@@ -145,6 +130,16 @@ class SketchToolBar extends StatelessWidget {
                     selected: controller.isErasing,
                     onTap: () => _toggleTool(SketchTool.eraser),
                   ),
+                  if (controller.canCrop)
+                    _ToolToggleButton(
+                      icon: Lucide.Crop,
+                      tooltip: _withShortcut(l10n.sketchToolCrop, 'X'),
+                      selected: controller.isCropping,
+                      onTap: () {
+                        Haptics.light();
+                        controller.enterCropMode();
+                      },
+                    ),
                 ],
               ),
               const SizedBox(height: 4),
@@ -209,59 +204,196 @@ class _SketchBrushMenu extends StatelessWidget {
   }
 }
 
-class _WidthOption extends StatelessWidget {
-  const _WidthOption({
-    required this.width,
-    required this.selected,
-    required this.tooltip,
-    required this.onTap,
-  });
+String _widthLabel(AppLocalizations l10n, double width) {
+  if (width <= 3.5) return l10n.sketchWidthThin;
+  if (width <= 7.0) return l10n.sketchWidthMedium;
+  return l10n.sketchWidthThick;
+}
 
-  final double width;
-  final bool selected;
-  final String tooltip;
-  final VoidCallback onTap;
+double _widthDotSize(double width) {
+  if (width <= 3.5) return 5.0;
+  if (width <= 7.0) return 8.5;
+  return 13.0;
+}
+
+class _SketchWidthMenu extends StatefulWidget {
+  const _SketchWidthMenu({required this.controller, required this.l10n});
+
+  final SketchEditorController controller;
+  final AppLocalizations l10n;
+
+  @override
+  State<_SketchWidthMenu> createState() => _SketchWidthMenuState();
+}
+
+class _SketchWidthMenuState extends State<_SketchWidthMenu> {
+  bool _menuOpen = false;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Tooltip(
-      message: tooltip,
-      child: Semantics(
-        button: true,
-        selected: selected,
-        label: tooltip,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: SizedBox(
-              width: 40,
-              height: 40,
+    final currentWidth = widget.controller.width;
+    final tooltip = '${widget.l10n.sketchWidth}: ${currentWidth.round()}';
+    return MenuAnchor(
+      alignmentOffset: const Offset(0, 4),
+      onOpen: () {
+        if (!_menuOpen && mounted) setState(() => _menuOpen = true);
+      },
+      onClose: () {
+        if (_menuOpen && mounted) setState(() => _menuOpen = false);
+      },
+      builder: (context, menuController, _) {
+        return _WidthMenuTrigger(
+          width: currentWidth,
+          tooltip: tooltip,
+          menuOpen: _menuOpen,
+          onTap: () {
+            Haptics.light();
+            if (menuController.isOpen) {
+              menuController.close();
+            } else {
+              menuController.open();
+            }
+          },
+        );
+      },
+      menuChildren: [
+        for (final w in SketchPalette.widths)
+          MenuItemButton(
+            leadingIcon: SizedBox(
+              width: 20,
+              height: 20,
               child: Center(
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 120),
-                  width: 40,
-                  height: 40,
+                child: Container(
+                  width: _widthDotSize(w),
+                  height: _widthDotSize(w),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: selected
-                        ? cs.secondaryContainer
-                        : Colors.transparent,
+                    color: cs.onSurface,
                   ),
-                  child: Center(
-                    child: Container(
-                      width: width,
-                      height: width,
+                ),
+              ),
+            ),
+            trailingIcon: currentWidth == w
+                ? const Icon(Lucide.Check, size: 18)
+                : null,
+            onPressed: () {
+              Haptics.light();
+              widget.controller.setWidth(w);
+            },
+            child: Text('${_widthLabel(widget.l10n, w)} (${w.round()})'),
+          ),
+      ],
+    );
+  }
+}
+
+class _WidthMenuTrigger extends StatefulWidget {
+  const _WidthMenuTrigger({
+    required this.width,
+    required this.tooltip,
+    required this.menuOpen,
+    required this.onTap,
+  });
+
+  final double width;
+  final String tooltip;
+  final bool menuOpen;
+  final VoidCallback onTap;
+
+  @override
+  State<_WidthMenuTrigger> createState() => _WidthMenuTriggerState();
+}
+
+class _WidthMenuTriggerState extends State<_WidthMenuTrigger> {
+  bool _pressed = false;
+  bool _hovered = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  void _setHovered(bool value) {
+    if (_hovered == value) return;
+    setState(() => _hovered = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final fg = widget.menuOpen ? cs.onSecondaryContainer : cs.onSurface;
+    final bg = widget.menuOpen
+        ? cs.secondaryContainer
+        : _hovered
+        ? cs.onSurface.withValues(alpha: 0.12)
+        : cs.onSurface.withValues(alpha: 0.07);
+    return Tooltip(
+      message: widget.tooltip,
+      child: Semantics(
+        button: true,
+        selected: widget.menuOpen,
+        label: widget.tooltip,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => _setHovered(true),
+          onExit: (_) => _setHovered(false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => _setPressed(true),
+            onTapUp: (_) => _setPressed(false),
+            onTapCancel: () => _setPressed(false),
+            onTap: widget.onTap,
+            child: AnimatedScale(
+              scale: _pressed ? 0.94 : 1.0,
+              duration: const Duration(milliseconds: 80),
+              curve: Curves.easeOut,
+              child: SizedBox(
+                width: 40,
+                height: 40,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 120),
+                      width: 40,
+                      height: 40,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: selected
-                            ? cs.onSecondaryContainer
-                            : cs.onSurfaceVariant,
+                        color: bg,
+                        border: widget.menuOpen
+                            ? null
+                            : Border.all(
+                                color: cs.onSurface.withValues(alpha: 0.14),
+                              ),
+                      ),
+                      child: Center(
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 120),
+                          width: _widthDotSize(widget.width),
+                          height: _widthDotSize(widget.width),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: fg,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                    Positioned(
+                      right: 7,
+                      bottom: 7,
+                      child: CustomPaint(
+                        size: const Size(5, 5),
+                        painter: _MenuCornerCuePainter(
+                          color:
+                              (widget.menuOpen
+                                      ? cs.onSecondaryContainer
+                                      : cs.onSurfaceVariant)
+                                  .withValues(alpha: 0.75),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -270,6 +402,26 @@ class _WidthOption extends StatelessWidget {
       ),
     );
   }
+}
+
+class _MenuCornerCuePainter extends CustomPainter {
+  const _MenuCornerCuePainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(size.width, 0)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _MenuCornerCuePainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class _ToolToggleButton extends StatefulWidget {

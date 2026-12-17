@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 
 import '../../../core/services/sketch/sketch_document.dart';
+import '../../../core/services/sketch/sketch_export_policy.dart';
 import '../../../core/services/sketch/sketch_geometry.dart';
 import '../../../core/services/sketch/sketch_hit_testing.dart';
 import '../models/sketch_tool.dart';
@@ -81,15 +82,46 @@ class SketchEditorController extends ChangeNotifier {
   SketchTransformPreview? _transformPreview;
   SketchTransformPreview? get transformPreview => _transformPreview;
 
+  bool _cropping = false;
+  bool get isCropping => _cropping;
+
+  SketchRect? _cropRect;
+  SketchRect? get cropRect => _cropRect;
+
+  SketchCropRatio _cropRatio = SketchCropRatio.free;
+  SketchCropRatio get cropRatio => _cropRatio;
+
   int _idCounter = 0;
   String _newId() => 'el_${_idCounter++}';
 
   bool get hasDrawnContent => _doc.hasDrawnContent;
   bool get hasElements => _doc.elements.isNotEmpty;
+  bool get canCrop => _doc.paper.effectiveBackgroundSrcRect != null;
+  bool get isCropped => _doc.isCropped;
+  bool get hasChanges => _doc.hasChanges;
 
-  /// Both blank and annotation modes require at least one visible mark
-  /// (plan §16: nothing drawn keeps Insert disabled).
-  bool get canInsert => _doc.hasDrawnContent;
+  /// Both blank and annotation modes require at least one visible mark or a
+  /// cropped background image.
+  bool get canInsert => _doc.hasChanges;
+
+  double get minCropSize {
+    final shortSide = math.min(paper.width, paper.height);
+    if (!shortSide.isFinite || shortSide <= 0) return 1.0;
+    final preferred = math.max(32.0, shortSide * 0.08);
+    final upper = math.max(1.0, shortSide * 0.4);
+    return math.max(1.0, math.min(upper, preferred));
+  }
+
+  /// Rounded source-pixel dimensions corresponding to the active [cropRect].
+  ({int width, int height})? get cropPreviewPixels {
+    final rect = _cropRect;
+    if (!_cropping || rect == null) return null;
+    final src = paper.effectiveBackgroundSrcRect;
+    if (src == null || paper.width <= 0 || paper.height <= 0) return null;
+    final pxW = math.max(1, (rect.width * src.width / paper.width).round());
+    final pxH = math.max(1, (rect.height * src.height / paper.height).round());
+    return (width: pxW, height: pxH);
+  }
 
   /// Plan §7.4: a committed stroke may finish even when it fills the canvas,
   /// then new elements are blocked.
@@ -266,7 +298,7 @@ class SketchEditorController extends ChangeNotifier {
   }
 
   void undo() {
-    if (_undo.isEmpty) return;
+    if (_cropping || _undo.isEmpty) return;
     final entry = _undo.removeLast();
     _redo.add(entry);
     _doc = entry.before;
@@ -276,7 +308,7 @@ class SketchEditorController extends ChangeNotifier {
   }
 
   void redo() {
-    if (_redo.isEmpty) return;
+    if (_cropping || _redo.isEmpty) return;
     final entry = _redo.removeLast();
     _undo.add(entry);
     while (_undo.length > SketchLimits.maxUndoEntries) {
@@ -290,7 +322,7 @@ class SketchEditorController extends ChangeNotifier {
 
   /// Clear is an undoable commit (plan §7.3).
   void clear() {
-    if (_doc.elements.isEmpty) return;
+    if (_cropping || _doc.elements.isEmpty) return;
     _selectedIds.clear();
     _transformPreview = null;
     commit(
@@ -641,6 +673,203 @@ class SketchEditorController extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------------------
+  // Crop (background image only, undoable)
+  // ---------------------------------------------------------------------------
+
+  void enterCropMode() {
+    if (!canCrop || _cropping) return;
+    _cropping = true;
+    _pickingColor = false;
+    _selectedIds.clear();
+    _transformPreview = null;
+    _cropRatio = SketchCropRatio.free;
+    _cropRect = SketchRect(0, 0, paper.width, paper.height);
+    notifyListeners();
+  }
+
+  void cancelCropMode() {
+    if (!_cropping) return;
+    _cropping = false;
+    _cropRect = null;
+    _cropRatio = SketchCropRatio.free;
+    notifyListeners();
+  }
+
+  SketchRect _clampRectForCurrentRatio(SketchRect rect) {
+    final targetAspect = SketchExportPolicy.cropAspectRatio(
+      _cropRatio,
+      originalAspectRatio: paper.aspectRatio,
+    );
+    if (targetAspect == null) {
+      return SketchGeometry.clampCropRect(
+        rect,
+        paperWidth: paper.width,
+        paperHeight: paper.height,
+        minSize: minCropSize,
+      );
+    }
+    final maxBoxW = math.min(paper.width, paper.height * targetAspect);
+    final minW = math.min(
+      maxBoxW,
+      math.max(minCropSize, minCropSize * targetAspect),
+    );
+    final minH = minW / targetAspect;
+    return SketchGeometry.clampCropRect(
+      rect,
+      paperWidth: paper.width,
+      paperHeight: paper.height,
+      minSize: minCropSize,
+      minWidth: minW,
+      minHeight: minH,
+    );
+  }
+
+  void updateCropRect(SketchRect rect) {
+    if (!_cropping) return;
+    _cropRect = _clampRectForCurrentRatio(rect);
+    notifyListeners();
+  }
+
+  void setCropRatio(SketchCropRatio ratio) {
+    if (!_cropping) return;
+    _cropRatio = ratio;
+    final targetAspect = SketchExportPolicy.cropAspectRatio(
+      ratio,
+      originalAspectRatio: paper.aspectRatio,
+    );
+    if (targetAspect != null && _cropRect != null) {
+      _cropRect = SketchGeometry.fitCropRectToAspect(
+        _cropRect!,
+        targetAspect: targetAspect,
+        paperWidth: paper.width,
+        paperHeight: paper.height,
+        minSize: minCropSize,
+      );
+    }
+    notifyListeners();
+  }
+
+  void resetCrop() {
+    if (!_cropping) return;
+    _cropRatio = SketchCropRatio.free;
+    _cropRect = SketchRect(0, 0, paper.width, paper.height);
+    notifyListeners();
+  }
+
+  /// Applies the active crop non-destructively (updating `backgroundSrcRect`
+  /// and shifting existing vector elements) and pushes an undoable snapshot.
+  bool applyCrop() {
+    final raw = _cropRect;
+    if (!_cropping || !canCrop || raw == null) return false;
+    final rect = _clampRectForCurrentRatio(raw);
+    _cropping = false;
+    _cropRect = null;
+    _cropRatio = SketchCropRatio.free;
+
+    if (SketchGeometry.isFullPaperRect(rect, paper.width, paper.height)) {
+      notifyListeners();
+      return false;
+    }
+
+    final curSrc = paper.effectiveBackgroundSrcRect;
+    if (curSrc == null || paper.width <= 0 || paper.height <= 0) {
+      notifyListeners();
+      return false;
+    }
+    final scaleX = curSrc.width / paper.width;
+    final scaleY = curSrc.height / paper.height;
+    final maxSrcW = paper.backgroundPixelWidth.toDouble();
+    final maxSrcH = paper.backgroundPixelHeight.toDouble();
+    final srcLeft = (curSrc.left + rect.left * scaleX)
+        .clamp(0.0, math.max(0.0, maxSrcW - 1.0))
+        .toDouble();
+    final srcTop = (curSrc.top + rect.top * scaleY)
+        .clamp(0.0, math.max(0.0, maxSrcH - 1.0))
+        .toDouble();
+    final srcW = (rect.width * scaleX)
+        .clamp(1.0, math.max(1.0, maxSrcW - srcLeft))
+        .toDouble();
+    final srcH = (rect.height * scaleY)
+        .clamp(1.0, math.max(1.0, maxSrcH - srcTop))
+        .toDouble();
+    final nextSrc = SketchRect(srcLeft, srcTop, srcW, srcH);
+
+    final nextPaper = SketchPaper(
+      width: rect.width,
+      height: rect.height,
+      backgroundPath: paper.backgroundPath,
+      backgroundPixelWidth: paper.backgroundPixelWidth,
+      backgroundPixelHeight: paper.backgroundPixelHeight,
+      backgroundSrcRect: nextSrc,
+    );
+
+    final dx = -rect.left;
+    final dy = -rect.top;
+    final newPaperRect = SketchRect(0, 0, rect.width, rect.height);
+    final nextElements = <SketchElement>[];
+    for (final element in _doc.elements) {
+      final shifted = _shiftElement(element, dx, dy);
+      if (SketchHitTesting.elementBounds(shifted).intersects(newPaperRect)) {
+        nextElements.add(shifted);
+      }
+    }
+
+    _selectedIds.clear();
+    _transformPreview = null;
+    commit(
+      SketchDocument(
+        paper: nextPaper,
+        elements: nextElements,
+        revision: _doc.revision + 1,
+      ),
+    );
+    return true;
+  }
+
+  SketchElement _shiftElement(SketchElement element, double dx, double dy) {
+    switch (element) {
+      case StrokeElement(:final stroke):
+        return StrokeElement(
+          stroke.copyWith(
+            id: _newId(),
+            points: List<SketchPoint>.unmodifiable(
+              stroke.points.map(
+                (p) => SketchPoint(p.x + dx, p.y + dy, p.pressure),
+              ),
+            ),
+          ),
+        );
+      case EraseElement(:final stroke):
+        return EraseElement(
+          stroke.copyWith(
+            id: _newId(),
+            points: List<SketchPoint>.unmodifiable(
+              stroke.points.map(
+                (p) => SketchPoint(p.x + dx, p.y + dy, p.pressure),
+              ),
+            ),
+          ),
+        );
+      case TextElement(:final text):
+        final x = text.x + dx;
+        final y = text.y + dy;
+        return TextElement(
+          text.copyWith(
+            id: _newId(),
+            x: x,
+            y: y,
+            bounds: SketchRect(
+              text.bounds.left + dx,
+              text.bounds.top + dy,
+              text.bounds.width,
+              text.bounds.height,
+            ),
+          ),
+        );
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Paper / background (not part of undo history)
   // ---------------------------------------------------------------------------
 
@@ -658,6 +887,9 @@ class SketchEditorController extends ChangeNotifier {
     _redo.clear();
     _selectedIds.clear();
     _transformPreview = null;
+    _cropping = false;
+    _cropRect = null;
+    _cropRatio = SketchCropRatio.free;
     notifyListeners();
   }
 
