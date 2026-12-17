@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:OmniChat/core/services/sketch/sketch_document.dart';
+import 'package:OmniChat/features/sketch/painters/sketch_scene_renderer.dart';
 import 'package:OmniChat/features/sketch/services/sketch_exporter.dart';
 
 void main() {
@@ -41,6 +42,83 @@ void main() {
     expect(corner.b, 255);
     final strokePx = decoded.getPixel(300, 240);
     expect(strokePx.r < 80 && strokePx.g < 80 && strokePx.b < 80, isTrue);
+  });
+
+  testWidgets('active eraser clears ink immediately in preview paint', (
+    tester,
+  ) async {
+    final doc = SketchDocument(
+      paper: const SketchPaper(width: 100, height: 100),
+      elements: const [
+        StrokeElement(
+          SketchStroke(
+            id: 's',
+            brush: SketchBrushKind.marker,
+            color: 0xFF000000,
+            width: 30,
+            points: [SketchPoint(10, 50), SketchPoint(90, 50)],
+          ),
+        ),
+      ],
+    );
+    const activeEraser = SketchStroke(
+      id: 'active',
+      brush: SketchBrushKind.pen,
+      color: 0xFF000000,
+      width: 3,
+      points: [SketchPoint(50, 20), SketchPoint(50, 80)],
+    );
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder, ui.Rect.fromLTWH(0, 0, 100, 100));
+    paintSketchScene(canvas, doc, null, activeEraser: activeEraser);
+    final picture = recorder.endRecording();
+    final image = await tester.runAsync(() => picture.toImage(100, 100));
+    expect(image, isNotNull);
+    final data = await tester.runAsync(
+      () => image!.toByteData(format: ui.ImageByteFormat.rawRgba),
+    );
+    expect(data, isNotNull);
+    final pixels = data!.buffer.asUint8List();
+    int red(int x, int y) => pixels[(y * 100 + x) * 4];
+    expect(red(20, 50), 0);
+    expect(red(50, 50), 255);
+    image!.dispose();
+    picture.dispose();
+  });
+
+  testWidgets('highlighter exports at 4x width with 0.4 opacity', (
+    tester,
+  ) async {
+    final doc = SketchDocument(
+      paper: const SketchPaper(width: 200, height: 200),
+      elements: const [
+        StrokeElement(
+          SketchStroke(
+            id: 'h1',
+            brush: SketchBrushKind.highlighter,
+            color: 0xFFFF0000,
+            width: 5,
+            points: [SketchPoint(20, 100), SketchPoint(180, 100)],
+          ),
+        ),
+      ],
+    );
+    final result = await tester.runAsync(
+      () => SketchExporter.export(doc, null),
+    );
+    expect(result, isNotNull);
+    final decoded = img.decodePng(result!.bytes)!;
+    // Paper 200 -> 1536 output (scale 7.68). Center line y=768, half width
+    // 5 * 4 / 2 * 7.68 = 76.8 px; pen width would only cover ~19 px.
+    final onLine = decoded.getPixel(768, 768);
+    expect(onLine.r, 255);
+    expect(onLine.g, inInclusiveRange(140, 170));
+    expect(onLine.b, inInclusiveRange(140, 170));
+    final wide = decoded.getPixel(768, 768 + 60);
+    expect(wide.g, inInclusiveRange(140, 170));
+    final outside = decoded.getPixel(768, 768 + 90);
+    expect(outside.g, 255);
+    expect(outside.b, 255);
   });
 
   testWidgets('photo background exports JPEG and eraser cannot erase it', (

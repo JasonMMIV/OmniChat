@@ -65,6 +65,64 @@ void main() {
     expect(find.text('Context Management'), findsNothing);
   });
 
+  testWidgets(
+    'mobile action tiles dismiss the sheet before running callbacks',
+    (tester) async {
+      final calls = <String>[];
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider(create: (_) => SettingsProvider()),
+            ChangeNotifierProvider(
+              create: (_) => InstructionInjectionProvider(),
+            ),
+          ],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () {
+                    showModalBottomSheet<void>(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: Colors.transparent,
+                      builder: (_) => BottomToolsSheet(
+                        onCamera: () => calls.add('camera'),
+                        onPhotos: () => calls.add('photos'),
+                        onSketch: () => calls.add('sketch'),
+                        onUpload: () => calls.add('upload'),
+                      ),
+                    );
+                  },
+                  child: const Text('open-tools'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      Future<void> tapAction(String label) async {
+        await tester.tap(find.text('open-tools'));
+        await tester.pumpAndSettle();
+        expect(find.byType(BottomToolsSheet), findsOneWidget);
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+        expect(find.byType(BottomToolsSheet), findsNothing);
+      }
+
+      await tapAction('Camera');
+      await tapAction('Photos');
+      await tapAction('Sketch');
+      await tapAction('Upload');
+      expect(calls, ['camera', 'photos', 'sketch', 'upload']);
+    },
+  );
+
   testWidgets('overflow context row renders the usage ring', (tester) async {
     final usage = ValueNotifier<ContextUsageSnapshot?>(
       const ContextUsageSnapshot(

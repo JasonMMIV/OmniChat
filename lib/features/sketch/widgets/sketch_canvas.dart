@@ -77,17 +77,21 @@ class _SketchCanvasState extends State<SketchCanvas> {
 
   double _pressureFor(PointerMoveEvent event, Offset paperPoint) {
     if (event.kind == PointerDeviceKind.stylus && event.pressure > 0) {
-      return event.pressure.clamp(0.0, 1.0);
+      return event.pressure.clamp(0.0, 1.0).toDouble();
     }
-    final lastTime = _lastMoveTime;
-    final lastPoint = _lastPaperPoint;
-    if (lastTime != null && lastPoint != null) {
-      final dtMicros = (event.timeStamp - lastTime).inMicroseconds;
-      if (dtMicros > 1000) {
-        final dtSeconds = dtMicros / 1000000.0;
-        final distance = (paperPoint - lastPoint).distance;
-        final speed = distance / dtSeconds;
-        return SketchGeometry.pressureFromSpeed(speed);
+    // Rikkahub only varies width by speed for calligraphy; other brushes use
+    // full width without a stylus pressure signal.
+    if (_activeBrush == SketchBrushKind.calligraphy) {
+      final lastTime = _lastMoveTime;
+      final lastPoint = _lastPaperPoint;
+      if (lastTime != null && lastPoint != null) {
+        final dtMicros = (event.timeStamp - lastTime).inMicroseconds;
+        if (dtMicros > 1000) {
+          final dtSeconds = dtMicros / 1000000.0;
+          final distance = (paperPoint - lastPoint).distance;
+          final speed = distance / dtSeconds;
+          return SketchGeometry.pressureFromSpeed(speed);
+        }
       }
     }
     return 1.0;
@@ -127,6 +131,8 @@ class _SketchCanvasState extends State<SketchCanvas> {
 
   void _onPointerDown(PointerDownEvent event) {
     if (!_isPrimaryPressed(event)) return;
+    final controller = widget.controller;
+    if (controller.pickingColor) controller.closeColorPicker();
 
     // Palm rejection: a stylus down cancels any active touch stroke and blocks
     // new touch pointers until the stylus lifts.
@@ -147,7 +153,6 @@ class _SketchCanvasState extends State<SketchCanvas> {
     // P0: only the first pointer draws; further pointers are ignored.
     if (_activePointer != null) return;
 
-    final controller = widget.controller;
     final paperPoint = _toPaper(event.localPosition);
     final tool = controller.tool;
 
@@ -162,7 +167,10 @@ class _SketchCanvasState extends State<SketchCanvas> {
       _activeIsEraser = tool == SketchTool.eraser;
       _activeBrush = tool.brushKind ?? SketchBrushKind.pen;
       _activeColor = controller.color;
-      _activeWidth = controller.width;
+      final scale = _displayScale <= 0 ? 1.0 : _displayScale;
+      // Selected widths are logical dp; convert to paper units the same way
+      // rikkahub does (`width.toPx() / scale`) so strokes look the same size.
+      _activeWidth = controller.width / scale;
       _lastMoveTime = event.timeStamp;
       _lastPaperPoint = paperPoint;
       final initialPressure =
@@ -445,6 +453,9 @@ class _SketchCanvasState extends State<SketchCanvas> {
                               backgroundImage: controller.backgroundImage,
                               selectionBounds: controller.selectionBounds,
                               transformPreview: controller.transformPreview,
+                              activeEraser: _activeIsEraser
+                                  ? _activeStroke
+                                  : null,
                               displayScale: scale,
                               selectionColor: cs.primary,
                             ),
@@ -475,8 +486,9 @@ class _SketchCanvasState extends State<SketchCanvas> {
                           child: RepaintBoundary(
                             child: CustomPaint(
                               painter: SketchOverlayPainter(
-                                activeStroke: _activeStroke,
-                                activeIsEraser: _activeIsEraser,
+                                activeStroke: _activeIsEraser
+                                    ? null
+                                    : _activeStroke,
                                 boxSelectRect: _boxSelectRect,
                                 origin: origin,
                                 displayScale: scale,

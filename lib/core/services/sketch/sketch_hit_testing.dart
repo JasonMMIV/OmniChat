@@ -23,7 +23,7 @@ class SketchHitTesting {
         final stroke = element.stroke;
         if (stroke.points.isEmpty) continue;
         final distance = distanceToPolyline(stroke.points, x, y);
-        final slop = stroke.width / 2 + tolerance;
+        final slop = stroke.width * stroke.brush.widthScale / 2 + tolerance;
         if (distance <= slop) return element;
       } else if (element is TextElement) {
         if (element.text.bounds.expand(textTolerance).contains(x, y)) {
@@ -49,7 +49,10 @@ class SketchHitTesting {
       case StrokeElement(:final stroke):
         return stroke.points.isEmpty
             ? const SketchRect(0, 0, 0, 0)
-            : SketchRect.fromPoints(stroke.points, padding: stroke.width / 2);
+            : SketchRect.fromPoints(
+                stroke.points,
+                padding: stroke.width * stroke.brush.widthScale / 2,
+              );
       case EraseElement(:final stroke):
         return stroke.points.isEmpty
             ? const SketchRect(0, 0, 0, 0)

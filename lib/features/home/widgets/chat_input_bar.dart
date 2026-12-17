@@ -48,7 +48,6 @@ import 'package:super_clipboard/super_clipboard.dart';
 
 import '../../../desktop/desktop_context_menu.dart';
 import '../../../core/services/haptics.dart';
-import '../../chat/widgets/image_preview_sheet.dart';
 import '../utils/chat_input_button_catalog.dart';
 import '../utils/composer_autocomplete.dart';
 import '../services/context_usage_service.dart';
@@ -3157,33 +3156,41 @@ class _ChatInputBarState extends State<ChatInputBar>
                           itemBuilder: (context, idx) {
                             final path = _images[idx];
                             final onAnnotate = widget.onAnnotateImage;
+                            Widget thumbnail = ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.file(
+                                File(path),
+                                width: 64,
+                                height: 64,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Container(
+                                  width: 64,
+                                  height: 64,
+                                  color: Colors.black12,
+                                  child: const Icon(Icons.broken_image),
+                                ),
+                              ),
+                            );
+                            if (onAnnotate != null) {
+                              final label = l10n.sketchAnnotateTooltip;
+                              thumbnail = Semantics(
+                                button: true,
+                                label: label,
+                                child: Tooltip(
+                                  message: label,
+                                  excludeFromSemantics: true,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => onAnnotate(idx),
+                                    child: thumbnail,
+                                  ),
+                                ),
+                              );
+                            }
                             return Stack(
                               clipBehavior: Clip.none,
                               children: [
-                                GestureDetector(
-                                  onTap: () => showImagePreviewSheet(
-                                    context,
-                                    file: File(path),
-                                    onAnnotate: onAnnotate == null
-                                        ? null
-                                        : () => onAnnotate(idx),
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(10),
-                                    child: Image.file(
-                                      File(path),
-                                      width: 64,
-                                      height: 64,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, __, ___) => Container(
-                                        width: 64,
-                                        height: 64,
-                                        color: Colors.black12,
-                                        child: const Icon(Icons.broken_image),
-                                      ),
-                                    ),
-                                  ),
-                                ),
+                                thumbnail,
                                 Positioned(
                                   right: -6,
                                   top: -6,

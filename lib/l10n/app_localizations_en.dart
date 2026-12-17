@@ -8275,16 +8275,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get sketchAnnotate => 'Annotate';
-
-  @override
   String get sketchAnnotateTooltip => 'Draw on this image';
 
   @override
   String get sketchAnnotateUnsupported => 'This image can\'t be annotated.';
-
-  @override
-  String get sketchShortcutHelp => 'Shortcuts';
 
   @override
   String get sketchChangePaperConfirmTitle => 'Change paper?';

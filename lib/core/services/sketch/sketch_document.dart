@@ -5,6 +5,23 @@ export 'sketch_geometry.dart' show SketchPoint, SketchRect;
 /// Brush kinds understood by the renderer.
 enum SketchBrushKind { pen, marker, calligraphy, highlighter, dashed, flat }
 
+/// Brush-specific size/opacity multipliers (mirrors rikkahub SketchBrush).
+extension SketchBrushKindMetrics on SketchBrushKind {
+  /// Drawn width relative to the selected brush width.
+  double get widthScale => switch (this) {
+    SketchBrushKind.flat => 2.5,
+    SketchBrushKind.calligraphy => 2.5,
+    SketchBrushKind.highlighter => 4.0,
+    _ => 1.0,
+  };
+
+  /// Drawn opacity relative to the selected color.
+  double get opacity => switch (this) {
+    SketchBrushKind.highlighter => 0.4,
+    _ => 1.0,
+  };
+}
+
 /// Hard limits for the editor (see plan §7.4).
 class SketchLimits {
   SketchLimits._();

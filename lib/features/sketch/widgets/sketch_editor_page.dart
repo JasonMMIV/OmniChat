@@ -15,13 +15,12 @@ import '../models/sketch_request.dart';
 import '../services/sketch_exporter.dart';
 import '../services/sketch_storage.dart';
 import 'sketch_canvas.dart';
-import 'sketch_color_bar.dart';
+import 'sketch_color_picker.dart';
 import 'sketch_paper_sheet.dart';
 import 'sketch_shortcuts.dart';
 import 'sketch_text_dialog.dart';
 import 'sketch_tool_bar.dart';
 import 'sketch_top_bar.dart';
-import 'sketch_width_bar.dart';
 
 typedef SketchSaveHandler = Future<String> Function(
   SketchDocument document,
@@ -365,28 +364,46 @@ class _SketchEditorPageState extends State<SketchEditorPage> {
                               // one frame before the fit-screen paper applies.
                               return const SizedBox.expand();
                             }
-                            return SketchCanvas(
-                              controller: _controller,
-                              hintText:
-                                  _controller.paper.hasBackground &&
-                                      !_controller.hasDrawnContent
-                                  ? l10n.sketchAnnotateHint
-                                  : l10n.sketchEmptyHint,
-                              onTextTap: (point) =>
-                                  unawaited(_handleTextTap(point)),
-                              onCanvasFull: () => _showMessage(
-                                l10n.sketchCanvasFull,
-                                type: NotificationType.warning,
-                              ),
+                            return Stack(
+                              children: [
+                                Positioned.fill(
+                                  child: SketchCanvas(
+                                    controller: _controller,
+                                    hintText:
+                                        _controller.paper.hasBackground &&
+                                            !_controller.hasDrawnContent
+                                        ? l10n.sketchAnnotateHint
+                                        : l10n.sketchEmptyHint,
+                                    onTextTap: (point) =>
+                                        unawaited(_handleTextTap(point)),
+                                    onCanvasFull: () => _showMessage(
+                                      l10n.sketchCanvasFull,
+                                      type: NotificationType.warning,
+                                    ),
+                                  ),
+                                ),
+                                if (_controller.pickingColor)
+                                  Align(
+                                    alignment: Alignment.bottomCenter,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(bottom: 8),
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 480,
+                                        ),
+                                        child: SketchColorPicker(
+                                          controller: _controller,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             );
                           },
                         ),
                       ),
                     ),
                     SketchToolBar(controller: _controller),
-                    const SizedBox(height: 6),
-                    SketchColorBar(controller: _controller),
-                    SketchWidthBar(controller: _controller),
                     const SizedBox(height: 8),
                   ],
                 );

@@ -104,12 +104,7 @@ void main() {
     // Insert stays disabled because there is no visible mark.
     await drawStroke(tester);
     expect(iconButtonByTooltip(tester, 'Undo').onPressed, isNotNull);
-    expect(
-      tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Insert'))
-          .onPressed,
-      isNull,
-    );
+    expect(iconButtonByTooltip(tester, 'Insert').onPressed, isNull);
     await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
     await tester.sendKeyEvent(LogicalKeyboardKey.bracketRight);
     await tester.sendKeyEvent(LogicalKeyboardKey.bracketLeft);
@@ -117,12 +112,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
     await tester.pump();
     await drawStroke(tester);
-    expect(
-      tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Insert'))
-          .onPressed,
-      isNotNull,
-    );
+    expect(iconButtonByTooltip(tester, 'Insert').onPressed, isNotNull);
   });
 
   testWidgets('Delete removes the selected element', (tester) async {
@@ -134,12 +124,7 @@ void main() {
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.delete);
     await tester.pump();
-    expect(
-      tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Insert'))
-          .onPressed,
-      isNull,
-    );
+    expect(iconButtonByTooltip(tester, 'Insert').onPressed, isNull);
   });
 
   testWidgets(

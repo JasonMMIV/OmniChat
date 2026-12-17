@@ -235,12 +235,57 @@ class SketchGeometry {
     return minPenWidthFactor + (1.0 - minPenWidthFactor) * t;
   }
 
-  /// Calligraphy width factor for a travel direction.
-  static double calligraphyWidthFactor(
-    double angleRadians, {
-    double nibAngle = -math.pi / 4,
+  static const double flatNibAngle = math.pi / 4;
+  static const double flatNibAspect = 0.2;
+
+  /// Half width of a flat nib (ellipse with aspect [flatNibAspect] rotated
+  /// [flatNibAngle]) for a stroke travelling along (dirX, dirY).
+  static double flatNibHalfWidth(double size, double dirX, double dirY) {
+    final travel = math.atan2(dirY, dirX);
+    final diff = flatNibAngle - travel;
+    final s = math.sin(diff);
+    final c = math.cos(diff);
+    return size / 2 * math.sqrt(s * s + flatNibAspect * flatNibAspect * c * c);
+  }
+
+  static double _easeOut(double t) {
+    final clamped = t.clamp(0.0, 1.0).toDouble();
+    final inv = 1.0 - clamped;
+    return 1.0 - inv * inv;
+  }
+
+  /// Pen ends taper slightly (rikkahub pressurePen): start 65%->100% over
+  /// 0.6x size, end 30%->100% over 2x size.
+  static double penEdgeFactor({
+    required double distanceTraveled,
+    required double distanceRemaining,
+    required double size,
   }) {
-    return 0.35 + 0.65 * math.sin(angleRadians - nibAngle).abs();
+    if (size <= 0) return 1.0;
+    final startT = (distanceTraveled / (size * 0.6)).clamp(0.0, 1.0);
+    final endT = (distanceRemaining / (size * 2.0)).clamp(0.0, 1.0);
+    final start = 0.65 + 0.35 * _easeOut(startT);
+    final end = 0.3 + 0.7 * _easeOut(endT);
+    return start * end;
+  }
+
+  /// Calligraphy start taper: 0.6->1.0 over the first brush size.
+  static double calligraphyStartFactor(double distanceTraveled, double size) {
+    if (size <= 0) return 1.0;
+    final t = (distanceTraveled / size).clamp(0.0, 1.0);
+    return 0.6 + 0.4 * _easeOut(t);
+  }
+
+  /// Calligraphy end taper: 0.12->1.0 over the last 2.5 brush sizes.
+  static double calligraphyEndFactor(double distanceRemaining, double size) {
+    if (size <= 0) return 1.0;
+    final t = (distanceRemaining / (size * 2.5)).clamp(0.0, 1.0);
+    return 0.12 + 0.88 * _easeOut(t);
+  }
+
+  /// Pressure multiplies calligraphy width from 0.25x to 1.3x.
+  static double calligraphyPressureFactor(double pressure) {
+    return 0.25 + 1.05 * pressure.clamp(0.0, 1.0).toDouble();
   }
 
   /// Speed-synthesized pressure: `clamp(1 - speed / 1200, 0.25, 1.0)`.

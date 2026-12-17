@@ -46,6 +46,7 @@ void paintSketchScene(
   double selectionScale = 1.0,
   Color selectionColor = const Color(0xFF1E88E5),
   SketchTransformPreview? transformPreview,
+  SketchStroke? activeEraser,
 }) {
   final paperRect = Rect.fromLTWH(0, 0, doc.paper.width, doc.paper.height);
   canvas.save();
@@ -87,6 +88,9 @@ void paintSketchScene(
       _paintElement(canvas, element);
     }
   }
+  if (activeEraser != null) {
+    _paintEraser(canvas, activeEraser);
+  }
   canvas.restore();
 
   // 4. Selection overlay (screen only; never part of exports).
@@ -104,7 +108,7 @@ void paintSketchScene(
 void _paintElement(Canvas canvas, SketchElement element) {
   switch (element) {
     case StrokeElement(:final stroke):
-      _paintStroke(canvas, stroke);
+      paintSketchStroke(canvas, stroke);
     case EraseElement(:final stroke):
       _paintEraser(canvas, stroke);
     case TextElement(:final text):
@@ -112,40 +116,74 @@ void _paintElement(Canvas canvas, SketchElement element) {
   }
 }
 
-void _paintStroke(Canvas canvas, SketchStroke stroke) {
+List<double> _cumulativeDistances(List<SketchPoint> points) {
+  final out = List<double>.filled(points.length, 0.0);
+  for (var i = 1; i < points.length; i++) {
+    final dx = points[i].x - points[i - 1].x;
+    final dy = points[i].y - points[i - 1].y;
+    out[i] = out[i - 1] + math.sqrt(dx * dx + dy * dy);
+  }
+  return out;
+}
+
+/// Subdivides long segments so distance-based tapers stay local to the ends
+/// even when a stroke has only a few sampled points.
+List<SketchPoint> _densifyForTaper(List<SketchPoint> points, double maxStep) {
+  if (points.length < 2) return points;
+  final step = math.max(0.5, maxStep);
+  final out = <SketchPoint>[points.first];
+  for (var i = 1; i < points.length; i++) {
+    final a = points[i - 1];
+    final b = points[i];
+    final dx = b.x - a.x;
+    final dy = b.y - a.y;
+    final len = math.sqrt(dx * dx + dy * dy);
+    final steps = math.max(1, (len / step).ceil());
+    for (var s = 1; s <= steps; s++) {
+      if (s == steps) {
+        out.add(b);
+      } else {
+        out.add(SketchGeometry.lerpPoint(a, b, s / steps));
+      }
+    }
+  }
+  return out;
+}
+
+/// Paints a stroke with the brush's rikkahub width scale and opacity.
+/// Shared between the document layer and the active-stroke preview layer.
+void paintSketchStroke(Canvas canvas, SketchStroke stroke) {
   if (stroke.points.isEmpty) return;
-  final color = Color(stroke.color);
-  switch (stroke.brush) {
+  final brush = stroke.brush;
+  final size = stroke.width * brush.widthScale;
+  final color = Color(stroke.color).withValues(alpha: brush.opacity);
+  switch (brush) {
     case SketchBrushKind.pen:
       _paintPenRibbon(canvas, stroke, color);
     case SketchBrushKind.calligraphy:
-      _paintCalligraphyRibbon(canvas, stroke, color);
+      _paintCalligraphyRibbon(canvas, stroke, color, size);
     case SketchBrushKind.marker:
       _paintFixedStroke(
         canvas,
         stroke,
         color,
+        stroke.width,
         cap: StrokeCap.round,
         join: StrokeJoin.round,
       );
     case SketchBrushKind.flat:
-      _paintFixedStroke(
-        canvas,
-        stroke,
-        color,
-        cap: StrokeCap.butt,
-        join: StrokeJoin.bevel,
-      );
+      _paintFlatRibbon(canvas, stroke, color, size);
     case SketchBrushKind.highlighter:
       _paintFixedStroke(
         canvas,
         stroke,
-        color.withValues(alpha: SketchPalette.highlighterOpacity),
+        color,
+        size,
         cap: StrokeCap.round,
         join: StrokeJoin.round,
       );
     case SketchBrushKind.dashed:
-      _paintDashed(canvas, stroke, color);
+      _paintDashed(canvas, stroke, color, stroke.width);
   }
 }
 
@@ -160,23 +198,74 @@ void _paintPenRibbon(Canvas canvas, SketchStroke stroke, Color color) {
     canvas.drawCircle(Offset(p.x, p.y), radius, Paint()..color = color);
     return;
   }
-  final polygon = SketchGeometry.ribbonPolygon(points, (i, dx, dy) {
-    return stroke.width * SketchGeometry.penWidthFactor(points[i].pressure) / 2;
+  final dense = _densifyForTaper(points, stroke.width * 0.5);
+  final distances = _cumulativeDistances(dense);
+  final total = distances.last;
+  final size = stroke.width;
+  final polygon = SketchGeometry.ribbonPolygon(dense, (i, dx, dy) {
+    final edge = SketchGeometry.penEdgeFactor(
+      distanceTraveled: distances[i],
+      distanceRemaining: total - distances[i],
+      size: size,
+    );
+    return size * SketchGeometry.penWidthFactor(dense[i].pressure) * edge / 2;
   });
   _paintPolygon(canvas, polygon, color);
 }
 
-void _paintCalligraphyRibbon(Canvas canvas, SketchStroke stroke, Color color) {
+void _paintFlatRibbon(
+  Canvas canvas,
+  SketchStroke stroke,
+  Color color,
+  double size,
+) {
   final points = stroke.points;
   if (points.length == 1) {
     final p = points.first;
-    final radius = math.max(0.75, stroke.width / 2);
-    canvas.drawCircle(Offset(p.x, p.y), radius, Paint()..color = color);
+    canvas.save();
+    canvas.translate(p.x, p.y);
+    canvas.rotate(SketchGeometry.flatNibAngle);
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset.zero,
+        width: size,
+        height: size * SketchGeometry.flatNibAspect,
+      ),
+      Paint()..color = color,
+    );
+    canvas.restore();
     return;
   }
   final polygon = SketchGeometry.ribbonPolygon(points, (i, dx, dy) {
-    final angle = math.atan2(dy, dx);
-    return stroke.width * SketchGeometry.calligraphyWidthFactor(angle) / 2;
+    return SketchGeometry.flatNibHalfWidth(size, dx, dy);
+  });
+  _paintPolygon(canvas, polygon, color);
+}
+
+void _paintCalligraphyRibbon(
+  Canvas canvas,
+  SketchStroke stroke,
+  Color color,
+  double size,
+) {
+  final points = stroke.points;
+  if (points.length == 1) {
+    final p = points.first;
+    final factor = SketchGeometry.calligraphyPressureFactor(p.pressure) * 0.6;
+    final radius = math.max(0.75, size * factor / 2);
+    canvas.drawCircle(Offset(p.x, p.y), radius, Paint()..color = color);
+    return;
+  }
+  final dense = _densifyForTaper(points, size * 0.4);
+  final distances = _cumulativeDistances(dense);
+  final total = distances.last;
+  final polygon = SketchGeometry.ribbonPolygon(dense, (i, dx, dy) {
+    final start = SketchGeometry.calligraphyStartFactor(distances[i], size);
+    final end = SketchGeometry.calligraphyEndFactor(total - distances[i], size);
+    final pressure = SketchGeometry.calligraphyPressureFactor(
+      dense[i].pressure,
+    );
+    return size * start * end * pressure / 2;
   });
   _paintPolygon(canvas, polygon, color);
 }
@@ -204,7 +293,8 @@ Path _buildPolylinePath(List<SketchPoint> points) {
 void _paintFixedStroke(
   Canvas canvas,
   SketchStroke stroke,
-  Color color, {
+  Color color,
+  double width, {
   required StrokeCap cap,
   required StrokeJoin join,
 }) {
@@ -214,7 +304,7 @@ void _paintFixedStroke(
     final p = points.first;
     canvas.drawCircle(
       Offset(p.x, p.y),
-      math.max(0.5, stroke.width / 2),
+      math.max(0.5, width / 2),
       Paint()..color = color,
     );
     return;
@@ -222,24 +312,29 @@ void _paintFixedStroke(
   final paint = Paint()
     ..color = color
     ..style = PaintingStyle.stroke
-    ..strokeWidth = stroke.width
+    ..strokeWidth = width
     ..strokeCap = cap
     ..strokeJoin = join;
   canvas.drawPath(_buildPolylinePath(points), paint);
 }
 
-void _paintDashed(Canvas canvas, SketchStroke stroke, Color color) {
+void _paintDashed(
+  Canvas canvas,
+  SketchStroke stroke,
+  Color color,
+  double width,
+) {
   final points = stroke.points;
   if (points.isEmpty) return;
   final segments = SketchGeometry.dashedSegments(
     points,
-    dashLength: stroke.width * 2.2,
-    gapLength: stroke.width * 1.4,
+    dashLength: width * 2.2,
+    gapLength: width * 1.4,
   );
   final paint = Paint()
     ..color = color
     ..style = PaintingStyle.stroke
-    ..strokeWidth = stroke.width
+    ..strokeWidth = width
     ..strokeCap = StrokeCap.butt
     ..strokeJoin = StrokeJoin.round;
   for (final segment in segments) {

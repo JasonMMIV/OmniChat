@@ -3528,10 +3528,8 @@
       }
     }
   },
-  "sketchAnnotate": "Annotate",
   "sketchAnnotateTooltip": "Draw on this image",
   "sketchAnnotateUnsupported": "This image can't be annotated.",
-  "sketchShortcutHelp": "Shortcuts",
   "sketchChangePaperConfirmTitle": "Change paper?",
   "sketchChangePaperConfirmBody": "Changing the paper or background clears the drawing. This can't be undone.",
   "sketchChangePaperConfirm": "Continue"

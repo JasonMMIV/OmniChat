@@ -2433,11 +2433,6 @@ class HomePageController extends ChangeNotifier {
 
   Future<void> onAnnotateImage(int index) async {
     if (!_context.mounted) return;
-    // Close the preview first so returning from the editor never shows the
-    // stale image.
-    if (Navigator.of(_context).canPop()) {
-      Navigator.of(_context).maybePop();
-    }
     final paths = _mediaController.imagePaths;
     if (index < 0 || index >= paths.length) return;
     final path = paths[index];

@@ -8045,16 +8045,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get sketchAnnotate => '标注';
-
-  @override
   String get sketchAnnotateTooltip => '在这张图片上绘图';
 
   @override
   String get sketchAnnotateUnsupported => '这张图片无法标注。';
-
-  @override
-  String get sketchShortcutHelp => '快捷键';
 
   @override
   String get sketchChangePaperConfirmTitle => '变更纸张？';
@@ -15895,16 +15889,10 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   }
 
   @override
-  String get sketchAnnotate => '标注';
-
-  @override
   String get sketchAnnotateTooltip => '在这张图片上绘图';
 
   @override
   String get sketchAnnotateUnsupported => '这张图片无法标注。';
-
-  @override
-  String get sketchShortcutHelp => '快捷键';
 
   @override
   String get sketchChangePaperConfirmTitle => '变更纸张？';
@@ -23844,16 +23832,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get sketchAnnotate => '標註';
-
-  @override
   String get sketchAnnotateTooltip => '在這張圖片上繪圖';
 
   @override
   String get sketchAnnotateUnsupported => '這張圖片無法標註。';
-
-  @override
-  String get sketchShortcutHelp => '快捷鍵';
 
   @override
   String get sketchChangePaperConfirmTitle => '變更紙張？';

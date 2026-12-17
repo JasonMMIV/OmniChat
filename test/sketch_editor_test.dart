@@ -95,10 +95,7 @@ void main() {
     expect(iconButtonByTooltip(tester, 'Redo').onPressed, isNull);
     expect(iconButtonByTooltip(tester, 'Clear').onPressed, isNull);
     expect(find.text('Draw something here'), findsOneWidget);
-    final insert = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Insert'),
-    );
-    expect(insert.onPressed, isNull);
+    expect(iconButtonByTooltip(tester, 'Insert').onPressed, isNull);
   });
 
   testWidgets('drawing enables insert and undo/redo work', (tester) async {
@@ -107,29 +104,14 @@ void main() {
     expect(find.text('Draw something here'), findsNothing);
     expect(iconButtonByTooltip(tester, 'Undo').onPressed, isNotNull);
     expect(iconButtonByTooltip(tester, 'Clear').onPressed, isNotNull);
-    expect(
-      tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Insert'))
-          .onPressed,
-      isNotNull,
-    );
+    expect(iconButtonByTooltip(tester, 'Insert').onPressed, isNotNull);
     await tester.tap(find.byTooltip('Undo'));
     await tester.pump();
-    expect(
-      tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Insert'))
-          .onPressed,
-      isNull,
-    );
+    expect(iconButtonByTooltip(tester, 'Insert').onPressed, isNull);
     expect(iconButtonByTooltip(tester, 'Redo').onPressed, isNotNull);
     await tester.tap(find.byTooltip('Redo'));
     await tester.pump();
-    expect(
-      tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Insert'))
-          .onPressed,
-      isNotNull,
-    );
+    expect(iconButtonByTooltip(tester, 'Insert').onPressed, isNotNull);
   });
 
   testWidgets('clear asks for confirmation and is undoable', (tester) async {
@@ -140,20 +122,10 @@ void main() {
     expect(find.text('Clear canvas?'), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, 'Clear'));
     await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Insert'))
-          .onPressed,
-      isNull,
-    );
+    expect(iconButtonByTooltip(tester, 'Insert').onPressed, isNull);
     await tester.tap(find.byTooltip('Undo'));
     await tester.pump();
-    expect(
-      tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Insert'))
-          .onPressed,
-      isNotNull,
-    );
+    expect(iconButtonByTooltip(tester, 'Insert').onPressed, isNotNull);
   });
 
   testWidgets('text tool opens the text dialog and commits text', (
@@ -178,9 +150,9 @@ void main() {
     final completer = Completer<String>();
     await pumpEditor(tester, saveHandler: (doc, bg) => completer.future);
     await drawStroke(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Insert'));
+    await tester.tap(find.byTooltip('Insert'));
     await tester.pump();
-    expect(find.text('Exporting…'), findsOneWidget);
+    expect(find.byTooltip('Exporting…'), findsOneWidget);
     expect(iconButtonByTooltip(tester, 'Cancel').onPressed, isNull);
     await tester.binding.handlePopRoute();
     await tester.pump();
@@ -215,9 +187,9 @@ void main() {
     await tester.pump();
     expect(find.byTooltip('Delete selection'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await tester.tap(find.widgetWithText(FilledButton, 'Insert'));
+    await tester.tap(find.byTooltip('Insert'));
     await tester.pump();
-    expect(find.text('Exporting…'), findsOneWidget);
+    expect(find.byTooltip('Exporting…'), findsOneWidget);
     expect(find.byType(SketchEditorPage), findsOneWidget);
     expect(tester.takeException(), isNull);
     completer.complete('/tmp/narrow_sketch.png');
@@ -234,12 +206,7 @@ void main() {
     await gesture.cancel();
     await tester.pump();
     expect(iconButtonByTooltip(tester, 'Undo').onPressed, isNull);
-    expect(
-      tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Insert'))
-          .onPressed,
-      isNull,
-    );
+    expect(iconButtonByTooltip(tester, 'Insert').onPressed, isNull);
   });
 
   testWidgets('second pointer is ignored while the first pointer draws', (
@@ -347,12 +314,7 @@ void main() {
     await tester.tap(find.byTooltip('Delete selection'));
     await tester.pump();
     expect(find.byTooltip('Delete selection'), findsNothing);
-    expect(
-      tester
-          .widget<FilledButton>(find.widgetWithText(FilledButton, 'Insert'))
-          .onPressed,
-      isNull,
-    );
+    expect(iconButtonByTooltip(tester, 'Insert').onPressed, isNull);
   });
 
   testWidgets('fit-screen initial paper applies after the first layout', (
@@ -403,13 +365,11 @@ void main() {
         backgroundImage: bg,
         saveHandler: (doc, image) async => '/tmp/annotated.png',
       );
-      FilledButton insertButton() => tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Insert'),
-      );
+      IconButton insertButton() => iconButtonByTooltip(tester, 'Insert');
       expect(insertButton().onPressed, isNull);
       await drawStroke(tester);
       expect(insertButton().onPressed, isNotNull);
-      await tester.tap(find.widgetWithText(FilledButton, 'Insert'));
+      await tester.tap(find.byTooltip('Insert'));
       await tester.pumpAndSettle();
       expect(find.byType(SketchEditorPage), findsNothing);
       expect(find.text('open-editor'), findsOneWidget);

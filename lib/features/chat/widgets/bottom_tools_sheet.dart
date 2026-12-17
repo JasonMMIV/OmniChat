@@ -53,9 +53,13 @@ class BottomToolsSheet extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
             pressedScale: 0.98,
             duration: const Duration(milliseconds: 260),
-            onTap: () {
+            onTap: () async {
               Haptics.light();
-              onTap?.call();
+              final action = onTap;
+              if (Navigator.of(context).canPop()) {
+                await Navigator.of(context).maybePop();
+              }
+              action?.call();
             },
             child: Center(
               child: Column(

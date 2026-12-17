@@ -3,13 +3,13 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:OmniChat/core/providers/assistant_provider.dart';
 import 'package:OmniChat/core/providers/settings_provider.dart';
 import 'package:OmniChat/core/services/sketch/sketch_export_policy.dart';
-import 'package:OmniChat/features/chat/widgets/image_preview_sheet.dart';
 import 'package:OmniChat/features/home/widgets/chat_input_bar.dart';
 import 'package:OmniChat/features/sketch/models/sketch_request.dart';
 import 'package:OmniChat/features/sketch/services/sketch_exporter.dart';
@@ -26,6 +26,19 @@ final List<int> _pngBytes = base64Decode(
 File writePng(Directory dir, String name) {
   final file = File('${dir.path}${Platform.pathSeparator}$name');
   file.writeAsBytesSync(_pngBytes);
+  return file;
+}
+
+File writeImagePng(
+  Directory dir,
+  String name, {
+  int width = 160,
+  int height = 120,
+}) {
+  final file = File('${dir.path}${Platform.pathSeparator}$name');
+  final image = img.Image(width: width, height: height);
+  img.fill(image, color: img.ColorRgb8(235, 235, 235));
+  file.writeAsBytesSync(img.encodePng(image));
   return file;
 }
 
@@ -62,6 +75,49 @@ class _SketchHost extends StatefulWidget {
 
   @override
   State<_SketchHost> createState() => _SketchHostState();
+}
+
+/// Mirrors HomePageController.onAnnotateImage: open the sketch editor with
+/// the tapped image as the background and replace that slot on confirm.
+class _AnnotateHost extends StatefulWidget {
+  const _AnnotateHost({
+    required this.mediaController,
+    required this.saveHandler,
+  });
+
+  final ChatInputBarController mediaController;
+  final SketchSaveHandler saveHandler;
+
+  @override
+  State<_AnnotateHost> createState() => _AnnotateHostState();
+}
+
+class _AnnotateHostState extends State<_AnnotateHost> {
+  Future<void> _annotateImage(int index) async {
+    final paths = widget.mediaController.imagePaths;
+    if (index < 0 || index >= paths.length) return;
+    final path = paths[index];
+    final newPath = await SketchFlow.open(
+      context,
+      request: SketchRequest(backgroundPath: path),
+      saveHandler: widget.saveHandler,
+    );
+    if (newPath == null || !mounted) return;
+    widget.mediaController.replaceImageAt(index, newPath);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        const Expanded(child: SizedBox()),
+        ChatInputBar(
+          mediaController: widget.mediaController,
+          onAnnotateImage: _annotateImage,
+        ),
+      ],
+    );
+  }
 }
 
 class _SketchHostState extends State<_SketchHost> {
@@ -146,50 +202,70 @@ void main() {
   });
 
   testWidgets(
-    'tapping a thumbnail opens preview and annotate reports its index',
+    'tapping a thumbnail opens the editor on that image and replaces it on insert',
     (tester) async {
-      final controller = ChatInputBarController();
-      final file1 = writePng(tempDir, 'one.png');
-      final file2 = writePng(tempDir, 'two.png');
-      controller.addImages(<String>[file1.path, file2.path]);
-      final annotated = <int>[];
-      await tester.pumpWidget(
-        wrapApp(
-          ChatInputBar(
-            mediaController: controller,
-            onAnnotateImage: annotated.add,
+      final semantics = tester.ensureSemantics();
+      try {
+        final controller = ChatInputBarController();
+        final first = writeImagePng(tempDir, 'first.png');
+        final second = writeImagePng(tempDir, 'second.png');
+        final replacement = writeImagePng(tempDir, 'annotated.png');
+        controller.addImages(<String>[first.path, second.path]);
+        String? editedBackgroundPath;
+        await tester.pumpWidget(
+          wrapApp(
+            _AnnotateHost(
+              mediaController: controller,
+              saveHandler: (doc, bg) async {
+                editedBackgroundPath = doc.paper.backgroundPath;
+                return replacement.path;
+              },
+            ),
           ),
-        ),
-      );
-      await tester.pump();
-      await tester.tap(find.byType(Image).first);
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Draw on this image'), findsOneWidget);
-      await tester.tap(find.byTooltip('Draw on this image'));
-      await tester.pumpAndSettle();
-      expect(annotated, [0]);
+        );
+        await tester.pump();
+        expect(find.byTooltip('Draw on this image'), findsNWidgets(2));
+        expect(find.bySemanticsLabel('Draw on this image'), findsNWidgets(2));
+        expect(find.byType(BottomSheet), findsNothing);
+
+        await tester.runAsync(() async {
+          await tester.tap(find.byType(Image).at(1));
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        });
+        await tester.pumpAndSettle();
+        expect(find.byType(SketchEditorPage), findsOneWidget);
+        expect(find.byType(BottomSheet), findsNothing);
+
+        await drawStroke(tester);
+        await tester.tap(find.byTooltip('Insert'));
+        await tester.pumpAndSettle();
+        await tester.runAsync(() async {
+          await Future<void>.delayed(Duration.zero);
+        });
+        await tester.pump();
+        expect(find.byType(SketchEditorPage), findsNothing);
+        expect(editedBackgroundPath, second.path);
+        expect(controller.imagePaths, [first.path, replacement.path]);
+      } finally {
+        semantics.dispose();
+      }
     },
   );
 
-  testWidgets('preview without onAnnotate hides the annotate button', (
+  testWidgets('thumbnail without onAnnotateImage is inert without tooltip', (
     tester,
   ) async {
-    final file = writePng(tempDir, 'preview.png');
-    await tester.pumpWidget(
-      wrapApp(
-        Builder(
-          builder: (context) => Center(
-            child: TextButton(
-              onPressed: () => showImagePreviewSheet(context, file: file),
-              child: const Text('open-preview'),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('open-preview'));
-    await tester.pumpAndSettle();
+    final controller = ChatInputBarController();
+    final file = writePng(tempDir, 'inert.png');
+    controller.addImages(<String>[file.path]);
+    await tester.pumpWidget(wrapApp(ChatInputBar(mediaController: controller)));
+    await tester.pump();
     expect(find.byTooltip('Draw on this image'), findsNothing);
+    await tester.tap(find.byType(Image).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.byType(SketchEditorPage), findsNothing);
+    expect(controller.imagePaths, [file.path]);
   });
 
   testWidgets('sketch flow inserts the saved path into the composer', (
@@ -209,7 +285,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SketchEditorPage), findsOneWidget);
     await drawStroke(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Insert'));
+    await tester.tap(find.byTooltip('Insert'));
     await tester.pumpAndSettle();
     expect(find.byType(SketchEditorPage), findsNothing);
     expect(controller.imagePaths, [saved.path]);
@@ -253,7 +329,7 @@ void main() {
     await tester.tap(find.text('open-sketch'));
     await tester.pumpAndSettle();
     await drawStroke(tester);
-    await tester.tap(find.widgetWithText(FilledButton, 'Insert'));
+    await tester.tap(find.byTooltip('Insert'));
     await tester.pumpAndSettle();
     expect(find.byType(SketchEditorPage), findsOneWidget);
     expect(

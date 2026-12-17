@@ -108,41 +108,33 @@ class SketchTopBar extends StatelessWidget {
                   ),
                   barIcon(
                     tooltip: l10n.sketchPaper,
-                    icon: Lucide.Square,
+                    icon: Lucide.Ratio,
                     onPressed: isExporting ? null : onPaper,
                   ),
                 ],
                 SizedBox(width: hideHistory ? 4 : 6),
-                FilledButton(
+                IconButton.filled(
+                  tooltip: isExporting
+                      ? l10n.sketchExporting
+                      : l10n.sketchInsert,
                   onPressed: canInsert ? onInsert : null,
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(0, 40),
-                    padding: EdgeInsets.symmetric(
-                      horizontal: compact ? 10 : 14,
-                    ),
-                    shape: const StadiumBorder(),
-                    textStyle: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  style: IconButton.styleFrom(
+                    fixedSize: const Size(44, 44),
+                    minimumSize: const Size(44, 44),
+                    maximumSize: const Size(44, 44),
+                    padding: EdgeInsets.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
-                  child: isExporting
-                      ? Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: cs.onPrimary,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Text(l10n.sketchExporting),
-                          ],
+                  icon: isExporting
+                      ? SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: cs.onSurface,
+                          ),
                         )
-                      : Text(l10n.sketchInsert),
+                      : const Icon(Lucide.Check, size: 22),
                 ),
               ],
             );

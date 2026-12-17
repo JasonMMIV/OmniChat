@@ -26,7 +26,9 @@ class SketchEditorController extends ChangeNotifier {
        _backgroundImage = backgroundImage,
        _tool = initialTool,
        _color = initialColor,
-       _width = initialWidth;
+       _width = initialWidth {
+    if (initialTool.isBrush) _lastBrushTool = initialTool;
+  }
 
   static const double defaultFontSize = 48.0;
 
@@ -48,6 +50,22 @@ class SketchEditorController extends ChangeNotifier {
 
   double _width;
   double get width => _width;
+
+  int? _customColor;
+  int? get customColor => _customColor;
+
+  bool _usingCustomColor = false;
+  bool get usingCustomColor => _usingCustomColor;
+
+  bool _pickingColor = false;
+  bool get pickingColor => _pickingColor;
+
+  SketchTool _lastBrushTool = SketchTool.pen;
+
+  /// The brush tool that will be used next (even while another tool is active).
+  SketchTool get activeBrush => _tool.isBrush ? _tool : _lastBrushTool;
+
+  bool get isErasing => _tool == SketchTool.eraser;
 
   final List<SketchHistoryEntry> _undo = <SketchHistoryEntry>[];
   final List<SketchHistoryEntry> _redo = <SketchHistoryEntry>[];
@@ -106,16 +124,93 @@ class SketchEditorController extends ChangeNotifier {
   // ---------------------------------------------------------------------------
 
   void setTool(SketchTool tool) {
-    if (_tool == tool) return;
+    if (tool.isBrush) _lastBrushTool = tool;
+    if (_tool == tool && !_pickingColor) return;
     _tool = tool;
+    _pickingColor = false;
     _selectedIds.clear();
     _transformPreview = null;
     notifyListeners();
   }
 
+  void useBrush(SketchTool brush) {
+    if (!brush.isBrush) return;
+    _lastBrushTool = brush;
+    final changed = _tool != brush || _pickingColor;
+    _tool = brush;
+    _pickingColor = false;
+    _selectedIds.clear();
+    _transformPreview = null;
+    if (changed) notifyListeners();
+  }
+
   void setColor(int color) {
-    if (_color == color) return;
+    if (_color == color && !_usingCustomColor && !_pickingColor) return;
     _color = color;
+    _usingCustomColor = false;
+    _pickingColor = false;
+    notifyListeners();
+  }
+
+  /// Picks a preset swatch: selects it, closes the color panel and puts the
+  /// eraser away so the next stroke uses this color.
+  void usePresetColor(int color) {
+    final wasErasing = _tool == SketchTool.eraser;
+    if (wasErasing) _tool = _lastBrushTool;
+    if (_color == color &&
+        !_usingCustomColor &&
+        !_pickingColor &&
+        !wasErasing) {
+      return;
+    }
+    _color = color;
+    _usingCustomColor = false;
+    _pickingColor = false;
+    notifyListeners();
+  }
+
+  /// Updates the custom color live (used by the floating color picker).
+  void useCustomColor(int color) {
+    final wasErasing = _tool == SketchTool.eraser;
+    if (wasErasing) _tool = _lastBrushTool;
+    if (_customColor == color &&
+        _color == color &&
+        _usingCustomColor &&
+        !wasErasing) {
+      return;
+    }
+    _customColor = color;
+    _color = color;
+    _usingCustomColor = true;
+    notifyListeners();
+  }
+
+  /// Rikkahub custom swatch behavior: first tap starts with a vivid seed and
+  /// opens the picker; later taps select it, and tapping the selected swatch
+  /// toggles the picker panel.
+  void onCustomColorTap() {
+    final custom = _customColor;
+    if (custom == null) {
+      _customColor = SketchPalette.defaultCustomColor;
+      _color = _customColor!;
+      _usingCustomColor = true;
+      _pickingColor = true;
+      if (_tool == SketchTool.eraser) _tool = _lastBrushTool;
+      notifyListeners();
+      return;
+    }
+    final customSelected = !isErasing && _usingCustomColor;
+    if (!customSelected) {
+      useCustomColor(custom);
+      return;
+    }
+    _pickingColor = !_pickingColor;
+    notifyListeners();
+  }
+
+  void closeColorPicker() {
+    if (!_pickingColor) return;
+    _pickingColor = false;
     notifyListeners();
   }
 

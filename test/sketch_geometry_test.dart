@@ -84,9 +84,50 @@ void main() {
       expect(SketchGeometry.pressureFromSpeed(600), closeTo(0.5, 1e-9));
       expect(SketchGeometry.pressureFromSpeed(1200), 0.25);
       expect(SketchGeometry.pressureFromSpeed(9999), 0.25);
+    });
+
+    test('flat nib is narrow along its 45 degree axis', () {
+      final angle = SketchGeometry.flatNibAngle;
       expect(
-        SketchGeometry.calligraphyWidthFactor(0),
-        closeTo(0.35 + 0.65 * math.sin(math.pi / 4), 1e-6),
+        SketchGeometry.flatNibHalfWidth(100, math.cos(angle), math.sin(angle)),
+        closeTo(10, 1e-6),
+      );
+      expect(
+        SketchGeometry.flatNibHalfWidth(100, -math.sin(angle), math.cos(angle)),
+        closeTo(50, 1e-6),
+      );
+    });
+
+    test('calligraphy and pen tapers match rikkahub ranges', () {
+      expect(SketchGeometry.calligraphyStartFactor(0, 40), closeTo(0.6, 1e-9));
+      expect(SketchGeometry.calligraphyStartFactor(40, 40), closeTo(1.0, 1e-9));
+      expect(SketchGeometry.calligraphyEndFactor(0, 40), closeTo(0.12, 1e-9));
+      expect(SketchGeometry.calligraphyEndFactor(100, 40), closeTo(1.0, 1e-9));
+      expect(SketchGeometry.calligraphyPressureFactor(1), closeTo(1.3, 1e-9));
+      expect(SketchGeometry.calligraphyPressureFactor(0), closeTo(0.25, 1e-9));
+      expect(
+        SketchGeometry.penEdgeFactor(
+          distanceTraveled: 0,
+          distanceRemaining: 100,
+          size: 10,
+        ),
+        closeTo(0.65, 1e-9),
+      );
+      expect(
+        SketchGeometry.penEdgeFactor(
+          distanceTraveled: 100,
+          distanceRemaining: 0,
+          size: 10,
+        ),
+        closeTo(0.3, 1e-9),
+      );
+      expect(
+        SketchGeometry.penEdgeFactor(
+          distanceTraveled: 100,
+          distanceRemaining: 100,
+          size: 10,
+        ),
+        closeTo(1.0, 1e-9),
       );
     });
 

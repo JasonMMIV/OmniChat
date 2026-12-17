@@ -90,7 +90,7 @@ class SketchShortcuts extends StatelessWidget {
       ),
       for (var i = 0; i < digitKeys.length; i++)
         SingleActivator(digitKeys[i]): gated(
-          () => controller.setColor(SketchPalette.presetColors[i]),
+          () => controller.usePresetColor(SketchPalette.presetColors[i]),
         ),
       const SingleActivator(LogicalKeyboardKey.bracketLeft): gated(
         controller.decreaseWidth,

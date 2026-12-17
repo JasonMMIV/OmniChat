@@ -15231,12 +15231,6 @@ abstract class AppLocalizations {
   /// **'Couldn\'t save the sketch: {error}'**
   String sketchSaveFailed(String error);
 
-  /// No description provided for @sketchAnnotate.
-  ///
-  /// In en, this message translates to:
-  /// **'Annotate'**
-  String get sketchAnnotate;
-
   /// No description provided for @sketchAnnotateTooltip.
   ///
   /// In en, this message translates to:
@@ -15248,12 +15242,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This image can\'t be annotated.'**
   String get sketchAnnotateUnsupported;
-
-  /// No description provided for @sketchShortcutHelp.
-  ///
-  /// In en, this message translates to:
-  /// **'Shortcuts'**
-  String get sketchShortcutHelp;
 
   /// No description provided for @sketchChangePaperConfirmTitle.
   ///
