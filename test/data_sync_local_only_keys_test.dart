@@ -14,6 +14,7 @@ void main() {
   const openCodeFetchedAtKey = 'opencode_catalog_fetched_at_v1';
   const openCodeEtagKey = 'opencode_catalog_etag_v1';
   const browserUsePathKey = 'browser_use_executable_path_v1';
+  const todoV1MigratedKey = 'todo_v1_migrated_v1';
   const normalKey = 'some_regular_setting_v1';
 
   setUp(() {
@@ -25,6 +26,7 @@ void main() {
       openCodeFetchedAtKey: 123,
       openCodeEtagKey: '"v1"',
       browserUsePathKey: r'C:\Chrome\chrome.exe',
+      todoV1MigratedKey: false,
       normalKey: 'hello',
     });
   });
@@ -62,6 +64,11 @@ void main() {
         reason:
             'an absolute browser path only exists on the device that set it',
       );
+      expect(
+        map.containsKey(todoV1MigratedKey),
+        isFalse,
+        reason: 'todo_v1 migration bookmark tracks this device only',
+      );
       expect(map[normalKey], 'hello');
     });
 
@@ -75,6 +82,7 @@ void main() {
         openCodeFetchedAtKey: 999,
         openCodeEtagKey: '"v2"',
         browserUsePathKey: r'D:\Other\chrome.exe',
+        todoV1MigratedKey: true,
         normalKey: 'world',
       });
 
@@ -90,6 +98,7 @@ void main() {
       expect(stored.getInt(openCodeFetchedAtKey), 123);
       expect(stored.getString(openCodeEtagKey), '"v1"');
       expect(stored.getString(browserUsePathKey), r'C:\Chrome\chrome.exe');
+      expect(stored.getBool(todoV1MigratedKey), isFalse);
       expect(stored.getString(normalKey), 'world');
     });
 

@@ -28,6 +28,9 @@ class SharedPreferencesAsync {
     // `browser_use`: an absolute browser executable path only exists on the
     // machine that set it (Phase 2 §3.1 D1).
     'browser_use_executable_path_v1',
+    // One-time local `todo_v1.hive` migration bookmark: tracks this device's
+    // local Hive box and must not be overwritten by another device's backup.
+    'todo_v1_migrated_v1',
   };
 
   static Future<SharedPreferencesAsync> get instance async {
