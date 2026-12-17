@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:OmniChat/core/services/sketch/sketch_document.dart';
@@ -71,6 +73,30 @@ SketchDocumentPainter documentPainter(WidgetTester tester) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('canvas uses full fit scale without an extra inset', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    final size = tester.getSize(find.byType(SketchCanvas));
+    final painter = documentPainter(tester);
+    final expected = math.min(size.width / 1000, size.height / 1000);
+    expect(painter.displayScale, closeTo(expected, 1e-6));
+  });
+
+  testWidgets('paper shadow has no shifted white backing rect', (tester) async {
+    await pumpEditor(tester);
+    final shadowBox = tester.widget<DecoratedBox>(
+      find.byKey(const ValueKey<String>('sketch-paper-shadow')),
+    );
+    final decoration = shadowBox.decoration as BoxDecoration;
+    expect(decoration.color, isNull);
+    expect(decoration.boxShadow, isNotEmpty);
+    expect(
+      find.byKey(const ValueKey<String>('sketch-paper-shadow-clip')),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('top bar uses ratio paper icon and circular check insert', (
     tester,

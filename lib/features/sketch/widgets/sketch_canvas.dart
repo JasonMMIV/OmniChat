@@ -12,6 +12,9 @@ import '../painters/sketch_painter.dart';
 
 enum _DragMode { none, move, scale, boxSelect, textTap }
 
+/// Maximum distance (logical px) between two taps on the same text element.
+const double _textDoubleTapSlop = 24.0;
+
 /// Interactive drawing surface: fits the paper inside the viewport, captures
 /// pointers with Listener (pressure / palm rejection / multi-touch rules) and
 /// renders the document plus an overlay layer for the in-progress stroke.
@@ -21,12 +24,14 @@ class SketchCanvas extends StatefulWidget {
     required this.controller,
     required this.hintText,
     required this.onTextTap,
+    this.onTextEdit,
     this.onCanvasFull,
   });
 
   final SketchEditorController controller;
   final String hintText;
-  final ValueChanged<Offset> onTextTap;
+  final void Function(Offset paperPoint, double fontSize) onTextTap;
+  final ValueChanged<TextElement>? onTextEdit;
   final VoidCallback? onCanvasFull;
 
   @override
@@ -53,6 +58,10 @@ class _SketchCanvasState extends State<SketchCanvas> {
   Offset? _dragStartPaper;
   Offset? _dragPivot;
   SketchRect? _boxSelectRect;
+  bool _dragMoved = false;
+  String? _lastTextTapId;
+  Duration? _lastTextTapTime;
+  Offset? _lastTextTapPaper;
 
   Offset _toPaper(Offset local) {
     final scale = _displayScale <= 0 ? 1.0 : _displayScale;
@@ -155,6 +164,7 @@ class _SketchCanvasState extends State<SketchCanvas> {
 
     final paperPoint = _toPaper(event.localPosition);
     final tool = controller.tool;
+    if (tool != SketchTool.select) _clearLastTextTap();
 
     if (tool.isBrush || tool == SketchTool.eraser) {
       if (!_isInsidePaper(paperPoint)) return;
@@ -193,10 +203,6 @@ class _SketchCanvasState extends State<SketchCanvas> {
 
     if (tool == SketchTool.text) {
       if (!_isInsidePaper(paperPoint)) return;
-      if (!controller.canStartNewElement) {
-        widget.onCanvasFull?.call();
-        return;
-      }
       _activePointer = event.pointer;
       _activeKind = event.kind;
       _dragMode = _DragMode.textTap;
@@ -208,6 +214,7 @@ class _SketchCanvasState extends State<SketchCanvas> {
       _activePointer = event.pointer;
       _activeKind = event.kind;
       _dragStartPaper = paperPoint;
+      _dragMoved = false;
       final bounds = controller.selectionBounds;
       if (bounds != null) {
         final opposite = _oppositeCornerForHandle(paperPoint, bounds);
@@ -229,6 +236,7 @@ class _SketchCanvasState extends State<SketchCanvas> {
         _dragMode = _DragMode.move;
         controller.beginTransform();
       } else {
+        _clearLastTextTap();
         _dragMode = _DragMode.boxSelect;
         setState(() {
           _boxSelectRect = SketchRect(paperPoint.dx, paperPoint.dy, 0, 0);
@@ -280,10 +288,15 @@ class _SketchCanvasState extends State<SketchCanvas> {
       case _DragMode.move:
         final start = _dragStartPaper;
         if (start == null) return;
-        controller.updateTransform(
-          dx: paperPoint.dx - start.dx,
-          dy: paperPoint.dy - start.dy,
-        );
+        final dx = paperPoint.dx - start.dx;
+        final dy = paperPoint.dy - start.dy;
+        final scale = _displayScale <= 0 ? 1.0 : _displayScale;
+        if (!_dragMoved && (dx.abs() > 3.0 / scale || dy.abs() > 3.0 / scale)) {
+          _dragMoved = true;
+        }
+        if (_dragMoved) {
+          controller.updateTransform(dx: dx, dy: dy);
+        }
         break;
       case _DragMode.scale:
         final start = _dragStartPaper;
@@ -293,6 +306,12 @@ class _SketchCanvasState extends State<SketchCanvas> {
         final v0y = start.dy - pivot.dy;
         final lenSq = v0x * v0x + v0y * v0y;
         if (lenSq <= 1e-9) return;
+        final displayScale = _displayScale <= 0 ? 1.0 : _displayScale;
+        if (!_dragMoved &&
+            (paperPoint - start).distance <= 3.0 / displayScale) {
+          return;
+        }
+        _dragMoved = true;
         final vx = paperPoint.dx - pivot.dx;
         final vy = paperPoint.dy - pivot.dy;
         final scale = ((vx * v0x + vy * v0y) / lenSq).clamp(0.05, 20.0);
@@ -333,11 +352,26 @@ class _SketchCanvasState extends State<SketchCanvas> {
     _releasePointer();
     if (mode == _DragMode.textTap) {
       _resetDrag(notify: false);
-      if (start != null) widget.onTextTap(start);
+      if (start != null) {
+        final scale = _displayScale <= 0 ? 1.0 : _displayScale;
+        widget.onTextTap(start, controller.width * 4 / scale);
+      }
       return;
     }
     if (mode == _DragMode.move || mode == _DragMode.scale) {
+      final moved = _dragMoved;
+      final selectedId = controller.selectedIds.length == 1
+          ? controller.selectedIds.first
+          : null;
       _resetDrag(notify: false);
+      if (!moved) {
+        controller.cancelTransform();
+        if (selectedId != null && start != null) {
+          _handleSelectTapUp(selectedId, start, event.timeStamp);
+        }
+        return;
+      }
+      _clearLastTextTap();
       controller.commitTransform();
       return;
     }
@@ -363,6 +397,7 @@ class _SketchCanvasState extends State<SketchCanvas> {
     _discardActiveStroke();
     _releasePointer();
     _resetDrag(notify: false);
+    _clearLastTextTap();
     if (mode == _DragMode.move || mode == _DragMode.scale) {
       widget.controller.cancelTransform();
     }
@@ -379,7 +414,45 @@ class _SketchCanvasState extends State<SketchCanvas> {
     _dragStartPaper = null;
     _dragPivot = null;
     _boxSelectRect = null;
+    _dragMoved = false;
     if (notify && hadState && mounted) setState(() {});
+  }
+
+  void _clearLastTextTap() {
+    _lastTextTapId = null;
+    _lastTextTapTime = null;
+    _lastTextTapPaper = null;
+  }
+
+  void _handleSelectTapUp(
+    String elementId,
+    Offset paperPoint,
+    Duration timeStamp,
+  ) {
+    final element = widget.controller.document.elementById(elementId);
+    if (element is! TextElement) {
+      _clearLastTextTap();
+      return;
+    }
+    final lastId = _lastTextTapId;
+    final lastTime = _lastTextTapTime;
+    final lastPoint = _lastTextTapPaper;
+    final scale = _displayScale <= 0 ? 1.0 : _displayScale;
+    final isDoubleTap =
+        lastId == elementId &&
+        lastTime != null &&
+        lastPoint != null &&
+        timeStamp >= lastTime &&
+        timeStamp - lastTime <= kDoubleTapTimeout &&
+        (paperPoint - lastPoint).distance <= _textDoubleTapSlop / scale;
+    if (isDoubleTap) {
+      _clearLastTextTap();
+      widget.onTextEdit?.call(element);
+      return;
+    }
+    _lastTextTapId = elementId;
+    _lastTextTapTime = timeStamp;
+    _lastTextTapPaper = paperPoint;
   }
 
   @override
@@ -400,7 +473,7 @@ class _SketchCanvasState extends State<SketchCanvas> {
               viewport.width / paper.width,
               viewport.height / paper.height,
             );
-            final scale = fit.isFinite && fit > 0 ? fit * 0.94 : 1.0;
+            final scale = fit.isFinite && fit > 0 ? fit : 1.0;
             final origin = Offset(
               (viewport.width - paper.width * scale) / 2,
               (viewport.height - paper.height * scale) / 2,
@@ -427,17 +500,33 @@ class _SketchCanvasState extends State<SketchCanvas> {
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      Positioned.fromRect(
-                        rect: paperRect.shift(const Offset(0, 2)),
+                      Positioned.fill(
                         child: IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFFFFFFF),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.18),
-                                  blurRadius: 18,
-                                  offset: const Offset(0, 6),
+                          child: ClipRect(
+                            key: const ValueKey<String>(
+                              'sketch-paper-shadow-clip',
+                            ),
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Positioned.fromRect(
+                                  rect: paperRect,
+                                  child: DecoratedBox(
+                                    key: const ValueKey<String>(
+                                      'sketch-paper-shadow',
+                                    ),
+                                    decoration: BoxDecoration(
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: 0.18,
+                                          ),
+                                          blurRadius: 12,
+                                          offset: const Offset(0, 4),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),

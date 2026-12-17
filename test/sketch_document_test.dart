@@ -319,6 +319,31 @@ void main() {
       expect(c.hasSelection, isFalse);
     });
 
+    test('updateText edits in place and empty text removes it', () {
+      final c = _makeController();
+      final id = c.addText(text: 'Hello', x: 100, y: 100, fontSize: 20);
+      expect(id, isNotNull);
+      final before = (c.document.elements.single as TextElement).text;
+      expect(c.textElementAt(105, 105)?.id, id);
+      expect(c.updateText(id: id!, text: 'Updated'), id);
+      final after = (c.document.elements.single as TextElement).text;
+      expect(after.id, before.id);
+      expect(after.text, 'Updated');
+      expect(after.x, before.x);
+      expect(after.y, before.y);
+      expect(after.fontSize, before.fontSize);
+      expect(after.color, before.color);
+      expect(after.bounds.width, greaterThan(before.bounds.width));
+      c.undo();
+      expect((c.document.elements.single as TextElement).text.text, 'Hello');
+      c.redo();
+      expect((c.document.elements.single as TextElement).text.text, 'Updated');
+      expect(c.updateText(id: id, text: '   '), isNull);
+      expect(c.document.elements, isEmpty);
+      c.undo();
+      expect(c.document.elements.length, 1);
+    });
+
     test('addText is blocked when the canvas is full', () {
       final c = _makeController();
       final elements = List<SketchElement>.generate(

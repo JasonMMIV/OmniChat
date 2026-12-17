@@ -85,6 +85,23 @@ SketchDocumentPainter documentPainter(WidgetTester tester) {
       .single;
 }
 
+SketchText singleTextOf(WidgetTester tester) =>
+    (documentPainter(tester).document.elements.single as TextElement).text;
+
+Offset screenOfPaper(WidgetTester tester, double x, double y) {
+  final canvasFinder = find.byType(SketchCanvas);
+  final topLeft = tester.getTopLeft(canvasFinder);
+  final canvasSize = tester.getSize(canvasFinder);
+  final painter = documentPainter(tester);
+  final scale = painter.displayScale;
+  final paper = painter.document.paper;
+  final origin = Offset(
+    (canvasSize.width - paper.width * scale) / 2,
+    (canvasSize.height - paper.height * scale) / 2,
+  );
+  return topLeft + origin + Offset(x * scale, y * scale);
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -142,6 +159,111 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
     expect(iconButtonByTooltip(tester, 'Undo').onPressed, isNotNull);
+  });
+
+  testWidgets('text font size follows brush width and display scale', (
+    tester,
+  ) async {
+    await pumpEditor(tester, paper: const SketchPaper(width: 300, height: 300));
+    await tester.tap(find.byTooltip('Text (T)'));
+    await tester.pump();
+    await tester.tapAt(tester.getCenter(find.byType(SketchCanvas)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Hi');
+    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await tester.pumpAndSettle();
+    final painter = documentPainter(tester);
+    final text = (painter.document.elements.single as TextElement).text;
+    expect(text.fontSize, closeTo(6 * 4 / painter.displayScale, 1e-6));
+    expect(text.fontSize, lessThan(48));
+
+    final canvasCenter = tester.getCenter(find.byType(SketchCanvas));
+    await tester.tap(find.byTooltip('Width: 12'));
+    await tester.pump();
+    await tester.tapAt(canvasCenter + const Offset(-80, 60));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Hi');
+    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Width: 3'));
+    await tester.pump();
+    await tester.tapAt(canvasCenter + const Offset(80, 60));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Hi');
+    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await tester.pumpAndSettle();
+
+    final updatedPainter = documentPainter(tester);
+    final texts = updatedPainter.document.elements
+        .whereType<TextElement>()
+        .map((e) => e.text)
+        .toList();
+    expect(texts.length, 3);
+    final scale = updatedPainter.displayScale;
+    expect(texts[1].fontSize, closeTo(12 * 4 / scale, 1e-6));
+    expect(texts[2].fontSize, closeTo(3 * 4 / scale, 1e-6));
+  });
+
+  testWidgets('double-tapping text with select tool edits it in place', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    await tester.tap(find.byTooltip('Text (T)'));
+    await tester.pump();
+    final canvasCenter = tester.getCenter(find.byType(SketchCanvas));
+    await tester.tapAt(canvasCenter);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Hello');
+    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await tester.pumpAndSettle();
+    final originalId = documentPainter(tester).document.elements.single.id;
+
+    TextElement singleText() =>
+        documentPainter(tester).document.elements.single as TextElement;
+
+    final initialBounds = singleText().text.bounds;
+    final textTapPoint = screenOfPaper(
+      tester,
+      initialBounds.centerX,
+      initialBounds.centerY,
+    );
+    await tester.tap(find.byTooltip('Select (V)'));
+    await tester.pump();
+    await tester.tapAt(textTapPoint);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(textTapPoint);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller?.text,
+      'Hello',
+    );
+    await tester.enterText(find.byType(TextField), 'Updated');
+    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await tester.pumpAndSettle();
+    expect(documentPainter(tester).document.elements.length, 1);
+    final updated = singleText().text;
+    expect(updated.id, originalId);
+    expect(updated.text, 'Updated');
+    expect(updated.bounds.width, greaterThan(initialBounds.width));
+
+    // The Text tool also edits existing text instead of stacking a new label.
+    await tester.tap(find.byTooltip('Text (T)'));
+    await tester.pump();
+    final updatedBounds = singleText().text.bounds;
+    await tester.tapAt(
+      screenOfPaper(tester, updatedBounds.centerX, updatedBounds.centerY),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller?.text,
+      'Updated',
+    );
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pumpAndSettle();
+    expect(documentPainter(tester).document.elements.length, 1);
   });
 
   testWidgets('cannot close while exporting and pops with saved path', (
@@ -259,6 +381,98 @@ void main() {
     await tester.tapAt(tester.getCenter(find.byType(SketchCanvas)));
     await tester.pump();
     expect(documentPainter(tester).selectionBounds, isNotNull);
+  });
+
+  testWidgets('dragging a selection handle resizes and commits', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    await drawStroke(tester);
+    await tester.tap(find.byTooltip('Select (V)'));
+    await tester.pump();
+    await tester.tapAt(tester.getCenter(find.byType(SketchCanvas)));
+    await tester.pump();
+    final painter = documentPainter(tester);
+    final bounds = painter.selectionBounds;
+    expect(bounds, isNotNull);
+    final before = painter.document.elements.single as StrokeElement;
+    final gesture = await tester.startGesture(
+      screenOfPaper(tester, bounds!.right, bounds.bottom),
+    );
+    await gesture.moveBy(const Offset(20, 20));
+    await tester.pump();
+    await gesture.moveBy(const Offset(20, 20));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+    final after =
+        documentPainter(tester).document.elements.single as StrokeElement;
+    expect(after.stroke.width, greaterThan(before.stroke.width));
+  });
+
+  testWidgets('tapping a selected text handle without dragging edits text', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    await tester.tap(find.byTooltip('Text (T)'));
+    await tester.pump();
+    await tester.tapAt(tester.getCenter(find.byType(SketchCanvas)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Hi');
+    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await tester.pumpAndSettle();
+    final text = singleTextOf(tester);
+    await tester.tap(find.byTooltip('Select (V)'));
+    await tester.pump();
+    await tester.tapAt(
+      screenOfPaper(tester, text.bounds.centerX, text.bounds.centerY),
+    );
+    await tester.pump();
+    final bounds = documentPainter(tester).selectionBounds;
+    expect(bounds, isNotNull);
+    final handleTap = screenOfPaper(tester, bounds!.left, bounds.top);
+    final firstTap = await tester.startGesture(handleTap);
+    await firstTap.moveBy(const Offset(1, 1));
+    await firstTap.up();
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(handleTap);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller?.text,
+      'Hi',
+    );
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('tapping empty canvas clears pending text double-tap', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    await tester.tap(find.byTooltip('Text (T)'));
+    await tester.pump();
+    await tester.tapAt(tester.getCenter(find.byType(SketchCanvas)));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Hi');
+    await tester.tap(find.widgetWithText(FilledButton, 'Done'));
+    await tester.pumpAndSettle();
+    final text = singleTextOf(tester);
+    final textTap = screenOfPaper(
+      tester,
+      text.bounds.centerX,
+      text.bounds.centerY,
+    );
+    final emptyTap = screenOfPaper(tester, 20, 20);
+    await tester.tap(find.byTooltip('Select (V)'));
+    await tester.pump();
+    await tester.tapAt(textTap);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(emptyTap);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tapAt(textTap);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
   });
 
   testWidgets('annotate decode failure does not open the editor', (

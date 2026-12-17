@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:OmniChat/core/services/sketch/sketch_document.dart';
 import 'package:OmniChat/core/services/sketch/sketch_export_policy.dart';
 import 'package:OmniChat/features/sketch/models/sketch_request.dart';
+import 'package:OmniChat/features/sketch/painters/sketch_painter.dart';
 import 'package:OmniChat/features/sketch/widgets/sketch_canvas.dart';
 import 'package:OmniChat/features/sketch/widgets/sketch_editor_page.dart';
 import 'package:OmniChat/l10n/app_localizations.dart';
@@ -77,6 +78,14 @@ Future<void> pressWithCtrl(
   await tester.pump();
 }
 
+SketchDocumentPainter documentPainter(WidgetTester tester) {
+  return tester
+      .widgetList<CustomPaint>(find.byType(CustomPaint))
+      .map((c) => c.painter)
+      .whereType<SketchDocumentPainter>()
+      .single;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -113,6 +122,57 @@ void main() {
     await tester.pump();
     await drawStroke(tester);
     expect(iconButtonByTooltip(tester, 'Insert').onPressed, isNotNull);
+  });
+
+  testWidgets('F selects the flat brush', (tester) async {
+    await pumpEditor(tester);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.pump();
+    expect(find.byTooltip('Flat pen (F)'), findsOneWidget);
+    await drawStroke(tester);
+    final stroke =
+        (documentPainter(tester).document.elements.single as StrokeElement)
+            .stroke;
+    expect(stroke.brush, SketchBrushKind.flat);
+  });
+
+  testWidgets('Esc closes the color picker before closing the editor', (
+    tester,
+  ) async {
+    await pumpEditor(tester);
+    await tester.tap(find.byTooltip('Custom color'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('sketch-color-hue')),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey<String>('sketch-color-hue')),
+      findsNothing,
+    );
+    expect(find.byType(SketchEditorPage), findsOneWidget);
+  });
+
+  testWidgets('Esc clears selection before closing the editor', (tester) async {
+    await pumpEditor(tester);
+    await drawStroke(tester);
+    await tester.tap(find.byTooltip('Select (V)'));
+    await tester.pump();
+    await tester.tapAt(tester.getCenter(find.byType(SketchCanvas)));
+    await tester.pump();
+    expect(find.byTooltip('Delete selection'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.byTooltip('Delete selection'), findsNothing);
+    expect(find.byType(SketchEditorPage), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Discard sketch?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SketchEditorPage), findsOneWidget);
   });
 
   testWidgets('Delete removes the selected element', (tester) async {

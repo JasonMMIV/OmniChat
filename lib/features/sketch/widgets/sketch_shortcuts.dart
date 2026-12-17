@@ -10,14 +10,14 @@ class SketchShortcuts extends StatelessWidget {
   const SketchShortcuts({
     super.key,
     required this.controller,
-    required this.onClose,
+    required this.onEscape,
     required this.onInsert,
     required this.child,
     this.isExporting = false,
   });
 
   final SketchEditorController controller;
-  final VoidCallback onClose;
+  final VoidCallback onEscape;
   final VoidCallback onInsert;
   final Widget child;
 
@@ -79,6 +79,9 @@ class SketchShortcuts extends StatelessWidget {
       const SingleActivator(LogicalKeyboardKey.keyD): gated(
         () => controller.setTool(SketchTool.dashed),
       ),
+      const SingleActivator(LogicalKeyboardKey.keyF): gated(
+        () => controller.setTool(SketchTool.flat),
+      ),
       const SingleActivator(LogicalKeyboardKey.keyE): gated(
         () => controller.setTool(SketchTool.eraser),
       ),
@@ -104,7 +107,7 @@ class SketchShortcuts extends StatelessWidget {
       const SingleActivator(LogicalKeyboardKey.backspace): gated(
         controller.deleteSelection,
       ),
-      const SingleActivator(LogicalKeyboardKey.escape): onClose,
+      const SingleActivator(LogicalKeyboardKey.escape): onEscape,
       SingleActivator(LogicalKeyboardKey.enter, control: !isMac, meta: isMac):
           onInsert,
       SingleActivator(

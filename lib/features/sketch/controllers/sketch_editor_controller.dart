@@ -30,6 +30,8 @@ class SketchEditorController extends ChangeNotifier {
     if (initialTool.isBrush) _lastBrushTool = initialTool;
   }
 
+  /// Fallback paper-unit font size for callers that do not pass one.
+  /// Interactive text insertion uses `width * 4 / displayScale` like rikkahub.
   static const double defaultFontSize = 48.0;
 
   ui.Image? _backgroundImage;
@@ -385,6 +387,58 @@ class SketchEditorController extends ChangeNotifier {
         revision: _doc.revision + 1,
       ),
     );
+    return id;
+  }
+
+  /// Topmost text element whose cached bounds contain ([x], [y]).
+  TextElement? textElementAt(double x, double y) {
+    for (var i = _doc.elements.length - 1; i >= 0; i--) {
+      final element = _doc.elements[i];
+      if (element is TextElement &&
+          element.text.bounds
+              .expand(SketchHitTesting.textTolerance)
+              .contains(x, y)) {
+        return element;
+      }
+    }
+    return null;
+  }
+
+  /// Replaces the content of an existing text element in place, keeping its
+  /// position, style and id. Empty (or whitespace-only) text removes the
+  /// element, matching [addText]'s trim behaviour.
+  ///
+  /// Returns [id] when the edit was applied or unchanged. Returns null when
+  /// [id] is missing or not a text element, or when the element was removed.
+  String? updateText({required String id, required String text}) {
+    final index = _doc.elements.indexWhere((e) => e.id == id);
+    if (index < 0) return null;
+    final element = _doc.elements[index];
+    if (element is! TextElement) return null;
+    final current = element.text;
+    var value = text.trim();
+    if (value == current.text) return id;
+    _transformPreview = null;
+    if (value.isEmpty) {
+      _selectedIds.remove(id);
+      final remaining = List<SketchElement>.of(_doc.elements)..removeAt(index);
+      commit(_doc.copyWith(elements: remaining, revision: _doc.revision + 1));
+      return null;
+    }
+    if (value.length > SketchLimits.maxTextLength) {
+      value = value.substring(0, SketchLimits.maxTextLength);
+    }
+    final bounds = measureSketchTextBounds(
+      text: value,
+      fontSize: current.fontSize,
+      maxWidth: current.maxWidth,
+      x: current.x,
+      y: current.y,
+    );
+    final updated = current.copyWith(text: value, bounds: bounds);
+    final elements = List<SketchElement>.of(_doc.elements);
+    elements[index] = TextElement(updated);
+    commit(_doc.copyWith(elements: elements, revision: _doc.revision + 1));
     return id;
   }
 

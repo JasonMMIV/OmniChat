@@ -150,6 +150,19 @@ class _SketchEditorPageState extends State<SketchEditorPage> {
     Navigator.of(context).pop();
   }
 
+  void _handleEscape() {
+    if (_exporting) return;
+    if (_controller.pickingColor) {
+      _controller.closeColorPicker();
+      return;
+    }
+    if (_controller.hasSelection) {
+      _controller.clearSelection();
+      return;
+    }
+    unawaited(_handleCloseRequest());
+  }
+
   Future<bool> _confirmChangePaper() async {
     if (!_controller.hasDrawnContent) return true;
     final l10n = AppLocalizations.of(context)!;
@@ -222,11 +235,35 @@ class _SketchEditorPageState extends State<SketchEditorPage> {
     }
   }
 
-  Future<void> _handleTextTap(Offset paperPoint) async {
+  Future<void> _handleTextTap(Offset paperPoint, double fontSize) async {
     if (_exporting) return;
+    final existing = _controller.textElementAt(paperPoint.dx, paperPoint.dy);
+    if (existing != null) {
+      await _editTextElement(existing.text);
+      return;
+    }
+    if (!_controller.canStartNewElement) {
+      _showMessage(
+        AppLocalizations.of(context)!.sketchCanvasFull,
+        type: NotificationType.warning,
+      );
+      return;
+    }
     final text = await showSketchTextDialog(context);
     if (!mounted || text == null) return;
-    _controller.addText(text: text, x: paperPoint.dx, y: paperPoint.dy);
+    _controller.addText(
+      text: text,
+      x: paperPoint.dx,
+      y: paperPoint.dy,
+      fontSize: fontSize,
+    );
+  }
+
+  Future<void> _editTextElement(SketchText text) async {
+    if (_exporting) return;
+    final value = await showSketchTextDialog(context, initialText: text.text);
+    if (!mounted || value == null) return;
+    _controller.updateText(id: text.id, text: value);
   }
 
   Future<void> _onSelectRatio(SketchPaperRatio ratio) async {
@@ -322,7 +359,7 @@ class _SketchEditorPageState extends State<SketchEditorPage> {
     final body = SketchShortcuts(
       controller: _controller,
       isExporting: _exporting,
-      onClose: () => unawaited(_handleCloseRequest()),
+      onEscape: _handleEscape,
       onInsert: () => unawaited(_handleInsert()),
       child: PopScope(
         canPop: false,
@@ -350,7 +387,7 @@ class _SketchEditorPageState extends State<SketchEditorPage> {
                     ),
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: LayoutBuilder(
                           builder: (context, constraints) {
                             _canvasAreaSize = constraints.biggest;
@@ -374,8 +411,12 @@ class _SketchEditorPageState extends State<SketchEditorPage> {
                                             !_controller.hasDrawnContent
                                         ? l10n.sketchAnnotateHint
                                         : l10n.sketchEmptyHint,
-                                    onTextTap: (point) =>
-                                        unawaited(_handleTextTap(point)),
+                                    onTextTap: (point, fontSize) => unawaited(
+                                      _handleTextTap(point, fontSize),
+                                    ),
+                                    onTextEdit: (element) => unawaited(
+                                      _editTextElement(element.text),
+                                    ),
                                     onCanvasFull: () => _showMessage(
                                       l10n.sketchCanvasFull,
                                       type: NotificationType.warning,
@@ -404,7 +445,6 @@ class _SketchEditorPageState extends State<SketchEditorPage> {
                       ),
                     ),
                     SketchToolBar(controller: _controller),
-                    const SizedBox(height: 8),
                   ],
                 );
               },

@@ -65,7 +65,7 @@ String? _brushShortcut(SketchTool tool) {
     case SketchTool.marker:
       return 'M';
     case SketchTool.flat:
-      return null;
+      return 'F';
     case SketchTool.calligraphy:
       return 'C';
     case SketchTool.highlighter:
@@ -103,7 +103,7 @@ class SketchToolBar extends StatelessWidget {
       builder: (context, _) {
         final l10n = AppLocalizations.of(context)!;
         return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
