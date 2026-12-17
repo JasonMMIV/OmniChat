@@ -31,6 +31,10 @@ class _FakeService extends ProviderOAuthService {
   int refreshCalls = 0;
   bool markedLoginRequired = false;
   Object? refreshError;
+  String codexVersionOverride = ProviderOAuthConstants.codexClientVersion;
+
+  @override
+  String get currentCodexClientVersion => codexVersionOverride;
 
   @override
   Future<OAuthAccessToken> resolve(
@@ -179,6 +183,8 @@ void main() {
     expect(seen!.headers['chatgpt-account-id'], 'acct_1');
     expect(seen!.headers['session_id'], 'conv-2');
     expect(seen!.headers['originator'], ProviderOAuthConstants.codexOriginator);
+    expect(seen!.headers['version'], ProviderOAuthConstants.codexClientVersion);
+    expect(seen!.headers['x-codex-routing-hint'], 'hint');
     final body = jsonDecode(seen!.body) as Map<String, dynamic>;
     expect(body['store'], isFalse);
     expect(body['stream'], isTrue);

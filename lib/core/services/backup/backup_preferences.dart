@@ -17,6 +17,8 @@ class SharedPreferencesAsync {
     // OpenCode overlay refresh bookkeeping: same device-local rule.
     'opencode_catalog_fetched_at_v1',
     'opencode_catalog_etag_v1',
+    // Codex client version cache fetched from npm: device-local only.
+    'codex_client_version_v1',
     'window_width_v1',
     'window_height_v1',
     'window_pos_x_v1',

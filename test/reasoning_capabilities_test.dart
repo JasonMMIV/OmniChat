@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:OmniChat/core/services/model_catalog/model_catalog.dart';
 import 'package:OmniChat/core/utils/reasoning_capabilities.dart';
+import 'package:OmniChat/core/utils/reasoning_overrides.dart';
 
 void main() {
   group('ReasoningBudget', () {
@@ -177,6 +179,156 @@ void main() {
         'gemini-2.5-flash',
       );
       expect(gemini25.supportsXhigh, isFalse);
+    });
+
+    test('covers GPT-6 families and Muse Ember', () {
+      final astra = ReasoningCapabilities.forModel(
+        ReasoningTransport.openAi,
+        'gpt-6.3-astra',
+      );
+      final astraDated = ReasoningCapabilities.forModel(
+        ReasoningTransport.openAi,
+        'openai/gpt-6.3-astra-2026-12-01',
+      );
+      final astra62 = ReasoningCapabilities.forModel(
+        ReasoningTransport.openAi,
+        'gpt-6.2-astra',
+      );
+      final sol62 = ReasoningCapabilities.forModel(
+        ReasoningTransport.openAi,
+        'gpt-6.2-sol',
+      );
+      for (final caps in [astra, astraDated, astra62, sol62]) {
+        expect(caps.supportsXhigh, isTrue);
+        expect(caps.supportsMax, isTrue);
+        expect(caps.thinkingAlwaysOn, isTrue);
+        expect(caps.samplingUnsupported, isTrue);
+        expect(caps.openAiOffFallback, isNull);
+        expect(caps.openAiEfforts, {'low', 'medium', 'high', 'xhigh', 'max'});
+      }
+
+      final luna = ReasoningCapabilities.forModel(
+        ReasoningTransport.openAi,
+        'gpt-6-luna',
+      );
+      final sol = ReasoningCapabilities.forModel(
+        ReasoningTransport.openAi,
+        'gpt-6-sol',
+      );
+      for (final caps in [luna, sol]) {
+        expect(caps.supportsXhigh, isTrue);
+        expect(caps.supportsMax, isTrue);
+        expect(caps.thinkingAlwaysOn, isFalse);
+        expect(caps.samplingRequiresNone, isTrue);
+        expect(caps.openAiOffFallback, 'none');
+        expect(caps.openAiEfforts, {
+          'none',
+          'low',
+          'medium',
+          'high',
+          'xhigh',
+          'max',
+        });
+      }
+
+      final generic = ReasoningCapabilities.forModel(
+        ReasoningTransport.openAi,
+        'gpt-6-terra',
+      );
+      expect(generic.supportsXhigh, isTrue);
+      expect(generic.supportsMax, isTrue);
+      expect(generic.samplingRequiresNone, isTrue);
+      expect(generic.openAiEfforts, {'low', 'medium', 'high', 'xhigh', 'max'});
+
+      final audio = ReasoningCapabilities.forModel(
+        ReasoningTransport.openAi,
+        'gpt-6.2-audio',
+      );
+      expect(audio.openAiEfforts, isEmpty);
+      expect(audio.supportsXhigh, isFalse);
+
+      final muse = ReasoningCapabilities.forModel(
+        ReasoningTransport.openAi,
+        'muse-ember-1.0',
+      );
+      expect(muse.supportsXhigh, isTrue);
+      expect(muse.supportsMax, isTrue);
+      expect(muse.thinkingAlwaysOn, isFalse);
+      expect(muse.samplingUnsupported, isFalse);
+      expect(muse.openAiEfforts, {
+        'minimal',
+        'low',
+        'medium',
+        'high',
+        'xhigh',
+        'max',
+      });
+    });
+
+    test('catalog reasoning_options take priority over GPT-6 fallback', () {
+      ModelCatalog.loadFromJsonString('''
+      {
+        "openai": {
+          "models": {
+            "gpt-6.2-astra": {
+              "reasoning": true,
+              "temperature": false,
+              "reasoning_options": [
+                {"type": "effort", "values": ["low", "medium", "high"]}
+              ]
+            }
+          }
+        }
+      }
+      ''');
+      addTearDown(ModelCatalog.debugReset);
+
+      final caps = resolveReasoningCapabilities(
+        ReasoningTransport.openAi,
+        'gpt-6.2-astra',
+      );
+      expect(caps.openAiEfforts, {'low', 'medium', 'high'});
+      expect(caps.supportsXhigh, isFalse);
+      expect(caps.supportsMax, isFalse);
+      expect(caps.thinkingAlwaysOn, isTrue);
+      expect(caps.samplingUnsupported, isTrue);
+    });
+
+    test('stale synced effort levels are normalized to a valid level', () {
+      final base = ReasoningCapabilities.forModel(
+        ReasoningTransport.openAi,
+        'gpt-6-luna',
+      );
+      final synced = ReasoningOverride.fromMap(const <String, dynamic>{
+        'v': 1,
+        'efforts': <String>['low', 'max'],
+        'thinkingAlwaysOn': false,
+      });
+      final merged = mergeReasoningCapabilities(base, synced);
+      expect(merged.openAiEfforts, <String>{'low', 'max'});
+      expect(merged.normalizeOpenAiEffort('low'), 'low');
+      expect(merged.normalizeOpenAiEffort('medium'), 'max');
+      expect(merged.normalizeOpenAiEffort('high'), 'max');
+      expect(merged.normalizeOpenAiEffort('xhigh'), 'max');
+      expect(merged.normalizeOpenAiEffort('off'), 'none');
+      expect(merged.normalizeOpenAiEffort('max'), 'max');
+    });
+
+    test('override merge keeps GPT-6 sampling and always-on flags', () {
+      final base = ReasoningCapabilities.forModel(
+        ReasoningTransport.openAi,
+        'gpt-6.2-astra',
+      );
+      final merged = mergeReasoningCapabilities(
+        base,
+        ReasoningOverride.fromMap(const <String, dynamic>{
+          'efforts': ['low', 'high'],
+        }),
+      );
+      expect(merged.openAiEfforts, {'low', 'high'});
+      expect(merged.supportsXhigh, isFalse);
+      expect(merged.thinkingAlwaysOn, isTrue);
+      expect(merged.samplingUnsupported, isTrue);
     });
 
     test('keeps unsupported future OpenAI models conservative', () {

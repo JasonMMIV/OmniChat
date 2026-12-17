@@ -696,6 +696,34 @@ void main() {
       expect(modelCount, greaterThan(1000), reason: 'snapshot looks truncated');
     });
 
+    test('new model families keep reasoning_options and modalities', () async {
+      final raw = await rootBundle.loadString(
+        'assets/model_catalog/models_dev.json',
+      );
+      final pruned = pruneCatalogJson(raw);
+      expect(pruned.contains('reasoning_options'), isTrue);
+      final real = ModelCatalog.fromJsonString(pruned);
+      ModelCatalog.instance = real;
+
+      final astra = real.lookup(modelId: 'gpt-6.2-astra');
+      expect(astra, isNotNull);
+      expect(astra!.reasoning, isTrue);
+      expect(
+        astra.efforts,
+        containsAll(<String>['low', 'medium', 'high', 'xhigh', 'max']),
+      );
+      expect(astra.inputModalities, containsAll(['text', 'image', 'pdf']));
+
+      final luna = real.lookup(modelId: 'gpt-6-luna');
+      expect(luna, isNotNull);
+      expect(luna!.efforts, contains('none'));
+
+      final muse = real.lookup(modelId: 'muse-ember-1.0');
+      expect(muse, isNotNull);
+      expect(muse!.reasoning, isTrue);
+      expect(muse.efforts, contains('minimal'));
+    });
+
     test(
       'known models expose type/input/output/abilities/token limits',
       () async {

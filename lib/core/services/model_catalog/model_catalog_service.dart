@@ -1,10 +1,14 @@
 // models.dev catalog lifetime: bundled snapshot, on-disk cache, on-demand
 // refresh (plan batch 1 §6).
 //
-// Load order: memory → cache file → bundled asset. No network call happens
-// inside `ensureLoaded`; refresh is triggered on model add/edit (warm), when a
-// provider model list is fetched, or by the home page's background freshness
-// check. Failures are silent — the old catalog (or the snapshot) stays in use.
+// Load order: memory → fresh cache file → bundled asset. A cache file counts
+// as fresh only when its `fetchedAt` is at or after the bundled snapshot
+// epoch (`kBundledCatalogEpochMs`); an older cache is dropped in favour of the
+// snapshot shipped with the app update. Without a usable snapshot the cache is
+// kept. No network call happens inside `ensureLoaded`; refresh is triggered on
+// model add/edit (warm), when a provider model list is fetched, or by the home
+// page's background freshness check. Failures are silent — the old catalog
+// (or the snapshot) stays in use.
 //
 // Cached ETag/fetchedAt are only valid for a cache-file catalog. When the base
 // or overlay loads from the bundled snapshot (missing/corrupt cache, Web, or no
@@ -25,6 +29,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../utils/app_directories.dart';
+import 'catalog_snapshot_epoch.dart';
 import 'model_catalog.dart';
 
 /// One HTTP result reduced to what the refresh path needs.
@@ -74,6 +79,7 @@ class ModelCatalogService {
     CatalogFetcher? fetcher,
     CatalogFetcher? openCodeFetcher,
     bool? isWeb,
+    int? bundledEpochMs,
   }) : _snapshotLoader = snapshotLoader ?? _loadBundledSnapshot,
        _openCodeSnapshotLoader =
            openCodeSnapshotLoader ?? _loadBundledOpenCodeSnapshot,
@@ -81,7 +87,8 @@ class ModelCatalogService {
        _prefsLoader = prefsLoader ?? SharedPreferences.getInstance,
        _fetcher = fetcher ?? _defaultFetcher,
        _openCodeFetcher = openCodeFetcher ?? _defaultFetcher,
-       _isWeb = isWeb ?? kIsWeb;
+       _isWeb = isWeb ?? kIsWeb,
+       _bundledEpochMs = bundledEpochMs ?? kBundledCatalogEpochMs;
 
   /// Shared service instance. Tests may substitute a fake; production never
   /// replaces it at runtime.
@@ -112,6 +119,7 @@ class ModelCatalogService {
   final CatalogFetcher _fetcher;
   final CatalogFetcher _openCodeFetcher;
   final bool _isWeb;
+  final int _bundledEpochMs;
 
   Future<void>? _loadInflight;
   Future<ModelCatalog?>? _refreshInflight;
@@ -148,27 +156,36 @@ class ModelCatalogService {
     final cachedOverlay = _isWeb
         ? null
         : await _readCacheFile(openCodeCacheFileName);
-    // Cached overlay when present, otherwise the bundled snapshot; read at
-    // most once for both base candidates.
-    final preferredOverlay =
-        cachedOverlay ?? await _readBundled(_openCodeSnapshotLoader);
 
     if (cachedBase != null) {
-      final result = await _installBaseWithOverlayFallback(
-        cachedBase,
-        preferredOverlay,
-        overlayFromCache: cachedOverlay != null,
-      );
-      if (result.baseInstalled) {
-        _baseFromSnapshot = false;
-        _overlayFromSnapshot = !result.overlayFromCache;
-        if (_overlayFromSnapshot) await _clearOpenCodePrefs(prefs);
-        _loaded = true;
-        _debugLogSource();
-        return;
+      final fetchedAt = prefs?.getInt(fetchedAtPrefsKey) ?? 0;
+      final cacheIsFresh = fetchedAt > 0 && fetchedAt >= _bundledEpochMs;
+      if (cacheIsFresh) {
+        if (await _tryInstallCachedBase(cachedBase, cachedOverlay, prefs)) {
+          return;
+        }
+        // The base itself cannot parse: drop it and use the snapshot.
+        await _deleteCacheFile(cacheFileName);
+      } else {
+        // A cache older than the bundled snapshot (or with no timestamp) must
+        // not hide models shipped by an app update. Try the snapshot first, but
+        // keep the cache when no usable snapshot exists.
+        final snapshotBase = await _readBundled(_snapshotLoader);
+        if (snapshotBase != null &&
+            snapshotBase.isNotEmpty &&
+            await _tryInstallSnapshotBase(
+              snapshotBase,
+              cachedOverlay,
+              prefs,
+              deleteCacheFile: true,
+            )) {
+          return;
+        }
+        if (await _tryInstallCachedBase(cachedBase, cachedOverlay, prefs)) {
+          return;
+        }
+        await _deleteCacheFile(cacheFileName);
       }
-      // The base itself cannot parse: drop it and use the snapshot (§6.5).
-      await _deleteCacheFile(cacheFileName);
     }
 
     // The base is not coming from the cache file (missing, corrupt, Web, or
@@ -178,7 +195,7 @@ class ModelCatalogService {
     await _clearBasePrefs(prefs);
 
     final snapshotBase = await _readBundled(_snapshotLoader);
-    if (snapshotBase == null) {
+    if (snapshotBase == null || snapshotBase.isEmpty) {
       // Nothing installed (no cache, no snapshot): neither half came from a
       // cache file, so clear both sets of orphaned prefs.
       _overlayFromSnapshot = true;
@@ -186,6 +203,8 @@ class ModelCatalogService {
       _debugLogSource();
       return;
     }
+    final preferredOverlay =
+        cachedOverlay ?? await _readBundled(_openCodeSnapshotLoader);
     final result = await _installBaseWithOverlayFallback(
       snapshotBase,
       preferredOverlay,
@@ -195,6 +214,51 @@ class ModelCatalogService {
     if (_overlayFromSnapshot) await _clearOpenCodePrefs(prefs);
     if (result.baseInstalled) _loaded = true;
     _debugLogSource();
+  }
+
+  Future<bool> _tryInstallCachedBase(
+    String cachedBase,
+    String? cachedOverlay,
+    SharedPreferences? prefs,
+  ) async {
+    final preferredOverlay =
+        cachedOverlay ?? await _readBundled(_openCodeSnapshotLoader);
+    final result = await _installBaseWithOverlayFallback(
+      cachedBase,
+      preferredOverlay,
+      overlayFromCache: cachedOverlay != null,
+    );
+    if (!result.baseInstalled) return false;
+    _baseFromSnapshot = false;
+    _overlayFromSnapshot = !result.overlayFromCache;
+    if (_overlayFromSnapshot) await _clearOpenCodePrefs(prefs);
+    _loaded = true;
+    _debugLogSource();
+    return true;
+  }
+
+  Future<bool> _tryInstallSnapshotBase(
+    String snapshotBase,
+    String? cachedOverlay,
+    SharedPreferences? prefs, {
+    required bool deleteCacheFile,
+  }) async {
+    final preferredOverlay =
+        cachedOverlay ?? await _readBundled(_openCodeSnapshotLoader);
+    final result = await _installBaseWithOverlayFallback(
+      snapshotBase,
+      preferredOverlay,
+      overlayFromCache: cachedOverlay != null,
+    );
+    if (!result.baseInstalled) return false;
+    _baseFromSnapshot = true;
+    _overlayFromSnapshot = !result.overlayFromCache;
+    if (deleteCacheFile) await _deleteCacheFile(cacheFileName);
+    await _clearBasePrefs(prefs);
+    if (_overlayFromSnapshot) await _clearOpenCodePrefs(prefs);
+    _loaded = true;
+    _debugLogSource();
+    return true;
   }
 
   Future<void> _clearBasePrefs(SharedPreferences? prefs) async {
@@ -220,6 +284,7 @@ class ModelCatalogService {
       debugPrint(
         '[ModelCatalog] source base=${_baseFromSnapshot ? 'snapshot' : 'cache'} '
         'overlay=${_overlayFromSnapshot ? 'snapshot' : 'cache'} '
+        'bundledEpoch=$_bundledEpochMs '
         'fetchedAt=${prefs.getInt(fetchedAtPrefsKey) ?? 0} '
         'etag=${prefs.getString(etagPrefsKey) != null} '
         'openCodeFetchedAt=${prefs.getInt(openCodeFetchedAtPrefsKey) ?? 0} '

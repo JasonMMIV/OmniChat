@@ -766,6 +766,135 @@ class ChatApiService {
     return const <String>{};
   }
 
+  static int? _geminiMajorVersion(String modelId) {
+    final match = RegExp(
+      r'gemini-(\d+)',
+      caseSensitive: false,
+    ).firstMatch(modelId);
+    if (match == null) return null;
+    return int.tryParse(match.group(1)!);
+  }
+
+  static bool _geminiSupportsMixedBuiltInAndFunctionTools(String modelId) {
+    final major = _geminiMajorVersion(modelId);
+    return major != null && major >= 3;
+  }
+
+  static const Set<String> _geminiBlockedFinishReasons = <String>{
+    'SAFETY',
+    'RECITATION',
+    'BLOCKLIST',
+    'PROHIBITED_CONTENT',
+    'SPII',
+    'IMAGE_SAFETY',
+  };
+
+  static void _throwIfGeminiPromptBlocked(Map<String, dynamic> obj) {
+    final candidates = obj['candidates'];
+    if (candidates is List && candidates.isNotEmpty) return;
+    final feedback = obj['promptFeedback'] ?? obj['prompt_feedback'];
+    if (feedback is! Map) return;
+    final reason = (feedback['blockReason'] ?? feedback['block_reason'] ?? '')
+        .toString()
+        .trim();
+    if (reason.isEmpty || reason == 'BLOCK_REASON_UNSPECIFIED') return;
+    final message =
+        (feedback['blockReasonMessage'] ??
+                feedback['block_reason_message'] ??
+                '')
+            .toString()
+            .trim();
+    throw HttpException(
+      message.isEmpty
+          ? 'Prompt blocked ($reason)'
+          : 'Prompt blocked ($reason): $message',
+    );
+  }
+
+  /// Surfaces candidate-level filtering and malformed function calls as errors
+  /// instead of persisting an empty or truncated reply as a normal finish.
+  static void _throwIfGeminiCandidateFailed(dynamic candidate) {
+    if (candidate is! Map) return;
+    final reason =
+        (candidate['finishReason'] ?? candidate['finish_reason'] ?? '')
+            .toString()
+            .trim();
+    final String summary;
+    if (reason == 'MALFORMED_FUNCTION_CALL') {
+      summary = 'Gemini function call failed ($reason)';
+    } else if (_geminiBlockedFinishReasons.contains(reason)) {
+      summary = 'Response blocked ($reason)';
+    } else {
+      return;
+    }
+    final message =
+        (candidate['finishMessage'] ?? candidate['finish_message'] ?? '')
+            .toString()
+            .trim();
+    throw HttpException(message.isEmpty ? summary : '$summary: $message');
+  }
+
+  /// Shared Gemini tools/toolConfig builder for request-body assembly.
+  ///
+  /// Gemini 3+ can mix built-in tools with MCP `function_declarations`;
+  /// Gemini 2.x keeps the historical exclusivity rules. Tool names are passed
+  /// through unchanged so response functionCall names map back verbatim.
+  static ({List<Map<String, dynamic>> tools, Map<String, dynamic>? toolConfig})
+  _buildGeminiToolsRequest({
+    required String modelId,
+    required Set<String> builtIns,
+    required bool webFetchEnabled,
+    required List<Map<String, dynamic>>? geminiTools,
+    required bool vertexAI,
+  }) {
+    final hasCodeExecution = builtIns.contains(BuiltInToolNames.codeExecution);
+    final hasSearch = builtIns.contains(BuiltInToolNames.search);
+    final hasUrlContext =
+        webFetchEnabled && builtIns.contains(BuiltInToolNames.urlContext);
+    final mixed = _geminiSupportsMixedBuiltInAndFunctionTools(modelId);
+    final hasFunctionDeclarations =
+        geminiTools != null &&
+        geminiTools.any((t) {
+          final decls = t['function_declarations'];
+          return decls is List && decls.isNotEmpty;
+        });
+
+    final tools = <Map<String, dynamic>>[];
+    if (mixed) {
+      if (hasCodeExecution) tools.add({'code_execution': {}});
+      if (hasSearch) tools.add({'google_search': {}});
+      if (hasUrlContext) tools.add({'url_context': {}});
+      if (geminiTools != null) tools.addAll(geminiTools);
+    } else if (hasCodeExecution) {
+      // Gemini 2.x: code_execution cannot coexist with anything else.
+      tools.add({'code_execution': {}});
+    } else if (hasSearch || hasUrlContext) {
+      // Gemini 2.x: built-in search/url_context exclude MCP declarations.
+      if (hasSearch) tools.add({'google_search': {}});
+      if (hasUrlContext) tools.add({'url_context': {}});
+    } else if (geminiTools != null) {
+      tools.addAll(geminiTools);
+    }
+
+    Map<String, dynamic>? toolConfig;
+    if (hasFunctionDeclarations &&
+        tools.any((t) => t.containsKey('function_declarations'))) {
+      final mixedBuiltInsAndFunctions =
+          mixed && (hasCodeExecution || hasSearch || hasUrlContext);
+      if (mixedBuiltInsAndFunctions && vertexAI != true) {
+        toolConfig = {
+          'function_calling_config': {'mode': 'VALIDATED'},
+          'include_server_side_tool_invocations': true,
+        };
+      } else {
+        toolConfig = {
+          'function_calling_config': {'mode': 'AUTO'},
+        };
+      }
+    }
+    return (tools: tools, toolConfig: toolConfig);
+  }
+
   // Helpers to read per-model overrides (headers/body) from ProviderConfig
   static Map<String, dynamic> _modelOverride(
     ProviderConfig cfg,
@@ -1050,6 +1179,28 @@ class ChatApiService {
     }
     return out;
   }
+
+  /// Builds the `file_data` parts for YouTube URLs found on the last user
+  /// message. Vertex AI requires an explicit `mime_type`; the Gemini
+  /// Developer API rejects the extra field, so it stays Vertex-only.
+  static List<Map<String, dynamic>> _geminiYouTubeFileDataParts(
+    List<String> urls, {
+    required bool vertexAI,
+  }) => <Map<String, dynamic>>[
+    for (final url in urls)
+      <String, dynamic>{
+        'file_data': <String, dynamic>{
+          'file_uri': url,
+          if (vertexAI) 'mime_type': 'video/*',
+        },
+      },
+  ];
+
+  @visibleForTesting
+  static List<Map<String, dynamic>> debugGeminiYouTubeFileDataParts(
+    List<String> urls, {
+    required bool vertexAI,
+  }) => _geminiYouTubeFileDataParts(urls, vertexAI: vertexAI);
 
   static _GeminiSignatureMeta _extractGeminiThoughtMeta(String raw) {
     try {
@@ -1534,6 +1685,54 @@ class ChatApiService {
       config.oauthProvider == OAuthProvider.claude
       ? restoreClaudeOAuthToolName(name)
       : name;
+
+  /// Official Anthropic endpoints reject replayed `thinking` blocks that do
+  /// not carry a non-empty signature. Claude OAuth, the public Anthropic API,
+  /// and Vertex service-account requests are covered; custom gateways keep
+  /// accepting legacy unsigned thinking blocks.
+  static bool _claudeRequiresThinkingSignature(ProviderConfig config) {
+    if (config.oauthProvider == OAuthProvider.claude) return true;
+    if (BuiltInToolsHelper.isOfficialAnthropicEndpoint(config)) return true;
+    if (config.vertexAI == true &&
+        (config.serviceAccountJson ?? '').trim().isNotEmpty) {
+      return true;
+    }
+    return false;
+  }
+
+  @visibleForTesting
+  static bool debugClaudeRequiresThinkingSignature(ProviderConfig config) =>
+      _claudeRequiresThinkingSignature(config);
+
+  static bool _keepClaudeThinkingBlock(
+    Map block, {
+    required bool requiresSignature,
+  }) {
+    final type = (block['type'] ?? '').toString();
+    if (type == 'redacted_thinking') return true;
+    if (type != 'thinking') return false;
+    if (!requiresSignature) return true;
+    final signature = block['signature'];
+    return signature is String && signature.trim().isNotEmpty;
+  }
+
+  static List<Map<String, dynamic>> _filterClaudeThinkingBlocks(
+    Iterable<dynamic> blocks, {
+    required bool requiresSignature,
+  }) {
+    final out = <Map<String, dynamic>>[];
+    for (final raw in blocks) {
+      if (raw is! Map) continue;
+      if (!_keepClaudeThinkingBlock(
+        raw,
+        requiresSignature: requiresSignature,
+      )) {
+        continue;
+      }
+      out.add(Map<String, dynamic>.from(raw));
+    }
+    return out;
+  }
 
   /// Send exactly **one** request and stream its response.
   ///
@@ -2657,23 +2856,18 @@ class ChatApiService {
           },
         };
 
-        // Inject Gemini built-in tools (now supported for both official API and Vertex)
-        // code_execution is exclusive - cannot be used with other built-in tools
+        // Inject Gemini built-in tools (official API and Vertex).
         final builtIns = _builtInTools(config, modelId);
         if (builtIns.isNotEmpty) {
-          final toolsArr = <Map<String, dynamic>>[];
-          if (builtIns.contains(BuiltInToolNames.codeExecution)) {
-            toolsArr.add({'code_execution': {}});
-          } else {
-            if (builtIns.contains(BuiltInToolNames.search)) {
-              toolsArr.add({'google_search': {}});
-            }
-            if (builtIns.contains(BuiltInToolNames.urlContext)) {
-              toolsArr.add({'url_context': {}});
-            }
-          }
-          if (toolsArr.isNotEmpty) {
-            (body as Map<String, dynamic>)['tools'] = toolsArr;
+          final toolsRequest = _buildGeminiToolsRequest(
+            modelId: upstreamModelId,
+            builtIns: builtIns,
+            webFetchEnabled: true,
+            geminiTools: null,
+            vertexAI: config.vertexAI == true,
+          );
+          if (toolsRequest.tools.isNotEmpty) {
+            (body as Map<String, dynamic>)['tools'] = toolsRequest.tools;
           }
         }
         final headers = <String, String>{'Content-Type': 'application/json'};
@@ -2718,10 +2912,13 @@ class ChatApiService {
             headers: resp.headers,
           );
         }
-        final data = jsonDecode(resp.body);
+        final data = (jsonDecode(resp.body) as Map).cast<String, dynamic>();
+        _throwIfGeminiPromptBlocked(data);
         final candidates = data['candidates'] as List?;
         if (candidates != null && candidates.isNotEmpty) {
-          final parts = candidates.first['content']?['parts'] as List?;
+          final cand = candidates.first;
+          _throwIfGeminiCandidateFailed(cand);
+          final parts = cand['content']?['parts'] as List?;
           if (parts != null && parts.isNotEmpty) {
             // A thought summary may precede the answer, and an answer may be
             // split across several parts. Mirror the streaming path: skip
@@ -3287,10 +3484,80 @@ class ChatApiService {
     'nullable',
   };
 
-  static Map<String, dynamic> _sanitizeSchemaForGemini(
+  // Normalize JSON Schema constructs Google Gemini cannot accept verbatim:
+  // nullable unions (`anyOf: [T, null]`, `type: ["string", "null"]`) become
+  // `nullable: true` on the concrete branch, matching upstream
+  // `json_schema_utils` rules. Other `anyOf` variants are stripped later by
+  // the Gemini keyword whitelist.
+  static Map<String, dynamic> _normalizeSchemaForGemini(
     Map<String, dynamic> schema,
   ) {
     final result = Map<String, dynamic>.from(schema);
+
+    bool isNullBranch(dynamic branch) {
+      if (branch is! Map) return false;
+      final t = branch['type'];
+      if (t == 'null') return true;
+      return t is List &&
+          t.isNotEmpty &&
+          t.every((e) => e.toString() == 'null');
+    }
+
+    final anyOf = result['anyOf'];
+    if (anyOf is List && anyOf.length == 2) {
+      final nullIndex = anyOf.indexWhere(isNullBranch);
+      if (nullIndex >= 0) {
+        final other = anyOf[1 - nullIndex];
+        if (other is Map) {
+          final outer = Map<String, dynamic>.from(result)..remove('anyOf');
+          if (outer['type'] == null) outer.remove('type');
+          final merged = <String, dynamic>{
+            ...Map<String, dynamic>.from(other),
+            ...outer,
+          };
+          merged['nullable'] = true;
+          return _normalizeSchemaForGemini(merged);
+        }
+      }
+    }
+
+    final rawType = result['type'];
+    if (rawType is List) {
+      final nonNull = rawType
+          .map((e) => e.toString())
+          .where((e) => e != 'null')
+          .toList();
+      if (rawType.any((e) => e.toString() == 'null')) {
+        result['nullable'] = true;
+      }
+      if (nonNull.length == 1) {
+        result['type'] = nonNull.first;
+      }
+    }
+
+    if (result['properties'] is Map) {
+      final props = <String, dynamic>{};
+      (result['properties'] as Map).forEach((key, value) {
+        props[key.toString()] = value is Map
+            ? _normalizeSchemaForGemini(Map<String, dynamic>.from(value))
+            : value;
+      });
+      result['properties'] = props;
+    }
+    if (result['items'] is Map) {
+      result['items'] = _normalizeSchemaForGemini(
+        Map<String, dynamic>.from(result['items'] as Map),
+      );
+    }
+    return result;
+  }
+
+  static Map<String, dynamic> _sanitizeSchemaForGemini(
+    Map<String, dynamic> schema, {
+    bool vertexAI = false,
+  }) {
+    final result = Map<String, dynamic>.from(schema);
+    if (vertexAI) result.remove('pattern');
 
     // Clean children before filtering this node's keys so synthesized
     // `properties` / `items` survive.
@@ -3298,7 +3565,10 @@ class ChatApiService {
       final props = <String, dynamic>{};
       (result['properties'] as Map).forEach((key, value) {
         props[key.toString()] = value is Map
-            ? _sanitizeSchemaForGemini(Map<String, dynamic>.from(value))
+            ? _sanitizeSchemaForGemini(
+                Map<String, dynamic>.from(value),
+                vertexAI: vertexAI,
+              )
             : value;
       });
       result['properties'] = props;
@@ -3306,7 +3576,19 @@ class ChatApiService {
     if (result['items'] is Map) {
       result['items'] = _sanitizeSchemaForGemini(
         Map<String, dynamic>.from(result['items'] as Map),
+        vertexAI: vertexAI,
       );
+    }
+
+    // Gemini only accepts string enums. Coerce numeric/boolean values under a
+    // string schema; otherwise drop the enum so the request stays valid.
+    final enumValues = result['enum'];
+    if (enumValues is List && !enumValues.every((e) => e is String)) {
+      if (result['type'] == 'string') {
+        result['enum'] = enumValues.map((e) => e?.toString() ?? '').toList();
+      } else {
+        result.remove('enum');
+      }
     }
 
     result.removeWhere((key, _) => !_geminiSchemaAllowedKeys.contains(key));
@@ -3315,14 +3597,19 @@ class ChatApiService {
 
   // Clean JSON Schema for Google Gemini API strict validation.
   //
-  // Structural repair first (missing `items` / `properties` / `required`
-  // entries), then strip keywords the Developer API rejects (for example
-  // `additionalProperties`, `default`, `format`, `anyOf`). Native Gemini
-  // transport only — OpenAI-compatible paths must call
-  // `_repairSchemaStructure` so they keep `additionalProperties` and bounds.
+  // Normalize nullable unions, structurally repair (missing `items` /
+  // `properties` / `required` entries), then strip keywords the API rejects
+  // (for example `additionalProperties`, `default`, `format`, non-nullable
+  // `anyOf`). Native Gemini transport only — OpenAI-compatible paths must
+  // call `_repairSchemaStructure` so they keep `additionalProperties` and
+  // bounds.
   static Map<String, dynamic> _cleanSchemaForGemini(
-    Map<String, dynamic> schema,
-  ) => _sanitizeSchemaForGemini(_repairSchemaStructure(schema));
+    Map<String, dynamic> schema, {
+    bool vertexAI = false,
+  }) => _sanitizeSchemaForGemini(
+    _repairSchemaStructure(_normalizeSchemaForGemini(schema)),
+    vertexAI: vertexAI,
+  );
 
   static Map<String, dynamic> _openRouterWebFetchEntry(
     ProviderConfig config,
@@ -3401,8 +3688,9 @@ class ChatApiService {
   /// keyword whitelist) used by the native Gemini transport.
   @visibleForTesting
   static Map<String, dynamic> debugCleanSchemaForGemini(
-    Map<String, dynamic> schema,
-  ) => _cleanSchemaForGemini(schema);
+    Map<String, dynamic> schema, {
+    bool vertexAI = false,
+  }) => _cleanSchemaForGemini(schema, vertexAI: vertexAI);
 
   /// Test seam — OpenAI Chat Completions compatibility cleanup (structural
   /// repair only; keeps `additionalProperties` and numeric bounds).
@@ -5697,6 +5985,9 @@ class ChatApiService {
 
     // Extract system prompt (Anthropic uses top-level `system`)
     String systemPrompt = '';
+    final requiresClaudeThinkingSignature = _claudeRequiresThinkingSignature(
+      config,
+    );
     final nonSystemMessages = <Map<String, dynamic>>[];
     for (int i = 0; i < messages.length; i++) {
       final m = messages[i];
@@ -5760,12 +6051,12 @@ class ChatApiService {
         // echoed when thinking is enabled.
         final thinking = m['claude_thinking_blocks'];
         if (thinking is List) {
-          for (final tb in thinking.whereType<Map>()) {
-            final type = (tb['type'] ?? '').toString();
-            if (type == 'thinking' || type == 'redacted_thinking') {
-              blocks.add(Map<String, dynamic>.from(tb));
-            }
-          }
+          blocks.addAll(
+            _filterClaudeThinkingBlocks(
+              thinking,
+              requiresSignature: requiresClaudeThinkingSignature,
+            ),
+          );
         }
         for (final tc in toolCalls.whereType<Map>()) {
           final block = _claudeToolUseBlockFromToolCall(tc);
@@ -6252,9 +6543,15 @@ class ChatApiService {
             // When thinking is enabled, the next request must include the last assistant
             // message starting with a thinking/redacted_thinking block.
             try {
-              assistantBlocks.add(
-                Map<String, dynamic>.from(it.cast<String, dynamic>()),
+              final block = Map<String, dynamic>.from(
+                it.cast<String, dynamic>(),
               );
+              if (_keepClaudeThinkingBlock(
+                block,
+                requiresSignature: requiresClaudeThinkingSignature,
+              )) {
+                assistantBlocks.add(block);
+              }
             } catch (_) {}
           } else if (type == 'tool_use') {
             final id = (it['id'] ?? '').toString();
@@ -6291,20 +6588,21 @@ class ChatApiService {
           // agent-loop kernel can echo them on the follow-up assistant
           // message — Anthropic rejects tool-continuation requests that drop
           // the thinking block when thinking is enabled.
-          final claudeThinkingExtras = <String, dynamic>{
-            'claude_thinking_blocks': <Map<String, dynamic>>[
-              for (final b in assistantBlocks)
-                if (b['type'] == 'thinking' || b['type'] == 'redacted_thinking')
-                  Map<String, dynamic>.from(b),
-            ],
-          };
+          final thinkingBlocks = _filterClaudeThinkingBlocks(
+            assistantBlocks,
+            requiresSignature: requiresClaudeThinkingSignature,
+          );
           yield ChatStreamChunk(
             content: '',
             isDone: false,
             totalTokens: (totalUsage?.totalTokens ?? 0),
             usage: totalUsage,
             toolCalls: callInfos,
-            assistantExtras: claudeThinkingExtras,
+            // Never persist an empty list: official endpoints drop every
+            // unsigned block, and the follow-up then needs no extras at all.
+            assistantExtras: thinkingBlocks.isEmpty
+                ? null
+                : <String, dynamic>{'claude_thinking_blocks': thinkingBlocks},
           );
           // Single round: surface the tool calls and stop. A non-streaming
           // JSON response is by definition a complete turn — sync the L1
@@ -6806,9 +7104,18 @@ class ChatApiService {
         if ((sr == 'pause_turn' || hadServerTool) && pauseTurnRounds == 0) {
           pauseTurnRounds += 1;
           // Continue this turn with assistant content only
+          final replayBlocks = <Map<String, dynamic>>[
+            for (final b in assistantBlocks)
+              if (b['type'] != 'thinking' ||
+                  _keepClaudeThinkingBlock(
+                    b,
+                    requiresSignature: requiresClaudeThinkingSignature,
+                  ))
+                b,
+          ];
           convo = [
             ...convo,
-            {'role': 'assistant', 'content': assistantBlocks},
+            {'role': 'assistant', 'content': replayBlocks},
           ];
           // Loop to next round
           continue;
@@ -6853,12 +7160,10 @@ class ChatApiService {
         // agent-loop kernel can echo them on the follow-up assistant
         // message — Anthropic rejects tool-continuation requests that drop
         // the thinking block when thinking is enabled.
-        final thinkingBlocks = <Map<String, dynamic>>[
-          for (final b in assistantBlocks)
-            if (b is Map &&
-                (b['type'] == 'thinking' || b['type'] == 'redacted_thinking'))
-              Map<String, dynamic>.from(b),
-        ];
+        final thinkingBlocks = _filterClaudeThinkingBlocks(
+          assistantBlocks,
+          requiresSignature: requiresClaudeThinkingSignature,
+        );
         yield ChatStreamChunk(
           content: '',
           isDone: false,
@@ -7232,22 +7537,15 @@ class ChatApiService {
           visionPlan: visionPlan,
           userImagePaths: userImagePaths,
         );
-        // YouTube URL ingestion as file_data parts (Gemini official API)
-        // Only inject on the last user message of this request.
+        // YouTube URL ingestion as file_data parts (Gemini official API);
+        // only on the last user message of this request.
         if (role == 'user' && isLast && enableYoutube) {
-          final urls = _extractYouTubeUrls(raw);
-          for (final u in urls) {
-            // Vertex AI requires mime_type for file_data
-            if (isVertex) {
-              parts.add({
-                'file_data': {'file_uri': u, 'mime_type': 'video/*'},
-              });
-            } else {
-              parts.add({
-                'file_data': {'file_uri': u},
-              });
-            }
-          }
+          parts.addAll(
+            _geminiYouTubeFileDataParts(
+              _extractYouTubeUrls(raw),
+              vertexAI: isVertex,
+            ),
+          );
         }
         if (role == 'model') {
           _applyGeminiThoughtSignatures(
@@ -7274,7 +7572,9 @@ class ChatApiService {
             'name': name,
             if (desc.isNotEmpty) 'description': desc,
           };
-          if (params != null) d['parameters'] = _cleanSchemaForGemini(params);
+          if (params != null) {
+            d['parameters'] = _cleanSchemaForGemini(params, vertexAI: isVertex);
+          }
           decls.add(d);
         }
         if (decls.isNotEmpty) {
@@ -7297,23 +7597,14 @@ class ChatApiService {
         }
       }
 
-      // Built-in tools and function_declarations (MCP) are mutually exclusive in Gemini API
-      // code_execution = exclusive mode (cannot coexist with anything)
-      // search/url_context = can coexist, but exclude MCP
-      final toolsArr = <Map<String, dynamic>>[];
-      if (builtIns.contains(BuiltInToolNames.codeExecution)) {
-        toolsArr.add({'code_execution': {}});
-      } else if (builtIns.contains(BuiltInToolNames.search) ||
-          (webFetchEnabled && builtIns.contains(BuiltInToolNames.urlContext))) {
-        if (builtIns.contains(BuiltInToolNames.search)) {
-          toolsArr.add({'google_search': {}});
-        }
-        if (webFetchEnabled && builtIns.contains(BuiltInToolNames.urlContext)) {
-          toolsArr.add({'url_context': {}});
-        }
-      } else if (geminiTools != null) {
-        toolsArr.addAll(geminiTools);
-      }
+      final geminiToolsRequest = _buildGeminiToolsRequest(
+        modelId: upstreamModelId,
+        builtIns: builtIns,
+        webFetchEnabled: webFetchEnabled,
+        geminiTools: geminiTools,
+        vertexAI: isVertex,
+      );
+      final toolsArr = geminiToolsRequest.tools;
 
       Map<String, dynamic> baseBody = {
         'contents': contents,
@@ -7322,10 +7613,8 @@ class ChatApiService {
         if (maxTokens != null)
           'generationConfig': {'maxOutputTokens': maxTokens},
         if (toolsArr.isNotEmpty) 'tools': toolsArr,
-        if (toolsArr.isNotEmpty)
-          'toolConfig': {
-            'function_calling_config': {'mode': 'AUTO'},
-          },
+        if (geminiToolsRequest.toolConfig != null)
+          'toolConfig': geminiToolsRequest.toolConfig,
       };
       final extraG = _customBody(config, modelId);
       if (extraG.isNotEmpty) baseBody.addAll(extraG);
@@ -7366,6 +7655,7 @@ class ChatApiService {
         }
         final txt = await resp.stream.bytesToString();
         final obj = jsonDecode(txt) as Map<String, dynamic>;
+        _throwIfGeminiPromptBlocked(obj);
         try {
           final u = (obj['usageMetadata'] as Map?)?.cast<String, dynamic>();
           if (u != null) {
@@ -7391,6 +7681,7 @@ class ChatApiService {
           return;
         }
         final cand = (candidates.first as Map).cast<String, dynamic>();
+        _throwIfGeminiCandidateFailed(cand);
         final parts = (cand['content']?['parts'] as List?) ?? const <dynamic>[];
         final fc = parts.firstWhere(
           (e) => (e is Map) && e.containsKey('functionCall'),
@@ -7601,22 +7892,15 @@ class ChatApiService {
         visionPlan: visionPlan,
         userImagePaths: userImagePaths,
       );
-      // YouTube URL ingestion as file_data parts (Gemini official API)
-      // Only inject on the last user message of this request.
+      // YouTube URL ingestion as file_data parts (Gemini official API);
+      // only on the last user message of this request.
       if (role == 'user' && isLast && enableYoutube) {
-        final urls = _extractYouTubeUrls(raw);
-        for (final u in urls) {
-          // Vertex AI requires mime_type for file_data
-          if (isVertex) {
-            parts.add({
-              'file_data': {'file_uri': u, 'mime_type': 'video/*'},
-            });
-          } else {
-            parts.add({
-              'file_data': {'file_uri': u},
-            });
-          }
-        }
+        parts.addAll(
+          _geminiYouTubeFileDataParts(
+            _extractYouTubeUrls(raw),
+            vertexAI: isVertex,
+          ),
+        );
       }
       if (role == 'model') {
         _applyGeminiThoughtSignatures(
@@ -7653,7 +7937,10 @@ class ChatApiService {
         if (params != null) {
           // Google Gemini requires strict JSON Schema compliance
           // Fix array properties that are missing 'items' field
-          final cleanedParams = _cleanSchemaForGemini(params);
+          final cleanedParams = _cleanSchemaForGemini(
+            params,
+            vertexAI: isVertex,
+          );
           d['parameters'] = cleanedParams;
         }
         decls.add(d);
@@ -7664,23 +7951,14 @@ class ChatApiService {
         ];
       }
     }
-    // Built-in tools and function_declarations (MCP) are mutually exclusive in Gemini API
-    // code_execution = exclusive mode (cannot coexist with anything)
-    // search/url_context = can coexist, but exclude MCP
-    final toolsArr = <Map<String, dynamic>>[];
-    if (builtIns.contains(BuiltInToolNames.codeExecution)) {
-      toolsArr.add({'code_execution': {}});
-    } else if (builtIns.contains(BuiltInToolNames.search) ||
-        (webFetchEnabled && builtIns.contains(BuiltInToolNames.urlContext))) {
-      if (builtIns.contains(BuiltInToolNames.search)) {
-        toolsArr.add({'google_search': {}});
-      }
-      if (webFetchEnabled && builtIns.contains(BuiltInToolNames.urlContext)) {
-        toolsArr.add({'url_context': {}});
-      }
-    } else if (geminiTools != null) {
-      toolsArr.addAll(geminiTools);
-    }
+    final geminiToolsRequest = _buildGeminiToolsRequest(
+      modelId: upstreamModelId,
+      builtIns: builtIns,
+      webFetchEnabled: webFetchEnabled,
+      geminiTools: geminiTools,
+      vertexAI: isVertex,
+    );
+    final toolsArr = geminiToolsRequest.tools;
 
     // Maintain a rolling conversation for multi-round tool calls
     List<Map<String, dynamic>> convo = List<Map<String, dynamic>>.from(
@@ -7746,10 +8024,8 @@ class ChatApiService {
         'contents': convo,
         if (gen.isNotEmpty) 'generationConfig': gen,
         if (toolsArr.isNotEmpty) 'tools': toolsArr,
-        if (toolsArr.isNotEmpty)
-          'toolConfig': {
-            'function_calling_config': {'mode': 'AUTO'},
-          },
+        if (geminiToolsRequest.toolConfig != null)
+          'toolConfig': geminiToolsRequest.toolConfig,
       };
 
       final request = http.Request('POST', uri);
@@ -7909,6 +8185,7 @@ class ChatApiService {
           if (data.isEmpty) continue;
           try {
             final obj = jsonDecode(data) as Map<String, dynamic>;
+            _throwIfGeminiPromptBlocked(obj);
             final um = obj['usageMetadata'];
             if (um is Map<String, dynamic>) {
               usage = (usage ?? const TokenUsage()).merge(
@@ -7928,6 +8205,7 @@ class ChatApiService {
               String? finishReason; // detect stream completion from server
               for (final cand in candidates) {
                 if (cand is! Map) continue;
+                _throwIfGeminiCandidateFailed(cand);
                 final content = cand['content'];
                 if (content is! Map) continue;
                 final parts = content['parts'];
@@ -8301,6 +8579,8 @@ class ChatApiService {
                 return;
               }
             }
+          } on HttpException {
+            rethrow;
           } catch (_) {
             // ignore malformed chunk
           }

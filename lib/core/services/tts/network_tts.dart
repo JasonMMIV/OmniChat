@@ -88,11 +88,8 @@ abstract class TtsServiceOptions {
           enabled: enabled,
           name: name.isEmpty ? 'Gemini TTS' : name,
           apiKey: (json['apiKey'] ?? '').toString(),
-          baseUrl:
-              (json['baseUrl'] ??
-                      'https://generativelanguage.googleapis.com/v1beta')
-                  .toString(),
-          model: (json['model'] ?? 'gemini-2.5-flash-preview-tts').toString(),
+          baseUrl: json['baseUrl']?.toString(),
+          model: json['model']?.toString(),
           voiceName: (json['voiceName'] ?? 'Kore').toString(),
         );
       case 'azure':
@@ -227,6 +224,16 @@ class OpenAiTtsOptions extends TtsServiceOptions {
 }
 
 class GeminiTtsOptions extends TtsServiceOptions {
+  static const String defaultBaseUrl =
+      'https://generativelanguage.googleapis.com/v1beta';
+  static const String defaultModel = 'gemini-3.8-flash-lite-tts';
+  static const String _previousDefaultModel = 'gemini-3.1-flash-tts-preview';
+  static const Set<String> _retiredModels = <String>{
+    _previousDefaultModel,
+    'gemini-2.5-flash-preview-tts',
+    'gemini-2.5-pro-preview-tts',
+  };
+
   final String apiKey;
   final String baseUrl;
   final String model;
@@ -236,10 +243,29 @@ class GeminiTtsOptions extends TtsServiceOptions {
     required super.enabled,
     required super.name,
     required this.apiKey,
-    required this.baseUrl,
-    required this.model,
+    String? baseUrl,
+    String? model,
     required this.voiceName,
-  }) : super(kind: NetworkTtsKind.gemini);
+  }) : baseUrl = _normalizeBaseUrl(baseUrl),
+       model = _normalizeModel(model, baseUrl),
+       super(kind: NetworkTtsKind.gemini);
+
+  static String _normalizeBaseUrl(String? raw) {
+    final trimmed = (raw ?? '').trim();
+    return trimmed.isEmpty ? defaultBaseUrl : trimmed;
+  }
+
+  static String _normalizeModel(String? raw, String? rawBaseUrl) {
+    final trimmed = (raw ?? '').trim();
+    final resolved = trimmed.isEmpty ? defaultModel : trimmed;
+    if (!_retiredModels.contains(resolved)) return resolved;
+    final endpoint = _normalizeBaseUrl(rawBaseUrl);
+    // Only the official Google endpoint is migrated; a custom gateway may use
+    // its own alias for the retired model name.
+    final matchesOfficial =
+        endpoint == defaultBaseUrl || endpoint == '$defaultBaseUrl/';
+    return matchesOfficial ? defaultModel : resolved;
+  }
 
   @override
   Map<String, dynamic> toJson() => {
@@ -557,6 +583,9 @@ class NetworkTtsService {
     );
   }
 
+  static const Duration _geminiRequestTimeout = Duration(seconds: 60);
+  static const int _geminiMaxResponseBytes = 10 * 1024 * 1024;
+
   static Future<NetworkTtsResult> _geminiSpeech(
     GeminiTtsOptions opt,
     String text,
@@ -592,18 +621,28 @@ class NetworkTtsService {
       ..headers['x-goog-api-key'] = opt.apiKey
       ..headers['Content-Type'] = 'application/json'
       ..body = body;
-    final resp = await c.send(req);
+    final resp = await c.send(req).timeout(_geminiRequestTimeout);
     if (cancelled != null && await cancelled()) {
       throw _Cancelled();
     }
     if (resp.statusCode < 200 || resp.statusCode >= 300) {
-      final text = await resp.stream.bytesToString();
+      final errorBytes = await _readLimitedBytes(
+        resp.stream,
+        maxBytes: _geminiMaxResponseBytes,
+        timeout: _geminiRequestTimeout,
+      );
+      final errorText = utf8.decode(errorBytes, allowMalformed: true);
       throw Exception(
-        'Gemini TTS failed: ${resp.statusCode} ${resp.reasonPhrase} $text',
+        'Gemini TTS failed: ${resp.statusCode} ${resp.reasonPhrase} $errorText',
       );
     }
-    final textResp = await resp.stream.bytesToString();
-    final jsonObj = jsonDecode(textResp) as Map<String, dynamic>;
+    final responseBytes = await _readLimitedBytes(
+      resp.stream,
+      maxBytes: _geminiMaxResponseBytes,
+      timeout: _geminiRequestTimeout,
+    );
+    final jsonObj =
+        jsonDecode(utf8.decode(responseBytes)) as Map<String, dynamic>;
     final candidates = (jsonObj['candidates'] as List?) ?? const [];
     if (candidates.isEmpty) {
       throw Exception('Gemini TTS: empty candidates');
@@ -617,10 +656,65 @@ class NetworkTtsService {
     if (inline == null) throw Exception('Gemini TTS: no inlineData');
     final dataB64 = (inline['data'] ?? '').toString();
     if (dataB64.isEmpty) throw Exception('Gemini TTS: empty audio data');
-    final pcm = base64Decode(dataB64);
-    // Convert PCM (24kHz 16-bit mono) to WAV
-    final wav = _pcmToWav(Uint8List.fromList(pcm), sampleRate: 24000);
-    return NetworkTtsResult(bytes: wav, mime: 'audio/wav', sampleRate: 24000);
+    final bytes = Uint8List.fromList(base64Decode(dataB64));
+    final mime = (inline['mimeType'] ?? inline['mime_type'] ?? '')
+        .toString()
+        .trim();
+    final type = mime.isEmpty ? ContentType.binary : ContentType.parse(mime);
+    if (isRiffWav(bytes) ||
+        const <String>{
+          'audio/wav',
+          'audio/wave',
+          'audio/x-wav',
+        }.contains(type.mimeType)) {
+      final WavInfo wav;
+      try {
+        wav = parseWav(bytes);
+      } on WavFormatException catch (e) {
+        throw FormatException('Invalid Gemini WAV audio: ${e.message}');
+      }
+      return NetworkTtsResult(
+        bytes: bytes,
+        mime: 'audio/wav',
+        sampleRate: wav.sampleRate,
+      );
+    }
+    if (!const <String>{
+      'audio/l16',
+      'audio/pcm',
+      'audio/pcm16',
+      'audio/x-pcm',
+      'application/octet-stream',
+    }.contains(type.mimeType)) {
+      throw FormatException(
+        'Unsupported Gemini audio format: ${type.mimeType}',
+      );
+    }
+    int? parameter(String name, int fallback) {
+      final raw = type.parameters[name];
+      if (raw == null || raw.trim().isEmpty) return fallback;
+      return int.tryParse(raw.trim());
+    }
+
+    final rate = parameter('rate', 24000);
+    final channels = parameter('channels', 1);
+    if (rate == null || channels == null) {
+      throw const FormatException('Invalid Gemini PCM audio parameters.');
+    }
+    final blockAlign = channels * 2;
+    if (channels <= 0 ||
+        channels > 0x7fff ||
+        rate <= 0 ||
+        rate > 0xffffffff ~/ blockAlign ||
+        bytes.isEmpty ||
+        bytes.length % blockAlign != 0) {
+      throw const FormatException('Invalid Gemini 16-bit PCM audio.');
+    }
+    return NetworkTtsResult(
+      bytes: _pcmToWav(bytes, sampleRate: rate, channels: channels),
+      mime: 'audio/wav',
+      sampleRate: rate,
+    );
   }
 
   static Future<NetworkTtsResult> _azureSpeech(
@@ -1037,6 +1131,21 @@ Future<void> _waitForAzureRetry(
     );
   }
   if (await cancelled()) throw _Cancelled();
+}
+
+Future<Uint8List> _readLimitedBytes(
+  Stream<List<int>> stream, {
+  required int maxBytes,
+  required Duration timeout,
+}) async {
+  final builder = BytesBuilder(copy: false);
+  await for (final chunk in stream.timeout(timeout)) {
+    if (builder.length + chunk.length > maxBytes) {
+      throw FormatException('Response body exceeds $maxBytes bytes');
+    }
+    builder.add(chunk);
+  }
+  return builder.takeBytes();
 }
 
 Future<Uint8List> _readAzureResponseBytes(

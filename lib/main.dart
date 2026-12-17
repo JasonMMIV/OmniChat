@@ -42,6 +42,8 @@ import 'core/providers/skills_provider.dart';
 import 'core/services/shell/android/android_sandbox_service.dart';
 import 'core/services/skills/skill_service.dart';
 import 'core/services/model_catalog/model_catalog_service.dart';
+import 'core/services/model_list_metadata_cache.dart';
+import 'core/services/auth/codex_client_version.dart';
 import 'core/services/auth/provider_oauth_service.dart';
 import 'core/providers/ai_team_provider.dart';
 import 'core/providers/memory_provider.dart';
@@ -143,6 +145,15 @@ Future<void> main() async {
           ),
         ),
       );
+      // Gateway `/models` metadata cache (plan P2-3): local cache only.
+      unawaited(
+        swallow(
+          ModelListMetadataCache.instance.ensureLoaded().timeout(
+            const Duration(seconds: 3),
+            onTimeout: () {},
+          ),
+        ),
+      );
 
       await Future.wait<void>([
         windowInit,
@@ -201,7 +212,10 @@ Future<void> _initDesktopWindow() async {
 /// Wires OAuth account state to settings (persistence) and re-syncs Codex
 /// models when the pinned client version moved (plan D4 / M3). Fully
 /// non-blocking: launch never waits on the network.
-void _bootstrapProviderOAuth(SettingsProvider settings) {
+void _bootstrapProviderOAuth(
+  SettingsProvider settings, {
+  bool refreshCodexVersion = true,
+}) {
   final service = ProviderOAuthService.instance;
   service.attachSettings(settings);
   unawaited(() async {
@@ -226,6 +240,19 @@ void _bootstrapProviderOAuth(SettingsProvider settings) {
       }
       if (!settings.isLoaded) return;
       await service.syncOutdatedModels(settings);
+      // Refresh the npm-published Codex client version in the background; the
+      // floor/cache keeps launch unblocked while offline.
+      // Widget tests and packaging smoke builds disable launch-time network
+      // work through `MyApp(enableUpdateCheck: false)`: the npm lookup opens a
+      // real socket and would leave a pending timer behind in `testWidgets`.
+      if (refreshCodexVersion) {
+        unawaited(() async {
+          try {
+            await CodexClientVersion.instance.refresh();
+            await service.syncOutdatedModels(settings);
+          } catch (_) {}
+        }());
+      }
     } catch (_) {}
   }());
 }
@@ -246,7 +273,10 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(
           create: (_) {
             final settings = SettingsProvider();
-            _bootstrapProviderOAuth(settings);
+            _bootstrapProviderOAuth(
+              settings,
+              refreshCodexVersion: enableUpdateCheck,
+            );
             return settings;
           },
         ),

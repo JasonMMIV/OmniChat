@@ -162,6 +162,7 @@ abstract class ProviderOAuthAdapter {
   Future<List<OAuthModelEntry>> fetchModels({
     required ProviderOAuthCredentials credentials,
     required http.Client client,
+    String? clientVersion,
   });
 
   Future<OAuthUsage> fetchUsage({
@@ -652,16 +653,22 @@ class ChatGptOAuthAdapter implements ProviderOAuthAdapter {
   Future<List<OAuthModelEntry>> fetchModels({
     required ProviderOAuthCredentials credentials,
     required http.Client client,
+    String? clientVersion,
   }) async {
+    final version = clientVersion ?? ProviderOAuthConstants.codexClientVersion;
     final uri = Uri.parse(
       '${ProviderOAuthConstants.codexBaseUrl}/models'
-      '?client_version=${Uri.encodeQueryComponent(ProviderOAuthConstants.codexClientVersion)}',
+      '?client_version=${Uri.encodeQueryComponent(version)}',
     );
     final result = await oauthHttpRequest(
       client,
       'GET',
       uri,
-      headers: codexOAuthHeaders(credentials, sessionId: credentials.sessionId),
+      headers: codexOAuthHeaders(
+        credentials,
+        sessionId: credentials.sessionId,
+        clientVersion: version,
+      ),
     );
     throwForOAuthFailure(
       result,
@@ -691,20 +698,51 @@ class ChatGptOAuthAdapter implements ProviderOAuthAdapter {
                 (value) => value.toString().toLowerCase() == 'image',
               )
             : true; // Codex subscription models accept images; the list may not say.
-        final efforts = normalizeOAuthReasoningEfforts(
-          map['supported_reasoning_levels'] ??
-              map['reasoning_efforts'] ??
-              map['reasoningEfforts'] ??
-              map['supported_reasoning_efforts'],
-        );
+        Object? rawLevels;
+        var explicit = false;
+        for (final key in const <String>[
+          'supported_reasoning_levels',
+          'supported_reasoning_efforts',
+          'reasoning_efforts',
+          'reasoningEfforts',
+        ]) {
+          final value = map[key];
+          if (value is List) {
+            rawLevels = value;
+            explicit = true;
+            break;
+          }
+        }
+        final normalized = normalizeOAuthReasoningEfforts(rawLevels);
+        final supportsFalse =
+            map['supports_reasoning'] == false || map['reasoning'] == false;
+        if (supportsFalse) explicit = true;
+        final canDisable = normalized.contains('none');
+        final positiveEfforts = normalized
+            .where((effort) => effort != 'none')
+            .toSet();
+        bool? reasoningSupported;
+        if (explicit) {
+          reasoningSupported =
+              supportsFalse || (rawLevels != null && positiveEfforts.isEmpty)
+              ? false
+              : true;
+        }
         entries.add(
           OAuthModelEntry(
             id: id,
             displayName: display.isEmpty ? id : display,
             vision: vision,
             priority: int.tryParse((map['priority'] ?? '').toString()),
-            efforts: efforts,
-            offFallback: efforts.contains('none') ? 'none' : null,
+            reasoning: reasoningSupported ?? true,
+            reasoningExplicit: explicit ? true : null,
+            canDisable: canDisable,
+            reasoningSupported: reasoningSupported,
+            efforts: positiveEfforts,
+            thinkingAlwaysOn: explicit && positiveEfforts.isNotEmpty
+                ? !canDisable
+                : null,
+            offFallback: canDisable ? 'none' : null,
           ),
         );
       }
@@ -1022,6 +1060,7 @@ class GrokOAuthAdapter implements ProviderOAuthAdapter {
   Future<List<OAuthModelEntry>> fetchModels({
     required ProviderOAuthCredentials credentials,
     required http.Client client,
+    String? clientVersion,
   }) async {
     final catalogs = <Map<String, dynamic>>[];
     Object? firstError;
@@ -1257,6 +1296,7 @@ class KimiOAuthAdapter implements ProviderOAuthAdapter {
   Future<List<OAuthModelEntry>> fetchModels({
     required ProviderOAuthCredentials credentials,
     required http.Client client,
+    String? clientVersion,
   }) async {
     final result = await oauthHttpRequest(
       client,

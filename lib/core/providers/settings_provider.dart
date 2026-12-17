@@ -41,6 +41,7 @@ import '../utils/reasoning_overrides.dart';
 import '../services/api/opencode.dart';
 import '../services/model_catalog/model_catalog.dart';
 import '../services/model_catalog/model_catalog_service.dart';
+import '../services/model_list_metadata_cache.dart';
 import '../services/network/dio_http_client.dart';
 
 // Desktop: topic list position
@@ -810,6 +811,7 @@ class SettingsProvider extends ChangeNotifier {
       ids.map((id) => id == 'mcp' ? 'addons' : id).toList();
 
   Future<void> _load() async {
+    unawaited(ModelListMetadataCache.instance.ensureLoaded());
     final prefs = await SharedPreferences.getInstance();
     _appLaunchCount = (prefs.getInt(_appLaunchCountKey) ?? 0) + 1;
     _providersOrder = prefs.getStringList(_providersOrderKey) ?? [];
@@ -1482,22 +1484,46 @@ class SettingsProvider extends ChangeNotifier {
     _globalProxyPassword = prefs.getString(_globalProxyPasswordKey) ?? '';
 
     // load network TTS services
+    // Migrate raw rows in place so unknown/custom fields and other services
+    // survive the one-time id/model normalization (plan P1-2).
+    String? migratedTtsServices;
     try {
       final ttsStr = prefs.getString(_ttsServicesKey) ?? '';
       if (ttsStr.isNotEmpty) {
-        final list = jsonDecode(ttsStr) as List;
-        _ttsServices = [
-          for (final e in list)
-            if (e is Map<String, dynamic>)
-              TtsServiceOptions.fromJson(e)
-            else
-              TtsServiceOptions.fromJson(Map<String, dynamic>.from(e as Map)),
-        ];
+        final list = jsonDecode(ttsStr);
+        if (list is! List) {
+          throw const FormatException('tts_services_v1 is not a list');
+        }
+        final rows = <Map<String, dynamic>>[];
+        final parsed = <TtsServiceOptions>[];
+        var changed = false;
+        for (final entry in list) {
+          if (entry is! Map) continue;
+          final row = Map<String, dynamic>.from(entry);
+          final service = TtsServiceOptions.fromJson(row);
+          if (row['id']?.toString() != service.id) {
+            row['id'] = service.id;
+            changed = true;
+          }
+          if (service is GeminiTtsOptions &&
+              row['model'] is String &&
+              row['model'] != service.model) {
+            row['model'] = service.model;
+            changed = true;
+          }
+          rows.add(row);
+          parsed.add(service);
+        }
+        _ttsServices = parsed;
+        if (changed) migratedTtsServices = jsonEncode(rows);
       } else {
         _ttsServices = const <TtsServiceOptions>[];
       }
     } catch (_) {
       _ttsServices = const <TtsServiceOptions>[];
+    }
+    if (migratedTtsServices != null) {
+      await prefs.setString(_ttsServicesKey, migratedTtsServices);
     }
     _ttsServiceSelected = prefs.getInt(_ttsSelectedKey) ?? -1;
     if (_ttsServiceSelected >= _ttsServices.length) {
@@ -2863,6 +2889,10 @@ class SettingsProvider extends ChangeNotifier {
   Future<void> removeProviderConfig(String key) async {
     if (!_providerConfigs.containsKey(key)) return;
     _providerConfigs.remove(key);
+    // Remove cached gateway model-list metadata for this provider.
+    try {
+      await ModelListMetadataCache.instance.clearProvider(key);
+    } catch (_) {}
     // Remove from order
     _providersOrder = List<String>.from(_providersOrder.where((k) => k != key));
 

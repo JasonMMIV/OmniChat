@@ -143,12 +143,14 @@ class OAuthHttpClient extends http.BaseClient {
     switch (provider) {
       case OAuthProvider.chatgpt:
         _removeHeader(headers, 'x-api-key');
+        final codexVersion = _service.currentCodexClientVersion;
         headers.addAll(
           codexOAuthHeaders(
             credentials,
             sessionId: session,
             conversationId: conversationId,
             requestId: requestId,
+            clientVersion: codexVersion,
           ),
         );
         headers.addAll(
@@ -171,6 +173,7 @@ class OAuthHttpClient extends http.BaseClient {
                 requestId: requestId,
                 residency: credentials.extra['residency']?.toString(),
                 routingHint: credentials.extra['routingHint']?.toString(),
+                clientVersion: codexVersion,
               ),
             );
             body = jsonEncode(shaped);

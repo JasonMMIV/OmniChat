@@ -55,6 +55,77 @@ void main() {
     },
   );
 
+  test(
+    'Codex model sync parses explicit reasoning presets in priority order',
+    () async {
+      final client = MockClient((request) async {
+        return _json(<String, dynamic>{
+          'models': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'slug': 'm1',
+              'supported_reasoning_levels': <Map<String, dynamic>>[
+                <String, dynamic>{'effort': 'low', 'description': 'Fast'},
+                <String, dynamic>{'effort': 'none'},
+              ],
+              'supported_reasoning_efforts': <String>['max'],
+            },
+            <String, dynamic>{
+              'slug': 'm2',
+              'supported_reasoning_efforts': <String>['high'],
+            },
+            <String, dynamic>{
+              'slug': 'm3',
+              'reasoning_efforts': <String>['max'],
+            },
+            <String, dynamic>{
+              'slug': 'm4',
+              'supported_reasoning_levels': <dynamic>[],
+            },
+            <String, dynamic>{
+              'slug': 'm5',
+              'supported_reasoning_levels': <String>['none'],
+            },
+            <String, dynamic>{'slug': 'm6', 'supports_reasoning': false},
+            <String, dynamic>{'slug': 'm7'},
+          ],
+        });
+      });
+
+      final entries = await ChatGptOAuthAdapter().fetchModels(
+        credentials: _credentials(),
+        client: client,
+      );
+      final byId = <String, OAuthModelEntry>{
+        for (final entry in entries) entry.id: entry,
+      };
+
+      expect(byId['m1']!.efforts, <String>{'low'});
+      expect(byId['m1']!.canDisable, isTrue);
+      expect(byId['m1']!.reasoningExplicit, isTrue);
+      expect(byId['m1']!.reasoningSupported, isTrue);
+      expect(byId['m1']!.offFallback, 'none');
+
+      expect(byId['m2']!.efforts, <String>{'high'});
+      expect(byId['m2']!.reasoningExplicit, isTrue);
+      expect(byId['m3']!.efforts, <String>{'max'});
+      expect(byId['m3']!.reasoningExplicit, isTrue);
+
+      for (final id in const ['m4', 'm5', 'm6']) {
+        final entry = byId[id]!;
+        expect(entry.reasoningExplicit, isTrue, reason: id);
+        expect(entry.reasoningSupported, isFalse, reason: id);
+        expect(entry.reasoning, isFalse, reason: id);
+        expect(entry.efforts, isEmpty, reason: id);
+      }
+      expect(byId['m5']!.canDisable, isTrue);
+
+      expect(byId['m7']!.reasoningExplicit, isNull);
+      expect(byId['m7']!.reasoningSupported, isNull);
+      expect(byId['m7']!.reasoning, isTrue);
+      expect(byId['m7']!.efforts, isEmpty);
+    },
+  );
+
   test('Claude model sync reads capabilities.effort', () async {
     final client = MockClient((request) async {
       expect(request.url.path, '/v1/models');

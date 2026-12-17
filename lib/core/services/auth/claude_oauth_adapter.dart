@@ -426,6 +426,7 @@ class ClaudeOAuthAdapter implements ProviderOAuthAdapter {
   Future<List<OAuthModelEntry>> fetchModels({
     required ProviderOAuthCredentials credentials,
     required http.Client client,
+    String? clientVersion,
   }) async {
     final out = <OAuthModelEntry>[];
     String? afterId;

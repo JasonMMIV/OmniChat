@@ -1,7 +1,7 @@
 # models.dev catalog snapshot
 
 - Source: https://models.dev/api.json
-- Extracted: 2026-10-23
+- Extracted: 2026-12-17
 - License: MIT (https://github.com/sst/models.dev/blob/dev/LICENSE)
 - Generator: `dart run tool/build_model_catalog.dart`
 

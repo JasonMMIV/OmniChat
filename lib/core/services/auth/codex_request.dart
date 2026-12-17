@@ -207,7 +207,7 @@ Map<String, String> codexOAuthHeaders(
     'originator': ProviderOAuthConstants.codexOriginator,
     'version': clientVersion,
     'OpenAI-Beta': ProviderOAuthConstants.codexResponsesBeta,
-    'User-Agent': ProviderOAuthConstants.codexUserAgent,
+    'User-Agent': ProviderOAuthConstants.codexUserAgentFor(clientVersion),
     'Accept': 'text/event-stream',
     'session_id': sessionId,
     if ((conversationId ?? '').isNotEmpty) 'conversation_id': conversationId!,

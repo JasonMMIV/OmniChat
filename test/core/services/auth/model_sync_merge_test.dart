@@ -156,7 +156,7 @@ void main() {
     expect((user['reasoningSynced'] as Map)['efforts'], <String>['max']);
   });
 
-  test('a later sync without metadata removes only reasoningSynced', () {
+  test('a legacy sync without metadata keeps reasoningSynced', () {
     final initial = ProviderOAuthService.mergeSyncedModels(
       _config(),
       const <OAuthModelEntry>[
@@ -183,8 +183,140 @@ void main() {
       accountId: 'account-a',
     );
     final override = next.modelOverrides['synced-old'] as Map;
-    expect(override.containsKey('reasoningSynced'), isFalse);
+    expect(override.containsKey('reasoningSynced'), isTrue);
+    expect((override['reasoningSynced'] as Map)['efforts'], <String>[
+      'low',
+      'max',
+    ]);
     expect((override['reasoning'] as Map)['efforts'], <String>['low', 'high']);
+  });
+
+  test('explicit Codex presets write efforts and a disable flag', () {
+    final merged = ProviderOAuthService.mergeSyncedModels(
+      _config(),
+      const <OAuthModelEntry>[
+        OAuthModelEntry(
+          id: 'gpt-6.3-astra',
+          displayName: 'GPT-6.3 Astra',
+          efforts: <String>{'low', 'high', 'max'},
+          reasoningExplicit: true,
+          reasoningSupported: true,
+          canDisable: true,
+        ),
+      ],
+      accountId: 'account-a',
+    );
+    final override = merged.modelOverrides['gpt-6.3-astra'] as Map;
+    final synced = override['reasoningSynced'] as Map;
+    expect(synced['v'], 1);
+    expect(synced['efforts'], <String>['low', 'high', 'max']);
+    expect(synced['thinkingAlwaysOn'], isFalse);
+    expect(synced['offFallback'], 'none');
+    expect(override['abilities'], contains('reasoning'));
+
+    final locked = ProviderOAuthService.mergeSyncedModels(
+      merged,
+      const <OAuthModelEntry>[
+        OAuthModelEntry(
+          id: 'gpt-6.3-astra',
+          displayName: 'GPT-6.3 Astra',
+          efforts: <String>{'low', 'max'},
+          reasoningExplicit: true,
+          reasoningSupported: true,
+          canDisable: false,
+        ),
+      ],
+      accountId: 'account-a',
+    );
+    final nextSynced =
+        (locked.modelOverrides['gpt-6.3-astra'] as Map)['reasoningSynced']
+            as Map;
+    expect(nextSynced['efforts'], <String>['low', 'max']);
+    expect(nextSynced['thinkingAlwaysOn'], isTrue);
+    expect(nextSynced.containsKey('offFallback'), isFalse);
+  });
+
+  test('explicit empty, none-only or unsupported removes reasoning', () {
+    for (final entry in const <OAuthModelEntry>[
+      OAuthModelEntry(
+        id: 'synced-old',
+        displayName: 'Old',
+        reasoning: false,
+        reasoningExplicit: true,
+        reasoningSupported: false,
+      ),
+      OAuthModelEntry(
+        id: 'synced-old',
+        displayName: 'Old',
+        reasoning: false,
+        reasoningExplicit: true,
+        reasoningSupported: false,
+        canDisable: true,
+      ),
+    ]) {
+      final merged = ProviderOAuthService.mergeSyncedModels(
+        _config(),
+        <OAuthModelEntry>[entry],
+        accountId: 'account-a',
+      );
+      final override = merged.modelOverrides['synced-old'] as Map;
+      expect(override.containsKey('reasoningSynced'), isFalse);
+      expect(override['abilities'], isNot(contains('reasoning')));
+      expect(override['abilities'], contains('tool'));
+    }
+  });
+
+  test('hand-authored override keeps fields but drops stale reasoning', () {
+    final config = ProviderConfig.oauthAccount(
+      id: 'ChatGPT',
+      name: 'ChatGPT',
+      provider: OAuthProvider.chatgpt,
+      credentials: ProviderOAuthCredentials(
+        accessToken: 'a',
+        refreshToken: 'r',
+        expiresAt: DateTime.now().add(const Duration(hours: 1)),
+        sessionId: 's',
+        accountId: 'account-a',
+      ).toJson(),
+      models: const <String>['custom-model'],
+      modelOverrides: const <String, dynamic>{
+        'custom-model': <String, dynamic>{
+          'name': 'My custom',
+          'source': 'user',
+          'input': <String>['text', 'image'],
+          'contextWindow': 123456,
+          'abilities': <String>['tool', 'reasoning'],
+          'reasoningSynced': <String, dynamic>{
+            'v': 1,
+            'efforts': <String>['low'],
+          },
+          'reasoning': <String, dynamic>{
+            'efforts': <String>['low', 'high'],
+          },
+        },
+      },
+    );
+    final merged = ProviderOAuthService.mergeSyncedModels(
+      config,
+      const <OAuthModelEntry>[
+        OAuthModelEntry(
+          id: 'custom-model',
+          displayName: 'Synced',
+          reasoning: false,
+          reasoningExplicit: true,
+          reasoningSupported: false,
+        ),
+      ],
+      accountId: 'account-a',
+    );
+    final override = merged.modelOverrides['custom-model'] as Map;
+    expect(override['name'], 'My custom');
+    expect(override['source'], 'user');
+    expect(override['contextWindow'], 123456);
+    expect(override.containsKey('reasoningSynced'), isFalse);
+    expect(override['abilities'], <String>['tool']);
+    // The user-authored reasoning override map itself stays untouched.
+    expect(override['reasoning'], isNotNull);
   });
 
   test('disabled models survive re-sync and stay out of enabledModels', () {

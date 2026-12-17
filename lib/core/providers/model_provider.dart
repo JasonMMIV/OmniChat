@@ -13,6 +13,7 @@ import '../services/api_key_manager.dart';
 import '../services/model_catalog/model_catalog.dart';
 import '../services/model_catalog/model_catalog_service.dart';
 import '../services/api/opencode.dart';
+import '../services/model_list_metadata_cache.dart';
 
 import 'package:OmniChat/secrets/fallback.dart';
 
@@ -91,19 +92,20 @@ class ModelRegistry {
   // Updated model groups to reflect new series
   // Vision-capable models (text + image input)
   static final RegExp vision = RegExp(
-    // GPT family incl. 4o, 4.1, 5 (exclude gpt-5-chat), and OpenAI o* series
-    r'(gpt-4o|gpt-4\.1|gpt-5(?!-chat)|o\d|gemini|claude|kimi-k2([-.])(?:5|6|7)|doubao.+1([-.])6|grok-4|step-3|intern-s1|muse-spark)',
+    // GPT family incl. 4o, 4.1, 5, 6 (exclude chat/non-text variants), and
+    // OpenAI o* series
+    r'(gpt-4o|gpt-4\.1|gpt-5(?!-chat)|gpt-6(?![\d.]*-?(?:image|tts|audio|realtime|chat))|o\d|gemini|claude|kimi-k2([-.])(?:5|6|7)|doubao.+1([-.])6|grok-4|step-3|intern-s1|muse-spark|muse-ember)',
     caseSensitive: false,
   );
   // Tool-using models
   static final RegExp tool = RegExp(
-    (r'(gpt-4o|gpt-4\.1|gpt-oss|gpt-5(?!-chat)|o\d|'
+    (r'(gpt-4o|gpt-4\.1|gpt-oss|gpt-5(?!-chat)|gpt-6(?![\d.]*-?(?:image|tts|audio|realtime|chat))|o\d|'
             r'gemini|claude|'
-            r'qwen-?3|doubao.+1([-.])6|grok-4|kimi-k(?:2|3)|'
+            r'qwen-?(?:3|4)|gemma-?4|doubao.+1([-.])6|grok-4|kimi-k(?:2|3)|'
             r'step-3|intern-s1|glm-4([-.])(?:5|6|7)|glm-5|minimax-m2|'
             r'deepseek-(?:r1|v3|v4|chat|v3\.1|v3\.2)|'
             r'deepseek-reasoner|'
-            r'mimo-v2-flash|muse-spark'
+            r'mimo-v2-flash|muse-spark|muse-ember'
             r')')
         .replaceAll(' ', ''),
     caseSensitive: false,
@@ -117,7 +119,7 @@ class ModelRegistry {
   );
   // Native PDF input families (Claude / Gemini / GPT-4.1+ / Grok).
   static final RegExp pdfInput = RegExp(
-    r'(claude|gemini-\d|gpt-(4\.1|4o|5)|grok-\d)',
+    r'(claude|gemini-\d|gpt-(?:4\.1|4o|5|6(?![\d.]*-?(?:image|tts|audio|realtime|chat)))|grok-\d)',
     caseSensitive: false,
   );
   // Native video-input families.
@@ -127,15 +129,15 @@ class ModelRegistry {
   );
 
   static final RegExp reasoning = RegExp(
-    (r'(gpt-oss|gpt-5(?!-chat)|o\d|'
+    (r'(gpt-oss|gpt-5(?!-chat)|gpt-6(?![\d.]*-?(?:image|tts|audio|realtime|chat))|o\d|'
             r'gemini-(?:2\.5|3).*|gemini-(?:flash-latest|pro-latest)|'
             r'gemini-3-pro-image-preview|'
             r'claude|'
-            r'qwen-?3|doubao.+1([-.])6|grok-4|kimi-k(?:2|3)|'
+            r'qwen-?(?:3|4)|gemma-?4|doubao.+1([-.])6|grok-4|kimi-k(?:2|3)|'
             r'step-3|intern-s1|glm-4([-.])(?:5|6|7)|glm-5|minimax-m2|'
             r'deepseek-(?:r1|v3\.1|v3\.2|v4)|'
             r'deepseek-reasoner|'
-            r'mimo-v2-flash|muse-spark'
+            r'mimo-v2-flash|muse-spark|muse-ember'
             r')')
         .replaceAll(' ', ''),
     caseSensitive: false,
@@ -317,6 +319,10 @@ class ModelRegistry {
     final probe = normalizedId == base.id
         ? base
         : base.copyWith(id: normalizedId);
+    final gatewayMetadata = ModelListMetadataCache.instance.lookup(
+      cfg,
+      normalizedId,
+    );
     final inferred = _inferWithCatalog(
       probe,
       catalog?.lookup(
@@ -324,6 +330,7 @@ class ModelRegistry {
         host: cfg.catalogHost,
         modelId: normalizedId,
       ),
+      gateway: gatewayMetadata,
     );
     // Keep the user's logical id/display name; only the capability probe uses
     // the bare upstream id. An empty base name must not erase a catalog name.
@@ -337,11 +344,29 @@ class ModelRegistry {
           );
   }
 
-  static ModelInfo _inferWithCatalog(ModelInfo base, CatalogModel? catalog) {
+  static List<Modality>? _gatewayModalities(Set<String>? values) {
+    if (values == null || values.isEmpty) return null;
+    final out = <Modality>[
+      for (final modality in Modality.values)
+        if (values.contains(modality.name)) modality,
+    ];
+    return out.isEmpty ? null : out;
+  }
+
+  static ModelInfo _inferWithCatalog(
+    ModelInfo base,
+    CatalogModel? catalog, {
+    ModelListMetadata? gateway,
+  }) {
     final id = base.id.toLowerCase();
     final inMods = <Modality>[...base.input];
     final outMods = <Modality>[...base.output];
     final ab = <ModelAbility>[...base.abilities];
+    final effectiveContextWindow =
+        gateway?.contextWindow ?? catalog?.effectiveInputWindow;
+    final effectiveMaxOutput = gateway?.maxOutput ?? catalog?.output;
+    final gatewayInput = _gatewayModalities(gateway?.inputModalities);
+    final gatewayOutput = _gatewayModalities(gateway?.outputModalities);
     // If model id contains 'image' (or matches image-family ids like
     // dall-e-* / sensenova-u1-fast), treat it as an image model:
     // - Output includes image
@@ -353,7 +378,9 @@ class ModelRegistry {
     if (id.contains('image') ||
         RegExp(r'(dall-e-|sensenova-u1-fast)').hasMatch(id)) {
       final textToImageOnly =
-          id.contains('dall-e-3') || id.contains('sensenova-u1-fast');
+          id.contains('dall-e-3') ||
+          id.contains('sensenova-u1-fast') ||
+          (id.contains('gpt-6') && id.contains('image'));
       if (!outMods.contains(Modality.image)) outMods.add(Modality.image);
       if (!textToImageOnly && !inMods.contains(Modality.image)) {
         inMods.add(Modality.image);
@@ -362,16 +389,24 @@ class ModelRegistry {
         (x) => x == ModelAbility.tool || x == ModelAbility.reasoning,
       );
       return base.copyWith(
-        input: inMods,
-        output: outMods,
+        input: gatewayInput ?? inMods,
+        output: gatewayOutput ?? outMods,
         abilities: ab,
-        // Image-family ids still have catalog token limits; keep them so the
-        // chip and the sheet's Token limits defaults do not disappear.
-        contextWindow: catalog?.effectiveInputWindow,
-        maxOutput: catalog?.output,
+        // Image-family ids still have catalog/gateway token limits; keep them
+        // so the chip and the sheet's Token limits defaults do not disappear.
+        contextWindow: effectiveContextWindow,
+        maxOutput: effectiveMaxOutput,
       );
     }
-    if (catalog != null) {
+
+    // Layer priority: gateway metadata > catalog > regex (user overrides and
+    // learned values are applied outside this function). Gateway only
+    // overrides fields it actually provides.
+    if (gatewayInput != null) {
+      inMods
+        ..clear()
+        ..addAll(gatewayInput);
+    } else if (catalog != null) {
       // Catalog hit: capabilities come from the catalog, not the regexes
       // (plan D1). Output modality deliberately stays on the existing image-id
       // rules so `/images` routing cannot change.
@@ -384,51 +419,87 @@ class ModelRegistry {
         final mod = modalityFromCatalogValue(raw);
         if (mod != null && !inMods.contains(mod)) inMods.add(mod);
       }
-      if (catalog.toolCall == true) {
-        if (!ab.contains(ModelAbility.tool)) ab.add(ModelAbility.tool);
-      } else if (catalog.toolCall == false) {
-        ab.remove(ModelAbility.tool);
+    } else {
+      if (vision.hasMatch(id)) {
+        if (!inMods.contains(Modality.image)) inMods.add(Modality.image);
       }
-      if (catalog.reasoning == true) {
-        if (!ab.contains(ModelAbility.reasoning)) {
-          ab.add(ModelAbility.reasoning);
-        }
-      } else if (catalog.reasoning == false) {
-        ab.remove(ModelAbility.reasoning);
+      // Multimodal plan A1: minimal family rules, catalog-miss only.
+      if (audioInput.hasMatch(id) && !inMods.contains(Modality.audio)) {
+        inMods.add(Modality.audio);
       }
-      return base.copyWith(
-        input: inMods,
-        output: outMods,
-        abilities: ab,
-        contextWindow: catalog.effectiveInputWindow,
-        maxOutput: catalog.output,
-      );
+      if (pdfInput.hasMatch(id) && !inMods.contains(Modality.pdf)) {
+        inMods.add(Modality.pdf);
+      }
+      if (videoInput.hasMatch(id) && !inMods.contains(Modality.video)) {
+        inMods.add(Modality.video);
+      }
     }
-    if (vision.hasMatch(id)) {
-      if (!inMods.contains(Modality.image)) inMods.add(Modality.image);
+
+    if (gatewayOutput != null) {
+      outMods
+        ..clear()
+        ..addAll(gatewayOutput);
     }
-    // Multimodal plan A1: minimal family rules, catalog-miss only.
-    if (audioInput.hasMatch(id) && !inMods.contains(Modality.audio)) {
-      inMods.add(Modality.audio);
+
+    bool? toolValue = gateway?.toolCall;
+    bool? reasoningValue = gateway?.reasoning;
+    if (catalog != null) {
+      toolValue ??= catalog.toolCall;
+      reasoningValue ??= catalog.reasoning;
+    } else {
+      if (toolValue == null && tool.hasMatch(id)) toolValue = true;
+      if (reasoningValue == null && reasoning.hasMatch(id)) {
+        reasoningValue = true;
+      }
     }
-    if (pdfInput.hasMatch(id) && !inMods.contains(Modality.pdf)) {
-      inMods.add(Modality.pdf);
+    if (toolValue == true) {
+      if (!ab.contains(ModelAbility.tool)) ab.add(ModelAbility.tool);
+    } else if (toolValue == false) {
+      ab.remove(ModelAbility.tool);
     }
-    if (videoInput.hasMatch(id) && !inMods.contains(Modality.video)) {
-      inMods.add(Modality.video);
+    if (reasoningValue == true) {
+      if (!ab.contains(ModelAbility.reasoning)) {
+        ab.add(ModelAbility.reasoning);
+      }
+    } else if (reasoningValue == false) {
+      ab.remove(ModelAbility.reasoning);
     }
-    if (tool.hasMatch(id) && !ab.contains(ModelAbility.tool)) {
-      ab.add(ModelAbility.tool);
-    }
-    if (reasoning.hasMatch(id) && !ab.contains(ModelAbility.reasoning)) {
-      ab.add(ModelAbility.reasoning);
-    }
-    return base.copyWith(input: inMods, output: outMods, abilities: ab);
+
+    return base.copyWith(
+      input: inMods,
+      output: outMods,
+      abilities: ab,
+      contextWindow: effectiveContextWindow,
+      maxOutput: effectiveMaxOutput,
+    );
   }
 }
 
+String _modelRowDisplayName(ModelListRow row) {
+  final raw = row.raw;
+  final display = raw['displayName'] ?? raw['display_name'];
+  if (display is String && display.trim().isNotEmpty) return display.trim();
+  return row.id;
+}
+
 abstract class BaseProvider {
-  Future<List<ModelInfo>> listModels(ProviderConfig cfg);
+  Future<List<ModelInfo>> listModels(ProviderConfig cfg) async {
+    final rows = await listModelRows(cfg);
+    return modelsFromRows(cfg, rows);
+  }
+
+  Future<List<ModelListRow>> listModelRows(ProviderConfig cfg);
+
+  List<ModelInfo> modelsFromRows(ProviderConfig cfg, List<ModelListRow> rows) {
+    return <ModelInfo>[
+      for (final row in rows)
+        ModelRegistry.inferForProvider(
+          ModelInfo(id: row.id, displayName: _modelRowDisplayName(row)),
+          cfg,
+        ),
+    ];
+  }
+
   Future<String> getBalance(ProviderConfig cfg);
 }
 
@@ -505,7 +576,7 @@ class _Http {
 
 class OpenAIProvider extends BaseProvider {
   @override
-  Future<List<ModelInfo>> listModels(ProviderConfig cfg) async {
+  Future<List<ModelListRow>> listModelRows(ProviderConfig cfg) async {
     final key = ProviderManager._effectiveApiKey(cfg);
     final client = _Http.clientFor(cfg);
     try {
@@ -515,15 +586,12 @@ class OpenAIProvider extends BaseProvider {
       final res = await client.get(uri, headers: headers);
       if (res.statusCode >= 200 && res.statusCode < 300) {
         final data = (jsonDecode(res.body)['data'] as List?) ?? [];
-        return [
+        return <ModelListRow>[
           for (final e in data)
             if (e is Map && e['id'] is String)
-              ModelRegistry.inferForProvider(
-                ModelInfo(
-                  id: e['id'] as String,
-                  displayName: e['id'] as String,
-                ),
-                cfg,
+              ModelListRow(
+                id: e['id'] as String,
+                raw: Map<String, dynamic>.from(e),
               ),
         ];
       }
@@ -597,7 +665,7 @@ class OpenAIProvider extends BaseProvider {
 class ClaudeProvider extends BaseProvider {
   static const String anthropicVersion = '2023-06-01';
   @override
-  Future<List<ModelInfo>> listModels(ProviderConfig cfg) async {
+  Future<List<ModelListRow>> listModelRows(ProviderConfig cfg) async {
     final key = ProviderManager._effectiveApiKey(cfg);
     final client = _Http.clientFor(cfg);
     try {
@@ -608,16 +676,12 @@ class ClaudeProvider extends BaseProvider {
       if (res.statusCode >= 200 && res.statusCode < 300) {
         final obj = jsonDecode(res.body) as Map<String, dynamic>;
         final data = (obj['data'] as List?) ?? [];
-        return [
+        return <ModelListRow>[
           for (final e in data)
             if (e is Map && e['id'] is String)
-              ModelRegistry.inferForProvider(
-                ModelInfo(
-                  id: e['id'] as String,
-                  displayName:
-                      (e['display_name'] as String?) ?? (e['id'] as String),
-                ),
-                cfg,
+              ModelListRow(
+                id: e['id'] as String,
+                raw: Map<String, dynamic>.from(e),
               ),
         ];
       }
@@ -654,7 +718,7 @@ class GoogleProvider extends BaseProvider {
   }
 
   @override
-  Future<List<ModelInfo>> listModels(ProviderConfig cfg) async {
+  Future<List<ModelListRow>> listModelRows(ProviderConfig cfg) async {
     final client = _Http.clientFor(cfg);
     try {
       final url = _buildUrl(cfg);
@@ -687,36 +751,28 @@ class GoogleProvider extends BaseProvider {
       if (res.statusCode >= 200 && res.statusCode < 300) {
         final obj = jsonDecode(res.body) as Map<String, dynamic>;
         final arr = (obj['models'] as List?) ?? [];
-        final out = <ModelInfo>[];
+        final out = <ModelListRow>[];
         for (final e in arr) {
-          if (e is Map) {
-            final name = (e['name'] as String?) ?? '';
-            final id = name.startsWith('models/')
-                ? name.substring('models/'.length)
-                : name;
-            final displayName = (e['displayName'] as String?) ?? id;
-            final methods =
-                (e['supportedGenerationMethods'] as List?)
-                    ?.map((m) => m.toString())
-                    .toSet() ??
-                {};
-            if (!(methods.contains('generateContent') ||
-                methods.contains('embedContent'))) {
-              continue;
-            }
-            out.add(
-              ModelRegistry.inferForProvider(
-                ModelInfo(
-                  id: id,
-                  displayName: displayName,
-                  type: methods.contains('generateContent')
-                      ? ModelType.chat
-                      : ModelType.embedding,
-                ),
-                cfg,
-              ),
-            );
+          if (e is! Map) continue;
+          final map = Map<String, dynamic>.from(e);
+          final name = (map['name'] as String?) ?? '';
+          final id = name.startsWith('models/')
+              ? name.substring('models/'.length)
+              : name;
+          if (id.isEmpty) continue;
+          final rawMethods = map['supportedGenerationMethods'];
+          final methods = rawMethods is List
+              ? rawMethods.map((m) => m.toString()).toSet()
+              : <String>{};
+          final hasGenerate = methods.contains('generateContent');
+          final hasEmbed = methods.contains('embedContent');
+          // Proxy `/models` responses often omit supportedGenerationMethods.
+          // Keep those models; only filter a non-empty list that advertises
+          // neither generation nor embedding.
+          if (methods.isNotEmpty && !hasGenerate && !hasEmbed) {
+            continue;
           }
+          out.add(ModelListRow(id: id, raw: map));
         }
         return out;
       }
@@ -724,6 +780,31 @@ class GoogleProvider extends BaseProvider {
     } finally {
       client.close();
     }
+  }
+
+  @override
+  List<ModelInfo> modelsFromRows(ProviderConfig cfg, List<ModelListRow> rows) {
+    return <ModelInfo>[
+      for (final row in rows)
+        ModelRegistry.inferForProvider(
+          ModelInfo(
+            id: row.id,
+            displayName: _modelRowDisplayName(row),
+            type: _isEmbeddingOnlyRow(row.raw)
+                ? ModelType.embedding
+                : ModelType.chat,
+          ),
+          cfg,
+        ),
+    ];
+  }
+
+  static bool _isEmbeddingOnlyRow(Map<String, dynamic> raw) {
+    final rawMethods = raw['supportedGenerationMethods'];
+    if (rawMethods is! List) return false;
+    final methods = rawMethods.map((m) => m.toString()).toSet();
+    return methods.contains('embedContent') &&
+        !methods.contains('generateContent');
   }
 
   @override
@@ -744,7 +825,7 @@ class NeuralwattProvider extends BaseProvider {
   }
 
   @override
-  Future<List<ModelInfo>> listModels(ProviderConfig cfg) async {
+  Future<List<ModelListRow>> listModelRows(ProviderConfig cfg) async {
     final key = ProviderManager._effectiveApiKey(cfg);
     final client = _Http.clientFor(cfg);
     try {
@@ -756,10 +837,13 @@ class NeuralwattProvider extends BaseProvider {
       if (res.statusCode >= 200 && res.statusCode < 300) {
         final obj = jsonDecode(res.body) as Map<String, dynamic>;
         final data = (obj['data'] as List?) ?? const <dynamic>[];
-        return [
+        return <ModelListRow>[
           for (final e in data)
             if (e is Map && e['id'] is String)
-              _fromModelJson(e.cast<String, dynamic>(), cfg),
+              ModelListRow(
+                id: e['id'] as String,
+                raw: Map<String, dynamic>.from(e),
+              ),
         ];
       }
       return [];
@@ -767,6 +851,10 @@ class NeuralwattProvider extends BaseProvider {
       client.close();
     }
   }
+
+  @override
+  List<ModelInfo> modelsFromRows(ProviderConfig cfg, List<ModelListRow> rows) =>
+      <ModelInfo>[for (final row in rows) _fromModelJson(row.raw, cfg)];
 
   ModelInfo _fromModelJson(Map<String, dynamic> e, ProviderConfig cfg) {
     final id = e['id'] as String;
@@ -952,7 +1040,16 @@ class ProviderManager {
             ),
       ];
     }
-    final models = await forConfig(cfg).listModels(cfg);
+    final provider = forConfig(cfg);
+    final rows = await provider.listModelRows(cfg);
+    if (rows.isNotEmpty) {
+      try {
+        await ModelListMetadataCache.instance.updateFromConfig(cfg, rows);
+      } catch (_) {
+        // Metadata cache is an enhancement; never break model listing.
+      }
+    }
+    final models = provider.modelsFromRows(cfg, rows);
     // Catalog refresh trigger (plan batch 1 §6.3): a successful provider list
     // fetch is a good moment to pick up new models. Fire-and-forget — the
     // list must render immediately.

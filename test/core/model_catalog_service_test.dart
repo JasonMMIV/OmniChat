@@ -94,6 +94,7 @@ void main() {
     Future<String> Function()? openCodeSnapshotLoader,
     Future<Directory?> Function()? cacheDirectoryLoader,
     bool? isWeb,
+    int? bundledEpochMs,
   }) {
     return ModelCatalogService(
       snapshotLoader: snapshotLoader ?? () async => _fixture,
@@ -102,6 +103,7 @@ void main() {
       cacheDirectoryLoader: cacheDirectoryLoader ?? () async => cacheDir,
       prefsLoader: SharedPreferences.getInstance,
       isWeb: isWeb ?? false,
+      bundledEpochMs: bundledEpochMs,
       fetcher: (uri, headers) async {
         fetchCount++;
         lastBaseHeaders = Map<String, String>.of(headers);
@@ -164,6 +166,11 @@ void main() {
       '{"openai":{"models":{"cached-model":{"limit":{"context":111}}}}}',
     );
     await overlayCache.writeAsString('{not json');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(
+      ModelCatalogService.fetchedAtPrefsKey,
+      DateTime.now().millisecondsSinceEpoch,
+    );
     final service = buildService();
 
     await service.ensureLoaded();
@@ -183,17 +190,116 @@ void main() {
     );
   });
 
-  test('uses a valid cache file ahead of the snapshot', () async {
+  test('uses a valid cache file ahead of the snapshot when fresh', () async {
     await File('${cacheDir.path}/${ModelCatalogService.cacheFileName}')
         .writeAsString('''
         {"openai": {"models": {"cached-model": {"limit": {"context": 111}}}}}
         ''');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(
+      ModelCatalogService.fetchedAtPrefsKey,
+      DateTime.now().millisecondsSinceEpoch,
+    );
     final service = buildService();
 
     await service.ensureLoaded();
 
     expect(ModelCatalog.instance!.hasModel('cached-model'), isTrue);
     expect(ModelCatalog.instance!.hasModel('gpt-5.6-luna'), isFalse);
+  });
+
+  test('a cache older than the bundled snapshot epoch is replaced', () async {
+    final cacheFile = File(
+      '${cacheDir.path}/${ModelCatalogService.cacheFileName}',
+    );
+    await cacheFile.writeAsString('''
+        {"openai": {"models": {"cached-model": {"limit": {"context": 111}}}}}
+        ''');
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      ModelCatalogService.etagPrefsKey: '"old"',
+      ModelCatalogService.fetchedAtPrefsKey: 4999,
+    });
+    final service = buildService(bundledEpochMs: 5000);
+
+    await service.ensureLoaded();
+
+    expect(ModelCatalog.instance!.hasModel('gpt-5.6-luna'), isTrue);
+    expect(ModelCatalog.instance!.hasModel('cached-model'), isFalse);
+    expect(cacheFile.existsSync(), isFalse);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(ModelCatalogService.etagPrefsKey), isNull);
+    expect(prefs.getInt(ModelCatalogService.fetchedAtPrefsKey), isNull);
+
+    await service.refresh();
+    expect(lastBaseHeaders?.containsKey('If-None-Match'), isFalse);
+  });
+
+  test('a cache with no fetchedAt is replaced by the snapshot', () async {
+    final cacheFile = File(
+      '${cacheDir.path}/${ModelCatalogService.cacheFileName}',
+    );
+    await cacheFile.writeAsString('''
+        {"openai": {"models": {"cached-model": {"limit": {"context": 111}}}}}
+        ''');
+    final service = buildService(bundledEpochMs: 5000);
+
+    await service.ensureLoaded();
+
+    expect(ModelCatalog.instance!.hasModel('gpt-5.6-luna'), isTrue);
+    expect(cacheFile.existsSync(), isFalse);
+  });
+
+  test('a cache newer than the snapshot epoch wins', () async {
+    final cacheFile = File(
+      '${cacheDir.path}/${ModelCatalogService.cacheFileName}',
+    );
+    await cacheFile.writeAsString('''
+        {"openai": {"models": {"cached-model": {"limit": {"context": 111}}}}}
+        ''');
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      ModelCatalogService.fetchedAtPrefsKey: 5001,
+    });
+    final service = buildService(bundledEpochMs: 5000);
+
+    await service.ensureLoaded();
+
+    expect(ModelCatalog.instance!.hasModel('cached-model'), isTrue);
+    expect(ModelCatalog.instance!.hasModel('gpt-5.6-luna'), isFalse);
+    expect(cacheFile.existsSync(), isTrue);
+  });
+
+  test('cache wins over a missing snapshot when stale', () async {
+    final cacheFile = File(
+      '${cacheDir.path}/${ModelCatalogService.cacheFileName}',
+    );
+    await cacheFile.writeAsString('''
+        {"openai": {"models": {"cached-model": {"limit": {"context": 111}}}}}
+        ''');
+    final service = buildService(
+      snapshotLoader: () async => '',
+      bundledEpochMs: 5000,
+    );
+
+    await service.ensureLoaded();
+
+    expect(ModelCatalog.instance!.hasModel('cached-model'), isTrue);
+    expect(cacheFile.existsSync(), isTrue);
+  });
+
+  test('stale cache snapshot fallback skips If-None-Match', () async {
+    await File('${cacheDir.path}/${ModelCatalogService.cacheFileName}')
+        .writeAsString(_fixture);
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      ModelCatalogService.etagPrefsKey: '"old"',
+      ModelCatalogService.fetchedAtPrefsKey: 1,
+    });
+    final service = buildService(bundledEpochMs: 5000);
+
+    await service.ensureLoaded();
+    await service.refresh();
+
+    expect(fetchCount, 1);
+    expect(lastBaseHeaders?.containsKey('If-None-Match'), isFalse);
   });
 
   test('304 updates the timestamp only, without rewriting the cache', () async {
@@ -549,7 +655,8 @@ void main() {
         .writeAsString(_fixture);
     SharedPreferences.setMockInitialValues(<String, Object>{
       ModelCatalogService.etagPrefsKey: '"old"',
-      ModelCatalogService.fetchedAtPrefsKey: 1,
+      ModelCatalogService.fetchedAtPrefsKey:
+          DateTime.now().millisecondsSinceEpoch,
     });
     nextResponse = () => const CatalogHttpResponse(statusCode: 304);
     final service = buildService();

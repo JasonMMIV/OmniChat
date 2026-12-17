@@ -174,6 +174,48 @@ class ReasoningCapabilities {
     if (id == 'openrouter/auto' || id == 'auto') {
       return const ReasoningCapabilities();
     }
+    if (_isGpt6(id)) {
+      // OpenAI GPT-6 family (models.dev 2026-12):
+      // - 6.2 Astra/Sol and 6.3 Astra always reason (no Off) and reject
+      //   temperature/top_p (models.dev temperature:false).
+      // - 6 Luna/Sol (no minor) expose a real 'none' effort.
+      // - The rest advertise low..max and strip sampling while reasoning.
+      if (_containsModel(id, r'gpt-6\.2-(?:astra|sol)(?:$|[-.:@])') ||
+          _containsModel(id, r'gpt-6\.3-astra(?:$|[-.:@])')) {
+        return const ReasoningCapabilities(
+          supportsXhigh: true,
+          supportsMax: true,
+          thinkingAlwaysOn: true,
+          samplingUnsupported: true,
+          openAiEfforts: {'low', 'medium', 'high', 'xhigh', 'max'},
+        );
+      }
+      if (_containsModel(id, r'gpt-6-(?:luna|sol)(?:$|[-.:@])')) {
+        return const ReasoningCapabilities(
+          supportsXhigh: true,
+          supportsMax: true,
+          samplingRequiresNone: true,
+          openAiEfforts: {'none', 'low', 'medium', 'high', 'xhigh', 'max'},
+          openAiOffFallback: 'none',
+        );
+      }
+      return const ReasoningCapabilities(
+        supportsXhigh: true,
+        supportsMax: true,
+        samplingRequiresNone: true,
+        openAiEfforts: {'low', 'medium', 'high', 'xhigh', 'max'},
+      );
+    }
+    // Meta Muse Ember (models.dev reasoning_options): minimal..max, sampling
+    // stays available (temperature:true), and no toggle/off marker is
+    // published, so Off is not forced to an always-on fallback.
+    if (id.contains('muse-ember') || id.contains('muse_ember')) {
+      return const ReasoningCapabilities(
+        supportsXhigh: true,
+        supportsMax: true,
+        openAiEfforts: {'minimal', 'low', 'medium', 'high', 'xhigh', 'max'},
+      );
+    }
     // GPT-5 base restores its own documented tiers rather than inheriting the
     // 5.5 shape (plan M1).
     if (RegExp(
@@ -331,6 +373,18 @@ class ReasoningCapabilities {
       major: major,
       minor: int.tryParse(match.group(3) ?? match.group(5) ?? '0') ?? 0,
     );
+  }
+
+  /// GPT-6 chat family (excludes image/tts/audio/realtime/chat variants).
+  static bool _isGpt6(String id) {
+    if (!_containsModel(id, r'(?:^|[/_:@])gpt-6(?:$|[-.])')) return false;
+    if (_containsModel(
+      id,
+      r'gpt-6(?:\.\d+)?[-.](?:image|tts|audio|realtime|chat)(?:$|[-.:@])',
+    )) {
+      return false;
+    }
+    return true;
   }
 
   static bool _containsModel(String id, String pattern) =>

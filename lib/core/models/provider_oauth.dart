@@ -76,10 +76,16 @@ class ProviderOAuthConstants {
   /// this stays a single constant: `omnichat` is the brand-correct value, and
   /// switching to the upstream value is a one-line change if OpenAI rejects it.
   static const String codexOriginator = 'omnichat';
-  static const String codexClientVersion = '0.159.0';
+
+  /// Floor for the Codex client version. The runtime version is
+  /// `max(this floor, cache)` from `CodexClientVersion` (plan P0-3).
+  static const String codexClientVersion = '0.169.0';
   static const String codexResponsesBeta = 'responses=experimental';
   static const String codexUserAgent =
-      'codex_cli_rs/0.159.0 (OmniChat) Dart/3.x';
+      'codex_cli_rs/0.169.0 (OmniChat) Dart/3.x';
+
+  static String codexUserAgentFor(String version) =>
+      'codex_cli_rs/$version (OmniChat) Dart/3.x';
 
   /// Device-code fallback (used when the loopback port is taken or blocked).
   static const String codexDeviceUserCodeUrl =
@@ -489,6 +495,9 @@ class OAuthModelEntry {
     this.efforts = const <String>{},
     this.thinkingAlwaysOn,
     this.offFallback,
+    this.reasoningExplicit,
+    this.canDisable = false,
+    this.reasoningSupported,
   });
 
   final String id;
@@ -517,6 +526,20 @@ class OAuthModelEntry {
 
   /// Provider-specific effort used when reasoning is switched off, if given.
   final String? offFallback;
+
+  /// `true` when the provider explicitly returned reasoning metadata (a
+  /// reasoning-level list, or `supports_reasoning`/`reasoning: false`). `null`
+  /// for legacy adapters that publish no such signal.
+  final bool? reasoningExplicit;
+
+  /// True when the provider's raw level list includes `none` (reasoning can be
+  /// switched off).
+  final bool canDisable;
+
+  /// Explicit provider answer for reasoning support; `false` means the model
+  /// has no usable reasoning level (empty list, `none`-only, or
+  /// `supports_reasoning: false`). `null` when unspecified.
+  final bool? reasoningSupported;
 }
 
 /// Decodes the payload of a JWT without verifying it. OAuth access tokens are

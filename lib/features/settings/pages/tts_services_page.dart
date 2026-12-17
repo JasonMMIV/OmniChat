@@ -1539,7 +1539,7 @@ String _defaultModel(NetworkTtsKind k) {
     case NetworkTtsKind.openai:
       return 'gpt-4o-mini-tts';
     case NetworkTtsKind.gemini:
-      return 'gemini-2.5-flash-preview-tts';
+      return GeminiTtsOptions.defaultModel;
     case NetworkTtsKind.azure:
       return '';
     case NetworkTtsKind.minimax:

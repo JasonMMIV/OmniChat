@@ -2,28 +2,34 @@
 // de-duplication, session checks, login-required marking, transient vs auth
 // failures, kill-switch and sign-out that keeps the model list.
 
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:OmniChat/core/models/provider_oauth.dart';
 import 'package:OmniChat/core/providers/settings_provider.dart';
+import 'package:OmniChat/core/services/auth/codex_client_version.dart';
 import 'package:OmniChat/core/services/auth/oauth_errors.dart';
 import 'package:OmniChat/core/services/auth/provider_oauth_adapter.dart';
 import 'package:OmniChat/core/services/auth/provider_oauth_service.dart';
 
 class _FakeAdapter implements ProviderOAuthAdapter {
-  _FakeAdapter({this.refreshError});
+  _FakeAdapter({this.refreshError, this.provider = OAuthProvider.claude});
 
   Duration refreshDelay = const Duration(milliseconds: 20);
   final Object? refreshError;
   final String refreshTokenValue = 'new-token';
   int refreshCalls = 0;
+  int fetchModelsCalls = 0;
+  String? lastClientVersion;
   Object? modelError;
   List<OAuthModelEntry> models = const <OAuthModelEntry>[];
   Future<void> Function()? duringFetchModels;
 
   @override
-  OAuthProvider get provider => OAuthProvider.claude;
+  final OAuthProvider provider;
 
   @override
   Future<ProviderOAuthCredentials> refresh({
@@ -53,7 +59,10 @@ class _FakeAdapter implements ProviderOAuthAdapter {
   Future<List<OAuthModelEntry>> fetchModels({
     required ProviderOAuthCredentials credentials,
     required http.Client client,
+    String? clientVersion,
   }) async {
+    fetchModelsCalls += 1;
+    lastClientVersion = clientVersion;
     final error = modelError;
     if (error != null) throw error;
     await duringFetchModels?.call();
@@ -296,6 +305,114 @@ void main() {
       throwsA(isA<OAuthDisabledException>()),
     );
   });
+
+  test('Codex modelsClientVersion older than the floor re-syncs', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final adapter = _FakeAdapter(provider: OAuthProvider.chatgpt);
+    final codexVersion = CodexClientVersion();
+    final service = ProviderOAuthService.testing(
+      adapterFactory: (_) => adapter,
+      codexVersion: codexVersion,
+    );
+    final credentials = ProviderOAuthCredentials(
+      accessToken: 'old-token',
+      refreshToken: 'refresh-token',
+      expiresAt: DateTime.now().add(const Duration(hours: 1)),
+      sessionId: 'session-1',
+      accountId: 'account-1',
+      modelsClientVersion: '0.159.0',
+    );
+    final config = ProviderConfig.oauthAccount(
+      id: 'ChatGPT',
+      name: 'ChatGPT',
+      provider: OAuthProvider.chatgpt,
+      credentials: credentials.toJson(),
+    );
+    ProviderConfig? persisted;
+    service.attachUpdater((id, update) async {
+      persisted = update(persisted ?? config);
+    });
+    final settings = SettingsProvider();
+    while (!settings.isLoaded) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    await settings.setProviderConfig('ChatGPT', config);
+
+    await service.syncOutdatedModels(settings);
+
+    expect(adapter.fetchModelsCalls, 1);
+    expect(adapter.lastClientVersion, '0.169.0');
+    final stored = ProviderOAuthCredentials.fromJson(
+      persisted!.oauthCredentials,
+    );
+    expect(stored!.modelsClientVersion, '0.169.0');
+  });
+
+  test('Codex modelsClientVersion equal to current does not refetch', () async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final adapter = _FakeAdapter(provider: OAuthProvider.chatgpt);
+    final service = ProviderOAuthService.testing(
+      adapterFactory: (_) => adapter,
+      codexVersion: CodexClientVersion(),
+    );
+    final credentials = ProviderOAuthCredentials(
+      accessToken: 'old-token',
+      refreshToken: 'refresh-token',
+      expiresAt: DateTime.now().add(const Duration(hours: 1)),
+      sessionId: 'session-1',
+      modelsClientVersion: '0.169.0',
+    );
+    final config = ProviderConfig.oauthAccount(
+      id: 'ChatGPT',
+      name: 'ChatGPT',
+      provider: OAuthProvider.chatgpt,
+      credentials: credentials.toJson(),
+    );
+    final settings = SettingsProvider();
+    while (!settings.isLoaded) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    await settings.setProviderConfig('ChatGPT', config);
+
+    await service.syncOutdatedModels(settings);
+
+    expect(adapter.fetchModelsCalls, 0);
+  });
+
+  test(
+    'service passes the cached dynamic Codex version to the adapter',
+    () async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        codexClientVersionPrefsKey: jsonEncode(<String, dynamic>{
+          'version': '0.171.0',
+          'checkedAt': now,
+        }),
+      });
+      final adapter = _FakeAdapter(provider: OAuthProvider.chatgpt);
+      final codexVersion = CodexClientVersion();
+      final service = ProviderOAuthService.testing(
+        adapterFactory: (_) => adapter,
+        codexVersion: codexVersion,
+      );
+      final credentials = ProviderOAuthCredentials(
+        accessToken: 'old-token',
+        refreshToken: 'refresh-token',
+        expiresAt: DateTime.now().add(const Duration(hours: 1)),
+        sessionId: 'session-1',
+      );
+      final config = ProviderConfig.oauthAccount(
+        id: 'ChatGPT',
+        name: 'ChatGPT',
+        provider: OAuthProvider.chatgpt,
+        credentials: credentials.toJson(),
+      );
+
+      await service.fetchModels(config);
+
+      expect(adapter.lastClientVersion, '0.171.0');
+    },
+  );
 
   test('logout clears credentials but keeps the model list', () async {
     final service = _service(_FakeAdapter());

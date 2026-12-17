@@ -629,4 +629,81 @@ void main() {
       },
     );
   });
+
+  group('Gemini schema nullable/anyOf normalization', () {
+    test('flattens nullable anyOf and type lists into nullable schema', () {
+      final cleaned = ChatApiService.debugCleanSchemaForGemini(
+        <String, dynamic>{
+          'type': 'object',
+          'properties': <String, dynamic>{
+            'note': <String, dynamic>{
+              'description': 'Optional note',
+              'anyOf': <Map<String, dynamic>>[
+                <String, dynamic>{'type': 'string', 'maxLength': 50},
+                <String, dynamic>{'type': 'null'},
+              ],
+            },
+            'count': <String, dynamic>{
+              'type': <String>['integer', 'null'],
+              'minimum': 1,
+            },
+            'choice': <String, dynamic>{
+              'anyOf': <Map<String, dynamic>>[
+                <String, dynamic>{'type': 'string'},
+                <String, dynamic>{'type': 'integer'},
+              ],
+            },
+          },
+        },
+      );
+
+      final props = cleaned['properties'] as Map<String, dynamic>;
+      final note = props['note'] as Map<String, dynamic>;
+      expect(note['type'], 'string');
+      expect(note['nullable'], isTrue);
+      expect(note['maxLength'], 50);
+      expect(note['description'], 'Optional note');
+      expect(note.containsKey('anyOf'), isFalse);
+
+      final count = props['count'] as Map<String, dynamic>;
+      expect(count['type'], 'integer');
+      expect(count['nullable'], isTrue);
+      expect(count['minimum'], 1);
+
+      final choice = props['choice'] as Map<String, dynamic>;
+      expect(choice.containsKey('anyOf'), isFalse);
+    });
+
+    test('vertexAI flag accepts pattern stripping and string enum rules', () {
+      final cleaned = ChatApiService.debugCleanSchemaForGemini(
+        <String, dynamic>{
+          'type': 'object',
+          'properties': <String, dynamic>{
+            'id': <String, dynamic>{'type': 'string', 'pattern': r'^[a-z]+$'},
+            'flag': <String, dynamic>{
+              'type': 'string',
+              'enum': <dynamic>['a', true],
+            },
+            'level': <String, dynamic>{
+              'type': 'integer',
+              'enum': <dynamic>[1, 2],
+            },
+          },
+        },
+        vertexAI: true,
+      );
+      final props = cleaned['properties'] as Map<String, dynamic>;
+      expect(
+        (props['id'] as Map<String, dynamic>).containsKey('pattern'),
+        isFalse,
+      );
+      expect((props['flag'] as Map<String, dynamic>)['enum'], <String>[
+        'a',
+        'true',
+      ]);
+      final level = props['level'] as Map<String, dynamic>;
+      expect(level['type'], 'integer');
+      expect(level.containsKey('enum'), isFalse);
+    });
+  });
 }

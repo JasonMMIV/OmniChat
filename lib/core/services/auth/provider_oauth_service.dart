@@ -17,6 +17,7 @@ import '../../providers/settings_provider.dart';
 import '../../utils/reasoning_overrides.dart';
 import '../network/dio_http_client.dart';
 import 'claude_oauth_adapter.dart';
+import 'codex_client_version.dart';
 import 'oauth_errors.dart';
 import 'oauth_pkce.dart';
 import 'provider_oauth_adapter.dart';
@@ -28,12 +29,19 @@ typedef OAuthConfigUpdater = Future<void> Function(
   ProviderConfig Function(ProviderConfig current) update,
 );
 
+/// Three-state result for provider-synced reasoning metadata:
+/// keep (legacy adapter published nothing), write (explicit levels), remove
+/// (explicitly no reasoning).
+enum _ReasoningSyncAction { keep, write, remove }
+
 class ProviderOAuthService extends ChangeNotifier {
   ProviderOAuthService._({
     http.Client Function(ProviderConfig? config)? clientFactory,
     ProviderOAuthAdapter Function(OAuthProvider provider)? adapterFactory,
+    CodexClientVersion? codexVersion,
   }) : _clientFactory = clientFactory,
-       _adapterFactory = adapterFactory;
+       _adapterFactory = adapterFactory,
+       _codexVersion = codexVersion ?? CodexClientVersion.instance;
 
   /// App-wide singleton.
   static final ProviderOAuthService instance = ProviderOAuthService._();
@@ -45,8 +53,10 @@ class ProviderOAuthService extends ChangeNotifier {
     http.Client Function(ProviderConfig? config)? clientFactory,
     ProviderOAuthAdapter Function(OAuthProvider provider)? adapterFactory,
     bool enabled = true,
+    CodexClientVersion? codexVersion,
   }) : _clientFactory = clientFactory,
-       _adapterFactory = adapterFactory {
+       _adapterFactory = adapterFactory,
+       _codexVersion = codexVersion ?? CodexClientVersion.instance {
     _enabled = enabled;
   }
 
@@ -54,7 +64,10 @@ class ProviderOAuthService extends ChangeNotifier {
 
   final http.Client Function(ProviderConfig? config)? _clientFactory;
   final ProviderOAuthAdapter Function(OAuthProvider provider)? _adapterFactory;
+  final CodexClientVersion _codexVersion;
   OAuthConfigUpdater? _updater;
+  SettingsProvider? _attachedSettings;
+  bool _codexVersionListening = false;
 
   bool _enabled = true;
   bool get enabled => _enabled;
@@ -79,10 +92,18 @@ class ProviderOAuthService extends ChangeNotifier {
   final Map<String, int> _epochs = <String, int>{};
   int _epochOf(String providerId) => _epochs[providerId] ?? 0;
   bool _syncingOutdated = false;
+  bool _outdatedSyncPending = false;
 
   static const Duration usageCacheTtl = Duration(minutes: 5);
 
+  /// Latest Codex client version snapshot (synchronous; never hits the network).
+  String get currentCodexClientVersion => _codexVersion.version;
+
+  @visibleForTesting
+  CodexClientVersion get codexVersion => _codexVersion;
+
   void attachSettings(SettingsProvider settings) {
+    _attachedSettings = settings;
     _updater = (id, update) async {
       // Only update an existing provider: a refresh that lands after the user
       // deleted the account must not resurrect it.
@@ -90,6 +111,15 @@ class ProviderOAuthService extends ChangeNotifier {
       if (current == null) return;
       await settings.setProviderConfig(id, update(current));
     };
+    if (!_codexVersionListening) {
+      _codexVersionListening = true;
+      _codexVersion.addListener(_onCodexVersionChanged);
+    }
+  }
+
+  void _onCodexVersionChanged() {
+    final settings = _attachedSettings;
+    if (settings != null) unawaited(syncOutdatedModels(settings));
   }
 
   @visibleForTesting
@@ -266,6 +296,10 @@ class ProviderOAuthService extends ChangeNotifier {
     if (config.oauthProvider == null) {
       throw OAuthException('Not an OAuth provider');
     }
+    if (config.oauthProvider == OAuthProvider.chatgpt) {
+      // Materialize the cached version before `_shape` reads the snapshot.
+      await _codexVersion.current();
+    }
     final credentials = credentialsFor(config);
     if (credentials == null) {
       markLoginRequired(config.id);
@@ -420,32 +454,64 @@ class ProviderOAuthService extends ChangeNotifier {
   // ---- model sync --------------------------------------------------------
 
   /// Builds the provider-owned `reasoningSynced` map only from metadata the
-  /// provider actually returned. Missing fields stay absent so models.dev or
-  /// the built-in regex can still supply them.
-  static Map<String, dynamic>? _syncedReasoningForEntry(OAuthModelEntry entry) {
+  /// provider actually returned. Legacy adapters (no explicit reasoning flag)
+  /// keep the previous synced layer when they publish nothing. An explicit
+  /// empty/none-only/unsupported answer removes the synced layer instead.
+  static ({_ReasoningSyncAction action, Map<String, dynamic>? value})
+  _syncedReasoningForEntry(OAuthModelEntry entry) {
+    if (entry.reasoningExplicit == true) {
+      final positive = <String>[
+        for (final effort in ReasoningOverride.allEfforts)
+          if (effort != 'none' && entry.efforts.contains(effort)) effort,
+      ];
+      if (entry.reasoningSupported == false || positive.isEmpty) {
+        return (action: _ReasoningSyncAction.remove, value: null);
+      }
+      final canDisable = entry.canDisable || entry.efforts.contains('none');
+      return (
+        action: _ReasoningSyncAction.write,
+        value: <String, dynamic>{
+          'v': 1,
+          'efforts': positive,
+          'thinkingAlwaysOn': !canDisable,
+          if (canDisable) 'offFallback': 'none',
+        },
+      );
+    }
     if (entry.efforts.isEmpty &&
         entry.thinkingAlwaysOn == null &&
         entry.offFallback == null) {
-      return null;
+      return (action: _ReasoningSyncAction.keep, value: null);
     }
-    return <String, dynamic>{
-      'v': 1,
-      if (entry.efforts.isNotEmpty)
-        'efforts': <String>[
-          for (final effort in ReasoningOverride.allEfforts)
-            if (entry.efforts.contains(effort)) effort,
-        ],
-      if (entry.offFallback != null) 'offFallback': entry.offFallback,
-      // A false-only flag is treated as "no opinion" by ReasoningOverride.isEmpty
-      // (the user-customization guard). Keep false only when the effort set
-      // itself makes the layer non-empty.
-      if (entry.thinkingAlwaysOn != null &&
-          (entry.thinkingAlwaysOn == true || entry.efforts.isNotEmpty))
-        'thinkingAlwaysOn': entry.thinkingAlwaysOn,
-    };
+    return (
+      action: _ReasoningSyncAction.write,
+      value: <String, dynamic>{
+        'v': 1,
+        if (entry.efforts.isNotEmpty)
+          'efforts': <String>[
+            for (final effort in ReasoningOverride.allEfforts)
+              if (entry.efforts.contains(effort)) effort,
+          ],
+        if (entry.offFallback != null) 'offFallback': entry.offFallback,
+        // A false-only flag is treated as "no opinion" by
+        // ReasoningOverride.isEmpty (the user-customization guard). Keep false
+        // only when the effort set itself makes the layer non-empty.
+        if (entry.thinkingAlwaysOn != null &&
+            (entry.thinkingAlwaysOn == true || entry.efforts.isNotEmpty))
+          'thinkingAlwaysOn': entry.thinkingAlwaysOn,
+      },
+    );
   }
 
-  /// Merges synced models without ever touching user-authored overrides (C13).
+  /// Merges provider-synced models into [config] without rewriting the user's
+  /// hand-authored fields (name, type, modalities, token limits, switches and
+  /// the user `reasoning` override map).
+  ///
+  /// Provider-owned capability metadata still refreshes for hand-authored
+  /// entries: `reasoningSynced` follows the three-state decision from
+  /// [_syncedReasoningForEntry], and an explicit "no reasoning support" answer
+  /// drops the stale `abilities.reasoning` flag so the UI cannot offer levels
+  /// the model does not have (C13).
   @visibleForTesting
   static ProviderConfig mergeSyncedModels(
     ProviderConfig config,
@@ -495,14 +561,35 @@ class ProviderOAuthService extends ChangeNotifier {
           ? existingRaw.cast<String, dynamic>()
           : <String, dynamic>{};
       final syncedReasoning = _syncedReasoningForEntry(entry);
+      void applySyncedReasoning(Map<String, dynamic> target) {
+        switch (syncedReasoning.action) {
+          case _ReasoningSyncAction.write:
+            target['reasoningSynced'] = syncedReasoning.value!;
+            break;
+          case _ReasoningSyncAction.remove:
+            target.remove('reasoningSynced');
+            break;
+          case _ReasoningSyncAction.keep:
+            break;
+        }
+      }
+
       if (existing.isNotEmpty && existing['source'] != 'oauth-synced') {
-        // Hand-authored override: keep every user field, but capability
-        // metadata is still provider-owned and should stay fresh.
+        // Hand-authored override: keep user fields (name, type, modalities,
+        // limits, switches, user overrides), but provider-owned capability
+        // metadata stays fresh. When the provider explicitly says the model
+        // has no reasoning, drop the stale reasoning ability as well; the
+        // user's own `reasoning` override map is left untouched.
         final next = <String, dynamic>{...existing};
-        if (syncedReasoning != null) {
-          next['reasoningSynced'] = syncedReasoning;
-        } else {
-          next.remove('reasoningSynced');
+        applySyncedReasoning(next);
+        if (entry.reasoningExplicit == true &&
+            (entry.reasoningSupported == false || !entry.reasoning)) {
+          final abilities = next['abilities'];
+          if (abilities is List) {
+            next['abilities'] = abilities
+                .where((ability) => ability?.toString() != 'reasoning')
+                .toList();
+          }
         }
         overrides[entry.id] = next;
         continue;
@@ -521,11 +608,7 @@ class ProviderOAuthService extends ChangeNotifier {
         'source': 'oauth-synced',
         'oauthAccountId': accountId,
       };
-      if (syncedReasoning != null) {
-        next['reasoningSynced'] = syncedReasoning;
-      } else {
-        next.remove('reasoningSynced');
-      }
+      applySyncedReasoning(next);
       overrides[entry.id] = next;
     }
 
@@ -539,11 +622,17 @@ class ProviderOAuthService extends ChangeNotifier {
   }) async {
     if (config.oauthProvider == null) return config;
     final epoch = _epochOf(config.id);
+    final codexVersion = config.oauthProvider == OAuthProvider.chatgpt
+        ? await _codexVersion.current()
+        : null;
     final access = await resolve(config);
     final client = _newClient(config);
     try {
-      final entries = await _adapter(config.oauthProvider!)
-          .fetchModels(credentials: access.credentials, client: client);
+      final entries = await _adapter(config.oauthProvider!).fetchModels(
+        credentials: access.credentials,
+        client: client,
+        clientVersion: codexVersion,
+      );
       // Signing out during the fetch must not restore the model list onto a
       // signed-out account (and must never re-persist the old credentials).
       if (_epochOf(config.id) != epoch) {
@@ -563,7 +652,8 @@ class ProviderOAuthService extends ChangeNotifier {
       }
       if (config.oauthProvider == OAuthProvider.chatgpt) {
         credentials = credentials.copyWith(
-          modelsClientVersion: ProviderOAuthConstants.codexClientVersion,
+          modelsClientVersion:
+              codexVersion ?? ProviderOAuthConstants.codexClientVersion,
         );
       }
       _cache[config.id] = credentials;
@@ -609,11 +699,17 @@ class ProviderOAuthService extends ChangeNotifier {
   /// Network-only model listing for the "add models" sheet. Persistence stays
   /// with the caller so its normal selection flow keeps working.
   Future<List<OAuthModelEntry>> fetchModels(ProviderConfig config) async {
+    final codexVersion = config.oauthProvider == OAuthProvider.chatgpt
+        ? await _codexVersion.current()
+        : null;
     final access = await resolve(config);
     final client = _newClient(config);
     try {
-      return await _adapter(config.oauthProvider!)
-          .fetchModels(credentials: access.credentials, client: client);
+      return await _adapter(config.oauthProvider!).fetchModels(
+        credentials: access.credentials,
+        client: client,
+        clientVersion: codexVersion,
+      );
     } on OAuthException catch (e) {
       if (e.loginRequired) markLoginRequired(config.id);
       rethrow;
@@ -622,32 +718,42 @@ class ProviderOAuthService extends ChangeNotifier {
     }
   }
 
-  /// Startup re-sync when the pinned Codex client version moved (plan §2.2).
-  /// Bounded and single-flight; failures are silent.
+  /// Re-sync when the effective Codex client version moved (plan P0-3).
+  ///
+  /// Bounded and single-flight; failures are silent. A version change that
+  /// arrives while a pass is running schedules exactly one follow-up pass.
   Future<void> syncOutdatedModels(SettingsProvider settings) async {
-    if (!_enabled || _syncingOutdated) return;
+    if (!_enabled) return;
+    if (_syncingOutdated) {
+      _outdatedSyncPending = true;
+      return;
+    }
     _syncingOutdated = true;
     try {
-      // Materialize before any write: setProviderConfig mutates the map.
-      final configs = settings.providerConfigs.values
-          .where(
-            (c) =>
-                c.oauthProvider == OAuthProvider.chatgpt &&
-                c.oauthCredentials != null,
-          )
-          .toList();
-      for (final config in configs) {
-        final version = ProviderOAuthCredentials.fromJson(
-          config.oauthCredentials,
-        )?.modelsClientVersion;
-        if (version == ProviderOAuthConstants.codexClientVersion) continue;
-        try {
-          await syncModels(
-            config,
-            throwOnFailure: false,
-          ).timeout(const Duration(seconds: 3));
-        } catch (_) {}
-      }
+      do {
+        _outdatedSyncPending = false;
+        final currentVersion = await _codexVersion.current();
+        // Materialize before any write: setProviderConfig mutates the map.
+        final configs = settings.providerConfigs.values
+            .where(
+              (c) =>
+                  c.oauthProvider == OAuthProvider.chatgpt &&
+                  c.oauthCredentials != null,
+            )
+            .toList();
+        for (final config in configs) {
+          final version = ProviderOAuthCredentials.fromJson(
+            config.oauthCredentials,
+          )?.modelsClientVersion;
+          if (version == currentVersion) continue;
+          try {
+            await syncModels(
+              config,
+              throwOnFailure: false,
+            ).timeout(const Duration(seconds: 3));
+          } catch (_) {}
+        }
+      } while (_outdatedSyncPending);
     } finally {
       _syncingOutdated = false;
     }
