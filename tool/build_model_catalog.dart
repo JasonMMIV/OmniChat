@@ -114,4 +114,3 @@ The snapshot is a build artifact. Do not edit `models_dev.json` by hand — reru
 the generator instead. The app refresh path downloads the same upstream file
 at runtime and prunes it with the same rules.
 ''';
-
