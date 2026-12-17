@@ -19,6 +19,7 @@ Future<void> _pumpBar(
   VoidCallback? onRefreshContextUsage,
   bool showMoreButton = true,
   bool withOverflowActions = false,
+  bool loading = false,
   bool contextIsolated = false,
   bool hasActiveContextCheckpoint = false,
   bool hasContextCheckpoints = false,
@@ -39,6 +40,7 @@ Future<void> _pumpBar(
         home: Scaffold(
           body: ChatInputBar(
             contextUsage: usage,
+            loading: loading,
             showMoreButton: showMoreButton,
             contextIsolated: contextIsolated,
             hasActiveContextCheckpoint: hasActiveContextCheckpoint,
@@ -142,6 +144,48 @@ void main() {
       expect(find.text('Isolate Context'), findsOneWidget);
     },
   );
+
+  testWidgets('open desktop menu header pulse follows loading changes', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final usage = ValueNotifier<ContextUsageSnapshot?>(
+      const ContextUsageSnapshot(
+        usedTokens: 6600,
+        maxTokens: 512000,
+        measured: true,
+        estimated: false,
+      ),
+    );
+    addTearDown(usage.dispose);
+
+    await _pumpBar(tester, usage: usage, platform: TargetPlatform.windows);
+    await tester.tap(find.byType(ContextUsageButtonIcon));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ContextUsageBar>(find.byType(ContextUsageBar)).running,
+      isFalse,
+    );
+
+    // The dialog captured the header widget at open time; the notifier must
+    // still flip the bar's pulse when the underlying bar starts streaming.
+    await _pumpBar(
+      tester,
+      usage: usage,
+      platform: TargetPlatform.windows,
+      loading: true,
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(
+      tester.widget<ContextUsageBar>(find.byType(ContextUsageBar)).running,
+      isTrue,
+    );
+  });
 
   testWidgets('narrow layout does not add a context button without a ring', (
     tester,

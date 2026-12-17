@@ -565,6 +565,7 @@
   "bottomToolsSheetIsolateContextDesc": "标记上下文分界点：之前的消息仍留在对话中，模型不再参考它们",
   "bottomToolsSheetRestoreContextDesc": "解除分界点，让模型重新参考之前的消息",
   "contextManagement": "上下文管理",
+  "contextUsageTitle": "上下文",
   "compressingContext": "正在压缩上下文...",
   "compressContextFailed": "压缩上下文失败",
   "compressContextNoMessages": "没有可压缩的消息",

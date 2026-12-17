@@ -880,6 +880,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get contextManagement => '上下文管理';
 
   @override
+  String get contextUsageTitle => '上下文';
+
+  @override
   String get compressingContext => '正在压缩上下文...';
 
   @override
@@ -8832,6 +8835,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get contextManagement => '上下文管理';
 
   @override
+  String get contextUsageTitle => '上下文';
+
+  @override
   String get compressingContext => '正在压缩上下文...';
 
   @override
@@ -16684,6 +16690,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get contextManagement => '上下文管理';
+
+  @override
+  String get contextUsageTitle => '上下文';
 
   @override
   String get compressingContext => '正在壓縮上下文...';

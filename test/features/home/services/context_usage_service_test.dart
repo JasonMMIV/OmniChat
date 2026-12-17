@@ -515,6 +515,40 @@ void main() {
     expect(under.displayPercent, 125);
   });
 
+  test('snapshot percent text keeps one decimal below 1%', () {
+    const tiny = ContextUsageSnapshot(
+      usedTokens: 4647,
+      maxTokens: 1000000,
+      measured: true,
+      estimated: false,
+    );
+    expect(tiny.displayPercentText, '0.5%');
+
+    const onePercent = ContextUsageSnapshot(
+      usedTokens: 6600,
+      maxTokens: 512000,
+      measured: true,
+      estimated: false,
+    );
+    expect(onePercent.displayPercentText, '1%');
+
+    const zero = ContextUsageSnapshot(
+      usedTokens: 0,
+      maxTokens: 200000,
+      measured: true,
+      estimated: false,
+    );
+    expect(zero.displayPercentText, '0%');
+
+    const unknown = ContextUsageSnapshot(
+      usedTokens: 6600,
+      maxTokens: null,
+      measured: true,
+      estimated: false,
+    );
+    expect(unknown.displayPercentText, '');
+  });
+
   test('contextUsageResultIsCurrent guards epoch/conversation/model', () {
     const key = (providerKey: 'prov-a', modelId: 'model-a');
     const otherKey = (providerKey: 'prov-a', modelId: 'model-b');

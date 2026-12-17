@@ -349,6 +349,10 @@ class _ChatInputBarState extends State<ChatInputBar>
   final GlobalKey _contextMgmtAnchorKey = GlobalKey(
     debugLabel: 'context-mgmt-anchor',
   );
+  // The desktop menu captures its header when the dialog opens; this notifier
+  // keeps the streaming pulse live instead of freezing the open-time bool.
+  late final ValueNotifier<bool> _contextUsageRunning;
+  bool _contextUsageRunningUpdateScheduled = false;
   // Suppress context menu briefly after app resume to avoid flickering
   bool _suppressContextMenu = false;
   bool _isPasting = false;
@@ -530,6 +534,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     _lastHasText = _controller.text.trim().isNotEmpty;
     _lastShowExpandButton = _showExpandButton;
     _lastSendNowBlockReason = _computeSendNowBlockReason();
+    _contextUsageRunning = ValueNotifier<bool>(widget.loading);
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -589,6 +594,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     _detachFocusNode();
     _ownedFocusNode?.dispose();
     widget.mediaController?._unbind(this);
+    _contextUsageRunning.dispose();
     if (widget.controller == null) {
       _controller.dispose();
     }
@@ -598,6 +604,17 @@ class _ChatInputBarState extends State<ChatInputBar>
   @override
   void didUpdateWidget(covariant ChatInputBar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (_contextUsageRunning.value != widget.loading &&
+        !_contextUsageRunningUpdateScheduled) {
+      // The open menu header listens to this notifier; notifying during the
+      // build phase would mark the overlay element dirty mid-build.
+      _contextUsageRunningUpdateScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _contextUsageRunningUpdateScheduled = false;
+        if (!mounted) return;
+        _contextUsageRunning.value = widget.loading;
+      });
+    }
     if (oldWidget.searchEnabled != widget.searchEnabled) {
       _searchEnabled = widget.searchEnabled;
     }
@@ -1752,6 +1769,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                 ContextUsageMenuHeader(
                   listenable: widget.contextUsage!,
                   showDivider: false,
+                  runningListenable: _contextUsageRunning,
                 ),
                 if (showCompressionSuggestion)
                   ValueListenableBuilder<ContextUsageSnapshot?>(
@@ -1796,9 +1814,12 @@ class _ChatInputBarState extends State<ChatInputBar>
               ],
             )
           : null,
-      headerHeight: hasUsage ? (showCompressionSuggestion ? 72 : 44) : 0,
-      // Wide enough for the ring, `used / max` and the percentage without
-      // ellipsizing the denominator.
+      // 84 = title + bar + numbers row + padding + divider; the suggestion
+      // adds ~40 for two lines at 100% text scale. Placement estimate only —
+      // the menu content scrolls if the real header is taller.
+      headerHeight: hasUsage ? (showCompressionSuggestion ? 124 : 84) : 0,
+      // Wide enough for the bar, `used / max` and the percentage pill
+      // without ellipsizing the denominator.
       minMenuWidth: hasUsage ? 280 : null,
       items: [
         if (widget.hasContextCheckpoints &&

@@ -1,17 +1,20 @@
-// ContextUsageRing / ContextUsageMenuHeader widget tests
-// (docs/context_usage_ring_plan.md v2).
+// ContextUsageRing / ContextUsageBar / ContextUsageMenuHeader widget tests.
 //
 // Pins: no from-zero flash on rebuild, animated updates, clamping, the
-// 70%/90% color bands, the header's show/hide + over-budget badge rules, and
-// the empty-ring fallback while the window is unknown.
+// 70%/90% color bands, the header's bar-based show/hide/title/pill rules,
+// streaming pulse, and the empty-ring fallback while the window is unknown.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:OmniChat/features/home/services/context_usage_service.dart';
 import 'package:OmniChat/features/home/widgets/context_usage_ring.dart';
+import 'package:OmniChat/l10n/app_localizations.dart';
 
-Widget wrapWidget(Widget child) {
+Widget wrapWidget(Widget child, {Locale locale = const Locale('en')}) {
   return MaterialApp(
+    locale: locale,
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
     home: Scaffold(body: Center(child: child)),
   );
 }
@@ -24,6 +27,10 @@ double displayedRatio(WidgetTester tester) {
     ),
   );
   return (paint.painter as ContextUsageRingPainter).ratio;
+}
+
+double barFillWidth(WidgetTester tester) {
+  return tester.getSize(find.byKey(ContextUsageBar.fillKey)).width;
 }
 
 void main() {
@@ -76,6 +83,63 @@ void main() {
     expect(contextUsageColorForRatio(ctx, 0.90), cs.error);
   });
 
+  testWidgets('bar first paint shows target ratio and animates updates', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      wrapWidget(
+        const SizedBox(width: 100, child: ContextUsageBar(ratio: 0.2)),
+      ),
+    );
+    expect(barFillWidth(tester), closeTo(20, 0.01));
+
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      wrapWidget(
+        const SizedBox(width: 100, child: ContextUsageBar(ratio: 0.9)),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    final mid = barFillWidth(tester);
+    expect(mid, greaterThan(20));
+    expect(mid, lessThan(90));
+
+    await tester.pumpAndSettle();
+    expect(barFillWidth(tester), closeTo(90, 0.01));
+  });
+
+  testWidgets('bar keeps a minimum 6px dot for tiny non-zero usage', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      wrapWidget(
+        const SizedBox(width: 100, child: ContextUsageBar(ratio: 0.005)),
+      ),
+    );
+    expect(barFillWidth(tester), 6);
+  });
+
+  testWidgets('bar pulses its fill while running', (tester) async {
+    await tester.pumpWidget(
+      wrapWidget(
+        const SizedBox(
+          width: 100,
+          child: ContextUsageBar(ratio: 0.5, running: true),
+        ),
+      ),
+    );
+    final fadeFinder = find.descendant(
+      of: find.byType(ContextUsageBar),
+      matching: find.byType(FadeTransition),
+    );
+    final opacity = tester.widget<FadeTransition>(fadeFinder).opacity;
+    expect(opacity.value, closeTo(1.0, 0.001));
+
+    await tester.pump(const Duration(milliseconds: 550));
+    expect(opacity.value, lessThan(1.0));
+    expect(opacity.value, greaterThanOrEqualTo(0.55));
+  });
+
   testWidgets('header hides entirely when there is no snapshot', (
     tester,
   ) async {
@@ -85,11 +149,12 @@ void main() {
         ContextUsageMenuHeader(listenable: notifier, padding: EdgeInsets.zero),
       ),
     );
-    expect(find.textContaining('Token'), findsNothing);
+    expect(find.text('Context'), findsNothing);
+    expect(find.byType(ContextUsageBar), findsNothing);
   });
 
   testWidgets(
-    'header shows used / ... without a percentage or badge while unknown',
+    'header shows title + bar + used / ... without a percentage while unknown',
     (tester) async {
       final notifier = ValueNotifier<ContextUsageSnapshot?>(
         const ContextUsageSnapshot(
@@ -107,11 +172,57 @@ void main() {
           ),
         ),
       );
+      expect(find.text('Context'), findsOneWidget);
+      expect(find.byType(ContextUsageBar), findsOneWidget);
+      expect(find.byType(ContextUsageRing), findsNothing);
       expect(find.text('6.6k / ...'), findsOneWidget);
       expect(find.text('≈'), findsNothing);
       expect(find.textContaining('%'), findsNothing);
     },
   );
+
+  testWidgets('header localizes the Context title', (tester) async {
+    final notifier = ValueNotifier<ContextUsageSnapshot?>(
+      const ContextUsageSnapshot(
+        usedTokens: 6600,
+        maxTokens: 512000,
+        measured: true,
+        estimated: false,
+      ),
+    );
+    await tester.pumpWidget(
+      wrapWidget(
+        ContextUsageMenuHeader(listenable: notifier, padding: EdgeInsets.zero),
+        locale: const Locale.fromSubtags(
+          languageCode: 'zh',
+          scriptCode: 'Hant',
+        ),
+      ),
+    );
+    expect(find.text('上下文'), findsOneWidget);
+    expect(find.text('6.6k / 512.0k'), findsOneWidget);
+  });
+
+  testWidgets('header shows 0.5% below 1% instead of rounding to 0%', (
+    tester,
+  ) async {
+    final notifier = ValueNotifier<ContextUsageSnapshot?>(
+      const ContextUsageSnapshot(
+        usedTokens: 4647,
+        maxTokens: 1000000,
+        measured: true,
+        estimated: false,
+      ),
+    );
+    await tester.pumpWidget(
+      wrapWidget(
+        ContextUsageMenuHeader(listenable: notifier, padding: EdgeInsets.zero),
+      ),
+    );
+    expect(find.text('4.6k / 1.0M'), findsOneWidget);
+    expect(find.text('0.5%'), findsOneWidget);
+    expect(find.textContaining('tokens'), findsNothing);
+  });
 
   testWidgets('header gives the usage label the full remaining width', (
     tester,
@@ -153,7 +264,7 @@ void main() {
     notifier.dispose();
   });
 
-  testWidgets('header shows used/max + percent, never a ≈ badge', (
+  testWidgets('header shows compact used/max + percent, never a ≈ badge', (
     tester,
   ) async {
     final notifier = ValueNotifier<ContextUsageSnapshot?>(
@@ -171,6 +282,7 @@ void main() {
     );
     expect(find.text('12.3k / 200.0k'), findsOneWidget);
     expect(find.text('6%'), findsOneWidget);
+    expect(find.textContaining('tokens'), findsNothing);
     expect(find.text('≈'), findsNothing);
   });
 
@@ -199,6 +311,85 @@ void main() {
     },
   );
 
+  testWidgets('header forwards running to the bar for streaming pulse', (
+    tester,
+  ) async {
+    final notifier = ValueNotifier<ContextUsageSnapshot?>(
+      const ContextUsageSnapshot(
+        usedTokens: 12345,
+        maxTokens: 200000,
+        measured: true,
+        estimated: false,
+      ),
+    );
+    await tester.pumpWidget(
+      wrapWidget(
+        ContextUsageMenuHeader(
+          listenable: notifier,
+          padding: EdgeInsets.zero,
+          running: true,
+        ),
+      ),
+    );
+    final bar = tester.widget<ContextUsageBar>(find.byType(ContextUsageBar));
+    expect(bar.running, isTrue);
+  });
+
+  testWidgets('header tracks runningListenable after the widget is captured', (
+    tester,
+  ) async {
+    final notifier = ValueNotifier<ContextUsageSnapshot?>(
+      const ContextUsageSnapshot(
+        usedTokens: 12345,
+        maxTokens: 200000,
+        measured: true,
+        estimated: false,
+      ),
+    );
+    final running = ValueNotifier<bool>(true);
+    addTearDown(running.dispose);
+    await tester.pumpWidget(
+      wrapWidget(
+        ContextUsageMenuHeader(
+          listenable: notifier,
+          padding: EdgeInsets.zero,
+          runningListenable: running,
+        ),
+      ),
+    );
+    expect(
+      tester.widget<ContextUsageBar>(find.byType(ContextUsageBar)).running,
+      isTrue,
+    );
+
+    // The desktop menu holds this header instance while the dialog is open;
+    // the notifier must still flip the pulse off when streaming ends.
+    running.value = false;
+    await tester.pump();
+    expect(
+      tester.widget<ContextUsageBar>(find.byType(ContextUsageBar)).running,
+      isFalse,
+    );
+  });
+
+  testWidgets('header pill follows the warning band at 75%', (tester) async {
+    final notifier = ValueNotifier<ContextUsageSnapshot?>(
+      const ContextUsageSnapshot(
+        usedTokens: 150000,
+        maxTokens: 200000,
+        measured: true,
+        estimated: false,
+      ),
+    );
+    await tester.pumpWidget(
+      wrapWidget(
+        ContextUsageMenuHeader(listenable: notifier, padding: EdgeInsets.zero),
+      ),
+    );
+    final pill = tester.widget<Text>(find.text('75%'));
+    expect(pill.style?.color, Colors.orange.shade600);
+  });
+
   testWidgets('header updates live when the notifier changes', (tester) async {
     final notifier = ValueNotifier<ContextUsageSnapshot?>(null);
     await tester.pumpWidget(
@@ -206,7 +397,7 @@ void main() {
         ContextUsageMenuHeader(listenable: notifier, padding: EdgeInsets.zero),
       ),
     );
-    expect(find.textContaining('Token'), findsNothing);
+    expect(find.text('Context'), findsNothing);
 
     notifier.value = const ContextUsageSnapshot(
       usedTokens: 12345,
@@ -216,6 +407,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('12.3k / 200.0k'), findsOneWidget);
+    expect(find.text('Context'), findsOneWidget);
   });
 
   testWidgets('context button keeps an empty ring for null/unknown usage', (

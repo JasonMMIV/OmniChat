@@ -891,6 +891,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get contextManagement => 'Context Management';
 
   @override
+  String get contextUsageTitle => 'Context';
+
+  @override
   String get compressingContext => 'Compressing context...';
 
   @override

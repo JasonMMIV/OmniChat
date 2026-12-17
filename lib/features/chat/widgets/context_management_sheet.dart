@@ -21,6 +21,7 @@ class ContextManagementSheet extends StatelessWidget {
     this.clearDescription,
     this.clearIcon,
     this.contextUsage,
+    this.contextUsageRunning = false,
     this.contextCheckpoints = const <ContextCheckpoint>[],
     this.onRefreshRecentChats,
     this.onEditCheckpoint,
@@ -52,10 +53,13 @@ class ContextManagementSheet extends StatelessWidget {
   /// (隔離上下文) icon.
   final IconData? clearIcon;
 
-  /// When set, a usage header row is shown above the options. While the
-  /// context window is unknown it still shows `used / ... Token` without a
-  /// percentage; only an absent snapshot collapses the row.
+  /// When set, a usage header is shown above the options. While the
+  /// context window is unknown it still shows `used / ...` without a
+  /// percentage; only an absent snapshot collapses the header.
   final ValueListenable<ContextUsageSnapshot?>? contextUsage;
+
+  /// Pulses the usage bar while a response is streaming.
+  final bool contextUsageRunning;
 
   /// Unconditional checkpoint management list. It does not depend on a
   /// timeline anchor, so an active checkpoint can always be edited/revoked.
@@ -118,6 +122,7 @@ class ContextManagementSheet extends StatelessWidget {
                     const SizedBox(height: 10),
                     ContextUsageMenuHeader(
                       listenable: contextUsage!,
+                      running: contextUsageRunning,
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
                     ),
                     if (snapshot.rawRatio >= 0.75 &&

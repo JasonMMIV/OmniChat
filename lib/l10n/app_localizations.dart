@@ -1775,6 +1775,12 @@ abstract class AppLocalizations {
   /// **'Context Management'**
   String get contextManagement;
 
+  /// No description provided for @contextUsageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Context'**
+  String get contextUsageTitle;
+
   /// No description provided for @compressingContext.
   ///
   /// In en, this message translates to:

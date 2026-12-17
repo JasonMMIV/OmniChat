@@ -384,6 +384,7 @@
   "bottomToolsSheetIsolateContextDesc": "Mark a context boundary: earlier messages stay in the chat but are no longer sent to the model",
   "bottomToolsSheetRestoreContextDesc": "Remove the boundary so the model can see the earlier messages again",
   "contextManagement": "Context Management",
+  "contextUsageTitle": "Context",
   "compressingContext": "Compressing context...",
   "compressContextFailed": "Failed to compress context",
   "compressContextNoMessages": "No messages to compress",

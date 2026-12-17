@@ -67,6 +67,15 @@ class ContextUsageSnapshot {
   /// Only meaningful when [hasWindow]; the header hides the badge otherwise.
   int get displayPercent => (rawRatio * 100).round();
 
+  /// Header pill text: keeps one decimal below 1% so tiny usage (e.g. 0.5%)
+  /// does not round down to 0%; everything else uses the rounded integer.
+  String get displayPercentText {
+    if (!hasWindow) return '';
+    final exact = rawRatio * 100;
+    if (exact > 0 && exact < 1) return '${exact.toStringAsFixed(1)}%';
+    return '$displayPercent%';
+  }
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||

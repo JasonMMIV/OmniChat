@@ -10,10 +10,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:OmniChat/desktop/desktop_context_menu.dart';
 import 'package:OmniChat/features/home/services/context_usage_service.dart';
 import 'package:OmniChat/features/home/widgets/context_usage_ring.dart';
+import 'package:OmniChat/l10n/app_localizations.dart';
 
 Future<void> pumpAnchor(WidgetTester tester, GlobalKey anchorKey) async {
   await tester.pumpWidget(
     MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
         body: Center(child: SizedBox(key: anchorKey, width: 32, height: 32)),
       ),
@@ -117,6 +121,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      expect(find.text('Context'), findsOneWidget);
+      expect(find.byType(ContextUsageBar), findsOneWidget);
+      expect(find.byType(ContextUsageRing), findsNothing);
       expect(find.text('6.6k / ...'), findsOneWidget);
       expect(find.textContaining('%'), findsNothing);
       expect(find.text('Item A'), findsOneWidget);

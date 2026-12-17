@@ -1876,6 +1876,7 @@ class _HomePageState extends State<HomePage>
               top: false,
               child: ContextManagementSheet(
                 contextUsage: _controller.contextUsage,
+                contextUsageRunning: _controller.isCurrentConversationLoading,
                 onRefreshRecentChats: !recentChatsEnabled
                     ? null
                     : () async {

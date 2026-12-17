@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import 'package:OmniChat/core/providers/settings_provider.dart';
 import 'package:OmniChat/features/chat/widgets/context_management_sheet.dart';
 import 'package:OmniChat/features/home/services/context_usage_service.dart';
+import 'package:OmniChat/features/home/widgets/context_usage_ring.dart';
 import 'package:OmniChat/icons/lucide_adapter.dart';
 import 'package:OmniChat/l10n/app_localizations.dart';
 
@@ -28,6 +29,7 @@ class _FakeSettings extends ChangeNotifier implements SettingsProvider {
 
 Widget wrapSheet({
   ValueListenable<ContextUsageSnapshot?>? contextUsage,
+  bool contextUsageRunning = false,
   void Function()? onCompress,
   void Function()? onClear,
 }) {
@@ -40,6 +42,7 @@ Widget wrapSheet({
       home: Scaffold(
         body: ContextManagementSheet(
           contextUsage: contextUsage,
+          contextUsageRunning: contextUsageRunning,
           onCompress: onCompress,
           onClear: onClear,
         ),
@@ -64,9 +67,26 @@ void main() {
         contextUsage: ValueNotifier<ContextUsageSnapshot?>(_knownWindow),
       ),
     );
+    expect(find.text('Context'), findsOneWidget);
+    expect(find.byType(ContextUsageBar), findsOneWidget);
+    expect(find.byType(ContextUsageRing), findsNothing);
     expect(find.text('12.3k / 200.0k'), findsOneWidget);
+    expect(find.text('6%'), findsOneWidget);
     expect(find.byIcon(Lucide.package2), findsOneWidget);
     expect(find.byIcon(Lucide.SeparatorHorizontal), findsOneWidget);
+  });
+
+  testWidgets('header bar pulses while contextUsageRunning is true', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      wrapSheet(
+        contextUsage: ValueNotifier<ContextUsageSnapshot?>(_knownWindow),
+        contextUsageRunning: true,
+      ),
+    );
+    final bar = tester.widget<ContextUsageBar>(find.byType(ContextUsageBar));
+    expect(bar.running, isTrue);
   });
 
   testWidgets('header is absent when there is no snapshot; options intact', (
