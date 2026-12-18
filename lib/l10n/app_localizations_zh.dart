@@ -4066,6 +4066,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ttsServicesFieldVoiceLabel => '音色';
 
   @override
+  String get ttsServicesDeepSeekHint =>
+      'DeepSeek TTS 使用 /v1/tools/tts，输出 24 kHz PCM。音色可选 stella（女声）或 tide（男声）。';
+
+  @override
+  String get ttsServicesVolcengineHint =>
+      '豆包 3.0 与 2.0 使用不同域名与音色。只有使用代理时才需要修改 Base URL。';
+
+  @override
+  String get ttsServicesInvalidConfig => '请检查 API Key、Base URL 与音色后重试。';
+
+  @override
   String get ttsServicesFieldVoiceIdLabel => '音色 ID';
 
   @override
@@ -4155,6 +4166,10 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get sttServicesQwenTokenPlanHint =>
       '使用 Token Plan 时，选择录音转写，业务空间 ID 填 token-plan，并选择与密钥对应的地域。';
+
+  @override
+  String get sttServicesDeepSeekHint =>
+      'DeepSeek ASR 会上传最长 120 秒的 WAV 到 /v1/tools/asr，模型与语言自动检测。';
 
   @override
   String get sttServicesRealtimeUnsupported => '尚未支持实时转写。';
@@ -7834,7 +7849,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get defaultModelPageImageModelSubtitle =>
-      '供 generate_image 工具使用。仅支持 OpenAI 兼容的图片输出模型。';
+      '供 generate_image 工具使用。支持 OpenAI 兼容图片模型与 Gemini Nano Banana（Nano Banana 3 支持 8K 与透明背景）。';
 
   @override
   String get defaultModelPageImageModelNone => '未设置 — 需要时再选择模型';
@@ -7844,11 +7859,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get defaultModelPageImageModelEmpty =>
-      '没有兼容的图片模型。请先在供应商设置中加入 OpenAI 兼容的图片模型。';
+      '没有兼容的图片模型。请先在供应商设置中加入 OpenAI 兼容图片模型或 Gemini Nano Banana 模型。';
 
   @override
   String get defaultModelPageImageModelEditUnsupported =>
-      '所选模型可以生成图片，但不能使用来源图片。如需以图生图，请选择其他模型。';
+      '所选模型可以生成图片，但不能使用来源图片。请选择支持参考图的模型。';
 
   @override
   String get builtInToolGenerateImageName => '图片生成';
@@ -12033,6 +12048,17 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get ttsServicesFieldVoiceLabel => '音色';
 
   @override
+  String get ttsServicesDeepSeekHint =>
+      'DeepSeek TTS 使用 /v1/tools/tts，输出 24 kHz PCM。音色可选 stella（女声）或 tide（男声）。';
+
+  @override
+  String get ttsServicesVolcengineHint =>
+      '豆包 3.0 与 2.0 使用不同域名与音色。只有使用代理时才需要修改 Base URL。';
+
+  @override
+  String get ttsServicesInvalidConfig => '请检查 API Key、Base URL 与音色后重试。';
+
+  @override
   String get ttsServicesFieldVoiceIdLabel => '音色 ID';
 
   @override
@@ -12122,6 +12148,10 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   @override
   String get sttServicesQwenTokenPlanHint =>
       '使用 Token Plan 时，选择录音转写，业务空间 ID 填 token-plan，并选择与密钥对应的地域。';
+
+  @override
+  String get sttServicesDeepSeekHint =>
+      'DeepSeek ASR 会上传最长 120 秒的 WAV 到 /v1/tools/asr，模型与语言自动检测。';
 
   @override
   String get sttServicesRealtimeUnsupported => '尚未支持实时转写。';
@@ -15705,7 +15735,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get defaultModelPageImageModelSubtitle =>
-      '供 generate_image 工具使用。仅支持 OpenAI 兼容的图片输出模型。';
+      '供 generate_image 工具使用。支持 OpenAI 兼容图片模型与 Gemini Nano Banana（Nano Banana 3 支持 8K 与透明背景）。';
 
   @override
   String get defaultModelPageImageModelNone => '未设置 — 需要时再选择模型';
@@ -15715,11 +15745,11 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get defaultModelPageImageModelEmpty =>
-      '没有兼容的图片模型。请先在供应商设置中加入 OpenAI 兼容的图片模型。';
+      '没有兼容的图片模型。请先在供应商设置中加入 OpenAI 兼容图片模型或 Gemini Nano Banana 模型。';
 
   @override
   String get defaultModelPageImageModelEditUnsupported =>
-      '所选模型可以生成图片，但不能使用来源图片。如需以图生图，请选择其他模型。';
+      '所选模型可以生成图片，但不能使用来源图片。请选择支持参考图的模型。';
 
   @override
   String get builtInToolGenerateImageName => '图片生成';
@@ -19910,6 +19940,17 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get ttsServicesFieldVoiceLabel => '音色';
 
   @override
+  String get ttsServicesDeepSeekHint =>
+      'DeepSeek TTS 使用 /v1/tools/tts，輸出 24 kHz PCM。音色可選 stella（女聲）或 tide（男聲）。';
+
+  @override
+  String get ttsServicesVolcengineHint =>
+      '豆包 3.0 與 2.0 使用不同網域與音色。只有使用代理時才需要修改 Base URL。';
+
+  @override
+  String get ttsServicesInvalidConfig => '請檢查 API Key、Base URL 與音色後重試。';
+
+  @override
   String get ttsServicesFieldVoiceIdLabel => '音色 ID';
 
   @override
@@ -19999,6 +20040,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   @override
   String get sttServicesQwenTokenPlanHint =>
       '使用 Token Plan 時，選擇錄音轉寫，業務空間 ID 填 token-plan，並選擇與金鑰對應的地域。';
+
+  @override
+  String get sttServicesDeepSeekHint =>
+      'DeepSeek ASR 會上傳最長 120 秒的 WAV 到 /v1/tools/asr，模型與語言自動偵測。';
 
   @override
   String get sttServicesRealtimeUnsupported => '尚未支援即時轉寫。';
@@ -23675,7 +23720,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get defaultModelPageImageModelSubtitle =>
-      '供 generate_image 工具使用。僅支援 OpenAI 相容的圖片輸出模型。';
+      '供 generate_image 工具使用。支援 OpenAI 相容圖片模型與 Gemini Nano Banana（Nano Banana 3 支援 8K 與透明背景）。';
 
   @override
   String get defaultModelPageImageModelNone => '未設定 — 需要時再選擇模型';
@@ -23685,11 +23730,11 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get defaultModelPageImageModelEmpty =>
-      '沒有相容的圖片模型。請先在供應商設定中加入 OpenAI 相容的圖片模型。';
+      '沒有相容的圖片模型。請先在供應商設定中加入 OpenAI 相容圖片模型或 Gemini Nano Banana 模型。';
 
   @override
   String get defaultModelPageImageModelEditUnsupported =>
-      '所選模型可以生成圖片，但不能使用來源圖片。如需以圖生圖，請選擇其他模型。';
+      '所選模型可以生成圖片，但不能使用來源圖片。請選擇支援參考圖的模型。';
 
   @override
   String get builtInToolGenerateImageName => '圖片生成';

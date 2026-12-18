@@ -8,6 +8,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+// ignore: depend_on_referenced_packages
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:OmniChat/core/providers/model_provider.dart';
@@ -479,6 +482,119 @@ void main() {
     });
   });
 
+  group('Gemini image models', () {
+    test('chat path adds imageConfig and NB3 modalities', () async {
+      final server = _GeminiServer(payload: _geminiTextPayload('ok'));
+      await server.start();
+      addTearDown(server.stop);
+      const modelId = 'gemini-nano-banana-3';
+      final config = _googleConfig(
+        server.baseUrl,
+        modelOverrides: <String, dynamic>{
+          modelId: <String, dynamic>{
+            'input': <String>['text', 'image'],
+            'output': <String>['image'],
+            'imageSize': '4K',
+            'imageBackground': 'transparent',
+            'imageFormat': 'png',
+          },
+        },
+      );
+
+      await ChatApiService.sendMessageStream(
+        config: config,
+        modelId: modelId,
+        messages: const <Map<String, dynamic>>[
+          {'role': 'user', 'content': 'draw a cat'},
+        ],
+        imageAspectRatio: '16:9',
+        stream: false,
+        requestId: 'gemini-image-body',
+      ).toList();
+
+      final body = server.bodies.single;
+      final gen = body['generationConfig'] as Map<String, dynamic>;
+      expect(gen['responseModalities'], <String>['IMAGE']);
+      final imageConfig = gen['imageConfig'] as Map<String, dynamic>;
+      expect(imageConfig['aspectRatio'], '16:9');
+      expect(imageConfig['imageSize'], '4K');
+      expect(imageConfig['background'], 'TRANSPARENT');
+      expect((gen['responseFormat'] as Map)['image']['mimeType'], 'IMAGE_PNG');
+    });
+
+    test('stream path adds imageConfig and saves the inline image', () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'omnichat-gemini-stream-',
+      );
+      final previousPathProvider = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _FakePathProviderPlatform(tempDir.path);
+      addTearDown(() async {
+        PathProviderPlatform.instance = previousPathProvider;
+        if (await tempDir.exists()) await tempDir.delete(recursive: true);
+      });
+
+      final png = img.encodePng(img.Image(width: 2, height: 2));
+      final server = _GeminiServer(
+        sse: true,
+        payload: <String, dynamic>{
+          'candidates': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'content': <String, dynamic>{
+                'role': 'model',
+                'parts': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'inlineData': <String, dynamic>{
+                      'mimeType': 'image/png',
+                      'data': base64Encode(png),
+                    },
+                  },
+                ],
+              },
+              'finishReason': 'STOP',
+            },
+          ],
+        },
+      );
+      await server.start();
+      addTearDown(server.stop);
+
+      const modelId = 'gemini-nano-banana-3';
+      final config = _googleConfig(
+        server.baseUrl,
+        modelOverrides: <String, dynamic>{
+          modelId: <String, dynamic>{
+            'input': <String>['text', 'image'],
+            'output': <String>['image'],
+            'imageSize': '2K',
+            'imageBackground': 'transparent',
+            'imageFormat': 'png',
+          },
+        },
+      );
+
+      final chunks = await ChatApiService.sendMessageStream(
+        config: config,
+        modelId: modelId,
+        messages: const <Map<String, dynamic>>[
+          {'role': 'user', 'content': 'draw a cat'},
+        ],
+        imageAspectRatio: '1:1',
+        stream: true,
+        requestId: 'gemini-image-stream',
+      ).toList();
+
+      final gen =
+          server.bodies.single['generationConfig'] as Map<String, dynamic>;
+      expect(gen['responseModalities'], <String>['IMAGE']);
+      final imageConfig = gen['imageConfig'] as Map<String, dynamic>;
+      expect(imageConfig['aspectRatio'], '1:1');
+      expect(imageConfig['imageSize'], '2K');
+      expect(imageConfig['background'], 'TRANSPARENT');
+      expect((gen['responseFormat'] as Map)['image']['mimeType'], 'IMAGE_PNG');
+      expect(chunks.any((c) => c.content.contains('![image](')), isTrue);
+    });
+  });
+
   group('Gemini proxy model list', () {
     test('keeps rows without supportedGenerationMethods and embedContent-only rows', () async {
       final server = _GeminiServer(
@@ -612,4 +728,22 @@ void main() {
       expect(fileData.containsKey('mime_type'), isFalse);
     });
   });
+}
+
+class _FakePathProviderPlatform extends PathProviderPlatform {
+  _FakePathProviderPlatform(this.path);
+
+  final String path;
+
+  @override
+  Future<String?> getApplicationDocumentsPath() async => path;
+
+  @override
+  Future<String?> getApplicationSupportPath() async => path;
+
+  @override
+  Future<String?> getApplicationCachePath() async => '$path/cache';
+
+  @override
+  Future<String?> getTemporaryPath() async => '$path/tmp';
 }

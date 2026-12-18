@@ -78,6 +78,35 @@ void main() {
     );
   });
 
+  test('header size read works without decoding pixels', () {
+    final bytes = _png(width: 11, height: 7);
+    expect(GeneratedImageStore.outputDimensionsOf(bytes), (11, 7));
+    expect(GeneratedImageStore.dimensionsOf(bytes), (11, 7));
+    expect(GeneratedImageStore.outputDimensionsOf(Uint8List(0)), isNull);
+  });
+
+  test('output caps allow 8K square but not beyond it', () {
+    // 8192×8192 = 67.1 MP (Nano Banana 3 8K), under the 72 MP output cap.
+    expect(
+      GeneratedImageStore.withinOutputLimits(40 * 1024 * 1024, 8192, 8192),
+      isTrue,
+    );
+    // The source caps stay at 40 MP.
+    expect(
+      GeneratedImageStore.withinLimits(40 * 1024 * 1024, 8192, 8192),
+      isFalse,
+    );
+    expect(GeneratedImageStore.withinOutputLimits(1024, 9000, 100), isFalse);
+    expect(
+      GeneratedImageStore.withinOutputLimits(
+        GeneratedImageStore.maxOutputBytes + 1,
+        100,
+        100,
+      ),
+      isFalse,
+    );
+  });
+
   test('leaves no temporary file behind on success', () async {
     await GeneratedImageStore.save(
       _png(),

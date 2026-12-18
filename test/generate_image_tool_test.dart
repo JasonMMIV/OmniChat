@@ -96,7 +96,13 @@ void main() {
       final props = params['properties'] as Map<String, dynamic>;
       expect(props.containsKey('prompt'), isTrue);
       expect(props.containsKey('images'), isTrue);
-      expect((props['images'] as Map<String, dynamic>)['maxItems'], 4);
+      expect(
+        (props['images'] as Map<String, dynamic>)['maxItems'],
+        GenerateImageTool.maxReferenceImages,
+      );
+      expect(props.containsKey('resolution'), isTrue);
+      expect(props.containsKey('background'), isTrue);
+      expect(props.containsKey('output_format'), isTrue);
       expect(props.containsKey('aspect_ratio'), isTrue);
       expect(props.containsKey('image'), isFalse);
     });
@@ -230,8 +236,11 @@ void main() {
         <String, dynamic>{'prompt': 'ok', 'aspect_ratio': '5:7'},
         <String, dynamic>{
           'prompt': 'ok',
-          'images': <String>['a', 'b', 'c', 'd', 'e'],
+          'images': List<String>.generate(15, (i) => 'image$i.png'),
         },
+        <String, dynamic>{'prompt': 'ok', 'resolution': '16K'},
+        <String, dynamic>{'prompt': 'ok', 'background': 'checkerboard'},
+        <String, dynamic>{'prompt': 'ok', 'output_format': 'gif'},
       ]) {
         final result = await GenerateImageTool.execute(
           settings: settings,

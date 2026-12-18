@@ -20,6 +20,7 @@ http.BaseRequest buildSttTranscriptionRequest({
     case NetworkSttKind.groqWhisper:
     case NetworkSttKind.mistral:
     case NetworkSttKind.elevenLabs:
+    case NetworkSttKind.deepSeek:
       return _buildMultipartRequest(
         service: service,
         wav: wav,
@@ -70,6 +71,10 @@ http.MultipartRequest _buildMultipartRequest({
       request.fields['tag_audio_events'] = 'false';
       request.fields['timestamps_granularity'] = 'none';
       if (language != null) request.fields['language_code'] = language;
+      break;
+    case NetworkSttKind.deepSeek:
+      // DeepSeek takes the WAV upload only (no model/language fields).
+      request.headers['Authorization'] = 'Bearer ${service.apiKey}';
       break;
     case NetworkSttKind.qwenAudio:
       throw ArgumentError('Qwen uses a JSON body, not multipart');

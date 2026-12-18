@@ -10,6 +10,7 @@ enum NetworkSttKind {
   mistral,
   elevenLabs,
   qwenAudio,
+  deepSeek,
 }
 
 String networkSttKindDisplayName(NetworkSttKind k) {
@@ -24,6 +25,8 @@ String networkSttKindDisplayName(NetworkSttKind k) {
       return 'ElevenLabs Scribe';
     case NetworkSttKind.qwenAudio:
       return 'Qwen Audio';
+    case NetworkSttKind.deepSeek:
+      return 'DeepSeek';
   }
 }
 
@@ -47,6 +50,21 @@ const String kDefaultMistralSttEndpoint =
     'https://api.mistral.ai/v1/audio/transcriptions';
 const String kDefaultElevenLabsSttEndpoint =
     'https://api.elevenlabs.io/v1/speech-to-text';
+const String kDefaultDeepSeekSttEndpoint =
+    'https://api.deepseek.com/v1/tools/asr';
+
+/// DeepSeek ASR accepts these capture rates; anything else is uploaded as
+/// 16 kHz (the recorder's default).
+const List<int> kDeepSeekSttSampleRates = <int>[
+  8000,
+  16000,
+  22050,
+  24000,
+  32000,
+  44100,
+  48000,
+];
+const int kDeepSeekSttMaxSegmentSeconds = 120;
 
 const String kDefaultOpenAiSttModel = 'whisper-1';
 const String kDefaultGroqSttModel = 'whisper-large-v3';
@@ -93,6 +111,8 @@ String defaultSttEndpoint(NetworkSttKind kind) {
       return kDefaultElevenLabsSttEndpoint;
     case NetworkSttKind.qwenAudio:
       return 'https://dashscope.aliyuncs.com';
+    case NetworkSttKind.deepSeek:
+      return kDefaultDeepSeekSttEndpoint;
   }
 }
 
@@ -108,6 +128,9 @@ String defaultSttModel(NetworkSttKind kind) {
       return kDefaultElevenLabsSttModel;
     case NetworkSttKind.qwenAudio:
       return kDefaultQwenSttModel;
+    case NetworkSttKind.deepSeek:
+      // DeepSeek ASR has no model selector.
+      return '';
   }
 }
 
@@ -255,6 +278,18 @@ abstract class SttServiceOptions {
               : baseUrlRaw,
           model: modelRaw.isEmpty ? kDefaultElevenLabsSttModel : modelRaw,
           language: language,
+          sampleRate: sampleRate,
+          segmentDurationSec: segmentDurationSec,
+        );
+      case 'deepSeek':
+        return DeepSeekSttOptions(
+          id: id,
+          enabled: enabled,
+          name: rawName.isEmpty ? 'DeepSeek' : rawName,
+          apiKey: apiKey,
+          baseUrl: baseUrlRaw.isEmpty
+              ? kDefaultDeepSeekSttEndpoint
+              : baseUrlRaw,
           sampleRate: sampleRate,
           segmentDurationSec: segmentDurationSec,
         );
@@ -432,6 +467,52 @@ class ElevenLabsSttOptions extends SttServiceOptions {
     'apiKey': apiKey,
     'baseUrl': baseUrl,
     'model': model,
+  };
+}
+
+/// DeepSeek `/v1/tools/asr`: one 16-bit PCM WAV, up to 120 seconds / 8 MiB.
+/// No model or language field is sent.
+class DeepSeekSttOptions extends SttServiceOptions {
+  @override
+  final String apiKey;
+
+  final String baseUrl;
+
+  DeepSeekSttOptions({
+    super.id,
+    required super.enabled,
+    required super.name,
+    required this.apiKey,
+    String baseUrl = kDefaultDeepSeekSttEndpoint,
+    int sampleRate = kDefaultSttSampleRate,
+    int segmentDurationSec = kDefaultSttSegmentDurationSec,
+  }) : baseUrl = baseUrl.trim().isEmpty
+           ? kDefaultDeepSeekSttEndpoint
+           : baseUrl.trim(),
+       super(
+         kind: NetworkSttKind.deepSeek,
+         language: '',
+         sampleRate: kDeepSeekSttSampleRates.contains(sampleRate)
+             ? sampleRate
+             : kDefaultSttSampleRate,
+         segmentDurationSec: segmentDurationSec > 0
+             ? (segmentDurationSec > kDeepSeekSttMaxSegmentSeconds
+                   ? kDeepSeekSttMaxSegmentSeconds
+                   : segmentDurationSec)
+             : kDefaultSttSegmentDurationSec,
+       );
+
+  @override
+  String get configuredEndpoint => baseUrl;
+
+  @override
+  String get model => '';
+
+  @override
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    ...baseJson(),
+    'apiKey': apiKey,
+    'baseUrl': baseUrl,
   };
 }
 

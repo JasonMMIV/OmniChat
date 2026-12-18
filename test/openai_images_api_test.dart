@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 // ignore: depend_on_referenced_packages
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
@@ -1071,6 +1072,7 @@ void main() {
         }
       });
 
+      final webp = img.encodeWebP(img.Image(width: 2, height: 2));
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() async {
         await server.close(force: true);
@@ -1086,7 +1088,9 @@ void main() {
           jsonEncode({
             'data': [
               {
-                'b64_json': base64Encode(const [1, 2, 3, 4]),
+                // The chat path validates the payload header before writing;
+                // a real WebP keeps the output-format assertion meaningful.
+                'b64_json': base64Encode(webp),
               },
             ],
           }),
@@ -1108,7 +1112,7 @@ void main() {
           .group(1)!;
       expect(requestBody['output_format'], 'webp');
       expect(imagePath.endsWith('.webp'), isTrue);
-      expect(await File(imagePath).readAsBytes(), const [1, 2, 3, 4]);
+      expect(await File(imagePath).readAsBytes(), webp);
     });
 
     test(

@@ -16,6 +16,7 @@ import 'package:http/http.dart' as http;
 
 import '../../providers/settings_provider.dart';
 import '../api/chat_api_service.dart';
+import '../api/gemini_image_generation.dart';
 import '../api/image_generation_result.dart';
 import '../file/generated_image_store.dart';
 import '../file/tool_image_access_ledger.dart';
@@ -44,10 +45,29 @@ abstract final class GenerateImageTool {
     '9:16',
   ];
 
+  /// Gemini Nano Banana resolutions. 8K is NB3-only; families without a
+  /// resolution table reject any explicit value.
+  static const List<String> resolutions = <String>['1K', '2K', '4K', '8K'];
+
+  static const List<String> backgrounds = <String>[
+    'auto',
+    'transparent',
+    'opaque',
+  ];
+
+  static const List<String> outputFormats = <String>['png', 'jpeg'];
+
+  /// Maximum reference images across every supported model; the family limit
+  /// is enforced after model resolution (OpenAI ≤4, NB3 14, …).
+  static const int maxReferenceImages = 14;
+
   static const Set<String> _allowedArgs = <String>{
     'prompt',
     'images',
     'aspect_ratio',
+    'resolution',
+    'background',
+    'output_format',
   };
 
   static Map<String, dynamic> definition() => <String, dynamic>{
@@ -62,13 +82,18 @@ abstract final class GenerateImageTool {
           'saved path: pass that path in images for a follow-up edit, or '
           'call file_view_image with the path if you need to inspect the '
           'image visually (when that tool is available). Omit images for '
-          'text-to-image. Provide 1-4 local image paths in images to use '
-          'them as references or as the basis for a new image. Paths must '
-          'come from a previous generate_image result, a workspace file, or '
-          'the [image:<path>] marker in the current user message; remote '
-          'URLs are rejected. One output image per call; do not loop on the '
-          'same prompt. If the tool returns image_model_not_configured, stop '
-          'and tell the user to choose an image model; the app shows a '
+          'text-to-image. Provide local image paths in images to use them as '
+          'references or as the basis for a new image. The maximum reference '
+          'count depends on the selected model (OpenAI-compatible 4, Gemini '
+          'Nano Banana 3 up to 14); exceeding it returns invalid_arguments. '
+          'Paths must come from a previous generate_image result, a '
+          'workspace file, or the [image:<path>] marker in the current user '
+          'message; remote URLs are rejected. One output image per call; do '
+          'not loop on the same prompt. resolution/background/output_format '
+          'apply only to models that support them (8K and transparent output '
+          'are Nano Banana 3 only); an unsupported value returns '
+          'option_not_supported. If the tool returns image_model_not_configured, '
+          'stop and tell the user to choose an image model; the app shows a '
           'Select model card. If it returns image_to_image_not_supported, '
           'tell the user to choose a model that accepts source images. Do '
           'not claim to see visual details unless you actually received the '
@@ -88,14 +113,14 @@ abstract final class GenerateImageTool {
           },
           'images': <String, dynamic>{
             'type': 'array',
-            'maxItems': 4,
+            'maxItems': maxReferenceImages,
             'items': <String, dynamic>{'type': 'string'},
             'description':
                 'Optional local paths of source images to edit or use as '
                 'references. Omit or leave empty for text-to-image. Copy '
                 'the [image:<path>] marker from the user message when the '
                 'user wants to edit an attached image. Do not pass remote '
-                'URLs.',
+                'URLs. The selected model may accept fewer than 14 paths.',
           },
           'aspect_ratio': <String, dynamic>{
             'type': 'string',
@@ -105,6 +130,29 @@ abstract final class GenerateImageTool {
                 'setting (text-to-image) or preserve the source ratio '
                 '(images provided). Use "auto" when the provider should '
                 'decide.',
+          },
+          'resolution': <String, dynamic>{
+            'type': 'string',
+            'enum': resolutions,
+            'description':
+                'Optional output resolution. Omit for the provider default. '
+                '8K is Nano Banana 3 only; other models accept 1K-4K or '
+                'nothing at all.',
+          },
+          'background': <String, dynamic>{
+            'type': 'string',
+            'enum': backgrounds,
+            'description':
+                'Optional background handling. "transparent" (Nano Banana 3 '
+                'only) forces a transparent PNG; "opaque" forces an opaque '
+                'result; omit or "auto" lets the model decide.',
+          },
+          'output_format': <String, dynamic>{
+            'type': 'string',
+            'enum': outputFormats,
+            'description':
+                'Optional output image format. Transparent output is always '
+                'PNG.',
           },
         },
         'required': <String>['prompt'],
@@ -164,6 +212,45 @@ abstract final class GenerateImageTool {
       final config = model.config!;
       final modelId = model.modelId!;
 
+      // Family-specific options are rejected before the request instead of
+      // being dropped: the model card must explain why 8K/transparent failed.
+      final isGemini = ChatApiService.isGeminiImageModel(config, modelId);
+      if (isGemini) {
+        final family = GeminiImageGeneration.familyOf(
+          ChatApiService.apiModelId(config, modelId),
+        );
+        final caps = GeminiImageGeneration.capabilitiesOf(family);
+        final effectiveRatio =
+            (args['aspect_ratio'] as String?) ??
+            (usedEdits ? 'auto' : settings.imageAspectRatio);
+        try {
+          GeminiImageGeneration.validateOptions(
+            caps,
+            aspectRatio: effectiveRatio,
+            imageSize: parsed.resolution,
+            background: parsed.background,
+            outputFormat: parsed.outputFormat,
+          );
+        } on ImageToolException catch (e) {
+          return _error(e.code, e.detail);
+        }
+        if (imagePaths.length > caps.maxReferenceImages) {
+          return _error(
+            'invalid_arguments',
+            'The selected image model accepts at most '
+                '${caps.maxReferenceImages} reference images.',
+          );
+        }
+      } else if (parsed.resolution != null ||
+          (parsed.background != null && parsed.background != 'auto') ||
+          parsed.outputFormat != null) {
+        return _error(
+          'option_not_supported',
+          'resolution, background and output_format are only supported by '
+              'Gemini image models. Remove them and retry.',
+        );
+      }
+
       var sources = const <ImageToolSource>[];
       if (usedEdits) {
         final policy = ImageToolSourcePolicy(
@@ -205,6 +292,9 @@ abstract final class GenerateImageTool {
         aspectRatio:
             (args['aspect_ratio'] as String?) ??
             (usedEdits ? 'auto' : settings.imageAspectRatio),
+        imageSize: parsed.resolution,
+        background: parsed.background,
+        outputFormat: parsed.outputFormat,
       );
 
       SavedGeneratedImage saved;
@@ -251,6 +341,9 @@ abstract final class GenerateImageTool {
         'aspect_ratio':
             (args['aspect_ratio'] as String?) ??
             (usedEdits ? 'auto' : settings.imageAspectRatio),
+        if (parsed.resolution != null) 'resolution': parsed.resolution,
+        if (parsed.background != null) 'background': parsed.background,
+        if (parsed.outputFormat != null) 'output_format': parsed.outputFormat,
         if (usedEdits)
           'source_paths': <String>[for (final s in sources) s.canonicalPath],
         'note': note,
@@ -358,8 +451,12 @@ abstract final class GenerateImageTool {
       if (rawImages is! List) {
         return const _ParsedArgs(error: '"images" must be an array of paths.');
       }
-      if (rawImages.length > 4) {
-        return const _ParsedArgs(error: '"images" accepts at most 4 paths.');
+      if (rawImages.length > maxReferenceImages) {
+        return const _ParsedArgs(
+          error:
+              '"images" accepts at most $maxReferenceImages paths; the '
+              'selected model may accept fewer.',
+        );
       }
       for (final item in rawImages) {
         if (item is! String) {
@@ -382,7 +479,55 @@ abstract final class GenerateImageTool {
         );
       }
     }
-    return _ParsedArgs(prompt: prompt, images: images);
+    String? resolution;
+    final rawResolution = args['resolution'];
+    if (rawResolution != null) {
+      if (rawResolution is! String) {
+        return const _ParsedArgs(error: '"resolution" must be a string.');
+      }
+      final value = rawResolution.trim().toUpperCase();
+      if (!resolutions.contains(value)) {
+        return const _ParsedArgs(
+          error: 'Invalid "resolution". Use one of: 1K, 2K, 4K, 8K.',
+        );
+      }
+      resolution = value;
+    }
+    String? background;
+    final rawBackground = args['background'];
+    if (rawBackground != null) {
+      if (rawBackground is! String) {
+        return const _ParsedArgs(error: '"background" must be a string.');
+      }
+      final value = rawBackground.trim().toLowerCase();
+      if (!backgrounds.contains(value)) {
+        return const _ParsedArgs(
+          error: 'Invalid "background". Use auto, transparent or opaque.',
+        );
+      }
+      background = value;
+    }
+    String? outputFormat;
+    final rawFormat = args['output_format'];
+    if (rawFormat != null) {
+      if (rawFormat is! String) {
+        return const _ParsedArgs(error: '"output_format" must be a string.');
+      }
+      final value = rawFormat.trim().toLowerCase();
+      if (!outputFormats.contains(value)) {
+        return const _ParsedArgs(
+          error: 'Invalid "output_format". Use png or jpeg.',
+        );
+      }
+      outputFormat = value;
+    }
+    return _ParsedArgs(
+      prompt: prompt,
+      images: images,
+      resolution: resolution,
+      background: background,
+      outputFormat: outputFormat,
+    );
   }
 
   static _ResolvedModel _resolveModel(
@@ -425,7 +570,11 @@ abstract final class GenerateImageTool {
         ),
       );
     }
-    if (!ChatApiService.shouldUseOpenAIImagesApi(config, modelId)) {
+    // Gemini image families never use the OpenAI Images API; the legacy toggle
+    // only gates OpenAI-compatible models.
+    final isGemini = ChatApiService.isGeminiImageModel(config, modelId);
+    if (!isGemini &&
+        !ChatApiService.shouldUseOpenAIImagesApi(config, modelId)) {
       return _ResolvedModel(
         error: _selectModelError(
           'image_api_disabled',
@@ -480,10 +629,20 @@ abstract final class GenerateImageTool {
 }
 
 class _ParsedArgs {
-  const _ParsedArgs({this.prompt, this.images = const <String>[], this.error});
+  const _ParsedArgs({
+    this.prompt,
+    this.images = const <String>[],
+    this.resolution,
+    this.background,
+    this.outputFormat,
+    this.error,
+  });
 
   final String? prompt;
   final List<String> images;
+  final String? resolution;
+  final String? background;
+  final String? outputFormat;
   final String? error;
 }
 

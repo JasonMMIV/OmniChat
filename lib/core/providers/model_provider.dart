@@ -344,6 +344,17 @@ class ModelRegistry {
           );
   }
 
+  /// Whether [id] is a verified Gemini image family (Nano Banana).
+  ///
+  /// Kept as a leaf regex so this file stays free of the API/service layer;
+  /// the canonical family table lives in `gemini_image_generation.dart`.
+  static bool isGeminiImage(String id) {
+    final lower = id.trim().toLowerCase();
+    return RegExp(
+      r'(?:nano-banana|gemini-(?:\d+(?:\.\d+)?)-(?:pro|flash)(?:-lite)?-image)',
+    ).hasMatch(lower);
+  }
+
   static List<Modality>? _gatewayModalities(Set<String>? values) {
     if (values == null || values.isEmpty) return null;
     final out = <Modality>[
@@ -376,6 +387,7 @@ class ModelRegistry {
     //   edits endpoint).
     // - No tool or reasoning abilities
     if (id.contains('image') ||
+        isGeminiImage(id) ||
         RegExp(r'(dall-e-|sensenova-u1-fast)').hasMatch(id)) {
       final textToImageOnly =
           id.contains('dall-e-3') ||
@@ -385,9 +397,15 @@ class ModelRegistry {
       if (!textToImageOnly && !inMods.contains(Modality.image)) {
         inMods.add(Modality.image);
       }
-      ab.removeWhere(
-        (x) => x == ModelAbility.tool || x == ModelAbility.reasoning,
-      );
+      // Nano Banana models expose a thinking level, so the reasoning ability
+      // must survive the generic "image models are not chat models" rule.
+      if (isGeminiImage(id)) {
+        ab.removeWhere((x) => x == ModelAbility.tool);
+      } else {
+        ab.removeWhere(
+          (x) => x == ModelAbility.tool || x == ModelAbility.reasoning,
+        );
+      }
       return base.copyWith(
         input: gatewayInput ?? inMods,
         output: gatewayOutput ?? outMods,

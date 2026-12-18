@@ -32,6 +32,26 @@ bool? _claudeThinkingAlwaysOn(Object? capabilities) {
   return supported is bool ? !supported : null;
 }
 
+/// Optional organisation profile lookup (P2-2B).
+///
+/// `/api/oauth/profile` is the only place Claude reports the commercial plan
+/// (`organization_type`) and the Team seat multiplier (`rate_limit_tier`).
+/// It is deliberately fail-open: a missing/expired profile never invalidates a
+/// successful sign-in or quota check.
+const String _claudeProfileUrl = 'https://api.anthropic.com/api/oauth/profile';
+const Duration _claudeProfileTimeout = Duration(seconds: 5);
+
+String? _claudePlanFromOrganizationType(Object? raw) {
+  final value = (raw ?? '').toString().trim().toLowerCase();
+  return switch (value) {
+    'claude_team' || 'team' => 'Team',
+    'claude_max' || 'max' => 'Max',
+    'claude_pro' || 'pro' => 'Pro',
+    'claude_enterprise' || 'enterprise' => 'Enterprise',
+    _ => null,
+  };
+}
+
 class ClaudeOAuthAdapter implements ProviderOAuthAdapter {
   @override
   OAuthProvider get provider => OAuthProvider.claude;
@@ -372,6 +392,9 @@ class ClaudeOAuthAdapter implements ProviderOAuthAdapter {
       organizationName:
           refreshed.organizationName ?? credentials.organizationName,
       planType: refreshed.planType ?? credentials.planType,
+      // `_credentialsFromTokenResponse` builds a fresh object; provider extras
+      // (Claude's rate-limit tier, Codex routing hints) must survive refresh.
+      extra: <String, dynamic>{...credentials.extra, ...refreshed.extra},
     );
   }
 
@@ -380,6 +403,7 @@ class ClaudeOAuthAdapter implements ProviderOAuthAdapter {
     required ProviderOAuthCredentials credentials,
     required http.Client client,
   }) async {
+    var enriched = credentials;
     try {
       final uri = Uri.parse(ProviderOAuthConstants.claudeBootstrapUrl).replace(
         queryParameters: <String, String>{
@@ -393,32 +417,88 @@ class ClaudeOAuthAdapter implements ProviderOAuthAdapter {
         'GET',
         uri,
         headers: claudeOAuthHeaders(
-          credentials,
+          enriched,
           acceptEventStream: false,
           includeSessionHeader: false,
         ),
       );
-      if (!result.ok) return credentials;
-      final account = result.json['oauth_account'];
-      if (account is! Map) return credentials;
-      final map = account.cast<String, dynamic>();
-      final accountId = (map['account_uuid'] ?? '').toString().trim();
-      final email = (map['email_address'] ?? map['email'] ?? '')
-          .toString()
-          .trim();
-      final orgId = (map['organization_uuid'] ?? '').toString().trim();
-      final orgName = (map['organization_name'] ?? map['organization'] ?? '')
-          .toString()
-          .trim();
-      return credentials.copyWith(
-        accountId: accountId.isEmpty ? null : accountId,
-        email: email.isEmpty ? null : email,
-        organizationId: orgId.isEmpty ? null : orgId,
-        organizationName: orgName.isEmpty ? null : orgName,
-      );
+      if (result.ok) {
+        final account = result.json['oauth_account'];
+        if (account is Map) {
+          final map = account.cast<String, dynamic>();
+          final accountId = (map['account_uuid'] ?? '').toString().trim();
+          final email = (map['email_address'] ?? map['email'] ?? '')
+              .toString()
+              .trim();
+          final orgId = (map['organization_uuid'] ?? '').toString().trim();
+          final orgName =
+              (map['organization_name'] ?? map['organization'] ?? '')
+                  .toString()
+                  .trim();
+          enriched = enriched.copyWith(
+            accountId: accountId.isEmpty ? null : accountId,
+            email: email.isEmpty ? null : email,
+            organizationId: orgId.isEmpty ? null : orgId,
+            organizationName: orgName.isEmpty ? null : orgName,
+          );
+        }
+      }
     } catch (_) {
       // Identity enrichment is informational; never fail a completed login.
-      return credentials;
+    }
+    // JWT claims often only distinguish pro/max. Fetch the organisation profile
+    // once per login so Team/Enterprise and the seat multiplier survive until
+    // the token is refreshed.
+    if ((enriched.planType ?? '').trim().isEmpty) {
+      final profile = await _fetchProfilePlan(
+        credentials: enriched,
+        client: client,
+      );
+      final plan = profile?.plan;
+      if (plan != null && plan.isNotEmpty) {
+        final tier = profile?.rateLimitTier;
+        enriched = enriched.copyWith(
+          planType: plan,
+          extra: <String, dynamic>{
+            ...enriched.extra,
+            if (tier != null && tier.isNotEmpty) 'claudeRateLimitTier': tier,
+          },
+        );
+      }
+    }
+    return enriched;
+  }
+
+  /// Reads `organization.organization_type` + `rate_limit_tier`.
+  ///
+  /// Returns null on any failure (network, 4xx, timeout, malformed body) so the
+  /// caller keeps the previous plan. Never surfaces provider text.
+  Future<({String plan, String? rateLimitTier})?> _fetchProfilePlan({
+    required ProviderOAuthCredentials credentials,
+    required http.Client client,
+  }) async {
+    try {
+      final result = await oauthHttpRequest(
+        client,
+        'GET',
+        Uri.parse(_claudeProfileUrl),
+        headers: claudeOAuthHeaders(
+          credentials,
+          acceptEventStream: false,
+          includeSessionHeader: false,
+        ),
+        timeout: _claudeProfileTimeout,
+      );
+      if (!result.ok) return null;
+      final organization = result.json['organization'];
+      if (organization is! Map) return null;
+      final type = (organization['organization_type'] ?? '').toString();
+      final plan = _claudePlanFromOrganizationType(type);
+      if (plan == null) return null;
+      final tier = (organization['rate_limit_tier'] ?? '').toString().trim();
+      return (plan: plan, rateLimitTier: tier.isEmpty ? null : tier);
+    } catch (_) {
+      return null;
     }
   }
 
@@ -515,7 +595,44 @@ class ClaudeOAuthAdapter implements ProviderOAuthAdapter {
       label: 'Usage request failed',
       loginRequiredOnAuthError: true,
     );
-    return parseClaudeUsage(result.json, fetchedAt: DateTime.now());
+    final usage = parseClaudeUsage(result.json, fetchedAt: DateTime.now());
+    // The plan is informational: the quota check above already succeeded.
+    // Prefer the value cached at login, then a single best-effort profile
+    // lookup, and only then whatever the usage payload reported.
+    final cachedPlan = (credentials.planType ?? '').trim();
+    final cachedTier = (credentials.extra['claudeRateLimitTier'] ?? '')
+        .toString()
+        .trim();
+    if (cachedPlan.isNotEmpty) {
+      // Team premium seats need the rate-limit multiplier; fetch it only when
+      // the login-time profile did not provide one.
+      final needsTier =
+          cachedPlan.toLowerCase().contains('team') && cachedTier.isEmpty;
+      if (!needsTier) {
+        return usage.copyWith(
+          planType: cachedPlan,
+          rateLimitTier: cachedTier.isEmpty ? usage.rateLimitTier : cachedTier,
+        );
+      }
+      final profile = await _fetchProfilePlan(
+        credentials: credentials,
+        client: client,
+      );
+      if (profile == null) return usage.copyWith(planType: cachedPlan);
+      return usage.copyWith(
+        planType: cachedPlan,
+        rateLimitTier: profile.rateLimitTier,
+      );
+    }
+    final profile = await _fetchProfilePlan(
+      credentials: credentials,
+      client: client,
+    );
+    if (profile == null) return usage;
+    return usage.copyWith(
+      planType: profile.plan,
+      rateLimitTier: profile.rateLimitTier,
+    );
   }
 }
 
@@ -616,9 +733,15 @@ OAuthUsage parseClaudeUsage(
 
   final plan = (json['plan_type'] ?? json['subscription_type'] ?? '')
       .toString();
+  final organization = json['organization'];
+  final rawTier =
+      json['rate_limit_tier'] ??
+      (organization is Map ? organization['rate_limit_tier'] : null);
+  final tier = (rawTier ?? '').toString().trim();
   return OAuthUsage(
     windows: windows,
     planType: plan.isEmpty ? null : plan,
+    rateLimitTier: tier.isEmpty ? null : tier,
     extraSpentUsd: spend,
     extraCurrency: currency == null || currency.isEmpty ? null : currency,
     fetchedAt: fetchedAt,

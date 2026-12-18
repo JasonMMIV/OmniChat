@@ -49,9 +49,18 @@ class SavedGeneratedImage {
 class GeneratedImageStore {
   GeneratedImageStore._();
 
+  /// Source-image caps (`ImageToolSourcePolicy`): a reference image that may
+  /// be inlined into an edit request.
   static const int maxBytes = 20 * 1024 * 1024;
   static const int maxDimension = 8192;
   static const int maxPixels = 40 * 1000 * 1000;
+
+  /// Output-image caps: Gemini Nano Banana 3 can return 8192×8192 (67.1 MP),
+  /// so the output budget is wider than the source budget. The chat path and
+  /// `generate_image` both enforce these.
+  static const int maxOutputBytes = 48 * 1024 * 1024;
+  static const int maxOutputDimension = 8192;
+  static const int maxOutputPixels = 72 * 1000 * 1000;
 
   /// Validates [bytes] and writes them to `<appData>/images`.
   ///
@@ -67,14 +76,22 @@ class GeneratedImageStore {
     if (bytes.isEmpty) {
       throw const GeneratedImageStoreException('image_decode_failed');
     }
-    if (bytes.length > maxBytes) {
+    if (bytes.length > maxOutputBytes) {
       throw const GeneratedImageStoreException('image_too_large');
     }
     final detected = detectImageMime(bytes) ?? normalizeImageMime(mime);
     if (detected == null) {
       throw const GeneratedImageStoreException('image_decode_failed');
     }
-    final decoded = _decode(bytes);
+    // Header-only size read: an 8K decode would allocate hundreds of MB on the
+    // UI isolate, and persisting does not need the pixels.
+    final dimensions = outputDimensionsOf(bytes);
+    if (dimensions == null) {
+      throw const GeneratedImageStoreException('image_decode_failed');
+    }
+    if (!withinOutputLimits(bytes.length, dimensions.$1, dimensions.$2)) {
+      throw const GeneratedImageStoreException('image_too_large');
+    }
     final ext = imageExtensionForMime(detected);
     final sha = sha256.convert(bytes).toString();
 
@@ -108,56 +125,52 @@ class GeneratedImageStore {
       return SavedGeneratedImage(
         path: target.path,
         mime: detected,
-        width: decoded.width,
-        height: decoded.height,
+        width: dimensions.$1,
+        height: dimensions.$2,
         sha256: sha,
       );
     }
     throw const GeneratedImageStoreException('image_write_failed');
   }
 
-  /// Decodes and enforces the dimension caps. Throws on invalid data.
-  static img.Image _decode(Uint8List bytes) {
-    img.Image? decoded;
+  /// Header-only size read (no pixel decode). Returns null when the header is
+  /// not a supported image.
+  static (int, int)? _dimensions(Uint8List bytes) {
+    if (bytes.isEmpty) return null;
     try {
-      decoded = img.decodeImage(bytes);
-    } catch (_) {
-      decoded = null;
-    }
-    if (decoded == null) {
-      throw const GeneratedImageStoreException('image_decode_failed');
-    }
-    final width = decoded.width;
-    final height = decoded.height;
-    if (width <= 0 || height <= 0) {
-      throw const GeneratedImageStoreException('image_decode_failed');
-    }
-    if (width > maxDimension || height > maxDimension) {
-      throw const GeneratedImageStoreException('image_too_large');
-    }
-    if (width * height > maxPixels) {
-      throw const GeneratedImageStoreException('image_too_large');
-    }
-    return decoded;
-  }
-
-  /// Reads the intrinsic size of an already-verified image file. Returns null
-  /// when the file cannot be decoded.
-  static (int, int)? dimensionsOf(Uint8List bytes) {
-    try {
-      final decoded = img.decodeImage(bytes);
-      if (decoded == null) return null;
-      return (decoded.width, decoded.height);
+      final decoder = img.findDecoderForData(bytes);
+      if (decoder == null) return null;
+      final info = decoder.startDecode(bytes);
+      if (info == null || info.width <= 0 || info.height <= 0) return null;
+      return (info.width, info.height);
     } catch (_) {
       return null;
     }
   }
 
-  /// True when [width] × [height] is inside the size caps and byte budget.
+  /// Reads the intrinsic size of an already-verified image file. Returns null
+  /// when the header cannot be decoded.
+  static (int, int)? dimensionsOf(Uint8List bytes) => _dimensions(bytes);
+
+  /// Output counterpart of [dimensionsOf] (same header read, different caps are
+  /// applied by the caller).
+  static (int, int)? outputDimensionsOf(Uint8List bytes) => _dimensions(bytes);
+
+  /// True when [width] × [height] is inside the source-image caps.
   static bool withinLimits(int byteLength, int width, int height) {
     if (byteLength <= 0 || byteLength > maxBytes) return false;
     if (width <= 0 || height <= 0) return false;
     if (width > maxDimension || height > maxDimension) return false;
     return width * height <= math.max(1, maxPixels);
+  }
+
+  /// True when [width] × [height] and the byte budget fit the output caps.
+  static bool withinOutputLimits(int byteLength, int width, int height) {
+    if (byteLength <= 0 || byteLength > maxOutputBytes) return false;
+    if (width <= 0 || height <= 0) return false;
+    if (width > maxOutputDimension || height > maxOutputDimension) {
+      return false;
+    }
+    return width * height <= math.max(1, maxOutputPixels);
   }
 }

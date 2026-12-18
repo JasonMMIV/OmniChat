@@ -788,6 +788,15 @@ class _SttEditSheetState extends State<_SttEditSheet> {
           language: language,
         );
         break;
+      case NetworkSttKind.deepSeek:
+        result = DeepSeekSttOptions(
+          id: id,
+          enabled: widget.initial?.enabled ?? true,
+          name: name,
+          apiKey: apiKey,
+          baseUrl: endpoint.isEmpty ? kDefaultDeepSeekSttEndpoint : endpoint,
+        );
+        break;
       case NetworkSttKind.qwenAudio:
         result = QwenAudioSttOptions(
           id: id,
@@ -811,6 +820,7 @@ class _SttEditSheetState extends State<_SttEditSheet> {
     final cs = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
     final isQwen = _kind == NetworkSttKind.qwenAudio;
+    final isDeepSeek = _kind == NetworkSttKind.deepSeek;
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.only(
@@ -908,20 +918,37 @@ class _SttEditSheetState extends State<_SttEditSheet> {
                           ? l10n.sttServicesFieldEndpointAuto
                           : defaultSttEndpoint(_kind),
                     ),
-                    const SizedBox(height: 6),
-                    _inputRowMobile(
-                      context,
-                      label: l10n.sttServicesFieldModelLabel,
-                      controller: _modelCtl,
-                      hint: defaultSttModel(_kind),
-                    ),
-                    const SizedBox(height: 6),
-                    _inputRowMobile(
-                      context,
-                      label: l10n.sttServicesFieldLanguageLabel,
-                      controller: _languageCtl,
-                      hint: l10n.sttServicesFieldLanguageHint,
-                    ),
+                    if (isDeepSeek)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            l10n.sttServicesDeepSeekHint,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: cs.onSurface.withOpacity(0.7),
+                            ),
+                          ),
+                        ),
+                      ),
+                    // DeepSeek ASR has no model/language fields.
+                    if (!isDeepSeek) ...[
+                      const SizedBox(height: 6),
+                      _inputRowMobile(
+                        context,
+                        label: l10n.sttServicesFieldModelLabel,
+                        controller: _modelCtl,
+                        hint: defaultSttModel(_kind),
+                      ),
+                      const SizedBox(height: 6),
+                      _inputRowMobile(
+                        context,
+                        label: l10n.sttServicesFieldLanguageLabel,
+                        controller: _languageCtl,
+                        hint: l10n.sttServicesFieldLanguageHint,
+                      ),
+                    ],
                     if (isQwen) ...[
                       const SizedBox(height: 6),
                       _sheetSelectRow(

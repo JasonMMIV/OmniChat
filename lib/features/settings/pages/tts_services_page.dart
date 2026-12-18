@@ -798,7 +798,13 @@ Future<TtsServiceOptions?> _showNetworkTtsSheet(
 ) async {
   final cs = Theme.of(context).colorScheme;
   final l10n = AppLocalizations.of(context)!;
+  // Save failures must stay visible while the sheet is open; a SnackBar can
+  // render behind the modal route.
+  final errorNotifier = ValueNotifier<String?>(null);
   NetworkTtsKind kind = initial?.kind ?? NetworkTtsKind.openai;
+  var volcModel = initial is VolcengineTtsOptions
+      ? initial.model
+      : VolcengineTtsModel.v3;
   final nameCtl = TextEditingController(text: initial?.name ?? '');
   final apiKeyCtl = TextEditingController(
     text: (initial is OpenAiTtsOptions)
@@ -818,6 +824,10 @@ Future<TtsServiceOptions?> _showNetworkTtsSheet(
         : (initial is ElevenLabsTtsOptions)
         ? initial.apiKey
         : (initial is MimoTtsOptions)
+        ? initial.apiKey
+        : (initial is DeepSeekTtsOptions)
+        ? initial.apiKey
+        : (initial is VolcengineTtsOptions)
         ? initial.apiKey
         : '',
   );
@@ -840,6 +850,10 @@ Future<TtsServiceOptions?> _showNetworkTtsSheet(
         ? initial.baseUrl
         : (initial is MimoTtsOptions)
         ? initial.baseUrl
+        : (initial is DeepSeekTtsOptions)
+        ? initial.baseUrl
+        : (initial is VolcengineTtsOptions)
+        ? initial.baseUrl
         : '',
   );
   final modelCtl = TextEditingController(
@@ -857,6 +871,8 @@ Future<TtsServiceOptions?> _showNetworkTtsSheet(
         ? initial.modelId
         : (initial is MimoTtsOptions)
         ? initial.model
+        : (initial is VolcengineTtsOptions)
+        ? initial.model.id
         : '',
   );
   final voiceCtl = TextEditingController(
@@ -878,6 +894,10 @@ Future<TtsServiceOptions?> _showNetworkTtsSheet(
         ? initial.voiceId
         : (initial is MimoTtsOptions)
         ? initial.voice
+        : (initial is DeepSeekTtsOptions)
+        ? initial.voiceId
+        : (initial is VolcengineTtsOptions)
+        ? initial.voiceId
         : '',
   );
   final emotionCtl = TextEditingController(
@@ -965,7 +985,7 @@ Future<TtsServiceOptions?> _showNetworkTtsSheet(
                           : voiceCtl.text.trim();
                       if (apiKey.isEmpty ||
                           (kind == NetworkTtsKind.azure && base.isEmpty)) {
-                        Navigator.of(ctx).maybePop();
+                        errorNotifier.value = l10n.ttsServicesInvalidConfig;
                         return;
                       }
                       if (kind == NetworkTtsKind.openai) {
@@ -1065,6 +1085,30 @@ Future<TtsServiceOptions?> _showNetworkTtsSheet(
                           model: model,
                           voice: voice,
                         );
+                      } else if (kind == NetworkTtsKind.deepseek) {
+                        result = DeepSeekTtsOptions(
+                          id: initial?.id,
+                          enabled: true,
+                          name: name,
+                          apiKey: apiKey,
+                          baseUrl: base,
+                          voiceId: voice,
+                        );
+                      } else if (kind == NetworkTtsKind.volcengine) {
+                        if (!VolcengineTtsOptions.validBaseUrl(base) ||
+                            !volcModel.acceptsVoice(voice)) {
+                          errorNotifier.value = l10n.ttsServicesInvalidConfig;
+                          return;
+                        }
+                        result = VolcengineTtsOptions(
+                          id: initial?.id,
+                          enabled: true,
+                          name: name,
+                          apiKey: apiKey,
+                          model: volcModel,
+                          baseUrl: base,
+                          voiceId: voice,
+                        );
                       }
                       Navigator.of(ctx).pop();
                     },
@@ -1094,10 +1138,37 @@ Future<TtsServiceOptions?> _showNetworkTtsSheet(
                             .toList(),
                         onSelected: (picked) async {
                           for (final k in NetworkTtsKind.values) {
-                            if (picked == networkTtsKindDisplayName(k)) {
-                              kind = k;
-                              break;
+                            if (picked != networkTtsKindDisplayName(k))
+                              continue;
+                            if (k == kind) break;
+                            // Re-seed fields that still held the previous
+                            // provider's defaults; a retained OpenAI URL would
+                            // otherwise fail the new provider's validation
+                            // and close the sheet without an explanation.
+                            final oldBase = _defaultBaseUrl(kind);
+                            final oldModel = _defaultModel(kind);
+                            final oldVoice = _defaultVoice(kind);
+                            final baseText = baseCtl.text.trim();
+                            final modelText = modelCtl.text.trim();
+                            final voiceText = voiceCtl.text.trim();
+                            if (baseText.isEmpty || baseText == oldBase) {
+                              baseCtl.text = _defaultBaseUrl(k);
                             }
+                            if (modelText.isEmpty || modelText == oldModel) {
+                              modelCtl.text = _defaultModel(k);
+                            }
+                            if (voiceText.isEmpty || voiceText == oldVoice) {
+                              voiceCtl.text = _defaultVoice(k);
+                            }
+                            if (k == NetworkTtsKind.volcengine) {
+                              volcModel = VolcengineTtsModel.v3;
+                              baseCtl.text = volcModel.baseUrl;
+                              modelCtl.text = volcModel.id;
+                              voiceCtl.text = volcModel.defaultVoiceId;
+                            }
+                            kind = k;
+                            errorNotifier.value = null;
+                            break;
                           }
                           (ctx as Element).markNeedsBuild();
                         },
@@ -1125,8 +1196,33 @@ Future<TtsServiceOptions?> _showNetworkTtsSheet(
                             ? 'https://<region>.tts.speech.microsoft.com'
                             : _defaultBaseUrl(kind),
                       ),
-                      if (kind != NetworkTtsKind.xai &&
-                          kind != NetworkTtsKind.azure) ...[
+                      if (kind == NetworkTtsKind.volcengine)
+                        _sheetSelectRow(
+                          ctx2,
+                          label: l10n.ttsServicesFieldModelLabel,
+                          value: volcModel.displayName,
+                          options: VolcengineTtsModel.values
+                              .map((m) => m.displayName)
+                              .toList(),
+                          onSelected: (picked) async {
+                            final next = VolcengineTtsModel.values.firstWhere(
+                              (m) => m.displayName == picked,
+                              orElse: () => volcModel,
+                            );
+                            if (next == volcModel) return;
+                            setState(() {
+                              volcModel = next;
+                              if (!next.acceptsVoice(voiceCtl.text.trim())) {
+                                voiceCtl.text = next.defaultVoiceId;
+                              }
+                              baseCtl.text = next.baseUrl;
+                              modelCtl.text = next.id;
+                            });
+                          },
+                        )
+                      else if (kind != NetworkTtsKind.xai &&
+                          kind != NetworkTtsKind.azure &&
+                          kind != NetworkTtsKind.deepseek) ...[
                         const SizedBox(height: 6),
                         _inputRowMobile(
                           context,
@@ -1136,12 +1232,63 @@ Future<TtsServiceOptions?> _showNetworkTtsSheet(
                         ),
                       ],
                       const SizedBox(height: 6),
-                      _inputRowMobile(
-                        context,
-                        label: _voiceLabelFor(kind, l10n),
-                        controller: voiceCtl,
-                        hint: _defaultVoice(kind),
-                      ),
+                      if (kind == NetworkTtsKind.deepseek)
+                        _sheetSelectRow(
+                          ctx2,
+                          label: _voiceLabelFor(kind, l10n),
+                          value: voiceCtl.text.trim().isEmpty
+                              ? DeepSeekTtsOptions.defaultVoiceId
+                              : voiceCtl.text.trim(),
+                          options: DeepSeekTtsOptions.voices,
+                          onSelected: (picked) async {
+                            setState(() {
+                              voiceCtl.text = picked;
+                            });
+                          },
+                        )
+                      else if (kind == NetworkTtsKind.volcengine)
+                        _sheetSelectRow(
+                          ctx2,
+                          label: _voiceLabelFor(kind, l10n),
+                          value:
+                              volcModel.voices[voiceCtl.text.trim()] ??
+                              voiceCtl.text.trim(),
+                          options: volcModel.voices.values.toList(),
+                          onSelected: (picked) async {
+                            final entry = volcModel.voices.entries.firstWhere(
+                              (e) => e.value == picked,
+                              orElse: () => volcModel.voices.entries.first,
+                            );
+                            setState(() {
+                              voiceCtl.text = entry.key;
+                            });
+                          },
+                        )
+                      else
+                        _inputRowMobile(
+                          context,
+                          label: _voiceLabelFor(kind, l10n),
+                          controller: voiceCtl,
+                          hint: _defaultVoice(kind),
+                        ),
+                      if (kind == NetworkTtsKind.deepseek ||
+                          kind == NetworkTtsKind.volcengine)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              kind == NetworkTtsKind.deepseek
+                                  ? l10n.ttsServicesDeepSeekHint
+                                  : l10n.ttsServicesVolcengineHint,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Theme.of(context).colorScheme.onSurface
+                                    .withOpacity(0.7),
+                              ),
+                            ),
+                          ),
+                        ),
                       if (kind == NetworkTtsKind.minimax) ...[
                         const SizedBox(height: 6),
                         _inputRowMobile(
@@ -1177,6 +1324,25 @@ Future<TtsServiceOptions?> _showNetworkTtsSheet(
                           hint: kind == NetworkTtsKind.azure ? 'zh-CN' : 'auto',
                         ),
                       ],
+                      ValueListenableBuilder<String?>(
+                        valueListenable: errorNotifier,
+                        builder: (context, error, _) {
+                          if (error == null) return const SizedBox.shrink();
+                          return Padding(
+                            padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                error,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     ],
                   );
                 },
@@ -1187,6 +1353,7 @@ Future<TtsServiceOptions?> _showNetworkTtsSheet(
       );
     },
   );
+  errorNotifier.dispose();
   return result;
 }
 
@@ -1531,6 +1698,10 @@ String _defaultBaseUrl(NetworkTtsKind k) {
       return 'https://api.elevenlabs.io';
     case NetworkTtsKind.mimo:
       return 'https://api.xiaomimimo.com/v1';
+    case NetworkTtsKind.deepseek:
+      return DeepSeekTtsOptions.defaultBaseUrl;
+    case NetworkTtsKind.volcengine:
+      return VolcengineTtsModel.v3.baseUrl;
   }
 }
 
@@ -1554,6 +1725,10 @@ String _defaultModel(NetworkTtsKind k) {
       return 'eleven_multilingual_v2';
     case NetworkTtsKind.mimo:
       return 'mimo-v2-tts';
+    case NetworkTtsKind.deepseek:
+      return '';
+    case NetworkTtsKind.volcengine:
+      return VolcengineTtsModel.v3.id;
   }
 }
 
@@ -1577,6 +1752,10 @@ String _defaultVoice(NetworkTtsKind k) {
       return '';
     case NetworkTtsKind.mimo:
       return 'mimo_default';
+    case NetworkTtsKind.deepseek:
+      return DeepSeekTtsOptions.defaultVoiceId;
+    case NetworkTtsKind.volcengine:
+      return VolcengineTtsModel.v3.defaultVoiceId;
   }
 }
 
@@ -1588,6 +1767,8 @@ String _voiceLabelFor(NetworkTtsKind k, AppLocalizations l10n) {
     case NetworkTtsKind.qwen:
     case NetworkTtsKind.groq:
     case NetworkTtsKind.mimo:
+    case NetworkTtsKind.deepseek:
+    case NetworkTtsKind.volcengine:
       return l10n.ttsServicesFieldVoiceLabel;
     case NetworkTtsKind.minimax:
     case NetworkTtsKind.xai:

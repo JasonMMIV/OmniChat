@@ -1848,6 +1848,17 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
         'webSearch': Map<String, dynamic>.from(prev['webSearch'] as Map),
       if (prev['webFetch'] is Map)
         'webFetch': Map<String, dynamic>.from(prev['webFetch'] as Map),
+      // Gemini image options are edited by hand (override JSON) today; a save
+      // from this sheet must not delete them.
+      if (prev['imageSize'] is String &&
+          (prev['imageSize'] as String).trim().isNotEmpty)
+        'imageSize': (prev['imageSize'] as String).trim(),
+      if (prev['imageBackground'] is String &&
+          (prev['imageBackground'] as String).trim().isNotEmpty)
+        'imageBackground': (prev['imageBackground'] as String).trim(),
+      if (prev['imageFormat'] is String &&
+          (prev['imageFormat'] as String).trim().isNotEmpty)
+        'imageFormat': (prev['imageFormat'] as String).trim(),
       if (builtInTools.isNotEmpty) 'builtInTools': builtInTools,
       if (_reasoningOverride != null) 'reasoning': _reasoningOverride!.toMap(),
       if (_reasoningWire != null &&

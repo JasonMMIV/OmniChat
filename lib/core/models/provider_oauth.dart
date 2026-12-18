@@ -413,6 +413,7 @@ class OAuthUsage {
   const OAuthUsage({
     required this.windows,
     this.planType,
+    this.rateLimitTier,
     this.extraSpentUsd,
     this.extraCurrency,
     this.fetchedAt,
@@ -423,6 +424,10 @@ class OAuthUsage {
 
   final List<OAuthUsageWindow> windows;
   final String? planType;
+
+  /// Raw provider rate-limit tier (Claude `organization.rate_limit_tier`), used
+  /// to render Team premium seats as `Team 5x`.
+  final String? rateLimitTier;
 
   /// Claude `extra_usage` / `spend` when the provider reports it.
   final double? extraSpentUsd;
@@ -439,6 +444,18 @@ class OAuthUsage {
   final bool? limitReached;
 
   bool get isEmpty => windows.isEmpty;
+
+  OAuthUsage copyWith({String? planType, String? rateLimitTier}) => OAuthUsage(
+    windows: windows,
+    planType: planType ?? this.planType,
+    rateLimitTier: rateLimitTier ?? this.rateLimitTier,
+    extraSpentUsd: extraSpentUsd,
+    extraCurrency: extraCurrency,
+    fetchedAt: fetchedAt,
+    resetCredits: resetCredits,
+    allowed: allowed,
+    limitReached: limitReached,
+  );
 
   /// The single window surfaced outside the account card (model-picker
   /// headers, provider list): a bare percentage next to the provider name.
@@ -481,6 +498,35 @@ class OAuthUsage {
     'on-demand' => 7,
     _ => kind.startsWith('limit-') ? 6 : 5,
   };
+}
+
+/// Human-readable Claude plan label (P2-2B).
+///
+/// [planType] may be a raw `organization_type` (`claude_team`), a legacy JWT
+/// claim or usage value (`max` / `plus`), or an already-formatted label
+/// (`Team`). Unknown values keep their original text with the first letter
+/// capitalised instead of being dropped.
+///
+/// Team premium seats share the Max rate-limit tier (`*_max_<N>x`), so a Team
+/// plan plus a matching [rateLimitTier] renders as `Team 5x`.
+String? formatClaudePlanLabel(String? planType, {String? rateLimitTier}) {
+  final raw = (planType ?? '').trim();
+  if (raw.isEmpty) return null;
+  final plan = switch (raw.toLowerCase()) {
+    'claude_team' || 'team' => 'Team',
+    'claude_max' || 'max' => 'Max',
+    'claude_pro' || 'pro' => 'Pro',
+    'claude_enterprise' || 'enterprise' => 'Enterprise',
+    _ => raw[0].toUpperCase() + raw.substring(1),
+  };
+  if (plan == 'Team') {
+    final tier = (rateLimitTier ?? '').trim().toLowerCase();
+    final multiplier = RegExp(r'(?:^|_)max_(\d+x)(?:_|$)')
+        .firstMatch(tier)
+        ?.group(1);
+    if (multiplier != null) return '$plan $multiplier';
+  }
+  return plan;
 }
 
 class OAuthModelEntry {

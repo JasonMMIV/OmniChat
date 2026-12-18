@@ -47,6 +47,9 @@ Uri resolveSttEndpoint({required String raw, required NetworkSttKind kind}) {
       case NetworkSttKind.elevenLabs:
         resolved = '$path/v1/speech-to-text';
         break;
+      case NetworkSttKind.deepSeek:
+        resolved = '$path/v1/tools/asr';
+        break;
       case NetworkSttKind.qwenAudio:
         throw ArgumentError.value(kind, 'kind');
     }
@@ -95,6 +98,8 @@ String _endpointSuffix(NetworkSttKind kind) {
       return '/audio/transcriptions';
     case NetworkSttKind.elevenLabs:
       return '/speech-to-text';
+    case NetworkSttKind.deepSeek:
+      return '/tools/asr';
     case NetworkSttKind.qwenAudio:
       return '/multimodal-generation/generation';
   }
@@ -109,6 +114,8 @@ String _defaultEndpointPath(NetworkSttKind kind) {
       return '/openai/v1/audio/transcriptions';
     case NetworkSttKind.elevenLabs:
       return '/v1/speech-to-text';
+    case NetworkSttKind.deepSeek:
+      return '/v1/tools/asr';
     case NetworkSttKind.qwenAudio:
       return '/api/v1/services/aigc/multimodal-generation/generation';
   }

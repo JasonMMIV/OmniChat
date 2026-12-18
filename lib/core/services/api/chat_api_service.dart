@@ -40,7 +40,10 @@ import 'chat_stream_chunk.dart';
 import 'tool_arguments_codec.dart';
 import 'api_request_encoding.dart';
 import 'image_generation_result.dart';
+import 'gemini_image_generation.dart';
+import 'model_override_values.dart';
 import 'native_input_parts.dart';
+import '../file/generated_image_store.dart';
 import '../web/ssrf_guard.dart';
 import 'claude_max_tokens.dart';
 import 'context_overflow.dart';
@@ -709,21 +712,8 @@ class ChatApiService {
   /// When per-instance overrides specify `apiModelId`, that value is used for
   /// outbound HTTP requests and vendor-specific heuristics. Otherwise the
   /// logical `modelId` key is treated as the upstream id (backwards compatible).
-  static String _apiModelId(ProviderConfig cfg, String modelId) {
-    var resolved = modelId;
-    try {
-      final ov = cfg.modelOverrides[modelId];
-      if (ov is Map<String, dynamic>) {
-        final raw = (ov['apiModelId'] ?? ov['api_model_id'])?.toString().trim();
-        if (raw != null && raw.isNotEmpty) {
-          resolved = raw;
-        }
-      }
-    } catch (_) {}
-    return isOpenCodeBaseUrl(cfg.baseUrl)
-        ? normalizeOpenCodeModelId(resolved)
-        : resolved;
-  }
+  static String _apiModelId(ProviderConfig cfg, String modelId) =>
+      resolveApiModelId(cfg, modelId);
 
   static String _apiKeyForRequest(ProviderConfig cfg, String modelId) {
     final orig = _effectiveApiKey(cfg).trim();
@@ -908,56 +898,19 @@ class ChatApiService {
   static Map<String, String> _customHeaders(
     ProviderConfig cfg,
     String modelId,
-  ) {
-    final ov = _modelOverride(cfg, modelId);
-    final list = (ov['headers'] as List?) ?? const <dynamic>[];
-    final out = <String, String>{};
+  ) => resolveCustomHeaders(
+    cfg,
+    modelId,
     // AIhubmix promo header (opt-in per-provider)
-    if (_isAihubmix(cfg) && cfg.aihubmixAppCodeEnabled == true) {
-      out.putIfAbsent('APP-Code', () => _aihubmixAppCode);
-    }
-    for (final e in list) {
-      if (e is Map) {
-        final name = (e['name'] ?? e['key'] ?? '').toString().trim();
-        final value = (e['value'] ?? '').toString();
-        if (name.isNotEmpty) out[name] = value;
-      }
-    }
-    return out;
-  }
+    aihubmixAppCode: _isAihubmix(cfg) && cfg.aihubmixAppCodeEnabled == true
+        ? _aihubmixAppCode
+        : null,
+  );
 
-  static dynamic _parseOverrideValue(String v) {
-    final s = v.trim();
-    if (s.isEmpty) return s;
-    if (s == 'true') return true;
-    if (s == 'false') return false;
-    if (s == 'null') return null;
-    final i = int.tryParse(s);
-    if (i != null) return i;
-    final d = double.tryParse(s);
-    if (d != null) return d;
-    if ((s.startsWith('{') && s.endsWith('}')) ||
-        (s.startsWith('[') && s.endsWith(']'))) {
-      try {
-        return jsonDecode(s);
-      } catch (_) {}
-    }
-    return v;
-  }
+  static dynamic _parseOverrideValue(String v) => parseModelOverrideValue(v);
 
-  static Map<String, dynamic> _customBody(ProviderConfig cfg, String modelId) {
-    final ov = _modelOverride(cfg, modelId);
-    final list = (ov['body'] as List?) ?? const <dynamic>[];
-    final out = <String, dynamic>{};
-    for (final e in list) {
-      if (e is Map) {
-        final key = (e['key'] ?? e['name'] ?? '').toString().trim();
-        final val = (e['value'] ?? '').toString();
-        if (key.isNotEmpty) out[key] = _parseOverrideValue(val);
-      }
-    }
-    return out;
-  }
+  static Map<String, dynamic> _customBody(ProviderConfig cfg, String modelId) =>
+      resolveCustomBody(cfg, modelId);
 
   static bool _isAihubmix(ProviderConfig cfg) {
     final base = cfg.baseUrl.toLowerCase();
@@ -976,6 +929,79 @@ class ChatApiService {
   /// agree with the transport without duplicating the parser.
   static ModelInfo effectiveModelInfo(ProviderConfig cfg, String modelId) =>
       _effectiveModelInfo(cfg, modelId);
+
+  /// Public upstream-id resolver shared by capability checks, the tool layer
+  /// and the Gemini image service.
+  static String apiModelId(ProviderConfig cfg, String modelId) =>
+      _apiModelId(cfg, modelId);
+
+  /// Builds the Gemini image `generationConfig` entries (modalities, image
+  /// config, response format) for a verified Nano Banana family.
+  ///
+  /// Returns null for ordinary chat models. Explicit unsupported overrides are
+  /// a hard, non-transient error.
+  static Map<String, dynamic>? _geminiImageGenOptions(
+    ProviderConfig config,
+    String modelId,
+    String upstreamModelId, {
+    required bool wantsImageOutput,
+    required bool isVertex,
+    String? imageAspectRatio,
+  }) {
+    if (!wantsImageOutput) return null;
+    final family = GeminiImageGeneration.familyOf(upstreamModelId);
+    if (family == GeminiImageFamily.unknown) return null;
+    final caps = GeminiImageGeneration.capabilitiesOf(family);
+    final ov = _modelOverride(config, modelId);
+    String? overrideText(String key) {
+      final value = ov[key];
+      if (value == null) return null;
+      final text = value.toString().trim();
+      return text.isEmpty ? null : text;
+    }
+
+    final size = overrideText('imageSize');
+    final background = overrideText('imageBackground');
+    final format = overrideText('imageFormat');
+    try {
+      GeminiImageGeneration.validateOptions(
+        caps,
+        aspectRatio: imageAspectRatio,
+        imageSize: size,
+        background: background,
+        outputFormat: format,
+      );
+    } on ImageToolException catch (e) {
+      throw HttpException(
+        'Gemini image options: ${e.detail.isEmpty ? e.code : e.detail}',
+      );
+    }
+    final bg = (background ?? '').toLowerCase();
+    final effectiveFormat = bg == 'transparent'
+        ? 'png'
+        : (format ?? '').toLowerCase();
+    final imageConfig = <String, dynamic>{
+      if ((imageAspectRatio ?? '').trim().isNotEmpty &&
+          imageAspectRatio != 'auto')
+        'aspectRatio': imageAspectRatio!.trim(),
+      if ((size ?? '').isNotEmpty) 'imageSize': size!.toUpperCase(),
+      if (bg.isNotEmpty && bg != 'auto') 'background': bg.toUpperCase(),
+      if (isVertex && effectiveFormat.isNotEmpty)
+        'imageOutputOptions': <String, dynamic>{
+          'mimeType': effectiveFormat == 'jpeg' ? 'image/jpeg' : 'image/png',
+        },
+    };
+    return <String, dynamic>{
+      'responseModalities': caps.defaultResponseModalities,
+      if (imageConfig.isNotEmpty) 'imageConfig': imageConfig,
+      if (!isVertex && effectiveFormat.isNotEmpty)
+        'responseFormat': <String, dynamic>{
+          'image': <String, dynamic>{
+            'mimeType': effectiveFormat == 'jpeg' ? 'IMAGE_JPEG' : 'IMAGE_PNG',
+          },
+        },
+    };
+  }
 
   /// Wraps the last-send image statuses in a standalone chunk. The transport
   /// never persists this chunk; the UI writes it onto the matching tool-event
@@ -1114,6 +1140,22 @@ class ChatApiService {
     };
   }
 
+  /// GIF is a legitimate chat image even though the generated-image store
+  /// only accepts the three output formats. Detecting it here keeps the
+  /// generic chat path from regressing while still requiring a real header.
+  static String? _detectGifMime(Uint8List bytes) {
+    if (bytes.length >= 6 &&
+        bytes[0] == 0x47 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x38 &&
+        (bytes[4] == 0x37 || bytes[4] == 0x39) &&
+        bytes[5] == 0x61) {
+      return 'image/gif';
+    }
+    return null;
+  }
+
   // Get file extension from MIME type
   static String _extFromMime(String mime) {
     switch (mime.toLowerCase()) {
@@ -1147,7 +1189,41 @@ class ChatApiService {
       } catch (_) {
         bytes = base64Url.decode(cleaned);
       }
-      final ext = _extFromMime(mime);
+      if (bytes.isEmpty) return null;
+      final payload = Uint8List.fromList(bytes);
+      // Chat-path images bypass GeneratedImageStore.save; apply the same
+      // output caps here so an 8K/48 MB payload cannot silently land on disk.
+      if (payload.length > GeneratedImageStore.maxOutputBytes) {
+        FlutterLogger.log(
+          'inline image rejected: ${payload.length} bytes',
+          tag: 'chat-api',
+        );
+        return null;
+      }
+      final detectedMime = detectImageMime(payload) ?? _detectGifMime(payload);
+      if (detectedMime == null) {
+        FlutterLogger.log(
+          'inline image rejected: unknown mime',
+          tag: 'chat-api',
+        );
+        return null;
+      }
+      final dims = GeneratedImageStore.outputDimensionsOf(payload);
+      if (dims == null ||
+          !GeneratedImageStore.withinOutputLimits(
+            payload.length,
+            dims.$1,
+            dims.$2,
+          )) {
+        FlutterLogger.log(
+          'inline image rejected: dimensions ${dims?.$1}x${dims?.$2}',
+          tag: 'chat-api',
+        );
+        return null;
+      }
+      // The bytes are the source of truth for the extension; a declared
+      // output_format must not label PNG bytes as `.webp`.
+      final ext = _extFromMime(detectedMime);
       final path =
           '${dir.path}/img_${DateTime.now().microsecondsSinceEpoch}.$ext';
       final f = File(path);
@@ -2109,6 +2185,7 @@ class ChatApiService {
                 extraBody: extraBody,
                 stream: stream,
                 webFetchEnabled: webFetchEnabled,
+                imageAspectRatio: imageAspectRatio,
                 imagePlan: imagePlan,
                 visionPlan: visionPlan,
                 visionTarget: visionTarget,
@@ -7379,6 +7456,7 @@ class ChatApiService {
     Map<String, dynamic>? extraBody,
     bool stream = true,
     bool webFetchEnabled = true,
+    String? imageAspectRatio,
     ToolImagePlan? imagePlan,
     VisionRequestImagePlan? visionPlan,
     // Failure-summary context (plan §A).
@@ -7616,6 +7694,29 @@ class ChatApiService {
         if (geminiToolsRequest.toolConfig != null)
           'toolConfig': geminiToolsRequest.toolConfig,
       };
+      // Non-streaming generateContent must carry the same image options as the
+      // streaming builder (title/answer-review calls and `stream: false`).
+      final nonStreamWantsImage = _effectiveModelInfo(
+        config,
+        modelId,
+      ).output.contains(Modality.image);
+      final nonStreamImageOptions = _geminiImageGenOptions(
+        config,
+        modelId,
+        upstreamModelId,
+        wantsImageOutput: nonStreamWantsImage,
+        isVertex: isVertex,
+        imageAspectRatio: imageAspectRatio,
+      );
+      if (nonStreamImageOptions != null) {
+        final existing =
+            (baseBody['generationConfig'] as Map?)?.cast<String, dynamic>() ??
+            const <String, dynamic>{};
+        baseBody['generationConfig'] = <String, dynamic>{
+          ...existing,
+          ...nonStreamImageOptions,
+        };
+      }
       final extraG = _customBody(config, modelId);
       if (extraG.isNotEmpty) baseBody.addAll(extraG);
       if (extraBody != null && extraBody.isNotEmpty) {
@@ -7634,7 +7735,16 @@ class ChatApiService {
         body['contents'] = currentContents;
         final bodyBytes = ApiRequestEncoding.encodeJsonBody(body);
         req.bodyBytes = bodyBytes;
-        final resp = await client.send(req);
+        // NB3 can take minutes; the other families keep the existing behaviour.
+        final nonStreamImageTimeout =
+            nonStreamWantsImage &&
+                GeminiImageGeneration.familyOf(upstreamModelId) ==
+                    GeminiImageFamily.nanoBanana3
+            ? GeminiImageGeneration.nanoBanana3Timeout
+            : null;
+        final resp = nonStreamImageTimeout == null
+            ? await client.send(req)
+            : await client.send(req).timeout(nonStreamImageTimeout);
         if (resp.statusCode < 200 || resp.statusCode >= 300) {
           final errorBody = await resp.stream.bytesToString();
           _logFailedRequestSummary(
@@ -7653,7 +7763,9 @@ class ChatApiService {
             headers: resp.headers,
           );
         }
-        final txt = await resp.stream.bytesToString();
+        final txt = nonStreamImageTimeout == null
+            ? await resp.stream.bytesToString()
+            : await resp.stream.bytesToString().timeout(nonStreamImageTimeout);
         final obj = jsonDecode(txt) as Map<String, dynamic>;
         _throwIfGeminiPromptBlocked(obj);
         try {
@@ -8009,6 +8121,21 @@ class ChatApiService {
         // Enable IMAGE+TEXT output modalities when model is configured to output images
         if (wantsImageOutput) 'responseModalities': ['TEXT', 'IMAGE'],
       };
+      // Verified Nano Banana families get the generationConfig knobs they
+      // actually support. Model overrides win; unsupported explicit values
+      // fail loudly instead of being dropped.
+      final geminiImageFamily = GeminiImageGeneration.familyOf(upstreamModelId);
+      final geminiImageOptions = _geminiImageGenOptions(
+        config,
+        modelId,
+        upstreamModelId,
+        wantsImageOutput: wantsImageOutput,
+        isVertex: isVertex,
+        imageAspectRatio: imageAspectRatio,
+      );
+      if (geminiImageOptions != null) gen.addAll(geminiImageOptions);
+      final geminiImageModel =
+          wantsImageOutput && geminiImageFamily != GeminiImageFamily.unknown;
       final geminiThinkingConfig = isReasoning
           ? resolveGeminiThinkingConfig(
               wire: geminiReasoningWire,
@@ -8063,7 +8190,14 @@ class ChatApiService {
       final bodyBytes = ApiRequestEncoding.encodeJsonBody(body);
       request.bodyBytes = bodyBytes;
 
-      final resp = await client.send(request);
+      // NB3 can take minutes; the other families keep the existing behaviour.
+      final imageRequestTimeout =
+          geminiImageModel && geminiImageFamily == GeminiImageFamily.nanoBanana3
+          ? GeminiImageGeneration.nanoBanana3Timeout
+          : null;
+      final resp = imageRequestTimeout == null
+          ? await client.send(request)
+          : await client.send(request).timeout(imageRequestTimeout);
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
         final errorBody = await resp.stream.bytesToString();
         _logFailedRequestSummary(
@@ -8083,7 +8217,12 @@ class ChatApiService {
         );
       }
 
-      final sse = resp.stream.transform(utf8.decoder);
+      // Keep the NB3 budget alive for the streamed body as well (idle timeout:
+      // the timer resets on every SSE event).
+      final imageStream = imageRequestTimeout == null
+          ? resp.stream
+          : resp.stream.timeout(imageRequestTimeout);
+      final sse = imageStream.transform(utf8.decoder);
       String buffer = '';
       // True when this round surfaced a function call: the round then ends
       // WITHOUT a trailing isDone chunk (the kernel / driver synthesizes the
@@ -8161,7 +8300,12 @@ class ChatApiService {
         _bufferingInlineImage = false;
         _pendingImageData = '';
         _pendingImageTrailingText = '';
-        if (path == null || path.isEmpty) return '';
+        if (path == null || path.isEmpty) {
+          // The stream must say why the image is missing instead of dropping it
+          // silently; the trailing text (if any) belongs after the notice.
+          return '\n\n[image omitted: could not be saved]'
+              '${trailing.isEmpty ? '' : trailing}';
+        }
         final sb = StringBuffer()
           ..write('\n\n![image](')
           ..write(path)
@@ -8747,16 +8891,42 @@ class ChatApiService {
         info.output.contains(Modality.image);
   }
 
+  /// Whether the model is a verified Gemini image family (Nano Banana).
+  ///
+  /// Only Google providers qualify: an OpenAI-compatible relay serving the same
+  /// id stays on the `/images` path and never receives a `generateContent`
+  /// image body.
+  static bool isGeminiImageModel(ProviderConfig config, String modelId) {
+    if (_apiKind(config) != ProviderKind.google) return false;
+    return GeminiImageGeneration.isGeminiImageId(_apiModelId(config, modelId));
+  }
+
   /// Capability helper for the built-in `generate_image` tool: the model can
-  /// produce images through the OpenAI-compatible Images API.
-  static bool isToolImageModel(ProviderConfig config, String modelId) =>
-      shouldUseOpenAIImagesApi(config, modelId);
+  /// produce images through the OpenAI-compatible Images API **or** is a
+  /// verified Gemini image family.
+  static bool isToolImageModel(ProviderConfig config, String modelId) {
+    if (isGeminiImageModel(config, modelId)) return true;
+    return shouldUseOpenAIImagesApi(config, modelId);
+  }
 
   /// Capability helper for `generate_image` with source images: input **and**
-  /// output include image, and the Images API is enabled.
-  static bool isToolImageEditModel(ProviderConfig config, String modelId) =>
-      isOpenAIImageEditModel(config, modelId) &&
-      shouldUseOpenAIImagesApi(config, modelId);
+  /// output include image, and either the family supports editing or the
+  /// Images API is enabled.
+  static bool isToolImageEditModel(ProviderConfig config, String modelId) {
+    if (isGeminiImageModel(config, modelId)) {
+      final family = GeminiImageGeneration.familyOf(
+        _apiModelId(config, modelId),
+      );
+      if (!GeminiImageGeneration.capabilitiesOf(family).supportsEditing) {
+        return false;
+      }
+      final info = _effectiveModelInfo(config, modelId);
+      return info.input.contains(Modality.image) &&
+          info.output.contains(Modality.image);
+    }
+    return isOpenAIImageEditModel(config, modelId) &&
+        shouldUseOpenAIImagesApi(config, modelId);
+  }
 
   /// Structured image generation used by the local `generate_image` tool.
   ///
@@ -8771,9 +8941,27 @@ class ChatApiService {
     String prompt, {
     List<String> imagePaths = const <String>[],
     String? aspectRatio,
+    String? imageSize,
+    String? background,
+    String? outputFormat,
     Map<String, dynamic>? extraBody,
     Map<String, String>? extraHeaders,
   }) async {
+    if (isGeminiImageModel(config, modelId)) {
+      return _generateGeminiImageForTool(
+        client,
+        config,
+        modelId,
+        prompt,
+        imagePaths: imagePaths,
+        aspectRatio: aspectRatio,
+        imageSize: imageSize,
+        background: background,
+        outputFormat: outputFormat,
+        extraBody: extraBody,
+        extraHeaders: extraHeaders,
+      );
+    }
     if (imagePaths.isEmpty) {
       if (!isOpenAIImageOutputModel(config, modelId)) {
         throw const ImageToolException('image_model_not_image_output');
@@ -8842,6 +9030,88 @@ class ChatApiService {
             imageAspectRatio: aspectRatio,
           );
     return _decodeToolImageResponse(response, client);
+  }
+
+  /// Gemini reference images travel as base64 inline parts, so the combined
+  /// payload is bounded separately from the per-file 20 MB source cap.
+  static const int _geminiReferenceTotalBytes = 40 * 1024 * 1024;
+
+  /// Gemini `generateContent` adapter for the built-in `generate_image` tool.
+  ///
+  /// Source paths were already validated by `ImageToolSourcePolicy`; this layer
+  /// re-bounds size/MIME because the family limits differ and the request will
+  /// inline every byte.
+  static Future<GeneratedImagePayload> _generateGeminiImageForTool(
+    http.Client client,
+    ProviderConfig config,
+    String modelId,
+    String prompt, {
+    required List<String> imagePaths,
+    String? aspectRatio,
+    String? imageSize,
+    String? background,
+    String? outputFormat,
+    Map<String, dynamic>? extraBody,
+    Map<String, String>? extraHeaders,
+  }) async {
+    final apiModelId = _apiModelId(config, modelId);
+    final family = GeminiImageGeneration.familyOf(apiModelId);
+    final caps = GeminiImageGeneration.capabilitiesOf(family);
+    if (imagePaths.isNotEmpty &&
+        (!caps.supportsEditing || !isToolImageEditModel(config, modelId))) {
+      throw const ImageToolException('image_to_image_not_supported');
+    }
+    if (imagePaths.length > caps.maxReferenceImages) {
+      throw ImageToolException(
+        'invalid_arguments',
+        'The selected image model accepts at most '
+            '${caps.maxReferenceImages} reference images.',
+      );
+    }
+    final sources = <GeminiImageSource>[];
+    var totalBytes = 0;
+    for (final path in imagePaths) {
+      final file = File(path);
+      if (!await file.exists()) {
+        throw const ImageToolException('image_source_not_found');
+      }
+      final bytes = await file.readAsBytes();
+      if (bytes.length > GeneratedImageStore.maxBytes) {
+        throw const ImageToolException('image_source_too_large');
+      }
+      final mime = detectImageMime(bytes);
+      if (mime == null) {
+        throw const ImageToolException('image_source_unsupported');
+      }
+      totalBytes += bytes.length;
+      if (totalBytes > _geminiReferenceTotalBytes) {
+        throw const ImageToolException(
+          'image_source_too_large',
+          'The combined reference images exceed 40 MB.',
+        );
+      }
+      sources.add(GeminiImageSource(bytes: bytes, mime: mime));
+    }
+    final result = await GeminiImageGeneration.generate(
+      client,
+      config,
+      modelId,
+      GeminiImageRequest(
+        prompt: prompt,
+        images: sources,
+        aspectRatio: aspectRatio,
+        imageSize: imageSize,
+        background: background,
+        outputFormat: outputFormat,
+        extraBody: extraBody,
+        extraHeaders: extraHeaders,
+      ),
+    );
+    return GeneratedImagePayload(
+      bytes: result.bytes,
+      mime: result.mime,
+      providerModelId: result.modelName,
+    );
   }
 
   static const int _toolImageMaxBytes = 20 * 1024 * 1024;

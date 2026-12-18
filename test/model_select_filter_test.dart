@@ -68,4 +68,43 @@ void main() {
     expect(edit, isNot(contains('ImgProv::gpt-4o')));
     expect(edit, isNot(contains('ImgProv::gpt-image-2')));
   });
+
+  testWidgets('verified Gemini image families are selectable', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final settings = SettingsProvider();
+    addTearDown(settings.dispose);
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+
+    await settings.setProviderConfig(
+      'GeminiProv',
+      ProviderConfig(
+        id: 'GeminiProv',
+        enabled: true,
+        name: 'GeminiProv',
+        apiKey: 'k',
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+        providerType: ProviderKind.google,
+        models: const [
+          'gemini-nano-banana-3',
+          'gemini-3.1-flash-lite-image',
+          'gemini-3.1-flash',
+        ],
+      ),
+    );
+
+    final gen = allowedModelKeysForFilter(
+      settings,
+      ModelSelectFilter.imageGeneration,
+    );
+    expect(gen, contains('GeminiProv::gemini-nano-banana-3'));
+    expect(gen, contains('GeminiProv::gemini-3.1-flash-lite-image'));
+    expect(gen, isNot(contains('GeminiProv::gemini-3.1-flash')));
+
+    final edit = allowedModelKeysForFilter(
+      settings,
+      ModelSelectFilter.imageEdit,
+    );
+    expect(edit, contains('GeminiProv::gemini-nano-banana-3'));
+  });
 }

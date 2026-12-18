@@ -177,7 +177,15 @@ class OAuthAccountCard extends StatelessWidget {
   }
 
   String _subtitle(AppLocalizations l10n) {
-    final plan = credentials?.planType?.trim();
+    // Claude ships raw organisation types / legacy lowercase claims; the
+    // shared helper normalises them and folds in the Team seat multiplier.
+    final rawPlan = credentials?.planType?.trim();
+    final plan = provider == OAuthProvider.claude
+        ? formatClaudePlanLabel(
+            usage?.planType ?? rawPlan,
+            rateLimitTier: usage?.rateLimitTier,
+          )
+        : (rawPlan == null || rawPlan.isEmpty ? null : rawPlan);
     if (plan != null && plan.isNotEmpty) {
       return '${l10n.oauthPlanLabel}: $plan';
     }

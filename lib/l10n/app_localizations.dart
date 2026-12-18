@@ -7719,6 +7719,24 @@ abstract class AppLocalizations {
   /// **'Voice'**
   String get ttsServicesFieldVoiceLabel;
 
+  /// No description provided for @ttsServicesDeepSeekHint.
+  ///
+  /// In en, this message translates to:
+  /// **'DeepSeek TTS uses /v1/tools/tts and returns 24 kHz PCM. Voices: stella (female) or tide (male).'**
+  String get ttsServicesDeepSeekHint;
+
+  /// No description provided for @ttsServicesVolcengineHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Doubao 3.0 and 2.0 use different hosts and voices. Change the base URL only when using a proxy.'**
+  String get ttsServicesVolcengineHint;
+
+  /// No description provided for @ttsServicesInvalidConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the API key, base URL and voice, then try again.'**
+  String get ttsServicesInvalidConfig;
+
   /// No description provided for @ttsServicesFieldVoiceIdLabel.
   ///
   /// In en, this message translates to:
@@ -7898,6 +7916,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'For Token Plan, choose Recorded audio, enter token-plan as the Workspace ID, and select the region for your key.'**
   String get sttServicesQwenTokenPlanHint;
+
+  /// No description provided for @sttServicesDeepSeekHint.
+  ///
+  /// In en, this message translates to:
+  /// **'DeepSeek ASR uploads one WAV of up to 120 seconds to /v1/tools/asr. Model and language are detected automatically.'**
+  String get sttServicesDeepSeekHint;
 
   /// No description provided for @sttServicesRealtimeUnsupported.
   ///
@@ -14832,7 +14856,7 @@ abstract class AppLocalizations {
   /// No description provided for @defaultModelPageImageModelSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Used by the generate_image tool. Only OpenAI-compatible image-output models.'**
+  /// **'Used by the generate_image tool. OpenAI-compatible image models and Gemini Nano Banana (8K and transparent output on Nano Banana 3).'**
   String get defaultModelPageImageModelSubtitle;
 
   /// No description provided for @defaultModelPageImageModelNone.
@@ -14850,13 +14874,13 @@ abstract class AppLocalizations {
   /// No description provided for @defaultModelPageImageModelEmpty.
   ///
   /// In en, this message translates to:
-  /// **'No compatible image model. Add an OpenAI-compatible image model in Provider settings.'**
+  /// **'No compatible image model. Add an OpenAI-compatible image model or a Gemini Nano Banana model in Provider settings.'**
   String get defaultModelPageImageModelEmpty;
 
   /// No description provided for @defaultModelPageImageModelEditUnsupported.
   ///
   /// In en, this message translates to:
-  /// **'Selected model can generate images but cannot use source images. Choose another model for image-to-image.'**
+  /// **'Selected model can generate images but cannot use source images. Choose a model that accepts reference images.'**
   String get defaultModelPageImageModelEditUnsupported;
 
   /// No description provided for @builtInToolGenerateImageName.

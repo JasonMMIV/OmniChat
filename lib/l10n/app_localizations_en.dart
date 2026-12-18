@@ -4150,6 +4150,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ttsServicesFieldVoiceLabel => 'Voice';
 
   @override
+  String get ttsServicesDeepSeekHint =>
+      'DeepSeek TTS uses /v1/tools/tts and returns 24 kHz PCM. Voices: stella (female) or tide (male).';
+
+  @override
+  String get ttsServicesVolcengineHint =>
+      'Doubao 3.0 and 2.0 use different hosts and voices. Change the base URL only when using a proxy.';
+
+  @override
+  String get ttsServicesInvalidConfig =>
+      'Check the API key, base URL and voice, then try again.';
+
+  @override
   String get ttsServicesFieldVoiceIdLabel => 'ID';
 
   @override
@@ -4242,6 +4254,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get sttServicesQwenTokenPlanHint =>
       'For Token Plan, choose Recorded audio, enter token-plan as the Workspace ID, and select the region for your key.';
+
+  @override
+  String get sttServicesDeepSeekHint =>
+      'DeepSeek ASR uploads one WAV of up to 120 seconds to /v1/tools/asr. Model and language are detected automatically.';
 
   @override
   String get sttServicesRealtimeUnsupported =>
@@ -8057,7 +8073,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get defaultModelPageImageModelSubtitle =>
-      'Used by the generate_image tool. Only OpenAI-compatible image-output models.';
+      'Used by the generate_image tool. OpenAI-compatible image models and Gemini Nano Banana (8K and transparent output on Nano Banana 3).';
 
   @override
   String get defaultModelPageImageModelNone =>
@@ -8069,11 +8085,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get defaultModelPageImageModelEmpty =>
-      'No compatible image model. Add an OpenAI-compatible image model in Provider settings.';
+      'No compatible image model. Add an OpenAI-compatible image model or a Gemini Nano Banana model in Provider settings.';
 
   @override
   String get defaultModelPageImageModelEditUnsupported =>
-      'Selected model can generate images but cannot use source images. Choose another model for image-to-image.';
+      'Selected model can generate images but cannot use source images. Choose a model that accepts reference images.';
 
   @override
   String get builtInToolGenerateImageName => 'Image generation';

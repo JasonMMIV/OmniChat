@@ -50,6 +50,17 @@ abstract interface class SttSession {
 
 enum _BatchPhase { idle, recording, flushing, finishing, done, cancelled }
 
+/// DeepSeek allows longer uploads than the other batch providers.
+Duration defaultSttRequestTimeout(NetworkSttKind kind) =>
+    kind == NetworkSttKind.deepSeek
+    ? const Duration(minutes: 10, seconds: 30)
+    : const Duration(seconds: 60);
+
+Duration defaultSttFinishTimeout(NetworkSttKind kind) =>
+    kind == NetworkSttKind.deepSeek
+    ? const Duration(minutes: 11)
+    : const Duration(seconds: 90);
+
 /// 分段批次轉錄（OpenAI／Groq／Mistral／ElevenLabs／Qwen 錄音檔）。
 ///
 /// 狀態機：`idle → recording ⇄ flushing → finishing → done/cancelled`。
@@ -61,8 +72,8 @@ class BatchSttSession implements SttSession {
     http.Client? client,
     int? sampleRate,
     int? segmentDurationSec,
-    Duration requestTimeout = const Duration(seconds: 60),
-    Duration finishTimeout = const Duration(seconds: 90),
+    Duration? requestTimeout,
+    Duration? finishTimeout,
   }) : _service = service,
        _client = client ?? http.Client(),
        _sampleRate = sampleRate ?? service.sampleRate,
@@ -70,8 +81,9 @@ class BatchSttSession implements SttSession {
            (sampleRate ?? service.sampleRate) *
            2 *
            (segmentDurationSec ?? service.segmentDurationSec),
-       _requestTimeout = requestTimeout,
-       _finishTimeout = finishTimeout;
+       _requestTimeout =
+           requestTimeout ?? defaultSttRequestTimeout(service.kind),
+       _finishTimeout = finishTimeout ?? defaultSttFinishTimeout(service.kind);
 
   final SttServiceOptions _service;
   final http.Client _client;
@@ -248,7 +260,18 @@ class BatchSttSession implements SttSession {
         );
       }
       final text = parseSttTranscriptionBody(_service.kind, body);
-      if (text.isEmpty) return;
+      if (text.isEmpty) {
+        // A 2xx without a transcript is a provider failure. Other providers
+        // may legitimately return an empty segment (silence); DeepSeek's
+        // endpoint promises `{request_id, text, duration_ms}`.
+        if (_service.kind == NetworkSttKind.deepSeek) {
+          throw SttTranscriptionException(
+            provider: networkSttKindDisplayName(_service.kind),
+            message: 'DeepSeek returned a response without text.',
+          );
+        }
+        return;
+      }
       _text = _text.isEmpty ? text : joinTranscript(_text, text);
       if (!_transcripts.isClosed) {
         _transcripts.add(SttTranscriptUpdate(finalText: _text));
