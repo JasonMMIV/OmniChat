@@ -243,7 +243,11 @@ class OAuthHttpClient extends http.BaseClient {
       case OAuthProvider.grok:
         _removeHeader(headers, 'x-api-key');
         headers.addAll(grokOAuthHeaders(credentials));
-        if (body.trim().isNotEmpty) {
+        // `applyGrokRequest` shapes the Responses wire (`store: false` +
+        // encrypted-reasoning `include`). Image endpoints reject those keys,
+        // so media paths pass through untouched.
+        if (body.trim().isNotEmpty &&
+            !_isGrokMediaPath(url.path, original.method)) {
           final decoded = _tryDecodeObject(body);
           if (decoded != null) body = jsonEncode(applyGrokRequest(decoded));
         }
@@ -272,6 +276,17 @@ class OAuthHttpClient extends http.BaseClient {
       ..persistentConnection = original.persistentConnection;
     clone.bodyBytes = utf8.encode(body);
     return _ShapedRequest(clone);
+  }
+
+  /// Image/video endpoints on the Grok CLI surface are plain sync requests:
+  /// they do not accept the Responses-wire shaping applied by
+  /// [applyGrokRequest] (`store` / `include`), so those paths are skipped.
+  static bool _isGrokMediaPath(String path, String method) {
+    if (method.toUpperCase() != 'POST') return false;
+    final p = path.toLowerCase();
+    return p.endsWith('/images/generations') ||
+        p.endsWith('/images/edits') ||
+        p.contains('/videos/');
   }
 
   /// Header maps lose `http.BaseRequest`'s case-insensitivity when copied, so

@@ -1380,6 +1380,9 @@ class ToolHandlerService {
             currentUserImagePaths: currentUserImagePaths,
             workspacePath: workspacePath,
             activeClients: _activeImageClients,
+            // Provider-aware transport: proxy + OAuth come from the selected
+            // image provider, and close() aborts an in-flight generation.
+            httpClientFactory: ChatApiService.clientForTool,
             persistImagePreview: (messageId == null)
                 ? null
                 : ({

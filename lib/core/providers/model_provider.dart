@@ -379,7 +379,9 @@ class ModelRegistry {
     final gatewayInput = _gatewayModalities(gateway?.inputModalities);
     final gatewayOutput = _gatewayModalities(gateway?.outputModalities);
     // If model id contains 'image' (or matches image-family ids like
-    // dall-e-* / sensenova-u1-fast), treat it as an image model:
+    // dall-e-* / sensenova-u1-fast / seedream* / grok-imagine-image*), treat
+    // it as an image model. `grok-imagine-image` (not `grok-imagine`) keeps
+    // `grok-imagine-video*` out of the image branch.
     // - Output includes image
     // - Input includes image EXCEPT for known text-to-image-only models
     //   (dall-e-3, sensenova-u1-fast): no image input -> not edit-capable
@@ -388,7 +390,8 @@ class ModelRegistry {
     // - No tool or reasoning abilities
     if (id.contains('image') ||
         isGeminiImage(id) ||
-        RegExp(r'(dall-e-|sensenova-u1-fast)').hasMatch(id)) {
+        id.startsWith('grok-imagine-image') ||
+        RegExp(r'(dall-e-|sensenova-u1-fast|seedream)').hasMatch(id)) {
       final textToImageOnly =
           id.contains('dall-e-3') ||
           id.contains('sensenova-u1-fast') ||

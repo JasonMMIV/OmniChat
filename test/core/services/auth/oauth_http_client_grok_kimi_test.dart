@@ -79,6 +79,38 @@ void main() {
     });
   });
 
+  test('Grok image endpoints are not reshaped as Responses requests', () async {
+    http.Request? seen;
+    final inner = MockClient((request) async {
+      seen = request;
+      return http.Response('{}', 200);
+    });
+    final client = OAuthHttpClient(
+      inner: inner,
+      config: _config(OAuthProvider.grok),
+      service: _FakeService(),
+    );
+
+    await client.post(
+      Uri.parse('https://api.x.ai/v1/images/generations'),
+      body: jsonEncode(<String, dynamic>{
+        'model': 'grok-imagine-image',
+        'prompt': 'a cat',
+        'n': 1,
+        'aspect_ratio': '16:9',
+      }),
+    );
+
+    expect(seen!.headers['Authorization'], 'Bearer oauth-token');
+    expect(seen!.headers['X-XAI-Token-Auth'], 'xai-grok-cli');
+    final body = jsonDecode(seen!.body) as Map<String, dynamic>;
+    // Image endpoints reject `store` / `include`.
+    expect(body.containsKey('store'), isFalse);
+    expect(body.containsKey('include'), isFalse);
+    expect(body['prompt'], 'a cat');
+    expect(body['aspect_ratio'], '16:9');
+  });
+
   test('Kimi OpenAI-protocol requests carry only device headers', () async {
     http.Request? seen;
     final inner = MockClient((request) async {

@@ -78,6 +78,25 @@ void main() {
     );
   });
 
+  test('rejects BMP bytes even when declared as image/png', () async {
+    final bmp = img.encodeBmp(img.Image(width: 2, height: 2));
+    await expectLater(
+      GeneratedImageStore.save(
+        Uint8List.fromList(bmp),
+        mime: 'image/png',
+        usedEdits: false,
+        directory: dir.path,
+      ),
+      throwsA(
+        isA<GeneratedImageStoreException>().having(
+          (e) => e.code,
+          'code',
+          'image_decode_failed',
+        ),
+      ),
+    );
+  });
+
   test('header size read works without decoding pixels', () {
     final bytes = _png(width: 11, height: 7);
     expect(GeneratedImageStore.outputDimensionsOf(bytes), (11, 7));

@@ -107,4 +107,63 @@ void main() {
     );
     expect(edit, contains('GeminiProv::gemini-nano-banana-3'));
   });
+
+  testWidgets('native sync providers expose their image models', (
+    tester,
+  ) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final settings = SettingsProvider();
+    addTearDown(settings.dispose);
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+
+    await settings.setProviderConfig(
+      'xAI',
+      ProviderConfig(
+        id: 'xAI',
+        enabled: true,
+        name: 'xAI',
+        apiKey: 'k',
+        baseUrl: 'https://api.x.ai/v1',
+        providerType: ProviderKind.openai,
+        models: const ['grok-imagine-image', 'grok-imagine-video-1', 'grok-4'],
+      ),
+    );
+    await settings.setProviderConfig(
+      'Ark',
+      ProviderConfig(
+        id: 'Ark',
+        enabled: true,
+        name: 'Ark',
+        apiKey: 'k',
+        baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+        providerType: ProviderKind.openai,
+        models: const ['doubao-seedream-4-0'],
+      ),
+    );
+    await settings.setProviderConfig(
+      'OpenRouter',
+      ProviderConfig(
+        id: 'OpenRouter',
+        enabled: true,
+        name: 'OpenRouter',
+        apiKey: 'k',
+        baseUrl: 'https://openrouter.ai/api/v1',
+        providerType: ProviderKind.openai,
+        models: const ['bytedance-seed/seedream-3', 'x-ai/grok-imagine-image'],
+      ),
+    );
+
+    final gen = allowedModelKeysForFilter(
+      settings,
+      ModelSelectFilter.imageGeneration,
+    );
+    expect(gen, contains('xAI::grok-imagine-image'));
+    expect(gen, contains('Ark::doubao-seedream-4-0'));
+    expect(gen, contains('OpenRouter::bytedance-seed/seedream-3'));
+    expect(gen, contains('OpenRouter::x-ai/grok-imagine-image'));
+    // A video model must never show up in the image picker.
+    expect(gen, isNot(contains('xAI::grok-imagine-video-1')));
+    expect(gen, isNot(contains('xAI::grok-4')));
+  });
 }

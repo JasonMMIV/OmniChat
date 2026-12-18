@@ -14856,7 +14856,7 @@ abstract class AppLocalizations {
   /// No description provided for @defaultModelPageImageModelSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Used by the generate_image tool. OpenAI-compatible image models and Gemini Nano Banana (8K and transparent output on Nano Banana 3).'**
+  /// **'Used by the generate_image tool. OpenAI-compatible image models, Gemini Nano Banana (8K and transparent output on Nano Banana 3), xAI Grok Imagine, Seedream (Ark), Qwen-Image and OpenRouter image models.'**
   String get defaultModelPageImageModelSubtitle;
 
   /// No description provided for @defaultModelPageImageModelNone.
@@ -14874,7 +14874,7 @@ abstract class AppLocalizations {
   /// No description provided for @defaultModelPageImageModelEmpty.
   ///
   /// In en, this message translates to:
-  /// **'No compatible image model. Add an OpenAI-compatible image model or a Gemini Nano Banana model in Provider settings.'**
+  /// **'No compatible image model. Add an image model (OpenAI-compatible, Gemini Nano Banana, xAI Grok Imagine, Seedream, Qwen-Image or OpenRouter) in Provider settings.'**
   String get defaultModelPageImageModelEmpty;
 
   /// No description provided for @defaultModelPageImageModelEditUnsupported.

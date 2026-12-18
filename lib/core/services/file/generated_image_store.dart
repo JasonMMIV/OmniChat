@@ -79,7 +79,10 @@ class GeneratedImageStore {
     if (bytes.length > maxOutputBytes) {
       throw const GeneratedImageStoreException('image_too_large');
     }
-    final detected = detectImageMime(bytes) ?? normalizeImageMime(mime);
+    // Magic bytes are authoritative: the declared MIME is kept only for API
+    // compatibility and must never promote an unsupported payload (e.g. BMP
+    // bytes declared as image/png) into a persisted PNG/JPEG/WebP file.
+    final detected = detectImageMime(bytes);
     if (detected == null) {
       throw const GeneratedImageStoreException('image_decode_failed');
     }

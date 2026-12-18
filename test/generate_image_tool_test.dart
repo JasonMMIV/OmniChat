@@ -313,7 +313,7 @@ void main() {
         settings: imageSettings(),
         budget: budget,
         args: <String, dynamic>{'prompt': 'a cat', 'aspect_ratio': '1:1'},
-        httpClientFactory: () => fake,
+        httpClientFactory: (_) => fake,
         persistImagePreview:
             ({
               required String content,
@@ -347,6 +347,30 @@ void main() {
       expect(fake.requests, 1);
     });
 
+    test('the client factory receives the image provider config', () async {
+      ProviderConfig? received;
+      final fake = _FakeHttpClient(
+        (request) async => _jsonResponse({
+          'data': [
+            {'b64_json': base64Encode(_pngBytes())},
+          ],
+        }),
+      );
+
+      final result = await GenerateImageTool.execute(
+        settings: imageSettings(),
+        budget: ImageToolBudget(),
+        args: <String, dynamic>{'prompt': 'a cat'},
+        httpClientFactory: (config) {
+          received = config;
+          return fake;
+        },
+      );
+
+      expect(_decode(result)['type'], 'image_generation');
+      expect(received?.id, 'oa');
+    });
+
     test('a provider failure maps once and is never retried', () async {
       final fake = _FakeHttpClient(
         (request) async => _jsonResponse({
@@ -359,13 +383,63 @@ void main() {
         settings: imageSettings(),
         budget: budget,
         args: <String, dynamic>{'prompt': 'a cat'},
-        httpClientFactory: () => fake,
+        httpClientFactory: (_) => fake,
       );
 
       expect(_decode(result)['error'], 'image_generation_failed');
       expect(fake.requests, 1, reason: 'P0 never retries inside the tool');
       expect(budget.successes, 0);
       expect(budget.attempts, 1);
+    });
+
+    test('rejects BMP base64 response even with image/png MIME', () async {
+      final bmp = img.encodeBmp(img.Image(width: 2, height: 2));
+      final fake = _FakeHttpClient(
+        (request) async => _jsonResponse({
+          'data': [
+            {'b64_json': base64Encode(bmp), 'media_type': 'image/png'},
+          ],
+        }),
+      );
+      final budget = ImageToolBudget();
+
+      final result = await GenerateImageTool.execute(
+        settings: imageSettings(),
+        budget: budget,
+        args: <String, dynamic>{'prompt': 'a cat'},
+        httpClientFactory: (_) => fake,
+      );
+
+      expect(_decode(result)['error'], 'image_decode_failed');
+      expect(budget.successes, 0);
+      expect(ToolImageAccessLedger.snapshot(), isEmpty);
+    });
+
+    test('Stop after provider response prevents save and success', () async {
+      final active = <http.Client>{};
+      final fake = _FakeHttpClient((request) async {
+        // Simulate Stop racing the response: active set is cleared/closed.
+        active.clear();
+        return _jsonResponse({
+          'data': [
+            {'b64_json': base64Encode(_pngBytes())},
+          ],
+        });
+      });
+      final budget = ImageToolBudget();
+
+      final result = await GenerateImageTool.execute(
+        settings: imageSettings(),
+        budget: budget,
+        args: <String, dynamic>{'prompt': 'a cat'},
+        activeClients: active,
+        httpClientFactory: (_) => fake,
+      );
+
+      expect(_decode(result)['error'], 'cancelled');
+      expect(budget.successes, 0);
+      expect(budget.inFlight, 0);
+      expect(ToolImageAccessLedger.snapshot(), isEmpty);
     });
 
     test(
@@ -386,7 +460,7 @@ void main() {
           budget: budget,
           args: <String, dynamic>{'prompt': 'a cat'},
           activeClients: active,
-          httpClientFactory: () => fake,
+          httpClientFactory: (_) => fake,
         );
 
         expect(_decode(result)['error'], 'cancelled');
@@ -414,7 +488,7 @@ void main() {
           budget: ImageToolBudget(),
           args: <String, dynamic>{'prompt': 'a cat'},
           activeClients: active,
-          httpClientFactory: () => fake,
+          httpClientFactory: (_) => fake,
         );
 
         expect(_decode(result)['error'], 'image_generation_failed');

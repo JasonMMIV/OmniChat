@@ -32,6 +32,7 @@ class DioHttpClient extends http.BaseClient {
     NetworkProxyConfig? proxy,
     CancelToken? cancelToken,
     this.redactSensitiveBody = false,
+    this.redactSensitiveUrl = false,
   }) : _proxy = proxy,
        _cancelToken = cancelToken ?? CancelToken(),
        _dio = Dio(
@@ -73,6 +74,10 @@ class DioHttpClient extends http.BaseClient {
   /// masks them; the transmitted bytes are never changed (plan C5).
   final bool redactSensitiveBody;
 
+  /// When set, strips query strings/credentials from logged request URLs
+  /// (used by binary image downloads with signed CDN links).
+  final bool redactSensitiveUrl;
+
   @override
   void close() {
     // 注意：不要在这里取消 CancelToken！
@@ -105,7 +110,10 @@ class DioHttpClient extends http.BaseClient {
     } catch (_) {}
 
     if (RequestLogger.enabled) {
-      RequestLogger.logLine('[REQ $reqId] $method $uri');
+      final loggedUri = redactSensitiveUrl
+          ? RequestLogger.redactUrl(uri)
+          : uri.toString();
+      RequestLogger.logLine('[REQ $reqId] $method $loggedUri');
       if (request.headers.isNotEmpty) {
         RequestLogger.logLine(
           '[REQ $reqId] headers=${RequestLogger.encodeObject(RequestLogger.redactHeaders(request.headers))}',
@@ -154,7 +162,7 @@ class DioHttpClient extends http.BaseClient {
         RequestLogger.logLine('[RES $reqId] status=$statusCode');
         if (headers.isNotEmpty) {
           RequestLogger.logLine(
-            '[RES $reqId] headers=${RequestLogger.encodeObject(RequestLogger.redactHeaders(headers))}',
+            '[RES $reqId] headers=${RequestLogger.encodeObject(RequestLogger.redactHeaders(headers, redactLocation: redactSensitiveUrl))}',
           );
         }
       }
@@ -231,16 +239,27 @@ class DioHttpClient extends http.BaseClient {
       );
     } on DioException catch (e) {
       if (RequestLogger.enabled) {
-        RequestLogger.logLine(
-          '[RES $reqId] dio_error=${RequestLogger.escape(e.toString())}',
-        );
+        if (redactSensitiveUrl) {
+          final status = e.response?.statusCode;
+          RequestLogger.logLine(
+            '[RES $reqId] dio_error=${e.type.name}${status == null ? '' : ' status=$status'}',
+          );
+        } else {
+          RequestLogger.logLine(
+            '[RES $reqId] dio_error=${RequestLogger.escape(e.toString())}',
+          );
+        }
       }
       throw http.ClientException(e.toString(), uri);
     } catch (e) {
       if (RequestLogger.enabled) {
-        RequestLogger.logLine(
-          '[RES $reqId] error=${RequestLogger.escape(e.toString())}',
-        );
+        if (redactSensitiveUrl) {
+          RequestLogger.logLine('[RES $reqId] error=${e.runtimeType}');
+        } else {
+          RequestLogger.logLine(
+            '[RES $reqId] error=${RequestLogger.escape(e.toString())}',
+          );
+        }
       }
       throw http.ClientException(e.toString(), uri);
     }

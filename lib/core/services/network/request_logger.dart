@@ -119,6 +119,19 @@ class RequestLogger {
     });
   }
 
+  /// Log-safe URL: strips credentials/fragments and replaces the query string
+  /// (signed CDN URLs carry credentials there) with a fixed marker.
+  static String redactUrl(Uri uri) {
+    final clean = Uri(
+      scheme: uri.scheme,
+      host: uri.host,
+      port: uri.hasPort ? uri.port : null,
+      path: uri.path,
+    );
+    final out = clean.toString();
+    return uri.hasQuery ? '$out?***' : out;
+  }
+
   static String encodeObject(Object? obj) {
     try {
       return const JsonEncoder.withIndent('  ').convert(obj);
@@ -130,7 +143,10 @@ class RequestLogger {
   /// Headers that must never be written to the request log. `web_fetch`
   /// explicitly supports authorization/cookie headers, and provider requests
   /// carry API keys, so log the shape without the secret values.
-  static Map<String, String> redactHeaders(Map<String, String> headers) {
+  static Map<String, String> redactHeaders(
+    Map<String, String> headers, {
+    bool redactLocation = false,
+  }) {
     const sensitive = <String>{
       'authorization',
       'cookie',
@@ -157,7 +173,9 @@ class RequestLogger {
     };
     return <String, String>{
       for (final entry in headers.entries)
-        entry.key: sensitive.contains(entry.key.toLowerCase())
+        entry.key:
+            sensitive.contains(entry.key.toLowerCase()) ||
+                (redactLocation && entry.key.toLowerCase() == 'location')
             ? '***'
             : entry.value,
     };

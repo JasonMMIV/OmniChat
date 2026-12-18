@@ -169,7 +169,7 @@ void main() {
       expect(prompt['maxLength'], 4000);
 
       final images = props['images'] as Map<String, dynamic>;
-      expect(images['maxItems'], 4);
+      expect(images['maxItems'], GenerateImageTool.maxReferenceImages);
       expect(images['items'], <String, dynamic>{'type': 'string'});
 
       final aspect = props['aspect_ratio'] as Map<String, dynamic>;

@@ -8073,7 +8073,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get defaultModelPageImageModelSubtitle =>
-      'Used by the generate_image tool. OpenAI-compatible image models and Gemini Nano Banana (8K and transparent output on Nano Banana 3).';
+      'Used by the generate_image tool. OpenAI-compatible image models, Gemini Nano Banana (8K and transparent output on Nano Banana 3), xAI Grok Imagine, Seedream (Ark), Qwen-Image and OpenRouter image models.';
 
   @override
   String get defaultModelPageImageModelNone =>
@@ -8085,7 +8085,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get defaultModelPageImageModelEmpty =>
-      'No compatible image model. Add an OpenAI-compatible image model or a Gemini Nano Banana model in Provider settings.';
+      'No compatible image model. Add an image model (OpenAI-compatible, Gemini Nano Banana, xAI Grok Imagine, Seedream, Qwen-Image or OpenRouter) in Provider settings.';
 
   @override
   String get defaultModelPageImageModelEditUnsupported =>

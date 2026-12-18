@@ -7849,7 +7849,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get defaultModelPageImageModelSubtitle =>
-      '供 generate_image 工具使用。支持 OpenAI 兼容图片模型与 Gemini Nano Banana（Nano Banana 3 支持 8K 与透明背景）。';
+      '供 generate_image 工具使用。支持 OpenAI 兼容图片模型、Gemini Nano Banana（Nano Banana 3 支持 8K 与透明背景）、xAI Grok Imagine、Seedream（方舟）、Qwen-Image 与 OpenRouter 图片模型。';
 
   @override
   String get defaultModelPageImageModelNone => '未设置 — 需要时再选择模型';
@@ -7859,7 +7859,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get defaultModelPageImageModelEmpty =>
-      '没有兼容的图片模型。请先在供应商设置中加入 OpenAI 兼容图片模型或 Gemini Nano Banana 模型。';
+      '没有兼容的图片模型。请先在供应商设置中加入图片模型（OpenAI 兼容、Gemini Nano Banana、xAI Grok Imagine、Seedream、Qwen-Image 或 OpenRouter）。';
 
   @override
   String get defaultModelPageImageModelEditUnsupported =>
@@ -15735,7 +15735,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get defaultModelPageImageModelSubtitle =>
-      '供 generate_image 工具使用。支持 OpenAI 兼容图片模型与 Gemini Nano Banana（Nano Banana 3 支持 8K 与透明背景）。';
+      '供 generate_image 工具使用。支持 OpenAI 兼容图片模型、Gemini Nano Banana（Nano Banana 3 支持 8K 与透明背景）、xAI Grok Imagine、Seedream（方舟）、Qwen-Image 与 OpenRouter 图片模型。';
 
   @override
   String get defaultModelPageImageModelNone => '未设置 — 需要时再选择模型';
@@ -15745,7 +15745,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get defaultModelPageImageModelEmpty =>
-      '没有兼容的图片模型。请先在供应商设置中加入 OpenAI 兼容图片模型或 Gemini Nano Banana 模型。';
+      '没有兼容的图片模型。请先在供应商设置中加入图片模型（OpenAI 兼容、Gemini Nano Banana、xAI Grok Imagine、Seedream、Qwen-Image 或 OpenRouter）。';
 
   @override
   String get defaultModelPageImageModelEditUnsupported =>
@@ -23720,7 +23720,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get defaultModelPageImageModelSubtitle =>
-      '供 generate_image 工具使用。支援 OpenAI 相容圖片模型與 Gemini Nano Banana（Nano Banana 3 支援 8K 與透明背景）。';
+      '供 generate_image 工具使用。支援 OpenAI 相容圖片模型、Gemini Nano Banana（Nano Banana 3 支援 8K 與透明背景）、xAI Grok Imagine、Seedream（方舟）、Qwen-Image 與 OpenRouter 圖片模型。';
 
   @override
   String get defaultModelPageImageModelNone => '未設定 — 需要時再選擇模型';
@@ -23730,7 +23730,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get defaultModelPageImageModelEmpty =>
-      '沒有相容的圖片模型。請先在供應商設定中加入 OpenAI 相容圖片模型或 Gemini Nano Banana 模型。';
+      '沒有相容的圖片模型。請先在供應商設定中加入圖片模型（OpenAI 相容、Gemini Nano Banana、xAI Grok Imagine、Seedream、Qwen-Image 或 OpenRouter）。';
 
   @override
   String get defaultModelPageImageModelEditUnsupported =>

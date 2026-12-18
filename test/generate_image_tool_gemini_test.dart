@@ -139,7 +139,7 @@ void main() {
         'background': 'transparent',
         'output_format': 'png',
       },
-      httpClientFactory: () => fake,
+      httpClientFactory: (_) => fake,
     );
 
     final json = _decode(result);
@@ -162,7 +162,7 @@ void main() {
       ),
       budget: ImageToolBudget(),
       args: <String, dynamic>{'prompt': 'a cat', 'resolution': '8K'},
-      httpClientFactory: () => fake,
+      httpClientFactory: (_) => fake,
     );
     expect(_decode(result)['error'], 'option_not_supported');
     expect(fake.requests, 0);
@@ -177,7 +177,7 @@ void main() {
         'background': 'transparent',
         'output_format': 'jpeg',
       },
-      httpClientFactory: () =>
+      httpClientFactory: (_) =>
           _FakeHttpClient((_) async => _imageResponse(_pngBytes())),
     );
     expect(_decode(result)['error'], 'option_not_supported');
@@ -217,7 +217,7 @@ void main() {
         'prompt': 'a cat',
         'images': List<String>.generate(5, (i) => 'missing$i.png'),
       },
-      httpClientFactory: () =>
+      httpClientFactory: (_) =>
           _FakeHttpClient((_) async => _imageResponse(_pngBytes())),
     );
     expect(_decode(result)['error'], 'invalid_arguments');

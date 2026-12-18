@@ -11,6 +11,7 @@
 // chat card can offer a Select model button.
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -192,7 +193,7 @@ abstract final class GenerateImageTool {
     List<String> currentUserImagePaths = const <String>[],
     String? workspacePath,
     Set<http.Client>? activeClients,
-    http.Client Function()? httpClientFactory,
+    http.Client Function(ProviderConfig config)? httpClientFactory,
     ImagePreviewPersister? persistImagePreview,
     void Function(Map<String, dynamic> image)? onImageGenerated,
   }) async {
@@ -281,7 +282,12 @@ abstract final class GenerateImageTool {
         );
       }
 
-      client = (httpClientFactory ?? http.Client.new)();
+      // The factory receives the **image** provider: the chat turn often runs
+      // on a different provider (e.g. Claude OAuth chat + OpenRouter images),
+      // so proxy/OAuth from the chat client would be the wrong credentials.
+      client = httpClientFactory != null
+          ? httpClientFactory(config)
+          : http.Client();
       activeClients?.add(client);
       final payload = await ChatApiService.generateImageForTool(
         client,
@@ -297,6 +303,12 @@ abstract final class GenerateImageTool {
         outputFormat: parsed.outputFormat,
       );
 
+      if (_wasCancelled(client, activeClients)) {
+        budget.completeFailure();
+        reserved = false;
+        return _cancelled();
+      }
+
       SavedGeneratedImage saved;
       try {
         saved = await GeneratedImageStore.save(
@@ -306,7 +318,19 @@ abstract final class GenerateImageTool {
         );
       } on GeneratedImageStoreException catch (e) {
         budget.completeFailure();
+        reserved = false;
+        if (_wasCancelled(client, activeClients)) return _cancelled();
         return _error(e.code, e.detail);
+      }
+
+      if (_wasCancelled(client, activeClients)) {
+        try {
+          final file = File(saved.path);
+          if (await file.exists()) await file.delete();
+        } catch (_) {}
+        budget.completeFailure();
+        reserved = false;
+        return _cancelled();
       }
 
       // Record the exact path *before* counting a success: if anything below
@@ -378,19 +402,13 @@ abstract final class GenerateImageTool {
       // (image_source_*, image_api_disabled, …) must survive a racing Stop.
       if (e.code == 'image_generation_failed' &&
           _wasCancelled(client, activeClients)) {
-        return _error(
-          'cancelled',
-          'Image generation was cancelled by the user.',
-        );
+        return _cancelled();
       }
       return _error(e.code, e.detail);
     } catch (e) {
       if (reserved) budget.completeFailure();
       if (_wasCancelled(client, activeClients)) {
-        return _error(
-          'cancelled',
-          'Image generation was cancelled by the user.',
-        );
+        return _cancelled();
       }
       return _error('image_generation_failed', _clip(e.toString()));
     } finally {
@@ -621,6 +639,9 @@ abstract final class GenerateImageTool {
       'tool': name,
     });
   }
+
+  static String _cancelled() =>
+      _error('cancelled', 'Image generation was cancelled by the user.');
 
   static String _clip(String value) {
     final text = value.trim();

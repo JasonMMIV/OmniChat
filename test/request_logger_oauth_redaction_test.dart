@@ -84,4 +84,29 @@ void main() {
     expect(redacted.contains('"x"'), isFalse);
     expect(redacted.contains('keep'), isTrue);
   });
+
+  test('redactUrl strips signed queries and credentials', () {
+    final redacted = RequestLogger.redactUrl(
+      Uri.parse(
+        'https://user:secret@cdn.example.com/a.png?X-Amz-Signature=signature&token=value#frag',
+      ),
+    );
+    expect(redacted, 'https://cdn.example.com/a.png?***');
+    expect(redacted.contains('signature'), isFalse);
+    expect(redacted.contains('secret'), isFalse);
+  });
+
+  test('location headers are redacted only for download clients', () {
+    final headers = <String, String>{
+      'location': 'https://cdn.example.com/a.png?X-Amz-Signature=secret',
+      'content-type': 'image/png',
+    };
+    expect(
+      RequestLogger.redactHeaders(headers)['location'],
+      headers['location'],
+    );
+    final redacted = RequestLogger.redactHeaders(headers, redactLocation: true);
+    expect(redacted['location'], '***');
+    expect(redacted['content-type'], 'image/png');
+  });
 }

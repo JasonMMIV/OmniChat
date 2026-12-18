@@ -8,6 +8,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 
 import 'package:OmniChat/core/providers/settings_provider.dart';
 import 'package:OmniChat/core/services/api/chat_api_service.dart';
+import 'package:OmniChat/core/services/api/image_result_fetcher.dart';
 
 ProviderConfig _openAiConfig(
   String baseUrl, {
@@ -291,7 +292,7 @@ void main() {
         request.response.write(
           jsonEncode({
             'data': [
-              {'url': 'https://example.com/generated.png'},
+              {'url': 'http://127.0.0.1:9/generated.png'},
             ],
             'usage': {'input_tokens': 3, 'output_tokens': 5},
           }),
@@ -314,10 +315,132 @@ void main() {
       expect(chunks, hasLength(1));
       expect(
         chunks.single.content,
-        '![image](https://example.com/generated.png)',
+        // The result URL is unreachable (SSRF guard blocks loopback): the
+        // chat path degrades to a placeholder instead of keeping a remote
+        // URL or failing the turn.
+        '[image omitted: image_download_blocked]',
       );
       expect(chunks.single.usage?.totalTokens, 8);
     });
+
+    test('a data: URL result is saved locally, never kept inline', () async {
+      final tempDir = await Directory.systemTemp.createTemp(
+        'omnichat_data_url_result_',
+      );
+      final previousPathProvider = PathProviderPlatform.instance;
+      PathProviderPlatform.instance = _FakePathProviderPlatform(tempDir.path);
+      addTearDown(() async {
+        PathProviderPlatform.instance = previousPathProvider;
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
+      final png = img.encodePng(img.Image(width: 2, height: 2));
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() async {
+        await server.close(force: true);
+      });
+      server.listen((request) async {
+        await request.drain<void>();
+        request.response.statusCode = HttpStatus.ok;
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode({
+            'data': [
+              {'url': 'data:image/png;base64,${base64Encode(png)}'},
+            ],
+          }),
+        );
+        await request.response.close();
+      });
+
+      final chunks = await ChatApiService.sendMessageStream(
+        config: _openAiConfig(_baseUrl(server)),
+        modelId: 'gpt-image-2',
+        messages: const [
+          {'role': 'user', 'content': 'draw a cat'},
+        ],
+      ).toList();
+
+      final content = chunks.single.content;
+      expect(content, startsWith('![image]('));
+      expect(content, isNot(contains('data:')));
+      final path = RegExp(r'!\[image\]\(([^)]+)\)')
+          .firstMatch(content)!
+          .group(1)!;
+      expect(await File(path).readAsBytes(), png);
+    });
+
+    test(
+      'a URL result is downloaded locally with no provider bearer',
+      () async {
+        ImageResultFetcher.debugAllowPrivateHosts = true;
+        addTearDown(() => ImageResultFetcher.debugAllowPrivateHosts = false);
+
+        final tempDir = await Directory.systemTemp.createTemp(
+          'omnichat_url_result_',
+        );
+        final previousPathProvider = PathProviderPlatform.instance;
+        PathProviderPlatform.instance = _FakePathProviderPlatform(tempDir.path);
+        addTearDown(() async {
+          PathProviderPlatform.instance = previousPathProvider;
+          if (await tempDir.exists()) {
+            await tempDir.delete(recursive: true);
+          }
+        });
+
+        final png = img.encodePng(img.Image(width: 3, height: 2));
+        final cdn = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() async {
+          await cdn.close(force: true);
+        });
+        String? cdnAuthorization;
+        cdn.listen((request) async {
+          cdnAuthorization = request.headers.value(
+            HttpHeaders.authorizationHeader,
+          );
+          request.response.statusCode = HttpStatus.ok;
+          request.response.headers.contentType = ContentType('image', 'png');
+          request.response.add(png);
+          await request.response.close();
+        });
+
+        final api = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() async {
+          await api.close(force: true);
+        });
+        api.listen((request) async {
+          await request.drain<void>();
+          request.response.statusCode = HttpStatus.ok;
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(
+            jsonEncode({
+              'data': [
+                {'url': 'http://${cdn.address.address}:${cdn.port}/r.png'},
+              ],
+            }),
+          );
+          await request.response.close();
+        });
+
+        final chunks = await ChatApiService.sendMessageStream(
+          config: _openAiConfig(_baseUrl(api)),
+          modelId: 'gpt-image-2',
+          messages: const [
+            {'role': 'user', 'content': 'draw a cat'},
+          ],
+        ).toList();
+
+        final content = chunks.single.content;
+        final path = RegExp(r'!\[image\]\(([^)]+)\)')
+            .firstMatch(content)!
+            .group(1)!;
+        expect(await File(path).readAsBytes(), png);
+        // A different origin than the provider is never handed the API key.
+        expect(cdnAuthorization, isNull);
+      },
+    );
 
     test(
       'routes image models to Images API even when Responses is enabled',
@@ -339,7 +462,7 @@ void main() {
           request.response.write(
             jsonEncode({
               'data': [
-                {'url': 'https://example.com/generated.png'},
+                {'url': 'http://127.0.0.1:9/generated.png'},
               ],
             }),
           );
@@ -379,7 +502,7 @@ void main() {
         request.response.write(
           jsonEncode({
             'data': [
-              {'url': 'https://example.com/flux.png'},
+              {'url': 'http://127.0.0.1:9/flux.png'},
             ],
           }),
         );
@@ -403,7 +526,7 @@ void main() {
 
       expect(requestUri.path, '/v1/images/generations');
       expect(requestBody['model'], 'flux-1');
-      expect(chunks.single.content, '![image](https://example.com/flux.png)');
+      expect(chunks.single.content, '[image omitted: image_download_blocked]');
     });
 
     test('injects size param from the aspect-ratio selector', () async {
@@ -422,7 +545,7 @@ void main() {
         request.response.write(
           jsonEncode({
             'data': [
-              {'url': 'https://example.com/wide.png'},
+              {'url': 'http://127.0.0.1:9/wide.png'},
             ],
           }),
         );
@@ -457,7 +580,7 @@ void main() {
         request.response.write(
           jsonEncode({
             'data': [
-              {'url': 'https://example.com/custom.png'},
+              {'url': 'http://127.0.0.1:9/custom.png'},
             ],
           }),
         );
@@ -493,7 +616,7 @@ void main() {
         request.response.write(
           jsonEncode({
             'data': [
-              {'url': 'https://example.com/dalle.png'},
+              {'url': 'http://127.0.0.1:9/dalle.png'},
             ],
           }),
         );
@@ -529,7 +652,7 @@ void main() {
         request.response.write(
           jsonEncode({
             'data': [
-              {'url': 'https://example.com/dalle-23.png'},
+              {'url': 'http://127.0.0.1:9/dalle-23.png'},
             ],
           }),
         );
@@ -567,7 +690,7 @@ void main() {
         request.response.write(
           jsonEncode({
             'data': [
-              {'url': 'https://example.com/size.png'},
+              {'url': 'http://127.0.0.1:9/size.png'},
             ],
           }),
         );
@@ -612,7 +735,7 @@ void main() {
         request.response.write(
           jsonEncode({
             'data': [
-              {'url': 'https://example.com/auto-gpt.png'},
+              {'url': 'http://127.0.0.1:9/auto-gpt.png'},
             ],
           }),
         );
@@ -653,7 +776,7 @@ void main() {
         request.response.write(
           jsonEncode({
             'data': [
-              {'url': 'https://example.com/auto-dalle.png'},
+              {'url': 'http://127.0.0.1:9/auto-dalle.png'},
             ],
           }),
         );
@@ -694,7 +817,7 @@ void main() {
         request.response.write(
           jsonEncode({
             'data': [
-              {'url': 'https://example.com/nano.png'},
+              {'url': 'http://127.0.0.1:9/nano.png'},
             ],
           }),
         );
@@ -803,7 +926,7 @@ void main() {
         request.response.write(
           jsonEncode({
             'data': [
-              {'url': 'https://example.com/edited.png'},
+              {'url': 'http://127.0.0.1:9/edited.png'},
             ],
           }),
         );
@@ -828,7 +951,7 @@ void main() {
       expect(requestBody, contains('name="image[]"'));
       expect(requestBody, contains('content-type: image/png'));
       expect(requestBody, contains('filename="source.png"'));
-      expect(chunks.single.content, '![image](https://example.com/edited.png)');
+      expect(chunks.single.content, '[image omitted: image_download_blocked]');
     });
 
     test(
@@ -864,7 +987,7 @@ void main() {
           request.response.write(
             jsonEncode({
               'data': [
-                {'url': 'https://example.com/agnes-edited.png'},
+                {'url': 'http://127.0.0.1:9/agnes-edited.png'},
               ],
             }),
           );
@@ -889,7 +1012,7 @@ void main() {
         });
         expect(
           chunks.single.content,
-          '![image](https://example.com/agnes-edited.png)',
+          '[image omitted: image_download_blocked]',
         );
       },
     );
@@ -910,7 +1033,7 @@ void main() {
         request.response.write(
           jsonEncode({
             'data': [
-              {'url': 'https://example.com/agnes-url-edit.png'},
+              {'url': 'http://127.0.0.1:9/agnes-url-edit.png'},
             ],
           }),
         );
@@ -964,7 +1087,7 @@ void main() {
         request.response.write(
           jsonEncode({
             'data': [
-              {'url': 'https://example.com/edited.jpg'},
+              {'url': 'http://127.0.0.1:9/edited.jpg'},
             ],
           }),
         );
@@ -1002,7 +1125,7 @@ void main() {
         request.response.write(
           jsonEncode({
             'data': [
-              {'url': 'https://example.com/structured-edit.png'},
+              {'url': 'http://127.0.0.1:9/structured-edit.png'},
             ],
           }),
         );
@@ -1188,7 +1311,7 @@ void main() {
           request.response.write(
             jsonEncode({
               'data': [
-                {'url': 'https://example.com/follow-up-edit.png'},
+                {'url': 'http://127.0.0.1:9/follow-up-edit.png'},
               ],
             }),
           );
@@ -1217,7 +1340,7 @@ void main() {
         expect(requestBody, isNot(contains('Edit request:')));
         expect(
           chunks.single.content,
-          '![image](https://example.com/follow-up-edit.png)',
+          '[image omitted: image_download_blocked]',
         );
       },
     );

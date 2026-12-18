@@ -40,11 +40,12 @@ import 'chat_stream_chunk.dart';
 import 'tool_arguments_codec.dart';
 import 'api_request_encoding.dart';
 import 'image_generation_result.dart';
+import 'image_generation_wire.dart';
+import 'image_result_fetcher.dart';
 import 'gemini_image_generation.dart';
 import 'model_override_values.dart';
 import 'native_input_parts.dart';
 import '../file/generated_image_store.dart';
-import '../web/ssrf_guard.dart';
 import 'claude_max_tokens.dart';
 import 'context_overflow.dart';
 import 'openai_prompt_cache.dart';
@@ -52,6 +53,7 @@ import 'learned_context_windows.dart';
 import 'learned_max_output_caps.dart';
 import '../auth/oauth_http_client.dart';
 import '../auth/oauth_pkce.dart';
+import '../auth/provider_oauth_service.dart';
 import '../auth/claude_oauth_request.dart';
 import '../../models/provider_oauth.dart';
 import '../agent/compaction/context_trim.dart';
@@ -741,6 +743,43 @@ class ChatApiService {
     return cfg.apiKey;
   }
 
+  /// Resolves the bearer for a same-origin result download. OAuth providers
+  /// keep their token in oauthCredentials (apiKey is empty), so only resolve
+  /// an access token when the result URL is on the provider origin; cross-origin
+  /// CDN downloads must never receive it.
+  static Future<String?> _sameOriginDownloadBearer(
+    ProviderConfig config,
+    String modelId,
+    String url, {
+    ProviderOAuthService? oauthService,
+  }) async {
+    if (!ImageResultFetcher.isSameOriginUrl(url, config.baseUrl)) return null;
+    if (config.oauthProvider != null) {
+      try {
+        final access = await (oauthService ?? ProviderOAuthService.instance)
+            .resolve(config);
+        final token = access.token.trim();
+        return token.isEmpty ? null : token;
+      } catch (_) {
+        return null;
+      }
+    }
+    return _apiKeyForRequest(config, modelId);
+  }
+
+  @visibleForTesting
+  static Future<String?> debugSameOriginDownloadBearer(
+    ProviderConfig config,
+    String modelId,
+    String url, {
+    ProviderOAuthService? oauthService,
+  }) => _sameOriginDownloadBearer(
+    config,
+    modelId,
+    url,
+    oauthService: oauthService,
+  );
+
   // Read built-in tools configured per model (e.g., ['search', 'url_context']).
   // Stored under ProviderConfig.modelOverrides[modelId].builtInTools.
   static Set<String> _builtInTools(ProviderConfig cfg, String modelId) {
@@ -1178,10 +1217,6 @@ class ChatApiService {
     String data,
   ) async {
     try {
-      final dir = await AppDirectories.getImagesDirectory();
-      if (!await dir.exists()) {
-        await dir.create(recursive: true);
-      }
       final cleaned = data.replaceAll(RegExp(r'\s'), '');
       List<int> bytes;
       try {
@@ -1190,9 +1225,26 @@ class ChatApiService {
         bytes = base64Url.decode(cleaned);
       }
       if (bytes.isEmpty) return null;
-      final payload = Uint8List.fromList(bytes);
-      // Chat-path images bypass GeneratedImageStore.save; apply the same
-      // output caps here so an 8K/48 MB payload cannot silently land on disk.
+      return await _saveInlineImageBytes(Uint8List.fromList(bytes));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Writes already-decoded image bytes to
+  /// `<appData>/images/img_<micros>.<ext>`.
+  ///
+  /// Shared by the base64 path and the downloaded-URL path. Chat-path images
+  /// bypass `GeneratedImageStore.save`; the same output caps are applied here
+  /// so an 8K / 48 MB payload cannot silently land on disk. GIF stays accepted
+  /// because it is a legitimate chat image even though the generated-image
+  /// store only persists PNG / JPEG / WebP.
+  static Future<String?> _saveInlineImageBytes(Uint8List payload) async {
+    try {
+      final dir = await AppDirectories.getImagesDirectory();
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
       if (payload.length > GeneratedImageStore.maxOutputBytes) {
         FlutterLogger.log(
           'inline image rejected: ${payload.length} bytes',
@@ -1227,11 +1279,66 @@ class ChatApiService {
       final path =
           '${dir.path}/img_${DateTime.now().microsecondsSinceEpoch}.$ext';
       final f = File(path);
-      await f.writeAsBytes(bytes, flush: true);
+      await f.writeAsBytes(payload, flush: true);
       return path;
     } catch (_) {
       return null;
     }
+  }
+
+  /// Resolves one returned image URL into markdown, downloading it to a local
+  /// file first.
+  ///
+  /// Used by the chat-completions image fallback and by the Images API
+  /// markdown builder. Never throws: a failed download must not kill an
+  /// answer that has already been streamed.
+  static Future<String> _chatImageMarkdown(
+    ProviderConfig config,
+    String modelId,
+    String url, {
+    CancelToken? cancelToken,
+    Map<String, String>? cache,
+  }) async {
+    if (cancelToken?.isCancelled == true) {
+      throw const StreamCancelledException();
+    }
+    final cached = cache?[url];
+    if (cached != null) return cached;
+    String markdown;
+    try {
+      final bearer = modelId.isEmpty
+          ? null
+          : await _sameOriginDownloadBearer(config, modelId, url);
+      final fetched = await ImageResultFetcher.fetch(
+        url,
+        cfg: config,
+        sameOriginBearer: bearer,
+        cancelToken: cancelToken,
+      );
+      if (cancelToken?.isCancelled == true) {
+        throw const StreamCancelledException();
+      }
+      final path = await _saveInlineImageBytes(fetched.bytes);
+      if (cancelToken?.isCancelled == true) {
+        if (path != null && path.isNotEmpty) {
+          try {
+            await File(path).delete();
+          } catch (_) {}
+        }
+        throw const StreamCancelledException();
+      }
+      markdown = path == null || path.isEmpty
+          ? '[image omitted: could not be saved]'
+          : '![image]($path)';
+    } on StreamCancelledException {
+      rethrow;
+    } on ImageToolException catch (e) {
+      markdown = '[image omitted: ${e.code}]';
+    } catch (_) {
+      markdown = '[image omitted: download failed]';
+    }
+    cache?[url] = markdown;
+    return markdown;
   }
 
   // YouTube URL regex: watch, shorts, embed, youtu.be (with optional timestamps)
@@ -1757,6 +1864,19 @@ class ChatApiService {
     );
   }
 
+  /// Provider-aware HTTP client for the built-in `generate_image` tool.
+  ///
+  /// The tool must honour the **image model's** provider (proxy settings and,
+  /// for OAuth providers, the injected bearer token), which is commonly a
+  /// different provider than the chat turn. The returned wrapper cancels its
+  /// `CancelToken` before closing, so `cancelActiveImageGenerations()` really
+  /// aborts an in-flight generation: `DioHttpClient.close()` is deliberately
+  /// graceful and does not cancel anything by itself.
+  static http.Client clientForTool(ProviderConfig cfg) {
+    final cancelToken = CancelToken();
+    return _CancelOnCloseClient(_clientFor(cfg, cancelToken), cancelToken);
+  }
+
   static String _claudeResponseToolName(ProviderConfig config, String name) =>
       config.oauthProvider == OAuthProvider.claude
       ? restoreClaudeOAuthToolName(name)
@@ -1868,6 +1988,19 @@ class ChatApiService {
       stream = true;
     }
     final cancelToken = CancelToken();
+    // Provider requests use a child token so an internal timeout can abort the
+    // HTTP request without poisoning the user-facing Stop token.
+    final transportCancelToken = CancelToken();
+    void relayCancel() {
+      if (!transportCancelToken.isCancelled) {
+        transportCancelToken.cancel('cancelled');
+      }
+    }
+
+    cancelToken.whenCancel.then<void>(
+      (_) => relayCancel(),
+      onError: (Object _, StackTrace __) => relayCancel(),
+    );
     final rid = (requestId ?? '').trim();
     if (rid.isNotEmpty) {
       final prev = _activeCancelTokens.remove(rid);
@@ -1941,7 +2074,7 @@ class ChatApiService {
     }
     final client = _clientFor(
       config,
-      cancelToken,
+      transportCancelToken,
       sessionId: sessionId ?? (rid.isEmpty ? null : rid),
       requestId: rid.isEmpty ? null : rid,
     );
@@ -2102,6 +2235,8 @@ class ChatApiService {
                 extraBody: extraBody,
                 imageAspectRatio: imageAspectRatio,
                 flags: flags,
+                downloadCancelToken: cancelToken,
+                requestCancelToken: transportCancelToken,
               ),
               rid,
               flags,
@@ -2133,6 +2268,7 @@ class ChatApiService {
                 flags: flags,
                 debugRequestId: debugRequestId ?? rid,
                 sessionId: sessionId,
+                downloadCancelToken: cancelToken,
               ),
               rid,
               flags,
@@ -2437,6 +2573,9 @@ class ChatApiService {
       }
     } finally {
       client.close();
+      if (!transportCancelToken.isCancelled) {
+        transportCancelToken.cancel('closed');
+      }
       if (rid.isNotEmpty) {
         final cur = _activeCancelTokens[rid];
         if (identical(cur, cancelToken)) {
@@ -3901,8 +4040,13 @@ class ChatApiService {
     // Stable conversation id used for `prompt_cache_key` on official OpenAI
     // endpoints (docs/manual_compression_plan.md decision 3).
     String? sessionId,
+    // Stop token for result-image downloads in the chat fallback.
+    CancelToken? downloadCancelToken,
   }) async* {
     final upstreamModelId = _apiModelId(config, modelId);
+    // Result-image downloads are deduped per stream: a provider that re-sends
+    // the same `image_url` delta must not download it twice.
+    final chatImageCache = <String, String>{};
     final url = Uri.parse(
       resolveProviderRequestUrl(
         baseUrl: config.baseUrl,
@@ -5155,7 +5299,9 @@ class ChatApiService {
                     if (u2 is String) url = u2;
                   }
                   if (url != null && url.isNotEmpty) {
-                    buf.write('\n\n![image](' + url + ')');
+                    buf.write(
+                      '\n\n${await _chatImageMarkdown(config, modelId, url, cancelToken: downloadCancelToken, cache: chatImageCache)}',
+                    );
                   }
                 }
               }
@@ -5686,7 +5832,10 @@ class ChatApiService {
                         if (u2 is String) url = u2;
                       }
                       if (url != null && url.isNotEmpty) {
-                        buf.write('\n\n![image](' + url + ')');
+                        buf.write(
+                          '\n\n'
+                          '${await _chatImageMarkdown(config, modelId, url, cancelToken: downloadCancelToken, cache: chatImageCache)}',
+                        );
                       }
                     }
                     if (buf.isNotEmpty) content = content + buf.toString();
@@ -5781,7 +5930,10 @@ class ChatApiService {
                         if (u2 is String) url = u2;
                       }
                       if (url != null && url.isNotEmpty) {
-                        buf.write('\n\n![image](' + url + ')');
+                        buf.write(
+                          '\n\n'
+                          '${await _chatImageMarkdown(config, modelId, url, cancelToken: downloadCancelToken, cache: chatImageCache)}',
+                        );
                       }
                     }
                     if (buf.isNotEmpty) content = content + buf.toString();
@@ -8947,6 +9099,7 @@ class ChatApiService {
     Map<String, dynamic>? extraBody,
     Map<String, String>? extraHeaders,
   }) async {
+    final cancelToken = _imageCancelToken(client);
     if (isGeminiImageModel(config, modelId)) {
       return _generateGeminiImageForTool(
         client,
@@ -8969,16 +9122,20 @@ class ChatApiService {
       if (!shouldUseOpenAIImagesApi(config, modelId)) {
         throw const ImageToolException('image_api_disabled');
       }
-      final response = await _sendOpenAIImageGeneration(
-        client,
+      return _sendImageForTool(
+        () => _sendOpenAIImageGeneration(
+          client,
+          config,
+          modelId,
+          prompt,
+          extraBody: extraBody,
+          extraHeaders: extraHeaders,
+          imageAspectRatio: aspectRatio,
+        ),
         config,
         modelId,
-        prompt,
-        extraBody: extraBody,
-        extraHeaders: extraHeaders,
-        imageAspectRatio: aspectRatio,
+        cancelToken: cancelToken,
       );
-      return _decodeToolImageResponse(response, client);
     }
 
     if (!isOpenAIImageEditModel(config, modelId)) {
@@ -9008,28 +9165,75 @@ class ChatApiService {
     final refs = <_ImageRef>[
       for (final path in imagePaths) _ImageRef('path', path),
     ];
-    final response = _isAgnesHost(config)
-        ? await _sendAgnesImageEdit(
-            client,
-            config,
-            modelId,
-            prompt,
-            refs,
-            extraHeaders: extraHeaders,
-            extraBody: extraBody,
-            imageAspectRatio: aspectRatio,
-          )
-        : await _sendOpenAIImageEdit(
-            client,
-            config,
-            modelId,
-            prompt,
-            refs,
-            extraHeaders: extraHeaders,
-            extraBody: extraBody,
-            imageAspectRatio: aspectRatio,
-          );
-    return _decodeToolImageResponse(response, client);
+    return _sendImageForTool(
+      () => _isAgnesHost(config)
+          ? _sendAgnesImageEdit(
+              client,
+              config,
+              modelId,
+              prompt,
+              refs,
+              extraHeaders: extraHeaders,
+              extraBody: extraBody,
+              imageAspectRatio: aspectRatio,
+            )
+          : _sendOpenAIImageEdit(
+              client,
+              config,
+              modelId,
+              prompt,
+              refs,
+              extraHeaders: extraHeaders,
+              extraBody: extraBody,
+              imageAspectRatio: aspectRatio,
+              cancelToken: cancelToken,
+            ),
+      config,
+      modelId,
+      cancelToken: cancelToken,
+    );
+  }
+
+  /// Sends one request for the `generate_image` tool and maps provider
+  /// failures onto the tool's readable codes (auth / quota / timeout).
+  ///
+  /// 5xx / 429 stay [ApiHttpException]: the tool already reports them as
+  /// `image_generation_failed`, and the chat transport keeps deciding L1
+  /// retryability there.
+  static Future<GeneratedImagePayload> _sendImageForTool(
+    Future<Map<String, dynamic>> Function() send,
+    ProviderConfig config,
+    String modelId, {
+    CancelToken? cancelToken,
+  }) async {
+    try {
+      return await _decodeToolImageResponse(
+        await send(),
+        config,
+        modelId,
+        cancelToken: cancelToken,
+      );
+    } on ImageToolException {
+      rethrow;
+    } catch (e) {
+      final mapped = ImageGenerationWire.toolErrorFor(e);
+      if (mapped != null) throw mapped;
+      rethrow;
+    }
+  }
+
+  static CancelToken? _imageCancelToken(http.Client? client) =>
+      client is _CancelOnCloseClient ? client.cancelToken : null;
+
+  static Future<T> _withImageRequestTimeout<T>(Future<T> future) async {
+    try {
+      return await future.timeout(ImageGenerationWire.requestTimeout);
+    } on TimeoutException {
+      throw const ImageToolException(
+        'image_task_timeout',
+        'The provider did not return the image before the request timed out.',
+      );
+    }
   }
 
   /// Gemini reference images travel as base64 inline parts, so the combined
@@ -9114,9 +9318,6 @@ class ChatApiService {
     );
   }
 
-  static const int _toolImageMaxBytes = 20 * 1024 * 1024;
-  static const int _toolImageMaxRedirects = 3;
-
   /// Agnes data-URI limits (plan §9.7): sources travel inside the JSON body,
   /// so 4×20 MB would blow past any provider request limit.
   static const int agnesSourceMaxSingleBytes = 10 * 1024 * 1024;
@@ -9143,126 +9344,78 @@ class ChatApiService {
     }
   }
 
-  /// Extracts the first image of an Images API response as raw bytes.
+  /// Extracts the first image of an image-generation response as raw bytes.
+  ///
+  /// Base64 payloads decode locally; URL payloads download through the
+  /// isolated [ImageResultFetcher] transport (never the provider client), so
+  /// an OAuth bearer token cannot leak to a result CDN.
   static Future<GeneratedImagePayload> _decodeToolImageResponse(
     Map<String, dynamic> response,
-    http.Client client,
-  ) async {
-    final data = response['data'];
-    if (data is! List || data.isEmpty) {
+    ProviderConfig config,
+    String modelId, {
+    CancelToken? cancelToken,
+  }) async {
+    if (cancelToken?.isCancelled == true) {
+      throw const StreamCancelledException();
+    }
+    final parsed = ImageGenerationWire.parse(response);
+    final validItems = parsed.items
+        .where((item) => item.hasImage)
+        .toList(growable: false);
+    if (validItems.isEmpty) {
+      final errors = parsed.items
+          .map((item) => item.error)
+          .where((error) => error.isNotEmpty)
+          .toList(growable: false);
+      if (errors.isNotEmpty) {
+        throw ImageToolException('image_task_failed', errors.join('; '));
+      }
       throw const ImageToolException('image_generation_failed');
     }
-    final item = data.first;
-    if (item is! Map) {
-      throw const ImageToolException('image_generation_failed');
+    final item = validItems.first;
+    if (cancelToken?.isCancelled == true) {
+      throw const StreamCancelledException();
     }
-    final providerModel = (item['model'] ?? '').toString();
-    final b64 = (item['b64_json'] ?? '').toString().trim();
-    if (b64.isNotEmpty) {
+    final b64 = item.base64Data;
+    if (b64 != null && b64.isNotEmpty) {
       Uint8List bytes;
       try {
         bytes = base64Decode(b64.replaceAll(RegExp(r'\s'), ''));
       } catch (_) {
         throw const ImageToolException('image_decode_failed');
       }
-      if (bytes.length > _toolImageMaxBytes) {
+      if (bytes.length > GeneratedImageStore.maxOutputBytes) {
         throw const ImageToolException('image_too_large');
       }
-      final mime =
-          detectImageMime(bytes) ??
-          normalizeImageMime(item['output_format']?.toString()) ??
-          'image/png';
+      final validated = ImageResultFetcher.validateOutputBytes(bytes);
+      if (cancelToken?.isCancelled == true) {
+        throw const StreamCancelledException();
+      }
       return GeneratedImagePayload(
-        bytes: bytes,
-        mime: mime,
-        providerModelId: providerModel,
+        bytes: validated.bytes,
+        mime: validated.mime,
+        providerModelId: item.model,
       );
     }
 
-    final url = (item['url'] ?? '').toString().trim();
-    if (url.isEmpty) {
+    final url = item.url;
+    if (url == null || url.isEmpty) {
       throw const ImageToolException('image_generation_failed');
     }
-    final fetched = await _downloadToolImageUrl(url, client);
+    final fetched = await ImageResultFetcher.fetch(
+      url,
+      cfg: config,
+      sameOriginBearer: await _sameOriginDownloadBearer(config, modelId, url),
+      cancelToken: cancelToken,
+    );
+    if (cancelToken?.isCancelled == true) {
+      throw const StreamCancelledException();
+    }
     return GeneratedImagePayload(
       bytes: fetched.bytes,
       mime: fetched.mime,
-      providerModelId: providerModel,
+      providerModelId: item.model,
     );
-  }
-
-  /// Downloads a returned image URL with a per-hop SSRF check, a redirect cap,
-  /// and a hard byte budget. No provider header is forwarded.
-  static Future<({Uint8List bytes, String mime})> _downloadToolImageUrl(
-    String rawUrl,
-    http.Client client,
-  ) async {
-    var current = Uri.tryParse(rawUrl.trim());
-    if (current == null ||
-        (current.scheme != 'http' && current.scheme != 'https')) {
-      throw const ImageToolException('image_download_blocked');
-    }
-    final guard = SsrfGuard();
-    try {
-      for (var hop = 0; hop <= _toolImageMaxRedirects; hop++) {
-        final block = await guard.check(current!);
-        if (block != null) {
-          throw ImageToolException('image_download_blocked', block.reason);
-        }
-        final request = http.Request('GET', current)..followRedirects = false;
-        request.headers['User-Agent'] = 'OmniChat image tool';
-        final streamed = await client
-            .send(request)
-            .timeout(const Duration(seconds: 30));
-        final status = streamed.statusCode;
-        if (status >= 300 && status < 400) {
-          final location = (streamed.headers['location'] ?? '').trim();
-          await streamed.stream.drain<void>();
-          if (location.isEmpty) {
-            throw const ImageToolException('image_download_blocked');
-          }
-          current = current!.resolve(location);
-          continue;
-        }
-        if (status < 200 || status >= 300) {
-          await streamed.stream.drain<void>();
-          throw ImageToolException(
-            'image_generation_failed',
-            'Image download returned HTTP $status.',
-          );
-        }
-        final bytes = await _readCappedImage(streamed.stream)
-            .timeout(const Duration(seconds: 60));
-        final mime =
-            detectImageMime(bytes) ??
-            normalizeImageMime(streamed.headers['content-type']);
-        if (mime == null) {
-          throw const ImageToolException('image_decode_failed');
-        }
-        return (bytes: bytes, mime: mime);
-      }
-      throw const ImageToolException('image_download_blocked');
-    } on ImageToolException {
-      rethrow;
-    } on TimeoutException {
-      throw const ImageToolException(
-        'image_generation_failed',
-        'Image download timed out.',
-      );
-    } catch (e) {
-      throw ImageToolException('image_generation_failed', e.toString());
-    }
-  }
-
-  static Future<Uint8List> _readCappedImage(Stream<List<int>> stream) async {
-    final builder = BytesBuilder(copy: false);
-    await for (final chunk in stream) {
-      builder.add(chunk);
-      if (builder.length > _toolImageMaxBytes) {
-        throw const ImageToolException('image_too_large');
-      }
-    }
-    return builder.takeBytes();
   }
 
   static Uri _openAIImagesUrl(ProviderConfig config, String path) {
@@ -9288,6 +9441,58 @@ class ChatApiService {
     return _encodeBase64File(ref.src, withPrefix: true);
   }
 
+  /// Convert a reference to the `ImageWireSource` shape every native edit
+  /// endpoint accepts: a validated base64 Data URI.
+  ///
+  /// Remote URLs and existing `data:` URIs are resolved through the isolated
+  /// [ImageResultFetcher] transport (SSRF/caps/cancellation), local files are
+  /// validated with source caps, and the exact decoded size is returned so the
+  /// caller can enforce the JSON single/combined budget.
+  static Future<({String src, int bytes})> _imageRefToWireSource(
+    _ImageRef ref, {
+    required ProviderConfig config,
+    CancelToken? cancelToken,
+  }) async {
+    if (ref.kind == 'url' || ref.kind == 'data') {
+      final fetched = await ImageResultFetcher.fetchSource(
+        ref.src,
+        cfg: config,
+        cancelToken: cancelToken,
+      );
+      final src = 'data:${fetched.mime};base64,${base64Encode(fetched.bytes)}';
+      return (src: src, bytes: fetched.bytes.length);
+    }
+    final fixed = SandboxPathResolver.fix(ref.src);
+    final file = File(fixed);
+    if (!await file.exists()) {
+      throw const ImageToolException('image_source_not_found');
+    }
+    final size = await file.length();
+    if (size > ImageResultFetcher.maxSourceBytes) {
+      throw const ImageToolException(
+        'image_source_too_large',
+        'A source image exceeds the 10 MB limit for this provider.',
+      );
+    }
+    final bytes = await file.readAsBytes();
+    final validated = ImageResultFetcher.validateSourceBytes(bytes);
+    final src =
+        'data:${validated.mime};base64,${base64Encode(validated.bytes)}';
+    return (src: src, bytes: validated.bytes.length);
+  }
+
+  @visibleForTesting
+  static Future<({String src, int bytes})> debugImageRefToWireSource(
+    String kind,
+    String src,
+    ProviderConfig config, {
+    CancelToken? cancelToken,
+  }) => _imageRefToWireSource(
+    _ImageRef(kind, src),
+    config: config,
+    cancelToken: cancelToken,
+  );
+
   static Stream<ChatStreamChunk> _sendOpenAIImagesStream(
     http.Client client,
     ProviderConfig config,
@@ -9298,6 +9503,8 @@ class ChatApiService {
     Map<String, dynamic>? extraBody,
     String? imageAspectRatio,
     StreamAttemptFlags? flags,
+    CancelToken? downloadCancelToken,
+    CancelToken? requestCancelToken,
   }) async* {
     final input = await _openAIImagesInput(messages, userImagePaths);
     final outputMime = _openAIImagesOutputMime(config, modelId, extraBody);
@@ -9308,40 +9515,57 @@ class ChatApiService {
         'OpenAI Images API model $upstreamModelId does not support image edits with input images (its input modality is text-only).',
       );
     }
-    final response = input.imageRefs.isEmpty
-        ? await _sendOpenAIImageGeneration(
-            client,
-            config,
-            modelId,
-            input.prompt,
-            extraHeaders: extraHeaders,
-            extraBody: extraBody,
-            imageAspectRatio: imageAspectRatio,
-          )
-        : _isAgnesHost(config)
-        ? await _sendAgnesImageEdit(
-            client,
-            config,
-            modelId,
-            input.prompt,
-            input.imageRefs,
-            extraHeaders: extraHeaders,
-            extraBody: extraBody,
-            imageAspectRatio: imageAspectRatio,
-          )
-        : await _sendOpenAIImageEdit(
-            client,
-            config,
-            modelId,
-            input.prompt,
-            input.imageRefs,
-            extraHeaders: extraHeaders,
-            extraBody: extraBody,
-            imageAspectRatio: imageAspectRatio,
-          );
+    final Map<String, dynamic> response;
+    try {
+      response = input.imageRefs.isEmpty
+          ? await _sendOpenAIImageGeneration(
+              client,
+              config,
+              modelId,
+              input.prompt,
+              extraHeaders: extraHeaders,
+              extraBody: extraBody,
+              imageAspectRatio: imageAspectRatio,
+            )
+          : _isAgnesHost(config)
+          ? await _sendAgnesImageEdit(
+              client,
+              config,
+              modelId,
+              input.prompt,
+              input.imageRefs,
+              extraHeaders: extraHeaders,
+              extraBody: extraBody,
+              imageAspectRatio: imageAspectRatio,
+            )
+          : await _sendOpenAIImageEdit(
+              client,
+              config,
+              modelId,
+              input.prompt,
+              input.imageRefs,
+              extraHeaders: extraHeaders,
+              extraBody: extraBody,
+              imageAspectRatio: imageAspectRatio,
+              cancelToken: downloadCancelToken,
+            );
+    } on ImageToolException catch (e) {
+      // Future.timeout only stops waiting; cancel the transport token so the
+      // underlying Dio request is actually aborted (and does not keep billing)
+      // without turning a provider timeout into a user-visible Stop.
+      if (e.code == 'image_task_timeout' &&
+          requestCancelToken != null &&
+          !requestCancelToken.isCancelled) {
+        requestCancelToken.cancel('image_timeout');
+      }
+      rethrow;
+    }
     var markdown = await _openAIImagesResponseToMarkdown(
       response,
       outputMime: outputMime,
+      config: config,
+      modelId: modelId,
+      cancelToken: downloadCancelToken,
     );
     final ratioNote = _openAIImagesRatioFallbackNote(
       config,
@@ -9374,20 +9598,37 @@ class ChatApiService {
     Map<String, dynamic>? extraBody,
     String? imageAspectRatio,
   }) async {
+    if (ImageGenerationWire.usesNativeWire(config, modelId)) {
+      return ImageGenerationWire.send(
+        client,
+        config,
+        modelId,
+        prompt,
+        headers: _openAIImagesJsonHeaders(
+          config,
+          modelId,
+          extraHeaders: extraHeaders,
+        ),
+        extraBody: extraBody,
+        aspectRatio: imageAspectRatio,
+      );
+    }
     final body = <String, dynamic>{
       'model': _apiModelId(config, modelId),
       'prompt': prompt,
     };
     _applyOpenAIImagesExtraBody(body, config, modelId, extraBody);
     _applyOpenAIImagesSize(body, config, modelId, imageAspectRatio);
-    final response = await client.post(
-      _openAIImagesUrl(config, '/images/generations'),
-      headers: _openAIImagesJsonHeaders(
-        config,
-        modelId,
-        extraHeaders: extraHeaders,
+    final response = await _withImageRequestTimeout(
+      client.post(
+        _openAIImagesUrl(config, '/images/generations'),
+        headers: _openAIImagesJsonHeaders(
+          config,
+          modelId,
+          extraHeaders: extraHeaders,
+        ),
+        body: ApiRequestEncoding.encodeJsonBody(body),
       ),
-      body: ApiRequestEncoding.encodeJsonBody(body),
     );
     return _decodeOpenAIImagesResponse(response);
   }
@@ -9401,7 +9642,36 @@ class ChatApiService {
     Map<String, String>? extraHeaders,
     Map<String, dynamic>? extraBody,
     String? imageAspectRatio,
+    CancelToken? cancelToken,
   }) async {
+    if (ImageGenerationWire.usesNativeWire(config, modelId)) {
+      final sources = <ImageWireSource>[];
+      final byteSizes = <int>[];
+      for (final ref in imageRefs) {
+        final source = await _imageRefToWireSource(
+          ref,
+          config: config,
+          cancelToken: cancelToken,
+        );
+        sources.add(ImageWireSource(source.src));
+        byteSizes.add(source.bytes);
+        ImageGenerationWire.ensureJsonSourceLimits(byteSizes);
+      }
+      return ImageGenerationWire.send(
+        client,
+        config,
+        modelId,
+        prompt,
+        headers: _openAIImagesJsonHeaders(
+          config,
+          modelId,
+          extraHeaders: extraHeaders,
+        ),
+        sources: sources,
+        extraBody: extraBody,
+        aspectRatio: imageAspectRatio,
+      );
+    }
     final allRemote = imageRefs.every((ref) => ref.kind == 'url');
     if (allRemote) {
       final body = <String, dynamic>{
@@ -9413,14 +9683,16 @@ class ChatApiService {
       };
       _applyOpenAIImagesExtraBody(body, config, modelId, extraBody);
       _applyOpenAIImagesSize(body, config, modelId, imageAspectRatio);
-      final response = await client.post(
-        _openAIImagesUrl(config, '/images/edits'),
-        headers: _openAIImagesJsonHeaders(
-          config,
-          modelId,
-          extraHeaders: extraHeaders,
+      final response = await _withImageRequestTimeout(
+        client.post(
+          _openAIImagesUrl(config, '/images/edits'),
+          headers: _openAIImagesJsonHeaders(
+            config,
+            modelId,
+            extraHeaders: extraHeaders,
+          ),
+          body: ApiRequestEncoding.encodeJsonBody(body),
         ),
-        body: ApiRequestEncoding.encodeJsonBody(body),
       );
       return _decodeOpenAIImagesResponse(response);
     }
@@ -9454,8 +9726,10 @@ class ChatApiService {
     for (final ref in imageRefs) {
       request.files.add(await _openAIImageMultipartFile(ref));
     }
-    final streamed = await client.send(request);
-    final response = await http.Response.fromStream(streamed);
+    final response = await _withImageRequestTimeout(() async {
+      final streamed = await client.send(request);
+      return http.Response.fromStream(streamed);
+    }());
     return _decodeOpenAIImagesResponse(response);
   }
 
@@ -9487,14 +9761,16 @@ class ChatApiService {
         for (final ref in imageRefs) await _imageRefToAgnesImage(ref),
       ];
     }
-    final response = await client.post(
-      _openAIImagesUrl(config, '/images/generations'),
-      headers: _openAIImagesJsonHeaders(
-        config,
-        modelId,
-        extraHeaders: extraHeaders,
+    final response = await _withImageRequestTimeout(
+      client.post(
+        _openAIImagesUrl(config, '/images/generations'),
+        headers: _openAIImagesJsonHeaders(
+          config,
+          modelId,
+          extraHeaders: extraHeaders,
+        ),
+        body: ApiRequestEncoding.encodeJsonBody(body),
       ),
-      body: ApiRequestEncoding.encodeJsonBody(body),
     );
     return _decodeOpenAIImagesResponse(response);
   }
@@ -9924,47 +10200,72 @@ class ChatApiService {
     return decoded.cast<String, dynamic>();
   }
 
+  /// Converts an Images API response into chat markdown.
+  ///
+  /// Every URL result is downloaded to `<appData>/images` and replaced by its
+  /// local path: native providers hand out short-lived signed URLs (OpenRouter
+  /// 24h, Ark 24h), and keeping a remote link would break the message later
+  /// while skipping the SSRF / size / magic-byte checks. A failed download
+  /// degrades to an `[image omitted: …]` placeholder instead of failing the
+  /// turn.
   static Future<String> _openAIImagesResponseToMarkdown(
     Map<String, dynamic> response, {
     required String outputMime,
+    ProviderConfig? config,
+    String? modelId,
+    CancelToken? cancelToken,
   }) async {
-    final data = response['data'];
-    if (data is! List || data.isEmpty) return '';
+    final parsed = ImageGenerationWire.parse(response);
+    final validItems = parsed.items
+        .where((item) => item.hasImage)
+        .toList(growable: false);
+    final errorItems = parsed.items
+        .where((item) => item.error.isNotEmpty)
+        .toList(growable: false);
+    if (validItems.isEmpty && errorItems.isEmpty) return '';
+    if (validItems.isEmpty) {
+      throw ImageToolException(
+        'image_task_failed',
+        errorItems.map((item) => item.error).join('; '),
+      );
+    }
     final lines = <String>[];
-    for (final item in data) {
-      if (item is! Map) continue;
-      final url = (item['url'] ?? '').toString().trim();
-      if (url.isNotEmpty) {
+    for (final item in parsed.items) {
+      if (item.error.isNotEmpty) {
+        lines.add('[image omitted: ${item.error}]');
+        continue;
+      }
+      final b64 = item.base64Data;
+      if (b64 != null && b64.isNotEmpty) {
+        final path = await _saveInlineImageToFile(item.mime ?? outputMime, b64);
+        if (path == null || path.isEmpty) {
+          throw const FileSystemException(
+            'Failed to save OpenAI Images API base64 image.',
+          );
+        }
+        lines.add('![image]($path)');
+        continue;
+      }
+      final url = item.url;
+      if (url == null || url.isEmpty) continue;
+      if (config == null) {
         lines.add('![image]($url)');
         continue;
       }
-      final b64 = (item['b64_json'] ?? '').toString().trim();
-      if (b64.isEmpty) continue;
-      final path = await _saveInlineImageToFile(outputMime, b64);
-      if (path == null || path.isEmpty) {
-        throw const FileSystemException(
-          'Failed to save OpenAI Images API base64 image.',
-        );
-      }
-      lines.add('![image]($path)');
+      lines.add(
+        await _chatImageMarkdown(
+          config,
+          modelId ?? '',
+          url,
+          cancelToken: cancelToken,
+        ),
+      );
     }
     return lines.join('\n\n');
   }
 
-  static TokenUsage? _openAIImagesUsage(Map<String, dynamic> response) {
-    final usage = response['usage'];
-    if (usage is! Map) return null;
-    final input =
-        (usage['input_tokens'] ?? usage['prompt_tokens'] ?? 0) as int? ?? 0;
-    final output =
-        (usage['output_tokens'] ?? usage['completion_tokens'] ?? 0) as int? ??
-        0;
-    return TokenUsage(
-      promptTokens: input,
-      completionTokens: output,
-      totalTokens: input + output,
-    ).withOpenCodeUsage(usage);
-  }
+  static TokenUsage? _openAIImagesUsage(Map<String, dynamic> response) =>
+      ImageGenerationWire.parseUsage(response['usage']);
 }
 
 class _OpenAIImagesInput {
@@ -10028,4 +10329,39 @@ class StreamAttemptFlags {
   bool yieldedText = false;
   bool yieldedToolCall = false;
   bool receivedReasoning = false;
+}
+
+/// `http.Client` wrapper whose [close] aborts in-flight requests.
+///
+/// `DioHttpClient.close()` intentionally only performs a graceful close (the
+/// chat stream may still be consuming the response), so the image tool — which
+/// owns its client for exactly one call — wraps it to cancel the CancelToken
+/// first. That is what makes the Stop button abort a generation instead of
+/// leaving it billing in the background.
+class _CancelOnCloseClient extends http.BaseClient {
+  _CancelOnCloseClient(this._inner, this._cancelToken);
+
+  final http.Client _inner;
+  final CancelToken _cancelToken;
+  bool _closed = false;
+
+  CancelToken get cancelToken => _cancelToken;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    if (_closed) {
+      throw http.ClientException('Client is closed', request.url);
+    }
+    return _inner.send(request);
+  }
+
+  @override
+  void close() {
+    if (_closed) return;
+    _closed = true;
+    try {
+      if (!_cancelToken.isCancelled) _cancelToken.cancel('closed');
+    } catch (_) {}
+    _inner.close();
+  }
 }
