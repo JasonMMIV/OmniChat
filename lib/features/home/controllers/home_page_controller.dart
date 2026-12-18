@@ -34,6 +34,7 @@ import '../../../core/services/agent/compaction/history_compactor.dart';
 import '../../../core/services/api/opencode.dart';
 import '../../../core/services/model_catalog/model_catalog.dart';
 import '../../../core/services/model_catalog/model_catalog_service.dart';
+import '../../../core/services/pricing/pricing_service.dart';
 import '../../../core/services/haptics.dart';
 import '../../../core/services/screen_wakelock.dart';
 import '../../../core/services/stt/network_dictation_session.dart';
@@ -59,6 +60,7 @@ import 'scroll_controller.dart' as scroll_ctrl;
 import 'home_view_model.dart';
 import '../services/compression_service.dart';
 import '../services/context_usage_service.dart';
+import '../../../core/services/pricing/conversation_cost_summary.dart';
 import '../services/message_builder_service.dart';
 import '../services/message_generation_service.dart';
 import '../services/ocr_service.dart';
@@ -155,6 +157,8 @@ class HomePageController extends ChangeNotifier {
   // Context usage ring (docs/context_usage_ring_plan.md v2)
   final ValueNotifier<ContextUsageSnapshot?> contextUsage =
       ValueNotifier<ContextUsageSnapshot?>(null);
+  final ValueNotifier<ConversationCostSummary?> conversationCost =
+      ValueNotifier<ConversationCostSummary?>(null);
   Timer? _contextUsageDebounce;
   int _contextUsageEpoch = 0;
   bool _contextUsageReady = false;
@@ -1033,6 +1037,7 @@ class HomePageController extends ChangeNotifier {
     // even when the controller is constructed from initState.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_disposed) return;
+      unawaited(PricingService.instance.ensureLoaded());
       unawaited(refreshContextUsage());
       _runStartupCatalogCheck();
     });
@@ -1694,8 +1699,10 @@ class HomePageController extends ChangeNotifier {
       _lastUsageUserWindow = null;
       _lastUsageCatalogWindow = null;
       contextUsage.value = null;
+      conversationCost.value = null;
       return;
     }
+    _refreshConversationCost(convo);
     final effective = _resolveEffectiveModelKey();
     if (effective == null) {
       _lastUsageModelKey = null;
@@ -1764,6 +1771,18 @@ class HomePageController extends ChangeNotifier {
       catalogWindow: catalogWindow,
       userWindow: userWindow,
     );
+  }
+
+  void _refreshConversationCost(Conversation conversation) {
+    try {
+      if (currentConversation?.id != conversation.id) return;
+      conversationCost.value = summarizeConversationCost(
+        messages,
+        versionSelections,
+      );
+    } catch (_) {
+      conversationCost.value = null;
+    }
   }
 
   /// Effective model for the current conversation — must mirror the
@@ -2801,6 +2820,7 @@ class HomePageController extends ChangeNotifier {
     _contextUsageDebounce?.cancel();
     _contextUsageEpoch++;
     contextUsage.dispose();
+    conversationCost.dispose();
     _chatController.dispose();
     _streamController.dispose();
     super.dispose();

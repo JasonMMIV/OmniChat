@@ -7005,6 +7005,167 @@ class AppLocalizationsZh extends AppLocalizations {
   String get messageUsageCacheWrite1hTokens => '缓存写入 1h';
 
   @override
+  String get messageUsageProviderEstimate => '供应商定价估算';
+
+  @override
+  String get messageUsageReferenceEstimate => 'models.dev 参考估算';
+
+  @override
+  String get messageUsageByokFee => 'OpenRouter 服务费（BYOK）';
+
+  @override
+  String get messageUsageByokUpstreamNote => '上游模型费用由你的供应商另行收取。';
+
+  @override
+  String get messageUsageUnknown => '无法估算';
+
+  @override
+  String get messageUsageUnknownMissingPrice => '缺少价格数据';
+
+  @override
+  String get messageUsageUnknownIncompleteUsage => '用量或缓存明细不完整';
+
+  @override
+  String get messageUsageUnknownUnsupportedPricing => '不支持此计费方式';
+
+  @override
+  String get messageUsageUnknownUntrustedHost => '此端点没有可用的价格来源';
+
+  @override
+  String get messageUsageUnknownOAuthSubscription =>
+      'OAuth 订阅端点不使用官方按 token 定价';
+
+  @override
+  String get messageUsageUnknownVertexAI => 'Vertex AI 暂不支持自动估算';
+
+  @override
+  String get messageUsagePriceSource => '价格来源';
+
+  @override
+  String get messageUsagePriceUpdated => '价格数据日期';
+
+  @override
+  String get messageUsageEstimateDisclaimer =>
+      '仅估算模型 token 费用，不含平台手续费、按次费、工具、搜索与媒体等费用。';
+
+  @override
+  String get messageUsageCacheWriteTokens => '缓存写入';
+
+  @override
+  String get messageUsageProviderEstimateShort => '估算';
+
+  @override
+  String get messageUsageCustomEstimate => '自定义单价估算';
+
+  @override
+  String get messageUsageCustomSource => '自定义单价';
+
+  @override
+  String get messageUsageMixedEstimate => '混合估算';
+
+  @override
+  String get messageUsageMixedSource => '混合（含实际扣款与估算）';
+
+  @override
+  String get messageUsageUnknownMixedRounds => '部分回合无法估算';
+
+  @override
+  String get messageUsageUnknownLegacy => '此消息没有完整用量／费用记录';
+
+  @override
+  String get modelDetailSheetPricingLabel => '模型单价';
+
+  @override
+  String get modelDetailSheetPricingUnit => 'USD／1M tokens';
+
+  @override
+  String get modelDetailSheetPricingInputLabel => '输入（未缓存）';
+
+  @override
+  String get modelDetailSheetPricingOutputLabel => '输出';
+
+  @override
+  String get modelDetailSheetPricingCacheReadLabel => '缓存读取';
+
+  @override
+  String get modelDetailSheetPricingCacheWriteLabel => '缓存写入';
+
+  @override
+  String get modelDetailSheetPricingAuto => '自动';
+
+  @override
+  String get modelDetailSheetPricingUnavailable => '尚无自动单价';
+
+  @override
+  String get modelDetailSheetPricingOverrideNote => '自定义单价仅用于估算；供应商回报的实际扣款仍优先。';
+
+  @override
+  String get modelDetailSheetPricingInvalid => '请输入有效的非负数单价';
+
+  @override
+  String get modelDetailSheetPricingTieredHint => '含长上下文分级';
+
+  @override
+  String get modelDetailSheetPricingTieredOverrideNote =>
+      '已自定义的桶在所有分级皆使用固定单价；其余桶依自动分级计价。';
+
+  @override
+  String get modelDetailSheetPricingOAuthNote =>
+      'OAuth 订阅端点可能没有自动单价；仍可手动输入自定义估算单价。';
+
+  @override
+  String get modelDetailSheetPricingOpenCodeNote =>
+      'OpenCode 回报的实际扣款优先；自定义单价仅用于估算。';
+
+  @override
+  String get contextCostTotal => '对话总费用';
+
+  @override
+  String get contextCostEstimated => '对话费用估算';
+
+  @override
+  String get contextCostPartial => '对话费用（不完整）';
+
+  @override
+  String get contextCostUnknown => '无法估算';
+
+  @override
+  String contextCostPartialKnown(String amount) {
+    return '已计 $amount';
+  }
+
+  @override
+  String contextCostUnknownCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 条消息无法估算',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String contextCostActualBreakdown(String actual, String estimated) {
+    return '实际 $actual・估算 ≈$estimated';
+  }
+
+  @override
+  String contextCostByokFee(String amount) {
+    return 'OpenRouter BYOK 服务费 $amount（上游另计）';
+  }
+
+  @override
+  String contextCostGoAllowance(String amount) {
+    return 'Go 额度 $amount';
+  }
+
+  @override
+  String get contextCostNoUsage => '此对话尚无用量数据';
+
+  @override
+  String get storageSpaceSubCachePricing => '价格缓存';
+
+  @override
   String get settingsPageMemory => '记忆';
 
   @override
@@ -14889,6 +15050,167 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get messageUsageCacheWrite1hTokens => '缓存写入 1h';
+
+  @override
+  String get messageUsageProviderEstimate => '供应商定价估算';
+
+  @override
+  String get messageUsageReferenceEstimate => 'models.dev 参考估算';
+
+  @override
+  String get messageUsageByokFee => 'OpenRouter 服务费（BYOK）';
+
+  @override
+  String get messageUsageByokUpstreamNote => '上游模型费用由你的供应商另行收取。';
+
+  @override
+  String get messageUsageUnknown => '无法估算';
+
+  @override
+  String get messageUsageUnknownMissingPrice => '缺少价格数据';
+
+  @override
+  String get messageUsageUnknownIncompleteUsage => '用量或缓存明细不完整';
+
+  @override
+  String get messageUsageUnknownUnsupportedPricing => '不支持此计费方式';
+
+  @override
+  String get messageUsageUnknownUntrustedHost => '此端点没有可用的价格来源';
+
+  @override
+  String get messageUsageUnknownOAuthSubscription =>
+      'OAuth 订阅端点不使用官方按 token 定价';
+
+  @override
+  String get messageUsageUnknownVertexAI => 'Vertex AI 暂不支持自动估算';
+
+  @override
+  String get messageUsagePriceSource => '价格来源';
+
+  @override
+  String get messageUsagePriceUpdated => '价格数据日期';
+
+  @override
+  String get messageUsageEstimateDisclaimer =>
+      '仅估算模型 token 费用，不含平台手续费、按次费、工具、搜索与媒体等费用。';
+
+  @override
+  String get messageUsageCacheWriteTokens => '缓存写入';
+
+  @override
+  String get messageUsageProviderEstimateShort => '估算';
+
+  @override
+  String get messageUsageCustomEstimate => '自定义单价估算';
+
+  @override
+  String get messageUsageCustomSource => '自定义单价';
+
+  @override
+  String get messageUsageMixedEstimate => '混合估算';
+
+  @override
+  String get messageUsageMixedSource => '混合（含实际扣款与估算）';
+
+  @override
+  String get messageUsageUnknownMixedRounds => '部分回合无法估算';
+
+  @override
+  String get messageUsageUnknownLegacy => '此消息没有完整用量／费用记录';
+
+  @override
+  String get modelDetailSheetPricingLabel => '模型单价';
+
+  @override
+  String get modelDetailSheetPricingUnit => 'USD／1M tokens';
+
+  @override
+  String get modelDetailSheetPricingInputLabel => '输入（未缓存）';
+
+  @override
+  String get modelDetailSheetPricingOutputLabel => '输出';
+
+  @override
+  String get modelDetailSheetPricingCacheReadLabel => '缓存读取';
+
+  @override
+  String get modelDetailSheetPricingCacheWriteLabel => '缓存写入';
+
+  @override
+  String get modelDetailSheetPricingAuto => '自动';
+
+  @override
+  String get modelDetailSheetPricingUnavailable => '尚无自动单价';
+
+  @override
+  String get modelDetailSheetPricingOverrideNote => '自定义单价仅用于估算；供应商回报的实际扣款仍优先。';
+
+  @override
+  String get modelDetailSheetPricingInvalid => '请输入有效的非负数单价';
+
+  @override
+  String get modelDetailSheetPricingTieredHint => '含长上下文分级';
+
+  @override
+  String get modelDetailSheetPricingTieredOverrideNote =>
+      '已自定义的桶在所有分级皆使用固定单价；其余桶依自动分级计价。';
+
+  @override
+  String get modelDetailSheetPricingOAuthNote =>
+      'OAuth 订阅端点可能没有自动单价；仍可手动输入自定义估算单价。';
+
+  @override
+  String get modelDetailSheetPricingOpenCodeNote =>
+      'OpenCode 回报的实际扣款优先；自定义单价仅用于估算。';
+
+  @override
+  String get contextCostTotal => '对话总费用';
+
+  @override
+  String get contextCostEstimated => '对话费用估算';
+
+  @override
+  String get contextCostPartial => '对话费用（不完整）';
+
+  @override
+  String get contextCostUnknown => '无法估算';
+
+  @override
+  String contextCostPartialKnown(String amount) {
+    return '已计 $amount';
+  }
+
+  @override
+  String contextCostUnknownCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 条消息无法估算',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String contextCostActualBreakdown(String actual, String estimated) {
+    return '实际 $actual・估算 ≈$estimated';
+  }
+
+  @override
+  String contextCostByokFee(String amount) {
+    return 'OpenRouter BYOK 服务费 $amount（上游另计）';
+  }
+
+  @override
+  String contextCostGoAllowance(String amount) {
+    return 'Go 额度 $amount';
+  }
+
+  @override
+  String get contextCostNoUsage => '此对话尚无用量数据';
+
+  @override
+  String get storageSpaceSubCachePricing => '价格缓存';
 
   @override
   String get settingsPageMemory => '记忆';
@@ -22875,6 +23197,167 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get messageUsageCacheWrite1hTokens => '快取寫入 1h';
+
+  @override
+  String get messageUsageProviderEstimate => '供應商定價估算';
+
+  @override
+  String get messageUsageReferenceEstimate => 'models.dev 參考估算';
+
+  @override
+  String get messageUsageByokFee => 'OpenRouter 服務費（BYOK）';
+
+  @override
+  String get messageUsageByokUpstreamNote => '上游模型費用由你的供應商另行收取。';
+
+  @override
+  String get messageUsageUnknown => '無法估算';
+
+  @override
+  String get messageUsageUnknownMissingPrice => '缺少價格資料';
+
+  @override
+  String get messageUsageUnknownIncompleteUsage => '用量或快取明細不完整';
+
+  @override
+  String get messageUsageUnknownUnsupportedPricing => '不支援此計費方式';
+
+  @override
+  String get messageUsageUnknownUntrustedHost => '此端點沒有可用的價格來源';
+
+  @override
+  String get messageUsageUnknownOAuthSubscription =>
+      'OAuth 訂閱端點不使用官方按 token 定價';
+
+  @override
+  String get messageUsageUnknownVertexAI => 'Vertex AI 暫不支援自動估算';
+
+  @override
+  String get messageUsagePriceSource => '價格來源';
+
+  @override
+  String get messageUsagePriceUpdated => '價格資料日期';
+
+  @override
+  String get messageUsageEstimateDisclaimer =>
+      '僅估算模型 token 費用，不含平台手續費、按次費、工具、搜尋與媒體等費用。';
+
+  @override
+  String get messageUsageCacheWriteTokens => '快取寫入';
+
+  @override
+  String get messageUsageProviderEstimateShort => '估算';
+
+  @override
+  String get messageUsageCustomEstimate => '自訂單價估算';
+
+  @override
+  String get messageUsageCustomSource => '自訂單價';
+
+  @override
+  String get messageUsageMixedEstimate => '混合估算';
+
+  @override
+  String get messageUsageMixedSource => '混合（含實際扣款與估算）';
+
+  @override
+  String get messageUsageUnknownMixedRounds => '部分回合無法估算';
+
+  @override
+  String get messageUsageUnknownLegacy => '此訊息沒有完整用量／費用紀錄';
+
+  @override
+  String get modelDetailSheetPricingLabel => '模型單價';
+
+  @override
+  String get modelDetailSheetPricingUnit => 'USD／1M tokens';
+
+  @override
+  String get modelDetailSheetPricingInputLabel => '輸入（未快取）';
+
+  @override
+  String get modelDetailSheetPricingOutputLabel => '輸出';
+
+  @override
+  String get modelDetailSheetPricingCacheReadLabel => '快取讀取';
+
+  @override
+  String get modelDetailSheetPricingCacheWriteLabel => '快取寫入';
+
+  @override
+  String get modelDetailSheetPricingAuto => '自動';
+
+  @override
+  String get modelDetailSheetPricingUnavailable => '尚無自動單價';
+
+  @override
+  String get modelDetailSheetPricingOverrideNote => '自訂單價僅用於估算；供應商回報的實際扣款仍優先。';
+
+  @override
+  String get modelDetailSheetPricingInvalid => '請輸入有效的非負數單價';
+
+  @override
+  String get modelDetailSheetPricingTieredHint => '含長上下文分級';
+
+  @override
+  String get modelDetailSheetPricingTieredOverrideNote =>
+      '已自訂的桶在所有分級皆使用固定單價；其餘桶依自動分級計價。';
+
+  @override
+  String get modelDetailSheetPricingOAuthNote =>
+      'OAuth 訂閱端點可能沒有自動單價；仍可手動輸入自訂估算單價。';
+
+  @override
+  String get modelDetailSheetPricingOpenCodeNote =>
+      'OpenCode 回報的實際扣款優先；自訂單價僅用於估算。';
+
+  @override
+  String get contextCostTotal => '對話總費用';
+
+  @override
+  String get contextCostEstimated => '對話費用估算';
+
+  @override
+  String get contextCostPartial => '對話費用（不完整）';
+
+  @override
+  String get contextCostUnknown => '無法估算';
+
+  @override
+  String contextCostPartialKnown(String amount) {
+    return '已計 $amount';
+  }
+
+  @override
+  String contextCostUnknownCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 則訊息無法估算',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String contextCostActualBreakdown(String actual, String estimated) {
+    return '實際 $actual・估算 ≈$estimated';
+  }
+
+  @override
+  String contextCostByokFee(String amount) {
+    return 'OpenRouter BYOK 服務費 $amount（上游另計）';
+  }
+
+  @override
+  String contextCostGoAllowance(String amount) {
+    return 'Go 額度 $amount';
+  }
+
+  @override
+  String get contextCostNoUsage => '此對話尚無用量資料';
+
+  @override
+  String get storageSpaceSubCachePricing => '價格快取';
 
   @override
   String get settingsPageMemory => '記憶';

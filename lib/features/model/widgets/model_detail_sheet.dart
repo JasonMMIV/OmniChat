@@ -10,8 +10,14 @@ import '../../../core/services/api/builtin_tools.dart';
 import '../../../core/services/api/native_input_policy.dart';
 import '../../../core/services/api/reasoning_wire.dart';
 import '../../../core/services/model_catalog/model_catalog.dart';
+import '../../../core/services/pricing/cost_estimator.dart';
+import '../../../core/services/pricing/model_price_override.dart';
+import '../../../core/services/pricing/pricing_service.dart';
+import '../../../core/services/pricing/pricing_types.dart';
+import '../../../core/services/pricing/provider_identity.dart';
 import '../../../core/utils/reasoning_overrides.dart';
 import '../../../core/utils/token_format.dart';
+import '../../../utils/usd_format.dart';
 import '../../../icons/lucide_adapter.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/snackbar.dart';
@@ -130,6 +136,15 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
   late final TextEditingController _contextWindowCtrl;
   late final TextEditingController _maxOutputCtrl;
 
+  // Optional per-model unit-price overrides (USD / 1M tokens). Empty field =
+  // automatic; an explicit 0 is a valid custom rate.
+  late final TextEditingController _pricingInputCtrl;
+  late final TextEditingController _pricingOutputCtrl;
+  late final TextEditingController _pricingCacheReadCtrl;
+  late final TextEditingController _pricingCacheWriteCtrl;
+  AutoPriceLookup? _autoPrice;
+  final Set<String> _pricingTouchedFields = <String>{};
+
   // Native audio/PDF transport (multimodal plan B5). `null` = follow the
   // host/provider default; a bool is an explicit per-model override.
   bool? _nativePdf;
@@ -247,6 +262,15 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
     _maxOutputCtrl = TextEditingController(
       text: base.maxOutput?.toString() ?? '',
     );
+    _pricingInputCtrl = TextEditingController();
+    _pricingOutputCtrl = TextEditingController();
+    _pricingCacheReadCtrl = TextEditingController();
+    _pricingCacheWriteCtrl = TextEditingController();
+    _autoPrice = _lookupAutoPrice(cfg, displayModelId);
+    _prefillPricingControllers(
+      ModelPricingOverride.fromOverrideMap(_initialOv),
+      _autoRates,
+    );
 
     if (!widget.isNew) {
       final rawOv = cfg.modelOverrides[widget.modelId];
@@ -363,6 +387,7 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
     }
     // Register last: the listener reads `_idCtrl`, which is initialized above.
     ModelCatalog.addInstallListener(_onCatalogInstalled);
+    unawaited(_refreshBasePricing());
   }
 
   void _onCatalogInstalled() {
@@ -381,6 +406,10 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
     _nameCtrl.dispose();
     _contextWindowCtrl.dispose();
     _maxOutputCtrl.dispose();
+    _pricingInputCtrl.dispose();
+    _pricingOutputCtrl.dispose();
+    _pricingCacheReadCtrl.dispose();
+    _pricingCacheWriteCtrl.dispose();
     super.dispose();
   }
 
@@ -803,6 +832,8 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              _buildPricingSection(context, l10n, isDark),
             ],
           ),
         ),
@@ -1676,6 +1707,345 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
           ..addAll(next.abilities);
       }
     });
+    unawaited(_refreshBasePricing());
+  }
+
+  PriceRates? get _autoRates =>
+      _autoPrice?.hasAutoPrice == true ? _autoPrice!.quote!.base : null;
+
+  AutoPriceLookup? _lookupAutoPrice(
+    ProviderConfig cfg,
+    String upstreamModelId,
+  ) {
+    final trimmed = upstreamModelId.trim();
+    if (trimmed.isEmpty) return null;
+    try {
+      return CostResolver.lookupAutoPrice(
+        config: cfg,
+        logicalModelId: widget.modelId,
+        upstreamModelId: trimmed,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _refreshBasePricing() async {
+    if (!mounted) return;
+    final upstream = _idCtrl.text.trim();
+    if (upstream.isEmpty) return;
+    try {
+      final cfg = context.read<SettingsProvider>().getProviderConfig(
+        widget.providerKey,
+      );
+      await PricingService.instance.prefetchForConfig(cfg);
+      if (!mounted) return;
+      final next = _lookupAutoPrice(
+        context.read<SettingsProvider>().getProviderConfig(widget.providerKey),
+        _idCtrl.text.trim(),
+      );
+      _applyAutoPrice(next);
+    } catch (_) {
+      // Pricing is an enhancement; never block the sheet.
+    }
+  }
+
+  void _applyAutoPrice(AutoPriceLookup? next) {
+    if (!mounted) return;
+    setState(() {
+      _autoPrice = next;
+      final base = _autoRates;
+      if (!_pricingTouchedFields.contains('input')) {
+        _pricingInputCtrl.text = formatPricePerMtok(base?.input);
+      }
+      if (!_pricingTouchedFields.contains('output')) {
+        _pricingOutputCtrl.text = formatPricePerMtok(base?.output);
+      }
+      if (!_pricingTouchedFields.contains('cacheRead')) {
+        _pricingCacheReadCtrl.text = formatPricePerMtok(base?.cacheRead);
+      }
+      if (!_pricingTouchedFields.contains('cacheWrite')) {
+        _pricingCacheWriteCtrl.text = formatPricePerMtok(base?.cacheWrite);
+      }
+    });
+  }
+
+  void _prefillPricingControllers(
+    ModelPricingOverride? stored,
+    PriceRates? base,
+  ) {
+    void fill(
+      String field,
+      TextEditingController ctrl,
+      double? overrideValue,
+      double? baseValue,
+    ) {
+      if (overrideValue != null) {
+        ctrl.text = formatPricePerMtok(overrideValue);
+        _pricingTouchedFields.add(field);
+      } else if (baseValue != null) {
+        ctrl.text = formatPricePerMtok(baseValue);
+      } else {
+        ctrl.text = '';
+      }
+    }
+
+    fill('input', _pricingInputCtrl, stored?.input, base?.input);
+    fill('output', _pricingOutputCtrl, stored?.output, base?.output);
+    fill(
+      'cacheRead',
+      _pricingCacheReadCtrl,
+      stored?.cacheRead,
+      base?.cacheRead,
+    );
+    fill(
+      'cacheWrite',
+      _pricingCacheWriteCtrl,
+      stored?.cacheWrite,
+      base?.cacheWrite,
+    );
+  }
+
+  bool get _pricingCustom {
+    final rates = _autoRates;
+    final results = <_PriceFieldResult>[
+      _parsePriceField(_pricingInputCtrl.text, rates?.input),
+      _parsePriceField(_pricingOutputCtrl.text, rates?.output),
+      _parsePriceField(_pricingCacheReadCtrl.text, rates?.cacheRead),
+      _parsePriceField(_pricingCacheWriteCtrl.text, rates?.cacheWrite),
+    ];
+    return results.any((r) => r.invalid || r.overrideValue != null);
+  }
+
+  ({Map<String, dynamic> values, bool invalid}) _collectCustomPricing() {
+    final rates = _autoRates;
+    final fields = <String, _PriceFieldResult>{
+      'input': _parsePriceField(_pricingInputCtrl.text, rates?.input),
+      'output': _parsePriceField(_pricingOutputCtrl.text, rates?.output),
+      'cacheRead': _parsePriceField(
+        _pricingCacheReadCtrl.text,
+        rates?.cacheRead,
+      ),
+      'cacheWrite': _parsePriceField(
+        _pricingCacheWriteCtrl.text,
+        rates?.cacheWrite,
+      ),
+    };
+    var invalid = false;
+    final values = <String, dynamic>{};
+    for (final entry in fields.entries) {
+      if (entry.value.invalid) {
+        invalid = true;
+      } else if (entry.value.overrideValue != null) {
+        values[entry.key] = entry.value.overrideValue;
+      }
+    }
+    return (values: values, invalid: invalid);
+  }
+
+  void _resetPricing() => setState(() {
+    _pricingTouchedFields.clear();
+    final base = _autoRates;
+    _pricingInputCtrl.text = formatPricePerMtok(base?.input);
+    _pricingOutputCtrl.text = formatPricePerMtok(base?.output);
+    _pricingCacheReadCtrl.text = formatPricePerMtok(base?.cacheRead);
+    _pricingCacheWriteCtrl.text = formatPricePerMtok(base?.cacheWrite);
+  });
+
+  Widget _buildPricingSection(
+    BuildContext context,
+    AppLocalizations l10n,
+    bool isDark,
+  ) {
+    if (_type != ModelType.chat) return const SizedBox.shrink();
+    final quote = _autoPrice?.hasAutoPrice == true ? _autoPrice!.quote : null;
+    final identity = _autoPrice?.identity;
+    final tiered = quote?.tiers.isNotEmpty == true;
+    String? providerNote;
+    if (identity?.excludedReason == CostUnavailableReason.oauthSubscription ||
+        identity?.excludedReason == CostUnavailableReason.vertexAI) {
+      providerNote = l10n.modelDetailSheetPricingOAuthNote;
+    } else if (identity?.kind == PricingProviderKind.openCode) {
+      providerNote = l10n.modelDetailSheetPricingOpenCodeNote;
+    }
+    String sourceText;
+    if (quote != null) {
+      final sourceName = switch (quote.source) {
+        CostSource.tokenrouterPricing => 'TokenRouter',
+        CostSource.openrouterModels => 'OpenRouter',
+        CostSource.modelsDev => 'models.dev',
+        _ => quote.source,
+      };
+      final date = _priceDateLabel(quote.fetchedAt);
+      sourceText =
+          '${l10n.modelDetailSheetPricingAuto}: $sourceName${date == null ? '' : ' ($date)'}';
+    } else {
+      sourceText = l10n.modelDetailSheetPricingUnavailable;
+    }
+    final rates = _autoRates;
+    final mutedStyle = TextStyle(
+      fontSize: 12,
+      color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SpecSectionHeader(
+          label: l10n.modelDetailSheetPricingLabel,
+          custom: _pricingCustom,
+          onReset: _resetPricing,
+        ),
+        const SizedBox(height: 4),
+        Text(l10n.modelDetailSheetPricingUnit, style: mutedStyle),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: _pricingTextField(
+                context,
+                l10n,
+                isDark,
+                field: 'input',
+                fieldKey: 'model-pricing-input-field',
+                controller: _pricingInputCtrl,
+                label: l10n.modelDetailSheetPricingInputLabel,
+                baseValue: rates?.input,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _pricingTextField(
+                context,
+                l10n,
+                isDark,
+                field: 'output',
+                fieldKey: 'model-pricing-output-field',
+                controller: _pricingOutputCtrl,
+                label: l10n.modelDetailSheetPricingOutputLabel,
+                baseValue: rates?.output,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _pricingTextField(
+                context,
+                l10n,
+                isDark,
+                field: 'cacheRead',
+                fieldKey: 'model-pricing-cache-read-field',
+                controller: _pricingCacheReadCtrl,
+                label: l10n.modelDetailSheetPricingCacheReadLabel,
+                baseValue: rates?.cacheRead,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _pricingTextField(
+                context,
+                l10n,
+                isDark,
+                field: 'cacheWrite',
+                fieldKey: 'model-pricing-cache-write-field',
+                controller: _pricingCacheWriteCtrl,
+                label: l10n.modelDetailSheetPricingCacheWriteLabel,
+                baseValue: rates?.cacheWrite,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          sourceText,
+          key: const ValueKey('model-pricing-source-text'),
+          style: mutedStyle,
+        ),
+        if (tiered) ...[
+          const SizedBox(height: 4),
+          Text(l10n.modelDetailSheetPricingTieredHint, style: mutedStyle),
+        ],
+        if (tiered && _pricingCustom) ...[
+          const SizedBox(height: 4),
+          Text(
+            l10n.modelDetailSheetPricingTieredOverrideNote,
+            style: mutedStyle,
+          ),
+        ],
+        if (providerNote != null) ...[
+          const SizedBox(height: 4),
+          Text(providerNote, style: mutedStyle),
+        ],
+        if (_pricingCustom) ...[
+          const SizedBox(height: 4),
+          Text(l10n.modelDetailSheetPricingOverrideNote, style: mutedStyle),
+        ],
+      ],
+    );
+  }
+
+  Widget _pricingTextField(
+    BuildContext context,
+    AppLocalizations l10n,
+    bool isDark, {
+    required String field,
+    required String fieldKey,
+    required TextEditingController controller,
+    required String label,
+    required double? baseValue,
+  }) {
+    final invalid = _parsePriceField(controller.text, baseValue).invalid;
+    return TextField(
+      key: ValueKey(fieldKey),
+      controller: controller,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+      decoration: InputDecoration(
+        filled: true,
+        fillColor: isDark ? Colors.white10 : Colors.white,
+        labelText: label,
+        hintText: baseValue == null
+            ? l10n.modelDetailSheetPricingUnavailable
+            : l10n.modelDetailSheetPricingAuto,
+        suffixText: r'$ / 1M',
+        errorText: invalid ? l10n.modelDetailSheetPricingInvalid : null,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant
+                .withOpacity(0.4),
+          ),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(
+            color: Theme.of(context).colorScheme.outlineVariant
+                .withOpacity(0.4),
+          ),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(
+            color: Theme.of(context).colorScheme.primary.withOpacity(0.5),
+          ),
+        ),
+      ),
+      onChanged: (_) {
+        _pricingTouchedFields.add(field);
+        setState(() {});
+      },
+    );
+  }
+
+  static String? _priceDateLabel(String? raw) {
+    final trimmed = raw?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    if (trimmed.length >= 10 && trimmed.contains('T')) {
+      return trimmed.substring(0, 10);
+    }
+    return trimmed;
   }
 
   /// Effective base values of the sheet's spec sections in stored (override
@@ -1718,6 +2088,17 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
         message: l10n.modelDetailSheetInvalidIdError,
         type: NotificationType.error,
       );
+      return;
+    }
+    final pricingResult = _collectCustomPricing();
+    if (pricingResult.invalid) {
+      final l10n = AppLocalizations.of(context)!;
+      showAppSnackBar(
+        context,
+        message: l10n.modelDetailSheetPricingInvalid,
+        type: NotificationType.error,
+      );
+      setState(() {});
       return;
     }
 
@@ -1824,6 +2205,8 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
         'contextWindow': savedContextWindow,
       if (savedMaxOutput != null && savedMaxOutput != _base.maxOutput)
         'maxOutput': savedMaxOutput,
+      if (_type == ModelType.chat && pricingResult.values.isNotEmpty)
+        'pricing': pricingResult.values,
       // Only persist an override while the matching modality is enabled;
       // otherwise the value becomes invisible in Advanced and can resurrect
       // later when the modality is re-added.
@@ -1901,6 +2284,31 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
     if (!mounted) return;
     Navigator.of(context).pop(true);
   }
+}
+
+final RegExp _priceInputPattern = RegExp(r'^(?:\d+(?:\.\d+)?|\.\d+)$');
+
+class _PriceFieldResult {
+  const _PriceFieldResult({this.overrideValue, this.invalid = false});
+
+  final double? overrideValue;
+  final bool invalid;
+}
+
+_PriceFieldResult _parsePriceField(String raw, double? baseValue) {
+  final text = raw.trim();
+  if (text.isEmpty) return const _PriceFieldResult();
+  if (!_priceInputPattern.hasMatch(text)) {
+    return const _PriceFieldResult(invalid: true);
+  }
+  final value = double.tryParse(text);
+  if (value == null || !value.isFinite || value < 0) {
+    return const _PriceFieldResult(invalid: true);
+  }
+  if (baseValue != null && (value - baseValue).abs() <= 1e-9) {
+    return const _PriceFieldResult();
+  }
+  return _PriceFieldResult(overrideValue: value);
 }
 
 bool _syncOwnedFieldsChanged(

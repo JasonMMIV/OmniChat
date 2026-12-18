@@ -22,7 +22,9 @@ import 'dart:math' as math;
 
 import 'package:http/http.dart' as http;
 
+import '../../models/message_usage.dart';
 import '../../models/token_usage.dart';
+import '../pricing/pricing_types.dart';
 import '../../providers/settings_provider.dart';
 import 'api_request_encoding.dart';
 import 'image_generation_result.dart';
@@ -448,11 +450,32 @@ abstract final class ImageGenerationWire {
     final output =
         (raw['output_tokens'] ?? raw['completion_tokens'] ?? 0) as int? ?? 0;
     final total = (raw['total_tokens'] as int?) ?? (input + output);
+    final details =
+        (raw['input_tokens_details'] ?? raw['prompt_tokens_details']);
+    final cached = details is Map ? (details['cached_tokens'] as int? ?? 0) : 0;
+    final cacheWrite = details is Map
+        ? (details['cache_write_tokens'] as int? ?? 0)
+        : 0;
+    final openCode = MessageUsage.tryParseOpenCode(raw);
+    MessageUsage? messageUsage = openCode;
+    if (messageUsage == null &&
+        (input > 0 || output > 0 || cached > 0 || cacheWrite > 0)) {
+      final uncached = input - cached - cacheWrite;
+      messageUsage = MessageUsage.unknown(
+        reason: CostUnavailableReason.unsupportedPricing,
+        inputTokens: uncached > 0 ? uncached : 0,
+        outputTokens: output,
+        cacheReadTokens: cached,
+        cacheWriteTokens: cacheWrite,
+      );
+    }
     return TokenUsage(
       promptTokens: input,
       completionTokens: output,
+      cachedTokens: cached,
       totalTokens: total,
-    ).withOpenCodeUsage(raw);
+      messageUsage: messageUsage,
+    );
   }
 
   /// Maps provider failures into the tool's readable codes. Returns null when

@@ -1312,6 +1312,7 @@ class _HomePageState extends State<HomePage>
       isTablet: isTablet,
       isLoading: _controller.isCurrentConversationLoading,
       contextUsage: _controller.contextUsage,
+      conversationCost: _controller.conversationCost,
       isToolModel: _controller.isToolModel,
       isReasoningModel: _controller.isReasoningModel,
       isReasoningEnabled: _controller.isReasoningEnabled,
@@ -1876,6 +1877,7 @@ class _HomePageState extends State<HomePage>
               top: false,
               child: ContextManagementSheet(
                 contextUsage: _controller.contextUsage,
+                conversationCost: _controller.conversationCost,
                 contextUsageRunning: _controller.isCurrentConversationLoading,
                 onRefreshRecentChats: !recentChatsEnabled
                     ? null

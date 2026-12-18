@@ -164,6 +164,165 @@ void main() {
     expect(artifacts.containsKey('m1'), isFalse);
   });
 
+  test('deleting a conversation drops cached usage entries', () async {
+    await storage.putConversation(
+      Conversation(id: 'c1', title: 'Chat', createdAt: DateTime(2026)),
+    );
+    const usage = MessageUsage(costUsd: 0.0041, billingSource: 'balance');
+    await storage.appendMessage(
+      ChatMessage(
+        id: 'm1',
+        role: 'assistant',
+        content: 'hello',
+        conversationId: 'c1',
+        usageMetaJson: jsonEncode(usage.toJson()),
+      ),
+    );
+    await storage.ensureConversationLoaded('c1');
+    expect(storage.getOpenCodeUsage('m1'), isNotNull);
+
+    await storage.deleteConversation('c1');
+
+    expect(storage.getOpenCodeUsage('m1'), isNull);
+    expect(storage.getConversation('c1'), isNull);
+  });
+
+  test(
+    'deleting a message from an unloaded conversation drops its usage entry',
+    () async {
+      await storage.putConversation(
+        Conversation(id: 'c1', title: 'Chat', createdAt: DateTime(2026)),
+      );
+      await storage.appendMessage(
+        ChatMessage(
+          id: 'm1',
+          role: 'user',
+          content: 'hi',
+          conversationId: 'c1',
+        ),
+      );
+      await storage.dispose();
+      storage = SqliteChatStorage(
+        directory: directory,
+        appVersion: 'test',
+        background: false,
+      );
+      await storage.initialize();
+
+      const usage = MessageUsage(costUsd: 0.009, billingSource: 'balance');
+      await storage.appendMessage(
+        ChatMessage(
+          id: 'm2',
+          role: 'assistant',
+          content: 'hello',
+          conversationId: 'c1',
+          usageMetaJson: jsonEncode(usage.toJson()),
+        ),
+      );
+      expect(storage.getOpenCodeUsage('m2'), isNotNull);
+
+      expect(await storage.deleteMessage('m2'), isTrue);
+
+      expect(storage.getOpenCodeUsage('m2'), isNull);
+    },
+  );
+
+  test('usage artifacts load per conversation lazily', () async {
+    await storage.putConversation(
+      Conversation(id: 'c1', title: 'A', createdAt: DateTime(2026)),
+    );
+    await storage.putConversation(
+      Conversation(id: 'c2', title: 'B', createdAt: DateTime(2026)),
+    );
+    await storage.appendMessage(
+      ChatMessage(
+        id: 'm1',
+        role: 'assistant',
+        content: 'a',
+        conversationId: 'c1',
+        usageMetaJson: jsonEncode(
+          const MessageUsage(
+            costKind: 'unknown',
+            costUnavailableReason: 'missingPrice',
+          ).toJson(),
+        ),
+      ),
+    );
+    await storage.appendMessage(
+      ChatMessage(
+        id: 'm2',
+        role: 'assistant',
+        content: 'b',
+        conversationId: 'c2',
+        usageMetaJson: jsonEncode(
+          const MessageUsage(
+            costKind: 'providerEstimate',
+            costUsd: 0.01,
+            estimated: true,
+          ).toJson(),
+        ),
+      ),
+    );
+    await storage.dispose();
+    storage = SqliteChatStorage(
+      directory: directory,
+      appVersion: 'test',
+      background: false,
+    );
+    await storage.initialize();
+
+    expect(storage.getOpenCodeUsage('m1'), isNull);
+    expect(storage.getOpenCodeUsage('m2'), isNull);
+
+    await storage.ensureConversationLoaded('c1');
+    expect(storage.getOpenCodeUsage('m1'), isNotNull);
+    expect(storage.getOpenCodeUsage('m2'), isNull);
+
+    await storage.ensureConversationLoaded('c2');
+    expect(storage.getOpenCodeUsage('m2')?.costKind, 'providerEstimate');
+  });
+
+  test(
+    'ensureAllMessagesLoaded restores usage for all conversations',
+    () async {
+      await storage.putConversation(
+        Conversation(id: 'c1', title: 'A', createdAt: DateTime(2026)),
+      );
+      await storage.putConversation(
+        Conversation(id: 'c2', title: 'B', createdAt: DateTime(2026)),
+      );
+      await storage.appendMessage(
+        ChatMessage(
+          id: 'm1',
+          role: 'assistant',
+          content: 'a',
+          conversationId: 'c1',
+          usageMetaJson: jsonEncode(const MessageUsage(costUsd: 0.01).toJson()),
+        ),
+      );
+      await storage.appendMessage(
+        ChatMessage(
+          id: 'm2',
+          role: 'assistant',
+          content: 'b',
+          conversationId: 'c2',
+          usageMetaJson: jsonEncode(const MessageUsage(costUsd: 0.02).toJson()),
+        ),
+      );
+      await storage.dispose();
+      storage = SqliteChatStorage(
+        directory: directory,
+        appVersion: 'test',
+        background: false,
+      );
+      await storage.initialize();
+      await storage.ensureAllMessagesLoaded();
+
+      expect(storage.getOpenCodeUsage('m1')?.costUsd, 0.01);
+      expect(storage.getOpenCodeUsage('m2')?.costUsd, 0.02);
+    },
+  );
+
   test('setOpenCodeUsage updates the cached message', () async {
     await storage.putConversation(
       Conversation(id: 'c1', title: 'Chat', createdAt: DateTime(2026)),

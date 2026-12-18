@@ -596,4 +596,145 @@ void main() {
     expect(ov.containsKey('contextWindow'), isFalse);
     expect(ov.containsKey('maxOutput'), isFalse);
   });
+
+  testWidgets(
+    'pricing fields prefill auto values, accept explicit zero, and block invalid input',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 3000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      ModelCatalog.loadFromJsonString('''
+      {
+        "openai": {
+          "models": {
+            "model": {
+              "limit": {"context": 100000, "output": 8000},
+              "cost": {"input": 0.00005, "output": 0.0006, "cache_read": 0.00001, "cache_write": 0.00002}
+            }
+          }
+        }
+      }
+      ''');
+      final settings = _FakeSettings(
+        ProviderConfig(
+          id: 'provider',
+          enabled: true,
+          name: 'Provider',
+          apiKey: 'k',
+          baseUrl: 'https://api.openai.com/v1',
+          providerType: ProviderKind.openai,
+          models: const <String>['model'],
+          modelOverrides: <String, dynamic>{
+            'model': <String, dynamic>{
+              'apiModelId': 'model',
+              'name': 'Model',
+              'webSearch': <String, dynamic>{
+                'toolVersion': 'web_search_20260209',
+              },
+            },
+          },
+        ),
+      );
+
+      await _pumpSheet(tester, settings);
+      await tester.dragUntilVisible(
+        find.byKey(const ValueKey('model-pricing-input-field')),
+        find.byType(ListView),
+        const Offset(0, -150),
+      );
+      await tester.pumpAndSettle();
+
+      TextField field(String key) =>
+          tester.widget<TextField>(find.byKey(ValueKey(key)));
+      expect(field('model-pricing-input-field').controller!.text, '0.00005');
+      expect(field('model-pricing-output-field').controller!.text, '0.0006');
+      expect(
+        field('model-pricing-cache-read-field').controller!.text,
+        '0.00001',
+      );
+      expect(
+        field('model-pricing-cache-write-field').controller!.text,
+        '0.00002',
+      );
+      expect(find.text('Custom'), findsNothing);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('model-pricing-output-field')),
+        '0',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Custom'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey('model-pricing-cache-write-field')),
+        '1.2.3',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a valid non-negative price'), findsOneWidget);
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(_savedOverrides(settings).containsKey('pricing'), isFalse);
+      // Let the invalid-input snackbar timer elapse before continuing.
+      await tester.pump(const Duration(seconds: 4));
+
+      await tester.enterText(
+        find.byKey(const ValueKey('model-pricing-cache-write-field')),
+        '2.5',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      final ov = _savedOverrides(settings);
+      final pricing = (ov['pricing'] as Map).cast<String, dynamic>();
+      expect(pricing['output'], 0);
+      expect(pricing['cacheWrite'], 2.5);
+      expect(pricing.containsKey('input'), isFalse);
+      expect(pricing.containsKey('cacheRead'), isFalse);
+      expect((ov['webSearch'] as Map)['toolVersion'], 'web_search_20260209');
+    },
+  );
+
+  testWidgets('embedding type hides and removes stored pricing override', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 3000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final settings = _FakeSettings(
+      ProviderConfig(
+        id: 'provider',
+        enabled: true,
+        name: 'Provider',
+        apiKey: 'k',
+        baseUrl: 'https://relay.example.com/v1',
+        providerType: ProviderKind.openai,
+        models: const <String>['model'],
+        modelOverrides: <String, dynamic>{
+          'model': <String, dynamic>{
+            'apiModelId': 'model',
+            'name': 'Model',
+            'type': 'embedding',
+            'pricing': <String, dynamic>{'input': 1.0},
+          },
+        },
+      ),
+    );
+    await _pumpSheet(tester, settings);
+    expect(
+      find.byKey(const ValueKey('model-pricing-input-field')),
+      findsNothing,
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(_savedOverrides(settings).containsKey('pricing'), isFalse);
+  });
 }

@@ -92,6 +92,7 @@ class SqliteChatStorage extends ChatStorage {
       <String, WorkspaceConfig>{};
   final Map<String, String> _signatures = <String, String>{};
   final Map<String, MessageUsage> _openCodeUsage = <String, MessageUsage>{};
+  final Set<String> _loadedUsageConversations = <String>{};
   final Map<String, List<Map<String, dynamic>>> _toolEvents =
       <String, List<Map<String, dynamic>>>{};
   final Set<String> _loadedToolEventMessages = <String>{};
@@ -464,6 +465,9 @@ class SqliteChatStorage extends ChatStorage {
     if (!_loadedMessageConversations.contains(conversationId)) {
       await _reloadMessages(conversationId);
     }
+    if (!_loadedUsageConversations.contains(conversationId)) {
+      await _loadUsageForConversation(conversationId);
+    }
     final messages = _messages[conversationId] ?? const <ChatMessage>[];
     final missing = <String>{
       for (final message in messages)
@@ -541,9 +545,19 @@ class SqliteChatStorage extends ChatStorage {
   Future<void> ensureAllMessagesLoaded() async {
     if (allMessagesLoaded) return;
     final messages = await _repo.allMessages();
+    final usageRaw = await _repo.providerArtifactsForMessages(
+      kOpenCodeUsageKind,
+      messages.map((m) => m.id),
+    );
     _messages.clear();
     _messageById.clear();
     _loadedMessageConversations.clear();
+    _openCodeUsage
+      ..clear()
+      ..addAll(_parseUsageArtifacts(usageRaw));
+    _loadedUsageConversations
+      ..clear()
+      ..addAll(_conversations.keys);
     for (final conversationId in _conversations.keys) {
       _messages[conversationId] = <ChatMessage>[];
       _loadedMessageConversations.add(conversationId);
@@ -951,6 +965,7 @@ class SqliteChatStorage extends ChatStorage {
       }
     }
     _messageById.remove(messageId);
+    _openCodeUsage.remove(messageId);
     _toolEvents.remove(messageId);
     _loadedToolEventMessages.remove(messageId);
     _answerReviews.remove(messageId);
@@ -1229,20 +1244,17 @@ class SqliteChatStorage extends ChatStorage {
       contextCheckpoints: contextCheckpoints,
     );
     _conversations[conversation.id] = conversation;
-    _openCodeUsage.addAll(
-      _parseUsageArtifacts(
-        await _repo.allProviderArtifactsOfKind(kOpenCodeUsageKind),
-      ),
-    );
     final cloned = await _repo.getMessages(conversation.id);
     final decorated = <ChatMessage>[];
     for (final message in cloned) {
       decorated.add(_decorateUsage(message));
     }
     _messages[conversation.id] = decorated;
+    _loadedMessageConversations.add(conversation.id);
     for (final message in decorated) {
       _messageById[message.id] = message;
     }
+    _loadedUsageConversations.remove(conversation.id);
 
     for (var i = 0; i < sourceMessages.length && i < cloned.length; i++) {
       final records = getFileRecords(sourceMessages[i].id);
@@ -1361,6 +1373,7 @@ class SqliteChatStorage extends ChatStorage {
     _workspaceConfigs.clear();
     _signatures.clear();
     _openCodeUsage.clear();
+    _loadedUsageConversations.clear();
     _toolEvents.clear();
     _loadedToolEventMessages.clear();
     _toolSummaries.clear();
@@ -1378,11 +1391,6 @@ class SqliteChatStorage extends ChatStorage {
     _workspaceConfigs.addAll(await _repo.allWorkspaceBindings());
     _signatures.addAll(
       await _repo.allProviderArtifactsOfKind(kGeminiThoughtSignatureKind),
-    );
-    _openCodeUsage.addAll(
-      _parseUsageArtifacts(
-        await _repo.allProviderArtifactsOfKind(kOpenCodeUsageKind),
-      ),
     );
     await _reloadAllContextCheckpoints();
   }
@@ -1408,6 +1416,33 @@ class SqliteChatStorage extends ChatStorage {
     final usage = message.usageMeta ?? _openCodeUsage[message.id];
     if (usage == null) return message;
     return message.copyWith(usageMetaJson: jsonEncode(usage.toJson()));
+  }
+
+  Future<void> _loadUsageForConversation(String conversationId) async {
+    final messages = _messages[conversationId] ?? const <ChatMessage>[];
+    final ids = <String>[
+      for (final message in messages)
+        if (message.id.isNotEmpty) message.id,
+    ];
+    final raw = ids.isEmpty
+        ? const <String, String>{}
+        : await _repo.providerArtifactsForMessages(kOpenCodeUsageKind, ids);
+    final parsed = _parseUsageArtifacts(raw);
+    final idSet = ids.toSet();
+    _openCodeUsage.removeWhere(
+      (key, _) =>
+          _messageById[key]?.conversationId == conversationId &&
+          !idSet.contains(key),
+    );
+    _openCodeUsage.addAll(parsed);
+    final decorated = <ChatMessage>[];
+    for (final message in messages) {
+      final next = _decorateUsage(message);
+      decorated.add(next);
+      _messageById[next.id] = next;
+    }
+    _messages[conversationId] = decorated;
+    _loadedUsageConversations.add(conversationId);
   }
 
   Map<String, MessageUsage> _parseUsageArtifacts(Map<String, String> raw) {
@@ -1443,6 +1478,7 @@ class SqliteChatStorage extends ChatStorage {
         }
       }
       _loadedMessageConversations.remove(conversationId);
+      _loadedUsageConversations.remove(conversationId);
       _conversations.remove(conversationId);
       return;
     }
@@ -1451,6 +1487,7 @@ class SqliteChatStorage extends ChatStorage {
   }
 
   Future<void> _reloadMessages(String conversationId) async {
+    final hadUsageLoaded = _loadedUsageConversations.remove(conversationId);
     final previous = _messages[conversationId];
     if (previous != null) {
       for (final message in previous) {
@@ -1490,6 +1527,9 @@ class SqliteChatStorage extends ChatStorage {
     final conversation = await _repo.getConversation(conversationId);
     if (conversation != null) {
       _conversations[conversationId] = conversation;
+    }
+    if (hadUsageLoaded) {
+      await _loadUsageForConversation(conversationId);
     }
   }
 
@@ -1605,10 +1645,12 @@ class SqliteChatStorage extends ChatStorage {
   void _dropConversationCache(String id) {
     _conversations.remove(id);
     _loadedMessageConversations.remove(id);
+    _loadedUsageConversations.remove(id);
     final messages = _messages.remove(id);
     if (messages != null) {
       for (final message in messages) {
         _messageById.remove(message.id);
+        _openCodeUsage.remove(message.id);
         _toolEvents.remove(message.id);
         _loadedToolEventMessages.remove(message.id);
         _toolSummaries.remove(message.id);

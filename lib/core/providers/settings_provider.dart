@@ -4995,6 +4995,10 @@ class ProviderConfig {
   //   'input': ['text','image','audio','video','pdf'], 'inputV': int?,
   //   'output': [...], 'abilities': ['tool','reasoning'],
   //   'contextWindow': int?, 'maxOutput': int?,
+  //   'pricing': {'input': double?, 'output': double?,
+  //     'cacheRead': double?, 'cacheWrite': double?} (USD / 1M tokens;
+  //     omitted field = automatic, explicit 0 = custom free rate, affects
+  //     estimates only and never overrides provider-reported actual charges),
   //   'nativePdf': bool?, 'nativeAudio': bool?}}
   final Map<String, dynamic> modelOverrides;
   // Per-provider proxy

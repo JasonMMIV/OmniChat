@@ -16,6 +16,8 @@ library;
 
 import 'dart:convert' as convert;
 
+import '../pricing/pricing_types.dart';
+
 /// One provider-model entry from the catalog, reduced to the fields OmniChat
 /// consumes.
 class CatalogModel {
@@ -37,6 +39,7 @@ class CatalogModel {
     this.hasToggle = false,
     this.budgetMin,
     this.budgetMax,
+    this.pricing,
   });
 
   final String modelId;
@@ -86,6 +89,9 @@ class CatalogModel {
   /// `reasoning_options[type=budget_tokens]` bounds (informational only).
   final int? budgetMin;
   final int? budgetMax;
+
+  /// Published models.dev pricing (direct official providers only).
+  final ModelPricing? pricing;
 
   /// Output reserve used by the compaction trigger.
   int? get effectiveInputWindow => input ?? context;
@@ -325,6 +331,9 @@ class ModelCatalog {
       hasToggle: hasToggle,
       budgetMin: budgetMin,
       budgetMax: budgetMax,
+      pricing: raw['cost'] is Map
+          ? ModelPricing.fromModelsDevCost(raw['cost'] as Map)
+          : null,
     );
   }
 
@@ -377,6 +386,25 @@ class ModelCatalog {
       if (_byNormalizedId.containsKey(candidate)) return true;
     }
     return false;
+  }
+
+  /// Strict pricing lookup for direct official providers only.
+  ///
+  /// Deliberately does NOT use the lookup ladder (host/global/canonical/
+  /// normalized aliases): aggregator models must never match a first-party
+  /// price entry. Provider id is trimmed/lowercased and model id lowercased;
+  /// no fuzzy matching.
+  CatalogModel? pricingForExact({
+    required String providerId,
+    required String modelId,
+  }) {
+    final pid = providerId.trim().toLowerCase();
+    if (!_directPricingProviders.contains(pid)) return null;
+    final id = modelId.trim().toLowerCase();
+    if (id.isEmpty) return null;
+    final entry = _byProviderId[pid];
+    if (entry == null) return null;
+    return entry.models[id];
   }
 
   /// Compaction window: `limit.input` (input cap) wins over `limit.context`.
@@ -668,7 +696,12 @@ String pruneCatalogJson(String rawJson) {
     for (final modelKey in modelKeys) {
       final model = models[modelKey];
       if (model is! Map) continue;
-      final kept = _pruneModel(model);
+      final kept = _pruneModel(
+        model,
+        keepCost: _directPricingProviders.contains(
+          providerKey.trim().toLowerCase(),
+        ),
+      );
       if (kept.isEmpty) continue;
       keptModels[modelKey] = kept;
     }
@@ -682,7 +715,15 @@ String pruneCatalogJson(String rawJson) {
   return convert.jsonEncode(providers);
 }
 
-Map<String, dynamic> _pruneModel(Map model) {
+const Set<String> _directPricingProviders = <String>{
+  'openai',
+  'anthropic',
+  'google',
+  'mistral',
+  'xai',
+};
+
+Map<String, dynamic> _pruneModel(Map model, {required bool keepCost}) {
   final out = <String, dynamic>{};
 
   final limit = model['limit'];
@@ -755,5 +796,64 @@ Map<String, dynamic> _pruneModel(Map model) {
     out['canonical_model_id'] = canonical.trim();
   }
 
+  if (keepCost) {
+    final costRaw = model['cost'];
+    if (costRaw is Map) {
+      final keptCost = _pruneCost(costRaw);
+      if (keptCost != null) out['cost'] = keptCost;
+    }
+  }
+
+  return out;
+}
+
+Map<String, dynamic>? _pruneCost(Map cost) {
+  final out = _pruneCostRates(cost);
+
+  final tiersRaw = cost['tiers'];
+  if (tiersRaw is List) {
+    final keptTiers = <Map<String, dynamic>>[];
+    for (final tier in tiersRaw) {
+      if (tier is! Map) continue;
+      final tierInfo = tier['tier'];
+      if (tierInfo is! Map) continue;
+      final type = tierInfo['type'];
+      final size = tierInfo['size'];
+      if (type != 'context' || size is! num || !size.isFinite || size <= 0) {
+        continue;
+      }
+      final rates = _pruneCostRates(tier);
+      if (rates.isEmpty) continue;
+      keptTiers.add(<String, dynamic>{
+        'tier': <String, dynamic>{'type': 'context', 'size': size},
+        ...rates,
+      });
+    }
+    if (keptTiers.isNotEmpty) out['tiers'] = keptTiers;
+  }
+
+  final over = cost['context_over_200k'];
+  if (over is Map) {
+    final kept = _pruneCostRates(over);
+    if (kept.isNotEmpty) out['context_over_200k'] = kept;
+  }
+
+  return out.isEmpty ? null : out;
+}
+
+Map<String, dynamic> _pruneCostRates(Map raw) {
+  final out = <String, dynamic>{};
+  for (final key in const <String>[
+    'input',
+    'output',
+    'cache_read',
+    'cache_write',
+    'reasoning',
+  ]) {
+    final value = raw[key];
+    if (value is num && value.isFinite && value >= 0) {
+      out[key] = value;
+    }
+  }
   return out;
 }

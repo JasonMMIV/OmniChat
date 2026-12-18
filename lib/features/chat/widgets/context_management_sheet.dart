@@ -7,6 +7,7 @@ import '../../../icons/lucide_adapter.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/ios_tactile.dart';
 import '../../../theme/app_font_weights.dart';
+import '../../../core/services/pricing/conversation_cost_summary.dart';
 import '../../home/services/context_usage_service.dart';
 import '../../home/widgets/context_usage_ring.dart';
 import 'context_checkpoint_section.dart';
@@ -21,6 +22,7 @@ class ContextManagementSheet extends StatelessWidget {
     this.clearDescription,
     this.clearIcon,
     this.contextUsage,
+    this.conversationCost,
     this.contextUsageRunning = false,
     this.contextCheckpoints = const <ContextCheckpoint>[],
     this.onRefreshRecentChats,
@@ -57,6 +59,9 @@ class ContextManagementSheet extends StatelessWidget {
   /// context window is unknown it still shows `used / ...` without a
   /// percentage; only an absent snapshot collapses the header.
   final ValueListenable<ContextUsageSnapshot?>? contextUsage;
+
+  /// Whole-conversation cost summary for the Context section.
+  final ValueListenable<ConversationCostSummary?>? conversationCost;
 
   /// Pulses the usage bar while a response is streaming.
   final bool contextUsageRunning;
@@ -124,6 +129,7 @@ class ContextManagementSheet extends StatelessWidget {
                       listenable: contextUsage!,
                       running: contextUsageRunning,
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                      conversationCost: conversationCost,
                     ),
                     if (snapshot.rawRatio >= 0.75 &&
                         contextCheckpoints.any((c) => c.isActive))

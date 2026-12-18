@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:OmniChat/core/models/message_usage.dart';
 import 'package:OmniChat/core/models/token_usage.dart';
 import 'package:OmniChat/core/services/ai_team_evidence.dart';
 import 'package:OmniChat/core/services/api/chat_stream_chunk.dart';
@@ -138,6 +139,79 @@ void main() {
 
       expect(acc.usage.totalTokens, 0);
     });
+  });
+
+  group('AiTeamStepAccumulator message usage', () {
+    test(
+      'terminal aggregate replaces completed round usage (no double count)',
+      () {
+        final acc = AiTeamStepAccumulator();
+        const roundOneUsage = TokenUsage(
+          promptTokens: 100,
+          completionTokens: 20,
+          totalTokens: 120,
+          messageUsage: MessageUsage(
+            costKind: 'actual',
+            costSource: 'openrouterUsage',
+            costUsd: 0.01,
+          ),
+        );
+        acc.addChunk(
+          ChatStreamChunk(
+            content: 'checking',
+            isDone: false,
+            totalTokens: 120,
+            usage: roundOneUsage,
+            toolCalls: [
+              ToolCallInfo(
+                id: 'c1',
+                name: 'file_read',
+                arguments: const {'path': 'a'},
+              ),
+            ],
+          ),
+        );
+        acc.addChunk(
+          ChatStreamChunk(
+            content: '',
+            isDone: false,
+            totalTokens: 120,
+            toolResults: [
+              ToolResultInfo(
+                id: 'c1',
+                name: 'file_read',
+                arguments: const {'path': 'a'},
+                content: 'ok',
+              ),
+            ],
+          ),
+        );
+        acc.addChunk(
+          ChatStreamChunk(
+            content: 'final',
+            isDone: true,
+            totalTokens: 300,
+            usage: const TokenUsage(
+              promptTokens: 200,
+              completionTokens: 100,
+              totalTokens: 300,
+              messageUsage: MessageUsage(
+                costKind: 'actual',
+                costSource: 'openrouterUsage',
+                costUsd: 0.03,
+              ),
+            ),
+          ),
+        );
+        final out = acc.buildOutput(
+          providerKey: 'openrouter',
+          modelId: 'm',
+          label: 'Proposal',
+        );
+        expect(out.usage.messageUsage?.costUsd, closeTo(0.03, 1e-12));
+        expect(out.usage.totalTokens, 300);
+      },
+    );
   });
 
   group('aiTeamProposerTokens', () {

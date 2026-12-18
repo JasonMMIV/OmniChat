@@ -10,8 +10,10 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/services/pricing/conversation_cost_summary.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../theme/app_font_weights.dart';
+import '../../../utils/usd_format.dart';
 import '../services/context_usage_service.dart';
 
 /// Color bands: < 70% primary, 70–89% warning amber, >= 90% error red.
@@ -400,6 +402,7 @@ class ContextUsageMenuHeader extends StatelessWidget {
     this.showDivider = false,
     this.running = false,
     this.runningListenable,
+    this.conversationCost,
   });
 
   final ValueListenable<ContextUsageSnapshot?> listenable;
@@ -417,142 +420,306 @@ class ContextUsageMenuHeader extends StatelessWidget {
   /// pulse at the open-time value; the notifier keeps it in sync.
   final ValueListenable<bool>? runningListenable;
 
+  /// Whole-conversation cost summary (derived). Null/absent hides the cost
+  /// block entirely (no `$0` placeholder).
+  final ValueListenable<ConversationCostSummary?>? conversationCost;
+
   @override
   Widget build(BuildContext context) {
     final runningListenable = this.runningListenable;
-    if (runningListenable == null) {
-      return _buildHeader(context, running);
+    Widget buildWithRunning(bool running) {
+      return ValueListenableBuilder<ContextUsageSnapshot?>(
+        valueListenable: listenable,
+        builder: (context, snapshot, _) {
+          if (snapshot == null) return const SizedBox.shrink();
+          final costListenable = conversationCost;
+          if (costListenable == null) {
+            return _buildHeaderContent(context, snapshot, running, null);
+          }
+          return ValueListenableBuilder<ConversationCostSummary?>(
+            valueListenable: costListenable,
+            builder: (context, cost, _) =>
+                _buildHeaderContent(context, snapshot, running, cost),
+          );
+        },
+      );
     }
+
+    if (runningListenable == null) return buildWithRunning(running);
     return ValueListenableBuilder<bool>(
       valueListenable: runningListenable,
-      builder: (context, running, _) => _buildHeader(context, running),
+      builder: (context, running, _) => buildWithRunning(running),
     );
   }
 
-  Widget _buildHeader(BuildContext context, bool running) {
-    return ValueListenableBuilder<ContextUsageSnapshot?>(
-      valueListenable: listenable,
-      builder: (context, snapshot, _) {
-        if (snapshot == null) {
-          return const SizedBox.shrink();
-        }
-        final cs = Theme.of(context).colorScheme;
-        final l10n = AppLocalizations.of(context)!;
-        final hasWindow = snapshot.hasWindow;
-        // Same three-band palette as the bar: orange at 70–89%, error at 90%+.
-        final accent = contextUsageColorForRatio(context, snapshot.ratio);
-        final maxLabel = hasWindow
-            ? compactTokenText(snapshot.maxTokens!)
-            : '...';
-        final muted = cs.onSurface.withValues(alpha: 0.52);
-        return Padding(
-          padding: padding,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 19),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    l10n.contextUsageTitle,
+  Widget _buildHeaderContent(
+    BuildContext context,
+    ContextUsageSnapshot snapshot,
+    bool running,
+    ConversationCostSummary? cost,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
+    final hasWindow = snapshot.hasWindow;
+    // Same three-band palette as the bar: orange at 70–89%, error at 90%+.
+    final accent = contextUsageColorForRatio(context, snapshot.ratio);
+    final maxLabel = hasWindow ? compactTokenText(snapshot.maxTokens!) : '...';
+    final muted = cs.onSurface.withValues(alpha: 0.52);
+    final costSection = _buildCostSection(context, l10n, cost);
+    return Padding(
+      padding: padding,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 19),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                l10n.contextUsageTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: AppFontWeights.semibold,
+                  color: cs.onSurface,
+                  decoration: TextDecoration.none,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          ContextUsageBar(
+            ratio: snapshot.ratio,
+            running: running,
+            trackColor: cs.onSurface.withValues(alpha: 0.10),
+          ),
+          const SizedBox(height: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 21),
+            child: Row(
+              children: [
+                // Expanded takes all of the row's free width so the label
+                // is never ellipsized on narrow menus — a Spacer flex
+                // sibling would split the width with the label instead.
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: compactTokenText(snapshot.usedTokens),
+                          style: TextStyle(
+                            color: cs.onSurface,
+                            fontWeight: AppFontWeights.semibold,
+                          ),
+                        ),
+                        TextSpan(
+                          text: ' / $maxLabel',
+                          style: TextStyle(
+                            color: muted,
+                            fontWeight: AppFontWeights.medium,
+                          ),
+                        ),
+                      ],
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13,
-                      fontWeight: AppFontWeights.semibold,
                       color: cs.onSurface,
                       decoration: TextDecoration.none,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              ContextUsageBar(
-                ratio: snapshot.ratio,
-                running: running,
-                trackColor: cs.onSurface.withValues(alpha: 0.10),
-              ),
-              const SizedBox(height: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 21),
-                child: Row(
-                  children: [
-                    // Expanded takes all of the row's free width so the label
-                    // is never ellipsized on narrow menus — a Spacer flex
-                    // sibling would split the width with the label instead.
-                    Expanded(
-                      child: Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(
-                              text: compactTokenText(snapshot.usedTokens),
-                              style: TextStyle(
-                                color: cs.onSurface,
-                                fontWeight: AppFontWeights.semibold,
-                              ),
-                            ),
-                            TextSpan(
-                              text: ' / $maxLabel',
-                              style: TextStyle(
-                                color: muted,
-                                fontWeight: AppFontWeights.medium,
-                              ),
-                            ),
-                          ],
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: cs.onSurface,
-                          decoration: TextDecoration.none,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                // No denominator → no percentage. The row still shows
+                // the measured usage on the left while the window is
+                // unknown.
+                if (hasWindow) ...[
+                  const SizedBox(width: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.13),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      snapshot.displayPercentText,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: AppFontWeights.semibold,
+                        color: accent,
+                        decoration: TextDecoration.none,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                    // No denominator → no percentage. The row still shows
-                    // the measured usage on the left while the window is
-                    // unknown.
-                    if (hasWindow) ...[
-                      const SizedBox(width: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: accent.withValues(alpha: 0.13),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          snapshot.displayPercentText,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: AppFontWeights.semibold,
-                            color: accent,
-                            decoration: TextDecoration.none,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              if (showDivider)
-                Divider(
-                  height: 1,
-                  thickness: 1,
-                  color: Theme.of(context).brightness == Brightness.dark
-                      ? Colors.white.withValues(alpha: 0.08)
-                      : cs.outlineVariant.withValues(alpha: 0.2),
-                ),
-            ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (costSection != null) costSection,
+          if (showDivider)
+            Divider(
+              height: 1,
+              thickness: 1,
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? Colors.white.withValues(alpha: 0.08)
+                  : cs.outlineVariant.withValues(alpha: 0.2),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget? _buildCostSection(
+    BuildContext context,
+    AppLocalizations l10n,
+    ConversationCostSummary? cost,
+  ) {
+    if (cost == null) return null;
+    final cs = Theme.of(context).colorScheme;
+    final muted = cs.onSurface.withValues(alpha: 0.55);
+    final hasUsdPriced = cost.hasUsdPricedMessages;
+    final hasUnknown = cost.hasUnknown;
+    final hasByok = cost.hasByok;
+    final hasGo = cost.hasGo;
+    final unknownCount = cost.unknownCount + cost.unpricedCount;
+    final sublines = <String>[];
+    String label;
+    String value;
+
+    if (hasUnknown || hasByok) {
+      label = l10n.contextCostPartial;
+      if (hasUsdPriced) {
+        final amount =
+            '${cost.hasEstimate ? '≈' : ''}${formatUsd(cost.knownUsd) ?? r'$0'}';
+        value = l10n.contextCostPartialKnown(amount);
+      } else {
+        value = l10n.contextCostUnknown;
+      }
+      if (unknownCount > 0) {
+        sublines.add(l10n.contextCostUnknownCount(unknownCount));
+      }
+      if (hasByok) {
+        sublines.add(
+          l10n.contextCostByokFee(formatUsd(cost.byokFeeUsd) ?? r'$0'),
+        );
+      }
+      if (cost.hasEstimate && cost.actualCount > 0 && hasUsdPriced) {
+        sublines.add(
+          l10n.contextCostActualBreakdown(
+            formatUsd(cost.actualUsd) ?? r'$0',
+            formatUsd(cost.estimatedUsd) ?? r'$0',
           ),
         );
-      },
+      }
+      if (hasGo) {
+        sublines.add(
+          cost.goAllowanceCount > 0
+              ? l10n.contextCostGoAllowance(
+                  formatUsd(cost.goAllowanceUsd) ?? r'$0',
+                )
+              : '${l10n.messageUsageListCost} ${formatUsd(cost.goListUsd) ?? r'$0'}',
+        );
+      }
+    } else if (cost.hasEstimate) {
+      label = l10n.contextCostEstimated;
+      value = '≈${formatUsd(cost.knownUsd) ?? r'$0'}';
+      if (cost.actualCount > 0) {
+        sublines.add(
+          l10n.contextCostActualBreakdown(
+            formatUsd(cost.actualUsd) ?? r'$0',
+            formatUsd(cost.estimatedUsd) ?? r'$0',
+          ),
+        );
+      }
+      if (hasGo) {
+        sublines.add(
+          cost.goAllowanceCount > 0
+              ? l10n.contextCostGoAllowance(
+                  formatUsd(cost.goAllowanceUsd) ?? r'$0',
+                )
+              : '${l10n.messageUsageListCost} ${formatUsd(cost.goListUsd) ?? r'$0'}',
+        );
+      }
+    } else if (hasUsdPriced) {
+      label = l10n.contextCostTotal;
+      value = formatUsd(cost.knownUsd) ?? r'$0';
+      if (hasGo) {
+        sublines.add(
+          cost.goAllowanceCount > 0
+              ? l10n.contextCostGoAllowance(
+                  formatUsd(cost.goAllowanceUsd) ?? r'$0',
+                )
+              : '${l10n.messageUsageListCost} ${formatUsd(cost.goListUsd) ?? r'$0'}',
+        );
+      }
+    } else if (hasGo) {
+      if (cost.goAllowanceCount > 0) {
+        label = l10n.messageUsageAllowance;
+        value = formatUsd(cost.goAllowanceUsd) ?? r'$0';
+      } else {
+        label = l10n.messageUsageListCost;
+        value = formatUsd(cost.goListUsd) ?? r'$0';
+      }
+    } else {
+      return null;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: AppFontWeights.semibold,
+                    color: cs.onSurface,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+              ),
+              if (value.isNotEmpty) ...[
+                const SizedBox(width: 10),
+                Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: AppFontWeights.semibold,
+                    color: cs.onSurface,
+                    decoration: TextDecoration.none,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ],
+          ),
+          for (final line in sublines)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(
+                line,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: muted,
+                  decoration: TextDecoration.none,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

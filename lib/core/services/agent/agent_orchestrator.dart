@@ -41,6 +41,7 @@ import 'dart:developer' as developer;
 import 'dart:math' as math;
 
 import '../../models/answer_review.dart';
+import '../../models/message_usage.dart';
 import '../../models/token_usage.dart';
 import '../../providers/settings_provider.dart';
 import 'agent_loop.dart';
@@ -106,6 +107,10 @@ class AgentOrchestrator {
     /// released terminal's `totalTokens` and `TokenUsage.subagentTokens`;
     /// never into `promptTokens` (the context ring stays untouched).
     int Function()? subagentTokens,
+
+    /// P1-4: helper cost/usage snapshot for subagents/AI Team. A missing
+    /// snapshot with non-zero helper tokens degrades the aggregate to unknown.
+    MessageUsage? Function()? subagentUsage,
     Future<Stream<ChatStreamChunk>> Function(
       List<Map<String, dynamic>> messages,
     )?
@@ -257,6 +262,7 @@ class AgentOrchestrator {
     var reviewUsage = const TokenUsage();
     // Read lazily: helpers may finish at any point before the terminal.
     int helperTokens() => math.max(0, subagentTokens?.call() ?? 0);
+    MessageUsage? helperUsage() => subagentUsage?.call();
 
     // Driver-side per-round usage total: a round's real total is the MAX
     // usage-carrying chunk of that round (every transport reports cumulative
@@ -266,6 +272,8 @@ class AgentOrchestrator {
     // per-chunk additive quirk.
     var roundMaxUsageTotal = 0;
     var usageAcrossRounds = 0;
+    MessageUsage? roundMessageUsage;
+    MessageUsage? messageUsageAcrossRounds;
     // v1.31: a transport that could not decode a tool call's raw arguments
     // marks the call instead of executing it with `{}`. The kernel still
     // surfaces the call (card + replay); the driver answers with a structured
@@ -312,10 +320,18 @@ class AgentOrchestrator {
             draft.clear();
             heldTerminal = null;
             roundMaxUsageTotal = 0;
+            roundMessageUsage = null;
           }
           // Per-round usage max (see the comment above usageAcrossRounds).
           final roundTotal = chunk.usage?.totalTokens ?? chunk.totalTokens;
           if (roundTotal > roundMaxUsageTotal) roundMaxUsageTotal = roundTotal;
+          final chunkMessageUsage = chunk.usage?.messageUsage;
+          if (chunkMessageUsage != null) {
+            roundMessageUsage = MessageUsage.mergeSnapshot(
+              roundMessageUsage,
+              chunkMessageUsage,
+            );
+          }
           if (chunk.isDone) {
             // Answer Review v1: EVERY transport terminal (tool rounds
             // included) is held back and the next one overwrites it
@@ -358,6 +374,14 @@ class AgentOrchestrator {
           // round's usage total.
           draft.clear();
           usageAcrossRounds += roundMaxUsageTotal;
+          final finishedRoundUsage =
+              roundMessageUsage ??
+              (roundMaxUsageTotal > 0 ? MessageUsage.unknown() : null);
+          messageUsageAcrossRounds = MessageUsage.accumulate(
+            messageUsageAcrossRounds,
+            finishedRoundUsage,
+          );
+          roundMessageUsage = null;
           roundMaxUsageTotal = 0;
         case AgentRunFinishedEvent(
           :final reason,
@@ -375,15 +399,20 @@ class AgentOrchestrator {
             // soft-gate semantics); hook vetoes (approval pause) carry no
             // reason — the approval card is the user-facing surface.
             heldTerminal = null;
+            final total = tokensUsed + helperTokens();
+            final aggregatedUsage = _composeRunUsage(
+              acrossRounds: messageUsageAcrossRounds,
+              currentRound: roundMessageUsage,
+              currentRoundHasTokens: roundMaxUsageTotal > 0,
+              helperUsage: helperUsage(),
+              helperTokens: helperTokens(),
+              totalTokens: total,
+            );
             yield ChatStreamChunk(
               content: '',
               isDone: true,
-              totalTokens: tokensUsed + helperTokens(),
-              usage: helperTokens() > 0
-                  ? const TokenUsage().sum(
-                      TokenUsage(subagentTokens: helperTokens()),
-                    )
-                  : null,
+              totalTokens: total,
+              usage: aggregatedUsage,
               softStopReason: switch (reason) {
                 AgentRunStopReason.maxStepsReached => 'max_steps',
                 AgentRunStopReason.tokenBudgetReached => 'token_budget',
@@ -397,15 +426,20 @@ class AgentOrchestrator {
             // Anomalous: the transport never delivered a terminal for the
             // final round. Synthesize one so the bubble still finalizes and
             // skip the review entirely.
+            final total = tokensUsed + helperTokens();
+            final aggregatedUsage = _composeRunUsage(
+              acrossRounds: messageUsageAcrossRounds,
+              currentRound: roundMessageUsage,
+              currentRoundHasTokens: roundMaxUsageTotal > 0,
+              helperUsage: helperUsage(),
+              helperTokens: helperTokens(),
+              totalTokens: total,
+            );
             yield ChatStreamChunk(
               content: '',
               isDone: true,
-              totalTokens: tokensUsed + helperTokens(),
-              usage: helperTokens() > 0
-                  ? const TokenUsage().sum(
-                      TokenUsage(subagentTokens: helperTokens()),
-                    )
-                  : null,
+              totalTokens: total,
+              usage: aggregatedUsage,
             );
             return;
           }
@@ -419,6 +453,15 @@ class AgentOrchestrator {
           // kernel value only when nothing was observed at all.
           final observedTotal = usageAcrossRounds + roundMaxUsageTotal;
           final baseTokensUsed = observedTotal > 0 ? observedTotal : tokensUsed;
+          final finalRoundUsage = MessageUsage.mergeSnapshot(
+            roundMessageUsage,
+            heldTerminal.usage?.messageUsage,
+          );
+          final runAggregatedMessageUsage = MessageUsage.accumulate(
+            messageUsageAcrossRounds,
+            finalRoundUsage ??
+                (roundMaxUsageTotal > 0 ? MessageUsage.unknown() : null),
+          );
 
           final draftText = draft.toString();
           final auditSubagentCompleted =
@@ -445,6 +488,8 @@ class AgentOrchestrator {
               reviewUsage: reviewUsage,
               reviewed: false,
               subagentTokens: helperTokens(),
+              accumulatedUsage: runAggregatedMessageUsage,
+              helperUsage: helperUsage(),
             );
             return;
           }
@@ -548,6 +593,8 @@ class AgentOrchestrator {
               reviewed: false,
               reviewReport: report,
               subagentTokens: helperTokens(),
+              accumulatedUsage: runAggregatedMessageUsage,
+              helperUsage: helperUsage(),
             );
             return;
           }
@@ -606,6 +653,8 @@ class AgentOrchestrator {
               reviewed: completed,
               reviewReport: report,
               subagentTokens: helperTokens(),
+              accumulatedUsage: runAggregatedMessageUsage,
+              helperUsage: helperUsage(),
             );
             return;
           }
@@ -848,6 +897,8 @@ class AgentOrchestrator {
               reviewed: false,
               reviewReport: report,
               subagentTokens: helperTokens(),
+              accumulatedUsage: runAggregatedMessageUsage,
+              helperUsage: helperUsage(),
             );
             return;
           }
@@ -878,6 +929,8 @@ class AgentOrchestrator {
             reviewed: true,
             reviewReport: report,
             subagentTokens: helperTokens(),
+            accumulatedUsage: runAggregatedMessageUsage,
+            helperUsage: helperUsage(),
           );
           return;
       }
@@ -1062,6 +1115,8 @@ ChatStreamChunk _releaseHeldTerminal({
   required bool reviewed,
   AnswerReviewReport? reviewReport,
   int subagentTokens = 0,
+  MessageUsage? accumulatedUsage,
+  MessageUsage? helperUsage,
 }) {
   final reviewTotal = reviewUsage.totalTokens > 0
       ? reviewUsage.totalTokens
@@ -1071,16 +1126,38 @@ ChatStreamChunk _releaseHeldTerminal({
       reviewTotal > 0 ||
       reviewUsage.cachedTokens > 0 ||
       reviewUsage.messageUsage != null;
-  final hasHelperUsage = helperTotal > 0;
+  final effectiveHelperUsage =
+      helperUsage ?? (helperTotal > 0 ? MessageUsage.unknown() : null);
+  final hasHelperUsage = helperTotal > 0 || effectiveHelperUsage != null;
   final baseTotal = math.max(held.totalTokens, tokensUsed) + helperTotal;
-  final TokenUsage? usage =
-      (held.usage == null && !hasReviewUsage && !hasHelperUsage)
-      ? held.usage
-      : (held.usage ?? const TokenUsage())
-            .withReviewUsage(reviewUsage)
-            .sum(
-              TokenUsage(subagentTokens: helperTotal, totalTokens: helperTotal),
-            );
+  final heldUsage = held.usage;
+  final hasAnyUsage =
+      heldUsage != null ||
+      hasReviewUsage ||
+      hasHelperUsage ||
+      accumulatedUsage != null;
+  TokenUsage? usage;
+  if (hasAnyUsage) {
+    final base = heldUsage ?? const TokenUsage();
+    var combined = TokenUsage(
+      promptTokens: base.promptTokens,
+      completionTokens: base.completionTokens,
+      cachedTokens: base.cachedTokens,
+      totalTokens: base.totalTokens,
+      subagentTokens: base.subagentTokens,
+      messageUsage: accumulatedUsage ?? base.messageUsage,
+    ).withReviewUsage(reviewUsage);
+    if (hasHelperUsage) {
+      combined = combined.sum(
+        TokenUsage(
+          subagentTokens: helperTotal,
+          totalTokens: helperTotal,
+          messageUsage: effectiveHelperUsage,
+        ),
+      );
+    }
+    usage = combined;
+  }
   return held.copyWith(
     isDone: true,
     totalTokens: baseTotal + reviewTotal,
@@ -1088,6 +1165,34 @@ ChatStreamChunk _releaseHeldTerminal({
     reviewed: reviewed,
     reviewUsage: hasReviewUsage ? reviewUsage : null,
     reviewReport: reviewReport,
+  );
+}
+
+TokenUsage? _composeRunUsage({
+  required MessageUsage? acrossRounds,
+  required MessageUsage? currentRound,
+  required bool currentRoundHasTokens,
+  required MessageUsage? helperUsage,
+  required int helperTokens,
+  required int totalTokens,
+}) {
+  var aggregate = acrossRounds;
+  final round =
+      currentRound ?? (currentRoundHasTokens ? MessageUsage.unknown() : null);
+  aggregate = MessageUsage.accumulate(aggregate, round);
+  final helperPart =
+      helperUsage ?? (helperTokens > 0 ? MessageUsage.unknown() : null);
+  if (helperPart != null) {
+    aggregate = MessageUsage.accumulate(aggregate, helperPart);
+  }
+  if (aggregate == null) {
+    if (helperTokens <= 0) return null;
+    aggregate = MessageUsage.unknown();
+  }
+  return TokenUsage(
+    totalTokens: totalTokens,
+    subagentTokens: helperTokens,
+    messageUsage: aggregate,
   );
 }
 
@@ -1113,8 +1218,10 @@ class _CollectedRound {
   void add(ChatStreamChunk chunk) {
     if (chunk.errorKind != null) {
       // L1 retry inside the internal round: the attempt re-issues the whole
-      // request, so the previously collected text restarts from blank (§5.3).
+      // request, so the previously collected text/usage restarts from blank.
       _content.clear();
+      _usage = const TokenUsage();
+      _maxTotal = 0;
       sawToolCalls = false;
       return;
     }

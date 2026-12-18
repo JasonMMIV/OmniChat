@@ -18,6 +18,7 @@ import '../../../core/services/agent/subagent.dart';
 import '../../../core/services/chat/ask_user_models.dart';
 import '../../../core/services/chat/todo_models.dart';
 import '../../../desktop/desktop_context_menu.dart';
+import '../../../core/services/pricing/conversation_cost_summary.dart';
 import '../services/context_usage_service.dart';
 import '../utils/model_display_helper.dart';
 import 'chat_input_bar.dart';
@@ -86,6 +87,7 @@ class ChatInputSection extends StatelessWidget {
     this.onOpenContextCheckpoints,
     this.onRefreshContextUsage,
     this.contextUsage,
+    this.conversationCost,
     this.isDictating = false,
     this.dictationPaused = false,
     this.isTranscribing = false,
@@ -163,6 +165,9 @@ class ChatInputSection extends StatelessWidget {
 
   /// Context usage ring source (null = feature off / not wired).
   final ValueListenable<ContextUsageSnapshot?>? contextUsage;
+
+  /// Whole-conversation cost summary for the context menu/sheet header.
+  final ValueListenable<ConversationCostSummary?>? conversationCost;
 
   final bool isDictating;
   final bool dictationPaused;
@@ -313,6 +318,7 @@ class ChatInputSection extends StatelessWidget {
       onOpenContextCheckpoints: onOpenContextCheckpoints,
       onRefreshContextUsage: onRefreshContextUsage,
       contextUsage: contextUsage,
+      conversationCost: conversationCost,
       isEditing: isEditing,
       onCancelEdit: onCancelEdit,
     );

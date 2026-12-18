@@ -897,6 +897,8 @@ class HomeViewModel extends ChangeNotifier {
   Future<void> setSelectedVersion(String groupId, int version) async {
     await _chatController.setSelectedVersion(groupId, version);
     notifyListeners();
+    // Context usage and conversation cost depend on the effective version.
+    onMessagesChanged?.call();
   }
 
   // ============================================================================

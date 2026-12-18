@@ -16,6 +16,7 @@ import '../../chat/widgets/answer_review_card.dart';
 import '../../chat/widgets/chat_message_widget.dart';
 import '../../chat/widgets/context_checkpoint_card.dart';
 import '../../chat/widgets/message_more_sheet.dart';
+import '../../chat/widgets/message_usage_resolver.dart';
 import '../../chat/widgets/message_usage_sheet.dart';
 import '../controllers/stream_controller.dart' as stream_ctrl;
 import '../controllers/streaming_content_notifier.dart';
@@ -882,7 +883,7 @@ class MessageListView extends StatelessWidget {
         } else if (action == MessageMoreAction.share) {
           onShareMessage?.call(index, messages);
         } else if (action == MessageMoreAction.usage) {
-          final usage = message.usageMeta;
+          final usage = resolveMessageUsage(message);
           if (usage != null) {
             await showMessageUsageSheet(context, usage);
           }

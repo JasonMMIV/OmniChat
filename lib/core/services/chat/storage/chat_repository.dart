@@ -1521,6 +1521,32 @@ class ChatRepository {
     return {for (final row in rows) row.messageId: row.payload};
   }
 
+  /// Artifacts of one kind for specific message ids, chunked to stay below
+  /// SQLite's bound-variable limit. Used by per-conversation lazy loading.
+  Future<Map<String, String>> providerArtifactsForMessages(
+    String kind,
+    Iterable<String> messageIds,
+  ) async {
+    final ids = messageIds
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList(growable: false);
+    if (ids.isEmpty) return const <String, String>{};
+    final out = <String, String>{};
+    const batchSize = 400;
+    for (var i = 0; i < ids.length; i += batchSize) {
+      final end = i + batchSize > ids.length ? ids.length : i + batchSize;
+      final chunk = ids.sublist(i, end);
+      final rows = await (db.select(
+        db.providerArtifacts,
+      )..where((t) => t.kind.equals(kind) & t.messageId.isIn(chunk))).get();
+      for (final row in rows) {
+        out[row.messageId] = row.payload;
+      }
+    }
+    return out;
+  }
+
   Future<int> countProviderArtifactsOfKind(String kind) async {
     final row = await db
         .customSelect(

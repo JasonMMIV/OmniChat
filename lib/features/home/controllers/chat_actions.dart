@@ -11,6 +11,8 @@ import '../../../core/models/assistant.dart';
 import '../../../core/models/chat_input_data.dart';
 import '../../../core/models/chat_message.dart';
 import '../../../core/models/conversation.dart';
+import '../../../core/models/message_usage.dart';
+import '../../../core/services/pricing/pricing_service.dart';
 import '../../../core/models/token_usage.dart';
 import '../../../core/providers/ai_team_provider.dart';
 import '../../../core/providers/assistant_provider.dart';
@@ -3015,6 +3017,7 @@ class ChatActions {
     // never steer (F6/R18), so the aggregator disables activation.
     bool activateSteering = true,
   }) async {
+    unawaited(PricingService.instance.prefetchForConfig(ctx.config));
     final state = stream_ctrl.StreamingState(ctx);
     _activeStreamStates[state.messageId] = state;
     if (activateSteering) {
@@ -3090,10 +3093,14 @@ class ChatActions {
                 conversationId: state.conversationId,
               ),
         ),
-        // P1-4: helper tokens ride the terminal's totalTokens.
+        // P1-4: helper tokens ride the terminal's totalTokens; helper usage
+        // carries cost/provenance through the same release path.
         subagentTokens: ctx.subagentUsage == null
             ? null
             : () => ctx.subagentUsage!.tokens,
+        subagentUsage: ctx.subagentUsage == null
+            ? null
+            : () => ctx.subagentUsage!.usage,
       );
 
       await _conversationStreams[conversationId]?.cancel();
@@ -3396,6 +3403,7 @@ class ChatActions {
     // `AgentOrchestrator` releases one terminal per step, so each step's
     // usage is already its multi-round cumulative total.
     final proposerTokens = aiTeamProposerTokens(stepOutputs);
+    final proposerUsage = aiTeamProposerUsage(stepOutputs);
 
     _aiTeamInProposalPhase = false;
 
@@ -3407,13 +3415,23 @@ class ChatActions {
     // If cancelled or all proposals empty, show stopped
     if (_aiTeamCancelled ||
         stepOutputs.every((s) => s.content.trim().isEmpty)) {
+      final helperTokens = ctx.subagentUsage?.tokens ?? 0;
+      final helperUsage = ctx.subagentUsage?.usage;
+      var stoppedUsage = MessageUsage.accumulate(proposerUsage, helperUsage);
+      if (helperTokens > 0 && helperUsage == null) {
+        stoppedUsage = MessageUsage.accumulate(
+          stoppedUsage,
+          MessageUsage.unknown(),
+        );
+      }
       await _handleAiTeamStopped(
         ctx.assistantMessage,
         stepOutputs,
         // Proposer-spawned subagents report into ctx.subagentUsage (not into
         // any step's usage); on the stopped path no aggregator terminal ever
         // folds them, so add them here. Never do this on the success path.
-        totalTokens: proposerTokens + (ctx.subagentUsage?.tokens ?? 0),
+        totalTokens: proposerTokens + helperTokens,
+        usage: stoppedUsage,
       );
       return;
     }
@@ -3493,9 +3511,7 @@ class ChatActions {
     // Fold the proposal phase into the same helper-token bucket the aggregator
     // terminal reports (`subagentTokens`); prompt and cache watermarks stay
     // untouched.
-    if (proposerTokens > 0) {
-      ctx.subagentUsage?.add(proposerTokens);
-    }
+    ctx.subagentUsage?.addWithUsage(proposerTokens, proposerUsage);
 
     // Execute aggregator generation (standard flow, subscription registered in _conversationStreams per K1)
     await _executeGeneration(
@@ -3651,6 +3667,7 @@ class ChatActions {
     ChatMessage assistantMessage,
     List<AiTeamStepOutput> steps, {
     int totalTokens = 0,
+    MessageUsage? usage,
   }) async {
     const l10nReason = 'AI Team stopped';
 
@@ -3681,6 +3698,7 @@ class ChatActions {
       totalTokens: totalTokens > 0 ? totalTokens : null,
       isStreaming: false,
       aiTeamProposalsJson: proposalsJson,
+      usageMeta: usage,
     );
 
     final idx = _messages.indexWhere((m) => m.id == assistantMessage.id);
@@ -3690,6 +3708,9 @@ class ChatActions {
         totalTokens: totalTokens > 0 ? totalTokens : null,
         isStreaming: false,
         aiTeamProposalsJson: proposalsJson,
+        usageMetaJson: usage == null
+            ? _messages[idx].usageMetaJson
+            : jsonEncode(usage.toJson()),
       );
       onMessagesChanged?.call();
     }
@@ -4235,7 +4256,7 @@ class ChatActions {
       if (promptTokens > state.agentPromptTokens) {
         state.agentPromptTokens = promptTokens;
       }
-      final usageMeta = chunk.usage!.toMessageUsage();
+      final usageMeta = state.usage?.toMessageUsage();
       if (usageMeta != null && !reviewPhaseActive) {
         final index = _messages.indexWhere((m) => m.id == state.messageId);
         if (index != -1) {
@@ -4383,7 +4404,14 @@ class ChatActions {
       state.totalTokens = math.max(state.totalTokens, terminalTotal);
     }
     if (chunk.usage != null) {
-      state.usage = (state.usage ?? const TokenUsage()).merge(chunk.usage!);
+      final terminalUsage = chunk.usage!;
+      final merged = (state.usage ?? const TokenUsage()).merge(terminalUsage);
+      // The terminal chunk is authoritative for cost/provenance: a mixed-round
+      // aggregate may be downgraded to `unknown`, and mergeSnapshot would
+      // otherwise keep the previously-streamed known snapshot (fail-closed).
+      state.usage = merged.withMessageUsage(
+        terminalUsage.messageUsage ?? merged.messageUsage,
+      );
       // TokenUsage.merge() recomputes totalTokens as prompt + completion.
       // The driver's terminal carries the multi-round cumulative (and, with
       // the answer review, the review-summed usage) — keep the largest of
@@ -4396,7 +4424,7 @@ class ChatActions {
       if (promptTokens > state.agentPromptTokens) {
         state.agentPromptTokens = promptTokens;
       }
-      final usageMeta = chunk.usage!.toMessageUsage();
+      final usageMeta = state.usage?.toMessageUsage();
       if (usageMeta != null) {
         final index = _messages.indexWhere((m) => m.id == state.messageId);
         if (index != -1) {

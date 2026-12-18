@@ -11,7 +11,9 @@ import 'package:http_parser/http_parser.dart';
 
 import '../../providers/settings_provider.dart';
 import '../../providers/model_provider.dart';
+import '../../models/message_usage.dart';
 import '../../models/token_usage.dart';
+import '../pricing/provider_usage_parser.dart';
 import '../../../utils/sandbox_path_resolver.dart';
 import '../../../utils/app_directories.dart';
 import '../logging/flutter_logger.dart';
@@ -716,6 +718,35 @@ class ChatApiService {
   /// logical `modelId` key is treated as the upstream id (backwards compatible).
   static String _apiModelId(ProviderConfig cfg, String modelId) =>
       resolveApiModelId(cfg, modelId);
+
+  static TokenUsage? _parseUsage({
+    required ProviderConfig config,
+    required String modelId,
+    required Map? rawUsage,
+    required UsageWire wire,
+    String? upstreamModelId,
+    bool allowPricing = true,
+  }) {
+    if (rawUsage == null) return null;
+    try {
+      return ProviderUsageParser.parseTokenUsage(
+        rawUsage: rawUsage,
+        wire: wire,
+        config: config,
+        logicalModelId: modelId,
+        upstreamModelId: upstreamModelId ?? _apiModelId(config, modelId),
+        allowPricing: allowPricing,
+      );
+    } catch (_) {
+      // Fail closed: keep a cost-unknown usage snapshot rather than dropping
+      // the response's usage telemetry entirely.
+      return TokenUsage(
+        messageUsage: MessageUsage.unknown(
+          reason: CostUnavailableReason.incompleteUsage,
+        ),
+      );
+    }
+  }
 
   static String _apiKeyForRequest(ProviderConfig cfg, String modelId) {
     final orig = _effectiveApiKey(cfg).trim();
@@ -5136,20 +5167,12 @@ class ChatApiService {
           try {
             final u = (obj['usage'] ?? obj['response']?['usage']) as Map?;
             if (u != null) {
-              final prompt =
-                  (u['prompt_tokens'] ?? u['input_tokens'] ?? 0) as int? ?? 0;
-              final completion =
-                  (u['completion_tokens'] ?? u['output_tokens'] ?? 0) as int? ??
-                  0;
-              final cached =
-                  (u['prompt_tokens_details']?['cached_tokens'] ?? 0) as int? ??
-                  0;
-              usage = TokenUsage(
-                promptTokens: prompt,
-                completionTokens: completion,
-                cachedTokens: cached,
-                totalTokens: prompt + completion,
-              ).withOpenCodeUsage(u);
+              usage = _parseUsage(
+                config: config,
+                modelId: modelId,
+                rawUsage: u,
+                wire: UsageWire.openaiResponses,
+              );
             }
           } catch (_) {}
           yield ChatStreamChunk(
@@ -5201,18 +5224,15 @@ class ChatApiService {
           try {
             final u = lastObj['usage'];
             if (u is Map) {
-              final prompt = (u['prompt_tokens'] ?? 0) as int? ?? 0;
-              final completion = (u['completion_tokens'] ?? 0) as int? ?? 0;
-              final cached =
-                  (u['prompt_tokens_details']?['cached_tokens'] ?? 0) as int? ??
-                  0;
-              final round = TokenUsage(
-                promptTokens: prompt,
-                completionTokens: completion,
-                cachedTokens: cached,
-                totalTokens: prompt + completion,
-              ).withOpenCodeUsage(u);
-              aggUsage = (aggUsage ?? const TokenUsage()).accumulate(round);
+              final round = _parseUsage(
+                config: config,
+                modelId: modelId,
+                rawUsage: u,
+                wire: UsageWire.openaiChat,
+              );
+              if (round != null) {
+                aggUsage = (aggUsage ?? const TokenUsage()).accumulate(round);
+              }
             }
           } catch (_) {}
 
@@ -5524,15 +5544,16 @@ class ChatApiService {
             } else if (type == 'response.completed') {
               final u = json['response']?['usage'];
               if (u != null) {
-                final inTok = (u['input_tokens'] ?? 0) as int;
-                final outTok = (u['output_tokens'] ?? 0) as int;
-                usage = (usage ?? const TokenUsage()).merge(
-                  TokenUsage(
-                    promptTokens: inTok,
-                    completionTokens: outTok,
-                  ).withOpenCodeUsage(u),
+                final parsed = _parseUsage(
+                  config: config,
+                  modelId: modelId,
+                  rawUsage: u,
+                  wire: UsageWire.openaiResponses,
                 );
-                totalTokens = usage!.totalTokens;
+                if (parsed != null) {
+                  usage = (usage ?? const TokenUsage()).merge(parsed);
+                  totalTokens = usage!.totalTokens;
+                }
               }
               // Sync the L1 retry loop's silent-interruption detector.
               // `hasUsage` is OR-ed: a later completed chunk without usage
@@ -5716,15 +5737,16 @@ class ChatApiService {
                 approxCompletionChars += content.length;
                 final u = json['usage'];
                 if (u != null) {
-                  final inTok = (u['input_tokens'] ?? 0) as int;
-                  final outTok = (u['output_tokens'] ?? 0) as int;
-                  usage = (usage ?? const TokenUsage()).merge(
-                    TokenUsage(
-                      promptTokens: inTok,
-                      completionTokens: outTok,
-                    ).withOpenCodeUsage(u),
+                  final parsed = _parseUsage(
+                    config: config,
+                    modelId: modelId,
+                    rawUsage: u,
+                    wire: UsageWire.openaiResponses,
                   );
-                  totalTokens = usage!.totalTokens;
+                  if (parsed != null) {
+                    usage = (usage ?? const TokenUsage()).merge(parsed);
+                    totalTokens = usage!.totalTokens;
+                  }
                 }
               }
             }
@@ -5981,19 +6003,16 @@ class ChatApiService {
             }
             final u = json['usage'];
             if (u != null) {
-              final prompt = (u['prompt_tokens'] ?? 0) as int;
-              final completion = (u['completion_tokens'] ?? 0) as int;
-              final cached =
-                  (u['prompt_tokens_details']?['cached_tokens'] ?? 0) as int? ??
-                  0;
-              usage = (usage ?? const TokenUsage()).merge(
-                TokenUsage(
-                  promptTokens: prompt,
-                  completionTokens: completion,
-                  cachedTokens: cached,
-                ).withOpenCodeUsage(u),
+              final parsed = _parseUsage(
+                config: config,
+                modelId: modelId,
+                rawUsage: u,
+                wire: UsageWire.openaiChat,
               );
-              totalTokens = usage!.totalTokens;
+              if (parsed != null) {
+                usage = (usage ?? const TokenUsage()).merge(parsed);
+                totalTokens = usage!.totalTokens;
+              }
             }
           }
 
@@ -6741,15 +6760,16 @@ class ChatApiService {
         try {
           final u = (obj['usage'] as Map?)?.cast<String, dynamic>();
           if (u != null) {
-            final inTok = (u['input_tokens'] ?? 0) as int? ?? 0;
-            final outTok = (u['output_tokens'] ?? 0) as int? ?? 0;
-            final round = TokenUsage(
-              promptTokens: inTok,
-              completionTokens: outTok,
-              cachedTokens: 0,
-              totalTokens: inTok + outTok,
-            ).withOpenCodeUsage(u);
-            totalUsage = (totalUsage ?? const TokenUsage()).accumulate(round);
+            final round = _parseUsage(
+              config: config,
+              modelId: modelId,
+              rawUsage: u,
+              wire: UsageWire.anthropicMessages,
+              upstreamModelId: upstreamModelId,
+            );
+            if (round != null) {
+              totalUsage = (totalUsage ?? const TokenUsage()).accumulate(round);
+            }
           }
         } catch (_) {}
         final content = (obj['content'] as List?) ?? const <dynamic>[];
@@ -6857,6 +6877,7 @@ class ChatApiService {
       String buffer = '';
       int roundTokens = 0;
       TokenUsage? usage;
+      Map<String, dynamic>? anthropicUsageRaw;
       String? _lastStopReason;
 
       // Per-round accumulation
@@ -7276,18 +7297,32 @@ class ChatApiService {
                   }
                 }
               }
+            } else if (type == 'message_start') {
+              final u = obj['message']?['usage'];
+              if (u is Map) {
+                anthropicUsageRaw = ProviderUsageParser.mergeRawUsageSnapshots(
+                  anthropicUsageRaw,
+                  u.cast<String, dynamic>(),
+                );
+              }
             } else if (type == 'message_delta') {
               final u = obj['usage'] ?? obj['message']?['usage'];
-              if (u != null) {
-                final inTok = (u['input_tokens'] ?? 0) as int;
-                final outTok = (u['output_tokens'] ?? 0) as int;
-                usage = (usage ?? const TokenUsage()).merge(
-                  TokenUsage(
-                    promptTokens: inTok,
-                    completionTokens: outTok,
-                  ).withOpenCodeUsage(u),
+              if (u is Map) {
+                anthropicUsageRaw = ProviderUsageParser.mergeRawUsageSnapshots(
+                  anthropicUsageRaw,
+                  u.cast<String, dynamic>(),
                 );
-                roundTokens = usage!.totalTokens;
+                final parsed = _parseUsage(
+                  config: config,
+                  modelId: modelId,
+                  rawUsage: anthropicUsageRaw,
+                  wire: UsageWire.anthropicMessages,
+                  upstreamModelId: upstreamModelId,
+                );
+                if (parsed != null) {
+                  usage = (usage ?? const TokenUsage()).merge(parsed);
+                  roundTokens = usage!.totalTokens;
+                }
               }
               // Capture stop reason to handle pause_turn for server tools
               try {
@@ -7301,6 +7336,19 @@ class ChatApiService {
                 }
               } catch (_) {}
             } else if (type == 'message_stop') {
+              if (anthropicUsageRaw != null && usage == null) {
+                final parsed = _parseUsage(
+                  config: config,
+                  modelId: modelId,
+                  rawUsage: anthropicUsageRaw,
+                  wire: UsageWire.anthropicMessages,
+                  upstreamModelId: upstreamModelId,
+                );
+                if (parsed != null) {
+                  usage = parsed;
+                  roundTokens = usage!.totalTokens;
+                }
+              }
               // Flush remaining text
               final t = textBuf.toString();
               if (t.isNotEmpty) {
@@ -7313,6 +7361,23 @@ class ChatApiService {
           }
         }
         if (messageStopped) break; // break await-for
+      }
+
+      // Interrupted Claude streams have partial output; never price an
+      // incomplete round as if it were complete.
+      if (!messageStopped && usage != null) {
+        final mu = usage!.messageUsage;
+        if (mu != null && mu.costKind != 'actual') {
+          final downgraded = mu.asUnknown('incompleteUsage');
+          usage = TokenUsage(
+            promptTokens: usage!.promptTokens,
+            completionTokens: usage!.completionTokens,
+            cachedTokens: usage!.cachedTokens,
+            totalTokens: usage!.totalTokens,
+            subagentTokens: usage!.subagentTokens,
+            messageUsage: downgraded,
+          );
+        }
       }
 
       // Merge usage across rounds for final token count
@@ -7923,15 +7988,16 @@ class ChatApiService {
         try {
           final u = (obj['usageMetadata'] as Map?)?.cast<String, dynamic>();
           if (u != null) {
-            final prompt = (u['promptTokenCount'] ?? 0) as int? ?? 0;
-            final completion = (u['candidatesTokenCount'] ?? 0) as int? ?? 0;
-            totalUsage = (totalUsage ?? const TokenUsage()).accumulate(
-              TokenUsage(
-                promptTokens: prompt,
-                completionTokens: completion,
-                cachedTokens: 0,
-              ).withOpenCodeUsage(u),
+            final round = _parseUsage(
+              config: config,
+              modelId: modelId,
+              rawUsage: u,
+              wire: UsageWire.gemini,
+              upstreamModelId: upstreamModelId,
             );
+            if (round != null) {
+              totalUsage = (totalUsage ?? const TokenUsage()).accumulate(round);
+            }
           }
         } catch (_) {}
         final candidates = (obj['candidates'] as List?) ?? const <dynamic>[];
@@ -8483,15 +8549,18 @@ class ChatApiService {
             final obj = jsonDecode(data) as Map<String, dynamic>;
             _throwIfGeminiPromptBlocked(obj);
             final um = obj['usageMetadata'];
-            if (um is Map<String, dynamic>) {
-              usage = (usage ?? const TokenUsage()).merge(
-                TokenUsage(
-                  promptTokens: (um['promptTokenCount'] ?? 0) as int,
-                  completionTokens: (um['candidatesTokenCount'] ?? 0) as int,
-                  totalTokens: (um['totalTokenCount'] ?? 0) as int,
-                ).withOpenCodeUsage(um),
+            if (um is Map) {
+              final parsed = _parseUsage(
+                config: config,
+                modelId: modelId,
+                rawUsage: um,
+                wire: UsageWire.gemini,
+                upstreamModelId: upstreamModelId,
               );
-              totalTokens = usage!.totalTokens;
+              if (parsed != null) {
+                usage = (usage ?? const TokenUsage()).merge(parsed);
+                totalTokens = usage!.totalTokens;
+              }
             }
 
             final candidates = obj['candidates'];
@@ -9574,7 +9643,11 @@ class ChatApiService {
       imageAspectRatio,
     );
     if (ratioNote != null) markdown = '$markdown\n\n$ratioNote';
-    final usage = _openAIImagesUsage(response);
+    final usage = _openAIImagesUsage(
+      response,
+      config: config,
+      modelId: modelId,
+    );
     // A successful single-shot image response is by definition a complete
     // turn — sync the L1 retry loop's silent-interruption detector.
     if (flags != null) {
@@ -10264,8 +10337,21 @@ class ChatApiService {
     return lines.join('\n\n');
   }
 
-  static TokenUsage? _openAIImagesUsage(Map<String, dynamic> response) =>
-      ImageGenerationWire.parseUsage(response['usage']);
+  static TokenUsage? _openAIImagesUsage(
+    Map<String, dynamic> response, {
+    required ProviderConfig config,
+    required String modelId,
+  }) {
+    final raw = response['usage'];
+    if (raw is! Map) return null;
+    return _parseUsage(
+      config: config,
+      modelId: modelId,
+      rawUsage: raw,
+      wire: UsageWire.openaiImages,
+      allowPricing: false,
+    );
+  }
 }
 
 class _OpenAIImagesInput {

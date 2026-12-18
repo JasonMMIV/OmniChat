@@ -35,6 +35,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import '../../models/message_usage.dart';
 import '../api/chat_stream_chunk.dart';
 import '../api/stream_cancellation.dart';
 import '../api/tool_arguments_codec.dart';
@@ -113,11 +114,41 @@ List<Map<String, dynamic>> subagentChildTools(
 /// context-usage ring — stays untouched (A3).
 class SubagentUsageAccumulator {
   int _tokens = 0;
+  int _tokensWithoutUsage = 0;
+  MessageUsage? _usage;
 
   int get tokens => _tokens;
 
+  /// Aggregated helper usage. Tokens recorded without a usage snapshot
+  /// degrade to unknown instead of disappearing from the parent total.
+  MessageUsage? get usage {
+    var result = _usage;
+    if (_tokensWithoutUsage > 0) {
+      result = MessageUsage.accumulate(result, MessageUsage.unknown());
+    }
+    return result;
+  }
+
+  /// Legacy token-only accounting: fail closed because the cost is unknown.
   void add(int n) {
-    if (n > 0) _tokens += n;
+    if (n <= 0) return;
+    _tokens += n;
+    _tokensWithoutUsage += n;
+  }
+
+  /// Paired helper report (tokens + optional usage snapshot).
+  void addWithUsage(int tokens, MessageUsage? usage) {
+    if (tokens > 0) _tokens += tokens;
+    if (usage == null) {
+      if (tokens > 0) _tokensWithoutUsage += tokens;
+      return;
+    }
+    _usage = MessageUsage.accumulate(_usage, usage);
+  }
+
+  void addUsage(MessageUsage? usage) {
+    if (usage == null) return;
+    _usage = MessageUsage.accumulate(_usage, usage);
   }
 }
 
@@ -186,8 +217,9 @@ class SubagentLaunchConfig {
   /// helper's restrictions.
   final SubagentProfile? profile;
 
-  /// P1-4: reports helper tokens back to the parent message accounting.
-  final void Function(int tokens)? onUsage;
+  /// P1-4: reports helper tokens plus optional cost/usage back to the parent
+  /// message accounting.
+  final void Function(int tokens, MessageUsage? usage)? onUsage;
 
   /// 0 = parent generation, 1 = helper. Nested helpers are refused.
   final int depth;
@@ -601,6 +633,7 @@ class SubagentOutcome {
     this.trace = const <SubagentTraceStep>[],
     this.transcriptMessages,
     this.generatedImages = const <Map<String, dynamic>>[],
+    this.usage,
   });
 
   final String summary;
@@ -648,6 +681,9 @@ class SubagentOutcome {
   /// height/mode). Only tool-generated exact paths are listed — arbitrary
   /// child `[image:…]` markers stay inert.
   final List<Map<String, dynamic>> generatedImages;
+
+  /// Cost/usage for this run (excluding any prior resumed session tokens).
+  final MessageUsage? usage;
 
   /// Paths of [generatedImages], in call order.
   List<String> get generatedImagePaths => <String>[
@@ -723,6 +759,7 @@ class SubagentOutcome {
     trace: trace,
     transcriptMessages: transcriptMessages,
     generatedImages: generatedImages ?? this.generatedImages,
+    usage: usage,
   );
 
   /// Copy with a resolved session id (the handler mints one for a new
@@ -1190,6 +1227,8 @@ class SubagentRunner {
     final trace = <SubagentTraceStep>[];
     var roundMaxTokens = 0;
     var usageAcrossRounds = 0;
+    MessageUsage? roundMessageUsage;
+    MessageUsage? messageUsageAcrossRounds;
     var toolCallCount = 0;
     var steps = 0;
     var timedOut = false;
@@ -1552,12 +1591,20 @@ class SubagentRunner {
               // discarded exactly like the driver does for the main run.
               buffer.clear();
               roundMaxTokens = 0;
+              roundMessageUsage = null;
               toolArgumentErrors.clear();
               continue;
             }
             if (chunk.content.isNotEmpty) buffer.write(chunk.content);
             final roundTotal = chunk.usage?.totalTokens ?? chunk.totalTokens;
             if (roundTotal > roundMaxTokens) roundMaxTokens = roundTotal;
+            final chunkUsage = chunk.usage?.messageUsage;
+            if (chunkUsage != null) {
+              roundMessageUsage = MessageUsage.mergeSnapshot(
+                roundMessageUsage,
+                chunkUsage,
+              );
+            }
           case AgentToolExecutedEvent():
             break;
           case AgentRoundFinishedEvent(:final stepIndex):
@@ -1569,6 +1616,14 @@ class SubagentRunner {
             final preamble = buffer.toString().trim();
             if (preamble.isNotEmpty) lastNonEmptyText = preamble;
             usageAcrossRounds += roundMaxTokens;
+            final finishedRoundUsage =
+                roundMessageUsage ??
+                (roundMaxTokens > 0 ? MessageUsage.unknown() : null);
+            messageUsageAcrossRounds = MessageUsage.accumulate(
+              messageUsageAcrossRounds,
+              finishedRoundUsage,
+            );
+            roundMessageUsage = null;
             roundMaxTokens = 0;
             buffer.clear();
           case AgentRunFinishedEvent(
@@ -1603,6 +1658,10 @@ class SubagentRunner {
     );
 
     var tokensUsed = priorTokens + usageAcrossRounds + roundMaxTokens;
+    MessageUsage? runUsage = MessageUsage.accumulate(
+      messageUsageAcrossRounds,
+      roundMessageUsage ?? (roundMaxTokens > 0 ? MessageUsage.unknown() : null),
+    );
     // Only a natural completion's last-round text is a deliverable. A timeout
     // or a budget stop leaves a preamble in the buffer — it is a fallback, not
     // the answer.
@@ -1665,6 +1724,7 @@ class SubagentRunner {
           cancelFuture: cancelFuture,
         );
         tokensUsed += collected.tokens;
+        runUsage = MessageUsage.accumulate(runUsage, collected.usage);
         // A cancelFuture-only caller (no polling isCancelled) still has to
         // produce a stopped outcome, not a preamble fallback.
         if (collected.cancelled) aborted = true;
@@ -1764,6 +1824,7 @@ class SubagentRunner {
       sessionId: spec.sessionId,
       trace: trace,
       transcriptMessages: sessionTranscript,
+      usage: runUsage,
     );
   }
 
@@ -1811,7 +1872,9 @@ class SubagentRunner {
 
   /// Collect a text-only wrap-up round. Never throws; a timeout/error/empty
   /// body resolves with `ok: false` and the tokens already spent.
-  Future<({String text, int tokens, bool ok, bool cancelled})>
+  Future<
+    ({String text, int tokens, bool ok, bool cancelled, MessageUsage? usage})
+  >
   _collectTextRound(
     SubagentRoundRequest request,
     Duration timeout, {
@@ -1821,6 +1884,7 @@ class SubagentRunner {
     final done = Completer<void>();
     StreamSubscription<ChatStreamChunk>? sub;
     var maxTotal = 0;
+    MessageUsage? usage;
     var failed = false;
     var cancelledWhileWaiting = false;
     try {
@@ -1830,11 +1894,16 @@ class SubagentRunner {
           if (chunk.errorKind != null) {
             buffer.clear();
             maxTotal = 0;
+            usage = null;
             return;
           }
           if (chunk.content.isNotEmpty) buffer.write(chunk.content);
           final total = chunk.usage?.totalTokens ?? chunk.totalTokens;
           if (total > maxTotal) maxTotal = total;
+          final chunkUsage = chunk.usage?.messageUsage;
+          if (chunkUsage != null) {
+            usage = MessageUsage.mergeSnapshot(usage, chunkUsage);
+          }
         },
         onError: (Object e) {
           if (e is StreamCancelledException) {
@@ -1891,6 +1960,7 @@ class SubagentRunner {
       tokens: maxTotal,
       ok: !failed && !cancelled && text.isNotEmpty,
       cancelled: cancelled,
+      usage: usage ?? (maxTotal > 0 ? MessageUsage.unknown() : null),
     );
   }
 

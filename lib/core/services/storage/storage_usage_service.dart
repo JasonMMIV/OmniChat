@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import '../../../utils/app_directories.dart';
 import '../../../utils/avatar_cache.dart';
 import '../logging/flutter_logger.dart';
+import '../pricing/pricing_cache_store.dart';
 import '../network/request_logger.dart';
 
 enum StorageUsageCategoryKey {
@@ -119,6 +120,7 @@ abstract final class StorageUsageService {
     final cacheSubs = <String, _MutableStats>{
       'avatar_cache': _MutableStats(),
       'other_cache': _MutableStats(),
+      'pricing_cache': _MutableStats(),
       'system_cache': _MutableStats(),
     };
 
@@ -204,6 +206,9 @@ abstract final class StorageUsageService {
             byCat[StorageUsageCategoryKey.cache]!.add(bytes);
             if (parts.length >= 2 && parts[1].toLowerCase() == 'avatars') {
               cacheSubs['avatar_cache']!.add(bytes);
+            } else if (parts.length >= 2 &&
+                parts[1].toLowerCase() == 'pricing') {
+              cacheSubs['pricing_cache']!.add(bytes);
             } else {
               cacheSubs['other_cache']!.add(bytes);
             }
@@ -312,6 +317,13 @@ abstract final class StorageUsageService {
             stats: cacheSubs['other_cache']!.toStats(),
             path: cacheDir.path,
           ),
+          if (cacheSubs['pricing_cache']!.bytes > 0 ||
+              cacheSubs['pricing_cache']!.fileCount > 0)
+            StorageUsageSubcategory(
+              id: 'pricing_cache',
+              stats: cacheSubs['pricing_cache']!.toStats(),
+              path: p.join(cacheDir.path, 'pricing'),
+            ),
           if (cacheSubs['system_cache']!.bytes > 0 ||
               cacheSubs['system_cache']!.fileCount > 0)
             StorageUsageSubcategory(
@@ -375,6 +387,7 @@ abstract final class StorageUsageService {
       await _deleteDirectoryContents(sys);
     } catch (_) {}
     AvatarCache.clearMemory();
+    PricingCacheStore.clearMemory();
   }
 
   static Future<void> clearOtherCache() async {
@@ -397,6 +410,7 @@ abstract final class StorageUsageService {
         } catch (_) {}
       }
     } catch (_) {}
+    PricingCacheStore.clearMemory();
   }
 
   static Future<void> clearSystemCache() async {

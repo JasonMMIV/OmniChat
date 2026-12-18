@@ -177,4 +177,66 @@ void main() {
     expect(restored.usageMeta?.costUsd, 0.0041);
     expect(restored.usageMeta?.inputTokens, 13);
   });
+
+  test('mergeSnapshot keeps richer provenance and cache buckets', () {
+    const early = MessageUsage(
+      costKind: 'unknown',
+      costUnavailableReason: 'missingPrice',
+      cacheReadTokens: 20,
+      inputTokens: 100,
+    );
+    const later = MessageUsage(
+      costKind: 'actual',
+      costSource: 'openrouterUsage',
+      costUsd: 0.01,
+      outputTokens: 5,
+    );
+    final merged = MessageUsage.mergeSnapshot(early, later)!;
+    expect(merged.costKind, 'actual');
+    expect(merged.costUsd, 0.01);
+    expect(merged.cacheReadTokens, 20);
+    expect(merged.outputTokens, 5);
+
+    final downgraded = MessageUsage.mergeSnapshot(later, early)!;
+    expect(downgraded.costKind, 'actual');
+    expect(downgraded.costUnavailableReason, isNull);
+  });
+
+  test('accumulate downgrades partial unknown rounds to unknown', () {
+    const known = MessageUsage(
+      costKind: 'actual',
+      costSource: 'openrouterUsage',
+      costUsd: 0.01,
+      inputTokens: 100,
+    );
+    const unknown = MessageUsage(
+      costKind: 'unknown',
+      costUnavailableReason: 'mixedRounds',
+      inputTokens: 50,
+    );
+    final total = MessageUsage.accumulate(known, unknown)!;
+    expect(total.costKind, 'unknown');
+    expect(total.costSource, 'mixed');
+    expect(total.costUsd, isNull);
+    expect(total.inputTokens, 150);
+  });
+
+  test('accumulate combines actual and estimates with mixed source', () {
+    const actual = MessageUsage(
+      costKind: 'actual',
+      costSource: 'openrouterUsage',
+      costUsd: 0.01,
+    );
+    const estimate = MessageUsage(
+      costKind: 'providerEstimate',
+      costSource: 'tokenrouterPricing',
+      costUsd: 0.02,
+      estimated: true,
+    );
+    final total = MessageUsage.accumulate(actual, estimate)!;
+    expect(total.costKind, 'providerEstimate');
+    expect(total.costSource, 'mixed');
+    expect(total.estimated, isTrue);
+    expect(total.costUsd, closeTo(0.03, 1e-12));
+  });
 }

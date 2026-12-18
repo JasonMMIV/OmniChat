@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:OmniChat/core/models/message_usage.dart';
 import 'package:OmniChat/core/models/token_usage.dart';
 import 'package:OmniChat/core/providers/settings_provider.dart';
 import 'package:OmniChat/core/services/agent/agent_loop.dart';
@@ -132,6 +133,172 @@ void main() {
       expect(helperTokens, 20);
       expect(chunks.last.totalTokens, 20);
       expect(chunks.last.usage!.subagentTokens, 20);
+    });
+
+    test('tool rounds accumulate round MessageUsage per round', () async {
+      var round = 0;
+      final chunks = await AgentOrchestrator()
+          .run(
+            config: _config(),
+            modelId: 'm',
+            requestId: 'u4',
+            streamOutput: true,
+            messages: const [
+              {'role': 'user', 'content': 'read'},
+            ],
+            onToolCall: (name, args, {String? toolCallId}) async => 'R',
+            sendRound: (msgs) async {
+              round++;
+              if (round == 1) {
+                return Stream<ChatStreamChunk>.fromIterable([
+                  _toolCall(),
+                  ChatStreamChunk(
+                    content: '',
+                    isDone: true,
+                    totalTokens: 100,
+                    usage: const TokenUsage(
+                      promptTokens: 80,
+                      completionTokens: 20,
+                      totalTokens: 100,
+                      messageUsage: MessageUsage(
+                        costKind: 'providerEstimate',
+                        costSource: 'tokenrouterPricing',
+                        costUsd: 0.01,
+                        estimated: true,
+                      ),
+                    ),
+                  ),
+                ]);
+              }
+              return Stream<ChatStreamChunk>.fromIterable([
+                ChatStreamChunk(
+                  content: 'done',
+                  isDone: false,
+                  totalTokens: 150,
+                ),
+                ChatStreamChunk(
+                  content: '',
+                  isDone: true,
+                  totalTokens: 150,
+                  usage: const TokenUsage(
+                    promptTokens: 120,
+                    completionTokens: 30,
+                    totalTokens: 150,
+                    messageUsage: MessageUsage(
+                      costKind: 'providerEstimate',
+                      costSource: 'tokenrouterPricing',
+                      costUsd: 0.02,
+                      estimated: true,
+                    ),
+                  ),
+                ),
+              ]);
+            },
+          )
+          .toList();
+
+      final terminal = chunks.last;
+      expect(terminal.isDone, isTrue);
+      expect(terminal.totalTokens, 250);
+      final usage = terminal.usage!.messageUsage!;
+      expect(usage.costKind, 'providerEstimate');
+      expect(usage.costUsd, closeTo(0.03, 1e-12));
+    });
+
+    test('early stop keeps completed round MessageUsage', () async {
+      final chunks = await AgentOrchestrator()
+          .run(
+            config: _config(),
+            modelId: 'm',
+            requestId: 'u5',
+            streamOutput: true,
+            messages: const [
+              {'role': 'user', 'content': 'read'},
+            ],
+            options: const AgentLoopOptions(maxSteps: 1),
+            onToolCall: (name, args, {String? toolCallId}) async => 'R',
+            sendRound: (msgs) async => Stream<ChatStreamChunk>.fromIterable([
+              _toolCall(),
+              ChatStreamChunk(
+                content: '',
+                isDone: true,
+                totalTokens: 100,
+                usage: const TokenUsage(
+                  promptTokens: 80,
+                  completionTokens: 20,
+                  totalTokens: 100,
+                  messageUsage: MessageUsage(
+                    costKind: 'actual',
+                    costSource: 'openrouterUsage',
+                    costUsd: 0.01,
+                  ),
+                ),
+              ),
+            ]),
+          )
+          .toList();
+
+      final terminal = chunks.last;
+      expect(terminal.softStopReason, 'max_steps');
+      expect(terminal.usage, isNotNull);
+      expect(terminal.usage!.messageUsage?.costKind, 'actual');
+      expect(terminal.usage!.messageUsage?.costUsd, closeTo(0.01, 1e-12));
+    });
+
+    test('L1 retry resets the in-flight round usage only', () async {
+      final chunks = await AgentOrchestrator()
+          .run(
+            config: _config(),
+            modelId: 'm',
+            requestId: 'u6',
+            streamOutput: true,
+            messages: const [
+              {'role': 'user', 'content': 'hi'},
+            ],
+            sendRound: (msgs) async => Stream<ChatStreamChunk>.fromIterable([
+              ChatStreamChunk(
+                content: 'partial',
+                isDone: false,
+                totalTokens: 50,
+                usage: const TokenUsage(
+                  promptTokens: 40,
+                  completionTokens: 10,
+                  totalTokens: 50,
+                  messageUsage: MessageUsage(
+                    costKind: 'providerEstimate',
+                    costUsd: 0.01,
+                    estimated: true,
+                  ),
+                ),
+              ),
+              ChatStreamChunk(
+                content: '',
+                isDone: false,
+                totalTokens: 0,
+                errorKind: 'transient_retry',
+              ),
+              ChatStreamChunk(
+                content: 'final',
+                isDone: false,
+                totalTokens: 80,
+                usage: const TokenUsage(
+                  promptTokens: 60,
+                  completionTokens: 20,
+                  totalTokens: 80,
+                  messageUsage: MessageUsage(
+                    costKind: 'providerEstimate',
+                    costUsd: 0.02,
+                    estimated: true,
+                  ),
+                ),
+              ),
+              ChatStreamChunk(content: '', isDone: true, totalTokens: 80),
+            ]),
+          )
+          .toList();
+
+      final usage = chunks.last.usage!.messageUsage!;
+      expect(usage.costUsd, closeTo(0.02, 1e-12));
     });
   });
 }

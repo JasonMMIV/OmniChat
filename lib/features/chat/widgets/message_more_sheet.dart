@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../../../icons/lucide_adapter.dart';
 import '../../../core/models/chat_message.dart';
+import 'message_usage_resolver.dart';
 
 import 'package:provider/provider.dart';
 
@@ -67,7 +68,7 @@ Future<MessageMoreAction?> showMessageMoreSheet(
           });
         },
       ),
-      if (message.usageMeta != null)
+      if (resolveMessageUsage(message) != null)
         DesktopContextMenuItem(
           icon: Lucide.Activity,
           label: l10n.messageUsageTitle,
@@ -293,7 +294,7 @@ class _MessageMoreSheetState extends State<_MessageMoreSheet> {
                         });
                       },
                     ),
-                    if (widget.message.usageMeta != null)
+                    if (resolveMessageUsage(widget.message) != null)
                       _actionItem(
                         icon: Lucide.Activity,
                         label: l10n.messageUsageTitle,

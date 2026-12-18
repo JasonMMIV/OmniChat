@@ -50,6 +50,7 @@ import '../../../desktop/desktop_context_menu.dart';
 import '../../../core/services/haptics.dart';
 import '../utils/chat_input_button_catalog.dart';
 import '../utils/composer_autocomplete.dart';
+import '../../../core/services/pricing/conversation_cost_summary.dart';
 import '../services/context_usage_service.dart';
 import 'composer_autocomplete_menu.dart';
 import 'context_usage_ring.dart';
@@ -210,6 +211,7 @@ class ChatInputBar extends StatefulWidget {
     this.onCancelEdit,
     this.audioInputSupported = true,
     this.contextUsage,
+    this.conversationCost,
     this.autocompleteSkills = const <SkillDefinition>[],
     this.onRequestRefreshSkills,
   });
@@ -255,6 +257,9 @@ class ChatInputBar extends StatefulWidget {
 
   /// Context usage ring source; null = the ring feature is off here.
   final ValueListenable<ContextUsageSnapshot?>? contextUsage;
+
+  /// Whole-conversation cost summary for the context menu header.
+  final ValueListenable<ConversationCostSummary?>? conversationCost;
   final VoidCallback? onPickCamera;
   final VoidCallback? onPickPhotos;
   final VoidCallback? onUploadFiles;
@@ -1769,6 +1774,7 @@ class _ChatInputBarState extends State<ChatInputBar>
                   listenable: widget.contextUsage!,
                   showDivider: false,
                   runningListenable: _contextUsageRunning,
+                  conversationCost: widget.conversationCost,
                 ),
                 if (showCompressionSuggestion)
                   ValueListenableBuilder<ContextUsageSnapshot?>(
@@ -1816,7 +1822,10 @@ class _ChatInputBarState extends State<ChatInputBar>
       // 84 = title + bar + numbers row + padding + divider; the suggestion
       // adds ~40 for two lines at 100% text scale. Placement estimate only —
       // the menu content scrolls if the real header is taller.
-      headerHeight: hasUsage ? (showCompressionSuggestion ? 124 : 84) : 0,
+      headerHeight: hasUsage
+          ? (showCompressionSuggestion ? 124 : 84) +
+                (widget.conversationCost?.value != null ? 112 : 0)
+          : 0,
       // Wide enough for the bar, `used / max` and the percentage pill
       // without ellipsizing the denominator.
       minMenuWidth: hasUsage ? 280 : null,

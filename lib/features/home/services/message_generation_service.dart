@@ -755,7 +755,9 @@ class MessageGenerationService {
       projectInstructions: assistant?.systemPrompt,
       workspaceFileMap: workspaceFileMap,
       parentContext: parentContext,
-      onUsage: subagentUsage.add,
+      onUsage: (tokens, usage) {
+        subagentUsage.addWithUsage(tokens, usage);
+      },
     );
     final answerReviewSignals = AnswerReviewTurnSignals(
       skillDisablesSelfReview: skillDisablesSelfReview,

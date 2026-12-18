@@ -441,10 +441,60 @@ void main() {
       ''';
       final pruned = pruneCatalogJson(raw);
       expect(pruned.contains('"name"'), isFalse);
-      expect(pruned.contains('"cost"'), isFalse);
+      expect(pruned.contains('"cost"'), isTrue);
       expect(pruned.contains('"context":1000'), isTrue);
       expect(pruned.contains('"temperature":false'), isTrue);
       expect(pruned.contains('"interleaved":true'), isTrue);
+    });
+
+    test('keeps cost only for direct official providers', () {
+      const raw = '''
+      {
+        "openai": {
+          "models": {
+            "m": {
+              "limit": {"context": 1000},
+              "cost": {
+                "input": 2, "output": 10, "cache_read": 0.1, "cache_write": 2.5,
+                "tiers": [
+                  {"input": 4, "output": 15, "tier": {"type": "context", "size": 200000}}
+                ]
+              }
+            }
+          }
+        },
+        "openrouter": {
+          "models": {
+            "m": {
+              "limit": {"context": 1000},
+              "cost": {"input": 1, "output": 2}
+            }
+          }
+        }
+      }
+      ''';
+      final pruned = pruneCatalogJson(raw);
+      final decoded = convert.jsonDecode(pruned) as Map<String, dynamic>;
+      final openaiModels =
+          (decoded['openai'] as Map)['models'] as Map<String, dynamic>;
+      final openRouterModels =
+          (decoded['openrouter'] as Map)['models'] as Map<String, dynamic>;
+      expect((openaiModels['m'] as Map).containsKey('cost'), isTrue);
+      expect((openRouterModels['m'] as Map).containsKey('cost'), isFalse);
+
+      final catalog = ModelCatalog.fromJsonString(pruned);
+      final pricing = catalog
+          .pricingForExact(providerId: 'openai', modelId: 'm')
+          ?.pricing;
+      expect(pricing, isNotNull);
+      expect(pricing!.base.input, 2);
+      expect(pricing.base.output, 10);
+      expect(pricing.tiers.single.size, 200000);
+      expect(pricing.tiers.single.rates.output, 15);
+      expect(
+        catalog.pricingForExact(providerId: 'openrouter', modelId: 'm'),
+        isNull,
+      );
     });
   });
 
@@ -705,7 +755,7 @@ void main() {
       final real = ModelCatalog.fromJsonString(pruned);
       ModelCatalog.instance = real;
 
-      final astra = real.lookup(modelId: 'gpt-6.2-astra');
+      final astra = real.lookup(providerId: 'openai', modelId: 'gpt-6.2-astra');
       expect(astra, isNotNull);
       expect(astra!.reasoning, isTrue);
       expect(
@@ -713,12 +763,13 @@ void main() {
         containsAll(<String>['low', 'medium', 'high', 'xhigh', 'max']),
       );
       expect(astra.inputModalities, containsAll(['text', 'image', 'pdf']));
+      expect(astra.pricing, isNotNull);
 
-      final luna = real.lookup(modelId: 'gpt-6-luna');
+      final luna = real.lookup(providerId: 'openai', modelId: 'gpt-6-luna');
       expect(luna, isNotNull);
       expect(luna!.efforts, contains('none'));
 
-      final muse = real.lookup(modelId: 'muse-ember-1.0');
+      final muse = real.lookup(providerId: 'meta', modelId: 'muse-ember-1.0');
       expect(muse, isNotNull);
       expect(muse!.reasoning, isTrue);
       expect(muse.efforts, contains('minimal'));

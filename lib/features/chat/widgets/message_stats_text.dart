@@ -38,6 +38,22 @@ String? buildUsageSummary(
   required String listPriceLabel,
 }) {
   if (usage == null || usage.isEmpty) return null;
+  final kind = usage.costKind;
+  if (kind != null) {
+    switch (kind) {
+      case 'actual':
+      case 'byokFee':
+        return formatUsd(usage.costUsd);
+      case 'customEstimate':
+      case 'providerEstimate':
+      case 'referenceEstimate':
+        final formatted = formatUsd(usage.costUsd);
+        return formatted == null ? null : '≈$formatted';
+      case 'unknown':
+      default:
+        return null;
+    }
+  }
   final billing = (usage.billingSource ?? '').toLowerCase();
   switch (billing) {
     case 'free':

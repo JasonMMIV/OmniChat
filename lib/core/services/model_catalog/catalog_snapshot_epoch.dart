@@ -3,4 +3,4 @@
 // UTC milliseconds when the bundled models.dev snapshot was generated. Used to
 // decide whether an on-disk catalog cache is older than the bundled snapshot.
 // This is a build artifact; do not edit it by hand.
-const int kBundledCatalogEpochMs = 1797529240528;
+const int kBundledCatalogEpochMs = 1797600270991;

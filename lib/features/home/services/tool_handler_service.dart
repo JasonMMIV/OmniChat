@@ -2789,7 +2789,9 @@ class ToolHandlerService {
       // P1-4: report only THIS run's tokens (a resumed session's prior usage
       // was already reported by the run that produced it).
       final runTokens = outcome.tokensUsed - (session?.totalTokens ?? 0);
-      if (runTokens > 0) effectiveLaunch.onUsage?.call(runTokens);
+      if (runTokens > 0 || outcome.usage != null) {
+        effectiveLaunch.onUsage?.call(runTokens, outcome.usage);
+      }
 
       // P1-3: keep the transcript so a follow-up need not resend the brief.
       // Partial runs (timeout/max_steps) and multi-round error/cancel runs

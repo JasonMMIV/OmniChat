@@ -6,12 +6,13 @@ class TokenUsage {
   final int cachedTokens;
   final int totalTokens;
 
-  /// Helper (subagent) tokens spent on behalf of this message. Counted in
-  /// [totalTokens] (cost) but NEVER in promptTokens — the context-usage ring
+  /// Helper (subagent/AI Team) tokens spent on behalf of this message. Counted
+  /// in [totalTokens] (cost) but NEVER in promptTokens — the context-usage ring
   /// measures the parent prompt only (plan A3 / §P1-4).
   final int subagentTokens;
 
-  /// OpenCode-only cost/billing telemetry. Null for every other provider.
+  /// Cost/billing telemetry for this message. Null only when the provider
+  /// response carried no usage block at all (or on legacy tests).
   final MessageUsage? messageUsage;
 
   const TokenUsage({
@@ -29,13 +30,37 @@ class TokenUsage {
   String? get billingSource => messageUsage?.billingSource;
   bool get estimated => messageUsage?.estimated ?? false;
 
+  bool get hasTokenUsage =>
+      promptTokens > 0 ||
+      completionTokens > 0 ||
+      cachedTokens > 0 ||
+      totalTokens > 0 ||
+      subagentTokens > 0;
+
+  /// Effective usage snapshot for aggregate operations: a side with tokens
+  /// but no parsed MessageUsage must degrade the aggregate to unknown rather
+  /// than silently disappearing from the total.
+  MessageUsage? get effectiveMessageUsage {
+    final existing = messageUsage;
+    if (existing != null) return existing;
+    if (!hasTokenUsage) return null;
+    final uncached = promptTokens > cachedTokens
+        ? promptTokens - cachedTokens
+        : 0;
+    return MessageUsage.unknown(
+      inputTokens: uncached,
+      outputTokens: completionTokens,
+      cacheReadTokens: cachedTokens,
+    );
+  }
+
   TokenUsage merge(TokenUsage other) {
     // For streaming responses:
     // - prompt tokens: take max (usually stays constant after initial value)
     // - completion tokens: take max (grows as response streams)
     // - cached tokens: take max (usually set once)
-    // A later non-null cost snapshot replaces the earlier one; an unrelated
-    // token-only update never erases it.
+    // Cost/provenance uses snapshot merge (max buckets, keep more complete
+    // amount, never sum chunks).
     final prompt = other.promptTokens > 0 ? other.promptTokens : promptTokens;
     final completion = other.completionTokens > 0
         ? other.completionTokens
@@ -53,7 +78,10 @@ class TokenUsage {
       cachedTokens: cached,
       totalTokens: total,
       subagentTokens: subagent,
-      messageUsage: other.messageUsage ?? messageUsage,
+      messageUsage: MessageUsage.mergeSnapshot(
+        messageUsage,
+        other.messageUsage,
+      ),
     );
   }
 
@@ -78,7 +106,10 @@ class TokenUsage {
       cachedTokens: cachedTokens + other.cachedTokens,
       totalTokens: t > 0 ? t : p + c + s,
       subagentTokens: s,
-      messageUsage: MessageUsage.accumulate(messageUsage, other.messageUsage),
+      messageUsage: MessageUsage.accumulate(
+        effectiveMessageUsage,
+        other.effectiveMessageUsage,
+      ),
     );
   }
 
@@ -93,13 +124,19 @@ class TokenUsage {
     final revTotal = review.totalTokens > 0
         ? review.totalTokens
         : review.promptTokens + review.completionTokens;
+    final reviewHasUsage = review.messageUsage != null || review.hasTokenUsage;
     return TokenUsage(
       promptTokens: promptTokens,
       completionTokens: completionTokens + review.completionTokens,
       cachedTokens: cachedTokens,
       totalTokens: baseTotal + revTotal,
       subagentTokens: subagentTokens,
-      messageUsage: MessageUsage.accumulate(messageUsage, review.messageUsage),
+      messageUsage: reviewHasUsage
+          ? MessageUsage.accumulate(
+              effectiveMessageUsage,
+              review.effectiveMessageUsage,
+            )
+          : messageUsage,
     );
   }
 
@@ -113,11 +150,28 @@ class TokenUsage {
       cachedTokens: merged.cachedTokens,
       totalTokens: merged.totalTokens,
       subagentTokens: merged.subagentTokens,
-      messageUsage: MessageUsage.accumulate(messageUsage, other.messageUsage),
+      messageUsage: MessageUsage.accumulate(
+        effectiveMessageUsage,
+        other.effectiveMessageUsage,
+      ),
     );
   }
 
   MessageUsage? toMessageUsage() => messageUsage;
+
+  /// Attach a provider-agnostic parsed usage snapshot. Null preserves the
+  /// existing snapshot (a token-only chunk must never erase costs).
+  TokenUsage withMessageUsage(MessageUsage? parsed) {
+    if (parsed == null) return this;
+    return TokenUsage(
+      promptTokens: promptTokens,
+      completionTokens: completionTokens,
+      cachedTokens: cachedTokens,
+      totalTokens: totalTokens,
+      subagentTokens: subagentTokens,
+      messageUsage: parsed,
+    );
+  }
 
   /// Applies `usage.opencode` without touching any generic cost field.
   TokenUsage withOpenCodeUsage(Map? rawUsage) {

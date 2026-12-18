@@ -13263,6 +13263,288 @@ abstract class AppLocalizations {
   /// **'Cache write 1h'**
   String get messageUsageCacheWrite1hTokens;
 
+  /// No description provided for @messageUsageProviderEstimate.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider price estimate'**
+  String get messageUsageProviderEstimate;
+
+  /// No description provided for @messageUsageReferenceEstimate.
+  ///
+  /// In en, this message translates to:
+  /// **'models.dev reference estimate'**
+  String get messageUsageReferenceEstimate;
+
+  /// No description provided for @messageUsageByokFee.
+  ///
+  /// In en, this message translates to:
+  /// **'OpenRouter fee (BYOK)'**
+  String get messageUsageByokFee;
+
+  /// No description provided for @messageUsageByokUpstreamNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Upstream model usage is billed separately by your provider.'**
+  String get messageUsageByokUpstreamNote;
+
+  /// No description provided for @messageUsageUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available'**
+  String get messageUsageUnknown;
+
+  /// No description provided for @messageUsageUnknownMissingPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Price data unavailable'**
+  String get messageUsageUnknownMissingPrice;
+
+  /// No description provided for @messageUsageUnknownIncompleteUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage details incomplete'**
+  String get messageUsageUnknownIncompleteUsage;
+
+  /// No description provided for @messageUsageUnknownUnsupportedPricing.
+  ///
+  /// In en, this message translates to:
+  /// **'Pricing not supported'**
+  String get messageUsageUnknownUnsupportedPricing;
+
+  /// No description provided for @messageUsageUnknownUntrustedHost.
+  ///
+  /// In en, this message translates to:
+  /// **'No supported price source for this endpoint'**
+  String get messageUsageUnknownUntrustedHost;
+
+  /// No description provided for @messageUsageUnknownOAuthSubscription.
+  ///
+  /// In en, this message translates to:
+  /// **'OAuth subscription endpoints do not use per-token official pricing'**
+  String get messageUsageUnknownOAuthSubscription;
+
+  /// No description provided for @messageUsageUnknownVertexAI.
+  ///
+  /// In en, this message translates to:
+  /// **'Vertex AI pricing is not supported for automatic estimates'**
+  String get messageUsageUnknownVertexAI;
+
+  /// No description provided for @messageUsagePriceSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Price source'**
+  String get messageUsagePriceSource;
+
+  /// No description provided for @messageUsagePriceUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Price data date'**
+  String get messageUsagePriceUpdated;
+
+  /// No description provided for @messageUsageEstimateDisclaimer.
+  ///
+  /// In en, this message translates to:
+  /// **'Token estimate only; platform fees, per-request charges, tools, search and media are excluded.'**
+  String get messageUsageEstimateDisclaimer;
+
+  /// No description provided for @messageUsageCacheWriteTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache write'**
+  String get messageUsageCacheWriteTokens;
+
+  /// No description provided for @messageUsageProviderEstimateShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimate'**
+  String get messageUsageProviderEstimateShort;
+
+  /// No description provided for @messageUsageCustomEstimate.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom price estimate'**
+  String get messageUsageCustomEstimate;
+
+  /// No description provided for @messageUsageCustomSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom price'**
+  String get messageUsageCustomSource;
+
+  /// No description provided for @messageUsageMixedEstimate.
+  ///
+  /// In en, this message translates to:
+  /// **'Mixed estimate'**
+  String get messageUsageMixedEstimate;
+
+  /// No description provided for @messageUsageMixedSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Mixed (actual + estimated)'**
+  String get messageUsageMixedSource;
+
+  /// No description provided for @messageUsageUnknownMixedRounds.
+  ///
+  /// In en, this message translates to:
+  /// **'Some rounds could not be priced'**
+  String get messageUsageUnknownMixedRounds;
+
+  /// No description provided for @messageUsageUnknownLegacy.
+  ///
+  /// In en, this message translates to:
+  /// **'This message has no usage/cost record'**
+  String get messageUsageUnknownLegacy;
+
+  /// No description provided for @modelDetailSheetPricingLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Unit prices'**
+  String get modelDetailSheetPricingLabel;
+
+  /// No description provided for @modelDetailSheetPricingUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'USD / 1M tokens'**
+  String get modelDetailSheetPricingUnit;
+
+  /// No description provided for @modelDetailSheetPricingInputLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Input (uncached)'**
+  String get modelDetailSheetPricingInputLabel;
+
+  /// No description provided for @modelDetailSheetPricingOutputLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Output'**
+  String get modelDetailSheetPricingOutputLabel;
+
+  /// No description provided for @modelDetailSheetPricingCacheReadLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache read'**
+  String get modelDetailSheetPricingCacheReadLabel;
+
+  /// No description provided for @modelDetailSheetPricingCacheWriteLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache write'**
+  String get modelDetailSheetPricingCacheWriteLabel;
+
+  /// No description provided for @modelDetailSheetPricingAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get modelDetailSheetPricingAuto;
+
+  /// No description provided for @modelDetailSheetPricingUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No automatic price'**
+  String get modelDetailSheetPricingUnavailable;
+
+  /// No description provided for @modelDetailSheetPricingOverrideNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom prices are used for estimates only; provider-reported charges still take precedence.'**
+  String get modelDetailSheetPricingOverrideNote;
+
+  /// No description provided for @modelDetailSheetPricingInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid non-negative price'**
+  String get modelDetailSheetPricingInvalid;
+
+  /// No description provided for @modelDetailSheetPricingTieredHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Includes long-context tiers'**
+  String get modelDetailSheetPricingTieredHint;
+
+  /// No description provided for @modelDetailSheetPricingTieredOverrideNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Overridden buckets use your fixed price across all tiers; other buckets follow automatic tiers.'**
+  String get modelDetailSheetPricingTieredOverrideNote;
+
+  /// No description provided for @modelDetailSheetPricingOAuthNote.
+  ///
+  /// In en, this message translates to:
+  /// **'OAuth subscriptions may not have automatic token prices; you can still enter custom estimate prices.'**
+  String get modelDetailSheetPricingOAuthNote;
+
+  /// No description provided for @modelDetailSheetPricingOpenCodeNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Reported OpenCode charges take precedence; custom prices only affect estimates.'**
+  String get modelDetailSheetPricingOpenCodeNote;
+
+  /// No description provided for @contextCostTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation cost'**
+  String get contextCostTotal;
+
+  /// No description provided for @contextCostEstimated.
+  ///
+  /// In en, this message translates to:
+  /// **'Estimated conversation cost'**
+  String get contextCostEstimated;
+
+  /// No description provided for @contextCostPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation cost (incomplete)'**
+  String get contextCostPartial;
+
+  /// No description provided for @contextCostUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Cost unavailable'**
+  String get contextCostUnknown;
+
+  /// No description provided for @contextCostPartialKnown.
+  ///
+  /// In en, this message translates to:
+  /// **'Priced so far: {amount}'**
+  String contextCostPartialKnown(String amount);
+
+  /// No description provided for @contextCostUnknownCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 message could not be priced} other{{count} messages could not be priced}}'**
+  String contextCostUnknownCount(int count);
+
+  /// No description provided for @contextCostActualBreakdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Actual {actual} · Estimated ≈{estimated}'**
+  String contextCostActualBreakdown(String actual, String estimated);
+
+  /// No description provided for @contextCostByokFee.
+  ///
+  /// In en, this message translates to:
+  /// **'OpenRouter BYOK fee {amount} (upstream billed separately)'**
+  String contextCostByokFee(String amount);
+
+  /// No description provided for @contextCostGoAllowance.
+  ///
+  /// In en, this message translates to:
+  /// **'Go allowance {amount}'**
+  String contextCostGoAllowance(String amount);
+
+  /// No description provided for @contextCostNoUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'No usage data for this conversation'**
+  String get contextCostNoUsage;
+
+  /// No description provided for @storageSpaceSubCachePricing.
+  ///
+  /// In en, this message translates to:
+  /// **'Pricing cache'**
+  String get storageSpaceSubCachePricing;
+
   /// No description provided for @settingsPageMemory.
   ///
   /// In en, this message translates to:

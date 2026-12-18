@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../models/message_usage.dart';
 import '../models/token_usage.dart';
 import 'agent/compaction/context_trim.dart';
 import 'agent/subagent.dart';
@@ -88,6 +89,8 @@ class AiTeamStepOutput {
   /// helper-token bucket, never into `promptTokens`.
   final TokenUsage usage;
 
+  MessageUsage? get messageUsage => usage.messageUsage;
+
   Map<String, dynamic> toPersistedProposalJson() => <String, dynamic>{
     'providerKey': providerKey,
     'modelId': modelId,
@@ -115,6 +118,28 @@ int aiTeamStepTokens(AiTeamStepOutput step) {
 /// the aggregator's prompt.
 int aiTeamProposerTokens(Iterable<AiTeamStepOutput> steps) =>
     steps.fold(0, (sum, step) => sum + aiTeamStepTokens(step));
+
+/// Aggregated proposer/critic usage/provenance. Steps that only reported
+/// integer tokens degrade the aggregate to unknown (fail-closed).
+MessageUsage? aiTeamProposerUsage(Iterable<AiTeamStepOutput> steps) {
+  MessageUsage? total;
+  for (final step in steps) {
+    final tokens = aiTeamStepTokens(step);
+    var part = step.usage.messageUsage;
+    if (part == null && tokens > 0) {
+      final uncached = step.usage.promptTokens > step.usage.cachedTokens
+          ? step.usage.promptTokens - step.usage.cachedTokens
+          : 0;
+      part = MessageUsage.unknown(
+        inputTokens: uncached,
+        outputTokens: step.usage.completionTokens,
+        cacheReadTokens: step.usage.cachedTokens,
+      );
+    }
+    total = MessageUsage.accumulate(total, part);
+  }
+  return total;
+}
 
 class _MutableToolEntry {
   _MutableToolEntry({
@@ -153,7 +178,9 @@ class AiTeamStepAccumulator {
   int _currentRoundToolStartIndex = 0;
   final Map<String, int> _pendingClientToolCounts = <String, int>{};
   int _pendingAnonymousClientTools = 0;
-  TokenUsage _usage = const TokenUsage();
+  TokenUsage _completedUsage = const TokenUsage();
+  TokenUsage _currentUsage = const TokenUsage();
+  int _completedMaxTotalTokens = 0;
   int _maxTotalTokens = 0;
 
   String get liveContent => _currentRoundContent.toString();
@@ -175,14 +202,24 @@ class AiTeamStepAccumulator {
       }
       _pendingClientToolCounts.clear();
       _pendingAnonymousClientTools = 0;
-      // A discarded retry attempt must not leak its usage into the step.
-      _usage = const TokenUsage();
+      // A discarded retry attempt must only reset the current in-flight round;
+      // already completed tool rounds stay banked.
+      _currentUsage = const TokenUsage();
       _maxTotalTokens = 0;
       return;
     }
 
     if (chunk.usage != null) {
-      _usage = chunk.usage!;
+      if (chunk.isDone) {
+        // The orchestrator's released terminal carries the whole-run
+        // accumulated usage. Treat it as authoritative so completed tool
+        // rounds are not counted twice via _completedUsage.
+        _completedUsage = const TokenUsage();
+        _completedMaxTotalTokens = 0;
+        _currentUsage = chunk.usage!;
+      } else {
+        _currentUsage = _currentUsage.merge(chunk.usage!);
+      }
     }
     if (chunk.totalTokens > _maxTotalTokens) {
       _maxTotalTokens = chunk.totalTokens;
@@ -383,6 +420,12 @@ class AiTeamStepAccumulator {
   }
 
   void _completeClientToolRound() {
+    _completedUsage = _completedUsage.accumulate(_currentUsage);
+    _currentUsage = const TokenUsage();
+    if (_maxTotalTokens > _completedMaxTotalTokens) {
+      _completedMaxTotalTokens = _maxTotalTokens;
+    }
+    _maxTotalTokens = 0;
     final roundText = _currentRoundContent.toString();
     if (roundText.trim().isNotEmpty) {
       _lastNonEmptyPreamble = roundText;
@@ -410,15 +453,19 @@ class AiTeamStepAccumulator {
   TokenUsage get usage {
     // The released terminal's chunk `totalTokens` is the run's cumulative
     // total; `usage.totalTokens` is the last round only. Prefer the larger.
-    final total = math.max(_maxTotalTokens, _usage.totalTokens);
-    if (total == _usage.totalTokens) return _usage;
+    final combined = _completedUsage.accumulate(_currentUsage);
+    final total = math.max(
+      math.max(_completedMaxTotalTokens, _maxTotalTokens),
+      combined.totalTokens,
+    );
+    if (total == combined.totalTokens) return combined;
     return TokenUsage(
-      promptTokens: _usage.promptTokens,
-      completionTokens: _usage.completionTokens,
-      cachedTokens: _usage.cachedTokens,
+      promptTokens: combined.promptTokens,
+      completionTokens: combined.completionTokens,
+      cachedTokens: combined.cachedTokens,
       totalTokens: total,
-      subagentTokens: _usage.subagentTokens,
-      messageUsage: _usage.messageUsage,
+      subagentTokens: combined.subagentTokens,
+      messageUsage: combined.messageUsage,
     );
   }
 

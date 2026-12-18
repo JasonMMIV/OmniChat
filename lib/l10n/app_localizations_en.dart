@@ -7179,6 +7179,175 @@ class AppLocalizationsEn extends AppLocalizations {
   String get messageUsageCacheWrite1hTokens => 'Cache write 1h';
 
   @override
+  String get messageUsageProviderEstimate => 'Provider price estimate';
+
+  @override
+  String get messageUsageReferenceEstimate => 'models.dev reference estimate';
+
+  @override
+  String get messageUsageByokFee => 'OpenRouter fee (BYOK)';
+
+  @override
+  String get messageUsageByokUpstreamNote =>
+      'Upstream model usage is billed separately by your provider.';
+
+  @override
+  String get messageUsageUnknown => 'Not available';
+
+  @override
+  String get messageUsageUnknownMissingPrice => 'Price data unavailable';
+
+  @override
+  String get messageUsageUnknownIncompleteUsage => 'Usage details incomplete';
+
+  @override
+  String get messageUsageUnknownUnsupportedPricing => 'Pricing not supported';
+
+  @override
+  String get messageUsageUnknownUntrustedHost =>
+      'No supported price source for this endpoint';
+
+  @override
+  String get messageUsageUnknownOAuthSubscription =>
+      'OAuth subscription endpoints do not use per-token official pricing';
+
+  @override
+  String get messageUsageUnknownVertexAI =>
+      'Vertex AI pricing is not supported for automatic estimates';
+
+  @override
+  String get messageUsagePriceSource => 'Price source';
+
+  @override
+  String get messageUsagePriceUpdated => 'Price data date';
+
+  @override
+  String get messageUsageEstimateDisclaimer =>
+      'Token estimate only; platform fees, per-request charges, tools, search and media are excluded.';
+
+  @override
+  String get messageUsageCacheWriteTokens => 'Cache write';
+
+  @override
+  String get messageUsageProviderEstimateShort => 'Estimate';
+
+  @override
+  String get messageUsageCustomEstimate => 'Custom price estimate';
+
+  @override
+  String get messageUsageCustomSource => 'Custom price';
+
+  @override
+  String get messageUsageMixedEstimate => 'Mixed estimate';
+
+  @override
+  String get messageUsageMixedSource => 'Mixed (actual + estimated)';
+
+  @override
+  String get messageUsageUnknownMixedRounds =>
+      'Some rounds could not be priced';
+
+  @override
+  String get messageUsageUnknownLegacy =>
+      'This message has no usage/cost record';
+
+  @override
+  String get modelDetailSheetPricingLabel => 'Unit prices';
+
+  @override
+  String get modelDetailSheetPricingUnit => 'USD / 1M tokens';
+
+  @override
+  String get modelDetailSheetPricingInputLabel => 'Input (uncached)';
+
+  @override
+  String get modelDetailSheetPricingOutputLabel => 'Output';
+
+  @override
+  String get modelDetailSheetPricingCacheReadLabel => 'Cache read';
+
+  @override
+  String get modelDetailSheetPricingCacheWriteLabel => 'Cache write';
+
+  @override
+  String get modelDetailSheetPricingAuto => 'Auto';
+
+  @override
+  String get modelDetailSheetPricingUnavailable => 'No automatic price';
+
+  @override
+  String get modelDetailSheetPricingOverrideNote =>
+      'Custom prices are used for estimates only; provider-reported charges still take precedence.';
+
+  @override
+  String get modelDetailSheetPricingInvalid =>
+      'Enter a valid non-negative price';
+
+  @override
+  String get modelDetailSheetPricingTieredHint => 'Includes long-context tiers';
+
+  @override
+  String get modelDetailSheetPricingTieredOverrideNote =>
+      'Overridden buckets use your fixed price across all tiers; other buckets follow automatic tiers.';
+
+  @override
+  String get modelDetailSheetPricingOAuthNote =>
+      'OAuth subscriptions may not have automatic token prices; you can still enter custom estimate prices.';
+
+  @override
+  String get modelDetailSheetPricingOpenCodeNote =>
+      'Reported OpenCode charges take precedence; custom prices only affect estimates.';
+
+  @override
+  String get contextCostTotal => 'Conversation cost';
+
+  @override
+  String get contextCostEstimated => 'Estimated conversation cost';
+
+  @override
+  String get contextCostPartial => 'Conversation cost (incomplete)';
+
+  @override
+  String get contextCostUnknown => 'Cost unavailable';
+
+  @override
+  String contextCostPartialKnown(String amount) {
+    return 'Priced so far: $amount';
+  }
+
+  @override
+  String contextCostUnknownCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count messages could not be priced',
+      one: '1 message could not be priced',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String contextCostActualBreakdown(String actual, String estimated) {
+    return 'Actual $actual · Estimated ≈$estimated';
+  }
+
+  @override
+  String contextCostByokFee(String amount) {
+    return 'OpenRouter BYOK fee $amount (upstream billed separately)';
+  }
+
+  @override
+  String contextCostGoAllowance(String amount) {
+    return 'Go allowance $amount';
+  }
+
+  @override
+  String get contextCostNoUsage => 'No usage data for this conversation';
+
+  @override
+  String get storageSpaceSubCachePricing => 'Pricing cache';
+
+  @override
   String get settingsPageMemory => 'Memory';
 
   @override

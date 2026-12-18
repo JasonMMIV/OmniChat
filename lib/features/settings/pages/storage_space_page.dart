@@ -144,6 +144,8 @@ class _StorageSpacePageState extends State<StorageSpacePage> {
         return l10n.storageSpaceSubCacheAvatars;
       case 'other_cache':
         return l10n.storageSpaceSubCacheOther;
+      case 'pricing_cache':
+        return l10n.storageSpaceSubCachePricing;
       case 'system_cache':
         return l10n.storageSpaceSubCacheSystem;
       case 'flutter_logs':
