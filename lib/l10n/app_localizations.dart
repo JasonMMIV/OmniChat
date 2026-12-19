@@ -15734,6 +15734,432 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Thick'**
   String get sketchWidthThick;
+
+  /// No description provided for @videoModelBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get videoModelBadge;
+
+  /// No description provided for @videoComposerHintNoContext.
+  ///
+  /// In en, this message translates to:
+  /// **'Describe the video (each generation is independent and does not read chat history).'**
+  String get videoComposerHintNoContext;
+
+  /// No description provided for @videoOptionAspectRatio.
+  ///
+  /// In en, this message translates to:
+  /// **'Aspect ratio'**
+  String get videoOptionAspectRatio;
+
+  /// No description provided for @videoOptionDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration'**
+  String get videoOptionDuration;
+
+  /// No description provided for @videoOptionResolution.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolution'**
+  String get videoOptionResolution;
+
+  /// No description provided for @videoOptionAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get videoOptionAuto;
+
+  /// No description provided for @videoOptionAutoFromFirstFrame.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto (from first frame)'**
+  String get videoOptionAutoFromFirstFrame;
+
+  /// No description provided for @videoInputModeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Input mode'**
+  String get videoInputModeTitle;
+
+  /// No description provided for @videoInputModeText.
+  ///
+  /// In en, this message translates to:
+  /// **'Text only'**
+  String get videoInputModeText;
+
+  /// No description provided for @videoInputModeFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'First/last frames'**
+  String get videoInputModeFrames;
+
+  /// No description provided for @videoInputModeReferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Reference images'**
+  String get videoInputModeReferences;
+
+  /// No description provided for @videoFirstFrame.
+  ///
+  /// In en, this message translates to:
+  /// **'First frame'**
+  String get videoFirstFrame;
+
+  /// No description provided for @videoLastFrame.
+  ///
+  /// In en, this message translates to:
+  /// **'Last frame'**
+  String get videoLastFrame;
+
+  /// No description provided for @videoReferenceCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count}/{max}'**
+  String videoReferenceCount(int count, int max);
+
+  /// No description provided for @videoGenerateButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate video'**
+  String get videoGenerateButton;
+
+  /// No description provided for @videoJobSubmitting.
+  ///
+  /// In en, this message translates to:
+  /// **'Submitting…'**
+  String get videoJobSubmitting;
+
+  /// No description provided for @videoJobGenerating.
+  ///
+  /// In en, this message translates to:
+  /// **'Generating video…'**
+  String get videoJobGenerating;
+
+  /// No description provided for @videoJobDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading video…'**
+  String get videoJobDownloading;
+
+  /// No description provided for @videoJobSucceeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Video ready'**
+  String get videoJobSucceeded;
+
+  /// No description provided for @videoJobFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Generation failed'**
+  String get videoJobFailed;
+
+  /// No description provided for @videoJobCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Generation cancelled'**
+  String get videoJobCancelled;
+
+  /// No description provided for @videoJobInterrupted.
+  ///
+  /// In en, this message translates to:
+  /// **'Generation interrupted'**
+  String get videoJobInterrupted;
+
+  /// No description provided for @videoJobCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get videoJobCancel;
+
+  /// No description provided for @videoJobRetryDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry download'**
+  String get videoJobRetryDownload;
+
+  /// No description provided for @videoJobRegenerate.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate again'**
+  String get videoJobRegenerate;
+
+  /// No description provided for @videoJobRegenerateCostHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Generating again starts a new job and may be billed again.'**
+  String get videoJobRegenerateCostHint;
+
+  /// No description provided for @videoJobOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the video.'**
+  String get videoJobOpenFailed;
+
+  /// No description provided for @videoJobFileMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The local video file is no longer available.'**
+  String get videoJobFileMissing;
+
+  /// No description provided for @videoJobStillGenerating.
+  ///
+  /// In en, this message translates to:
+  /// **'The video is still generating.'**
+  String get videoJobStillGenerating;
+
+  /// No description provided for @videoSourceTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Source images exceed the size limit (max 10 MB each, 20 MB total).'**
+  String get videoSourceTooLarge;
+
+  /// No description provided for @videoFirstFrameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a first frame to continue.'**
+  String get videoFirstFrameRequired;
+
+  /// No description provided for @videoModelUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This video model is unavailable. Check provider settings.'**
+  String get videoModelUnavailable;
+
+  /// No description provided for @videoErrorAuth.
+  ///
+  /// In en, this message translates to:
+  /// **'Video authentication failed. Check the provider API key.'**
+  String get videoErrorAuth;
+
+  /// No description provided for @videoErrorQuota.
+  ///
+  /// In en, this message translates to:
+  /// **'Video quota or balance is insufficient.'**
+  String get videoErrorQuota;
+
+  /// No description provided for @videoErrorRateLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Video rate limit reached. Wait a moment and try again.'**
+  String get videoErrorRateLimit;
+
+  /// No description provided for @videoErrorFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Video generation failed.'**
+  String get videoErrorFailed;
+
+  /// No description provided for @videoJobLocalQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued on this device'**
+  String get videoJobLocalQueued;
+
+  /// No description provided for @videoJobRemoteQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued in the cloud'**
+  String get videoJobRemoteQueued;
+
+  /// No description provided for @videoConversationGenerating.
+  ///
+  /// In en, this message translates to:
+  /// **'Video generating'**
+  String get videoConversationGenerating;
+
+  /// No description provided for @videoConversationDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Video ready'**
+  String get videoConversationDone;
+
+  /// No description provided for @videoSaveAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Save as…'**
+  String get videoSaveAs;
+
+  /// No description provided for @videoShowInFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Show in folder'**
+  String get videoShowInFolder;
+
+  /// No description provided for @videoLoadPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Load prompt to edit'**
+  String get videoLoadPrompt;
+
+  /// No description provided for @videoSwapFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'Swap first/last'**
+  String get videoSwapFrames;
+
+  /// No description provided for @videoSendBlockedTextStreaming.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop or wait for the current text reply first.'**
+  String get videoSendBlockedTextStreaming;
+
+  /// No description provided for @videoDocumentNotSupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Video models do not support document attachments. Remove them to send.'**
+  String get videoDocumentNotSupported;
+
+  /// No description provided for @videoBudgetUsage.
+  ///
+  /// In en, this message translates to:
+  /// **'{used} / {max} MB'**
+  String videoBudgetUsage(String used, String max);
+
+  /// No description provided for @videoProtocolLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Video protocol'**
+  String get videoProtocolLabel;
+
+  /// No description provided for @videoProtocolAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get videoProtocolAuto;
+
+  /// No description provided for @videoProtocolArk.
+  ///
+  /// In en, this message translates to:
+  /// **'Ark Video'**
+  String get videoProtocolArk;
+
+  /// No description provided for @videoProtocolRelayHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This model may be on a self-hosted relay. To use the Ark video protocol, choose Ark Video in Advanced settings.'**
+  String get videoProtocolRelayHint;
+
+  /// No description provided for @videoImageSourceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose image source'**
+  String get videoImageSourceTitle;
+
+  /// No description provided for @videoErrorRestoredInterrupted.
+  ///
+  /// In en, this message translates to:
+  /// **'This generation was interrupted when the app closed. Generate again to retry.'**
+  String get videoErrorRestoredInterrupted;
+
+  /// No description provided for @videoErrorTaskExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'The remote video task has expired.'**
+  String get videoErrorTaskExpired;
+
+  /// No description provided for @videoDurationSeconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds}s'**
+  String videoDurationSeconds(int seconds);
+
+  /// No description provided for @videoOptionNotSupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This option is not supported by the selected model.'**
+  String get videoOptionNotSupported;
+
+  /// No description provided for @videoImageNotSupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This model cannot use the attached image. Remove it or change the input mode.'**
+  String get videoImageNotSupported;
+
+  /// No description provided for @videoImageSlotFull.
+  ///
+  /// In en, this message translates to:
+  /// **'The frame slots are already full.'**
+  String get videoImageSlotFull;
+
+  /// No description provided for @videoReferenceLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Reached the reference image limit; extra images were ignored.'**
+  String get videoReferenceLimit;
+
+  /// No description provided for @videoJobPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get videoJobPlay;
+
+  /// No description provided for @videoJobShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get videoJobShare;
+
+  /// No description provided for @videoJobMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get videoJobMore;
+
+  /// No description provided for @videoJobCopyPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy prompt'**
+  String get videoJobCopyPrompt;
+
+  /// No description provided for @videoJobDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get videoJobDelete;
+
+  /// No description provided for @videoJobPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Prompt'**
+  String get videoJobPrompt;
+
+  /// No description provided for @videoJobOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Options'**
+  String get videoJobOptions;
+
+  /// No description provided for @videoJobModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get videoJobModel;
+
+  /// No description provided for @videoJobMissingSources.
+  ///
+  /// In en, this message translates to:
+  /// **'Some source images are missing from disk ({count}).'**
+  String videoJobMissingSources(int count);
+
+  /// No description provided for @videoJobDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete video?'**
+  String get videoJobDeleteTitle;
+
+  /// No description provided for @videoJobDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes the video, its prompt, and local files.'**
+  String get videoJobDeleteBody;
+
+  /// No description provided for @storageSpaceCategoryVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos'**
+  String get storageSpaceCategoryVideos;
 }
 
 class _AppLocalizationsDelegate

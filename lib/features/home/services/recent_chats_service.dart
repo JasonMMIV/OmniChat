@@ -148,9 +148,13 @@ class RecentChatsService {
     }
     if (rawMessages.isEmpty) return RecentChatsDigestOutcome.skipped;
 
+    final excluded = (await _chatService.getVideoTurnMessageIdsFromStorage(
+      conversationId,
+    )).allIds;
     final collapsed = collapseMessageVersions(
       rawMessages,
       conversation.versionSelections,
+      excludedMessageIds: excluded,
     );
     // A live streaming placeholder must never become digest material: its
     // content is partial, and covering its group would stop the finished

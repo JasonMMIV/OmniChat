@@ -14,12 +14,14 @@ import '../../../models/conversation.dart';
 /// first appearance; the selected version defaults to the newest.
 List<ChatMessage> collapseMessageVersions(
   List<ChatMessage> items,
-  Map<String, int> versionSelections,
-) {
+  Map<String, int> versionSelections, {
+  Set<String> excludedMessageIds = const <String>{},
+}) {
   final Map<String, List<ChatMessage>> byGroup = <String, List<ChatMessage>>{};
   final List<String> order = <String>[];
 
   for (final m in items) {
+    if (excludedMessageIds.contains(m.id)) continue;
     final gid = (m.groupId ?? m.id);
     final list = byGroup.putIfAbsent(gid, () {
       order.add(gid);
@@ -138,6 +140,7 @@ ContextProjectionResult projectContext({
   required Conversation? conversation,
   required List<ContextCheckpoint> checkpoints,
   bool applyCheckpoint = true,
+  Set<String> excludedMessageIds = const <String>{},
 }) {
   final tIndex = conversation?.truncateIndex ?? -1;
   final bool truncateValid = tIndex >= 0 && tIndex <= messages.length;
@@ -145,7 +148,13 @@ ContextProjectionResult projectContext({
   final postTruncate = truncateValid
       ? messages.sublist(tIndex)
       : List<ChatMessage>.of(messages);
-  final collapsed = collapseMessageVersions(postTruncate, versionSelections);
+  final filtered = excludedMessageIds.isEmpty
+      ? postTruncate
+      : <ChatMessage>[
+          for (final m in postTruncate)
+            if (!excludedMessageIds.contains(m.id)) m,
+        ];
+  final collapsed = collapseMessageVersions(filtered, versionSelections);
 
   final active = _latestActive(checkpoints);
   if (active == null || !applyCheckpoint || collapsed.isEmpty) {

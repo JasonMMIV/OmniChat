@@ -14,6 +14,7 @@ import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/services/api/tool_result_images.dart';
 import '../../../core/services/chat/chat_service.dart';
 import '../../../core/services/chat/storage/message_part_codec.dart';
+import '../../../core/services/video/video_model_capabilities.dart';
 import '../../chat/widgets/chat_message_widget.dart';
 import '../../../utils/markdown_media_sanitizer.dart';
 import 'answer_review_stream_state.dart';
@@ -112,6 +113,20 @@ class StreamController {
   /// Tool UI parts per assistant message.
   final Map<String, List<ToolUIPart>> _toolParts = <String, List<ToolUIPart>>{};
   Map<String, List<ToolUIPart>> get toolParts => _toolParts;
+
+  /// Video-generation UI parts per assistant message (restored on load; live
+  /// updates are pushed by the home controller from the job manager).
+  final Map<String, VideoGenerationUIPart> _videoParts =
+      <String, VideoGenerationUIPart>{};
+  Map<String, VideoGenerationUIPart> get videoParts => _videoParts;
+
+  void setVideoPart(String messageId, VideoGenerationUIPart? part) {
+    if (part == null) {
+      _videoParts.remove(messageId);
+    } else {
+      _videoParts[messageId] = part;
+    }
+  }
 
   /// Persisted answer-review cards per assistant message. Restored with the
   /// conversation; live state lives in [StreamingContentData].
@@ -308,6 +323,7 @@ class StreamController {
     _reasoning.remove(messageId);
     _reasoningSegments.remove(messageId);
     _toolParts.remove(messageId);
+    _videoParts.remove(messageId);
     _answerReviews.remove(messageId);
     _geminiThoughtSigs.remove(messageId);
     _processGroupExplicitOpen.remove(messageId);
@@ -319,6 +335,7 @@ class StreamController {
     _reasoning.clear();
     _reasoningSegments.clear();
     _toolParts.clear();
+    _videoParts.clear();
     _answerReviews.clear();
     _geminiThoughtSigs.clear();
     _processGroupExplicitOpen.clear();
@@ -1395,6 +1412,7 @@ class StreamController {
     getToolPartSummariesFromDb,
     required String? Function(String messageId) getGeminiThoughtSigFromDb,
     AnswerReviewRecord? Function(String messageId)? getAnswerReviewFromDb,
+    VideoGenerationUIPart? Function(String messageId)? getVideoPartFromDb,
   }) {
     if (message.role != 'assistant') return;
 
@@ -1434,6 +1452,16 @@ class StreamController {
         _answerReviews[messageId] = review;
       } else {
         _answerReviews.remove(messageId);
+      }
+    } catch (_) {}
+
+    // Restore a persisted video-generation part for this assistant message.
+    try {
+      final videoPart = getVideoPartFromDb?.call(messageId);
+      if (videoPart != null) {
+        _videoParts[messageId] = videoPart;
+      } else {
+        _videoParts.remove(messageId);
       }
     } catch (_) {}
 

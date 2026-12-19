@@ -30,6 +30,8 @@ import '../../../core/providers/user_provider.dart';
 import '../../../core/providers/assistant_provider.dart';
 import '../../../core/models/assistant.dart';
 import '../../../core/services/chat/chat_service.dart';
+import '../../../core/services/file/generated_video_store.dart';
+import '../../../core/services/video/video_model_capabilities.dart';
 import '../../../utils/sandbox_path_resolver.dart';
 import '../../../shared/markdown/markdown_render_policy.dart';
 import '../../../shared/markdown/markdown_surface_scope.dart';
@@ -498,6 +500,69 @@ void _writeExportProcessBlocks(
 /// Writes one message's process blocks, body, images / documents, answer
 /// review and citation references. Headers and separators stay in the callers
 /// so the single-message and batch layouts remain unchanged.
+String _videoStatusText(AppLocalizations l10n, VideoGenerationUIPart part) {
+  switch (part.jobState) {
+    case VideoJobState.localQueued:
+      return l10n.videoJobLocalQueued;
+    case VideoJobState.submitting:
+      return l10n.videoJobSubmitting;
+    case VideoJobState.remoteQueued:
+      return l10n.videoJobRemoteQueued;
+    case VideoJobState.running:
+      return l10n.videoJobGenerating;
+    case VideoJobState.downloading:
+      return l10n.videoJobDownloading;
+    case VideoJobState.succeeded:
+      return l10n.videoJobSucceeded;
+    case VideoJobState.failed:
+      return l10n.videoJobFailed;
+    case VideoJobState.cancelled:
+      return l10n.videoJobCancelled;
+    case VideoJobState.interrupted:
+      return l10n.videoJobInterrupted;
+  }
+}
+
+String _videoOptionsSummary(AppLocalizations l10n, VideoGenerationUIPart part) {
+  final ratio = part.options.aspectRatio;
+  final ratioLabel =
+      (ratio == null || ratio.isEmpty || ratio == 'auto' || ratio == 'adaptive')
+      ? l10n.videoOptionAuto
+      : ratio;
+  final mode = switch (part.options.mode) {
+    'frames' => l10n.videoInputModeFrames,
+    'references' => l10n.videoInputModeReferences,
+    _ => l10n.videoInputModeText,
+  };
+  return [
+    '${l10n.videoOptionAspectRatio}: $ratioLabel',
+    if (part.options.durationSec != null)
+      '${l10n.videoOptionDuration}: ${l10n.videoDurationSeconds(part.options.durationSec!)}',
+    if (part.options.resolution != null && part.options.resolution!.isNotEmpty)
+      '${l10n.videoOptionResolution}: ${part.options.resolution}',
+    '${l10n.videoInputModeTitle}: $mode',
+  ].join(' · ');
+}
+
+String _videoMarkdownSummary(
+  AppLocalizations l10n,
+  VideoGenerationUIPart part, {
+  required bool markdown,
+}) {
+  final model = (part.modelName?.trim().isNotEmpty == true)
+      ? part.modelName!.trim()
+      : part.modelId;
+  final lines = <String>[
+    '${l10n.videoModelBadge} · ${l10n.videoJobModel}: $model',
+    _videoStatusText(l10n, part),
+    '${l10n.videoJobPrompt}: ${part.prompt}',
+    '${l10n.videoJobOptions}: ${_videoOptionsSummary(l10n, part)}',
+    if (part.resultPath != null && part.resultPath!.isNotEmpty)
+      part.resultPath!,
+  ];
+  return markdown ? lines.join('  \n') : lines.join('\n');
+}
+
 Future<void> _writeMessageTextBlock(
   StringBuffer buf,
   BuildContext context,
@@ -508,6 +573,17 @@ Future<void> _writeMessageTextBlock(
 }) async {
   final service = context.read<ChatService>();
   final l10n = AppLocalizations.of(context)!;
+  if (message.role == 'assistant') {
+    VideoGenerationUIPart? videoPart;
+    try {
+      videoPart = service.getVideoGenerationPart(message.id);
+    } catch (_) {}
+    if (videoPart != null) {
+      buf.writeln(_videoMarkdownSummary(l10n, videoPart, markdown: markdown));
+      buf.writeln();
+      return;
+    }
+  }
   final data = _collectExportProcessData(
     service,
     message,
@@ -2546,6 +2622,14 @@ class _ExportedMessageCard extends StatelessWidget {
     String messageContent = message.content;
     List<ToolUIPart> toolParts = [];
     AnswerReviewRecord? reviewRecord;
+    VideoGenerationUIPart? videoPart;
+    if (isAssistant) {
+      try {
+        videoPart = context.read<ChatService>().getVideoGenerationPart(
+          message.id,
+        );
+      } catch (_) {}
+    }
 
     if (showThinkingAndToolCards && isAssistant) {
       // Get tool events first
@@ -2623,7 +2707,13 @@ class _ExportedMessageCard extends StatelessWidget {
       mdText.writeln('\n- ${d.fileName}  `(${d.mime})`');
     }
 
-    final Widget contentWidget = (mdText.toString().trim().isNotEmpty)
+    final Widget contentWidget = videoPart != null
+        ? _ExportedVideoSummaryCard(
+            part: videoPart,
+            cs: cs,
+            isDesktop: isDesktop,
+          )
+        : (mdText.toString().trim().isNotEmpty)
         ? DefaultTextStyle.merge(
             style: TextStyle(fontSize: contentFontSize, height: 1.5),
             child: MarkdownSurfaceScope(
@@ -2681,7 +2771,17 @@ class _ExportedMessageCard extends StatelessWidget {
             ),
             SizedBox(height: isDesktop ? 10.0 : 12.0),
             // Message body styled like chat
-            if (isAssistant) ...[
+            if (isAssistant && videoPart != null) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: isDesktop ? 600.0 : 680.0,
+                  ),
+                  child: contentWidget,
+                ),
+              ),
+            ] else if (isAssistant) ...[
               _AssistantHeader(message: message, isDesktop: isDesktop),
               const SizedBox(height: 8),
               // Build mixed content: reasoning segments and tool cards按 toolStartIndex 混合显示
@@ -2888,6 +2988,137 @@ class _ExportedChatImage extends StatelessWidget {
   }
 }
 
+class _ExportedVideoSummaryCard extends StatelessWidget {
+  const _ExportedVideoSummaryCard({
+    required this.part,
+    required this.cs,
+    this.isDesktop = false,
+  });
+
+  final VideoGenerationUIPart part;
+  final ColorScheme cs;
+  final bool isDesktop;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final model = (part.modelName?.trim().isNotEmpty == true)
+        ? part.modelName!.trim()
+        : part.modelId;
+    final posterPath =
+        part.posterPath ??
+        (part.resultPath != null && part.resultPath!.isNotEmpty
+            ? GeneratedVideoStore.posterPathFor(part.resultPath!)
+            : null);
+    final hasPoster =
+        posterPath != null &&
+        posterPath.isNotEmpty &&
+        File(posterPath).existsSync();
+    final placeholder = Container(
+      height: 120,
+      width: double.infinity,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: cs.onSurface.withOpacity(0.06),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Icon(
+        Lucide.Video,
+        size: 30,
+        color: cs.onSurface.withOpacity(0.35),
+      ),
+    );
+    return Container(
+      padding: EdgeInsets.all(isDesktop ? 10 : 12),
+      decoration: BoxDecoration(
+        color: cs.onSurface.withOpacity(0.04),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: cs.onSurface.withOpacity(0.1)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(Lucide.Video, size: 15, color: cs.primary),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  model,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: isDesktop ? 12.5 : 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: cs.onSurface,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _videoStatusText(l10n, part),
+            style: TextStyle(
+              fontSize: isDesktop ? 11 : 12,
+              fontWeight: FontWeight.w500,
+              color: cs.onSurface.withOpacity(0.75),
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (hasPoster)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 200),
+                child: Image.file(
+                  File(posterPath),
+                  width: double.infinity,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => placeholder,
+                ),
+              ),
+            )
+          else
+            placeholder,
+          const SizedBox(height: 8),
+          Text(
+            _videoOptionsSummary(l10n, part),
+            style: TextStyle(
+              fontSize: isDesktop ? 10 : 11,
+              color: cs.onSurface.withOpacity(0.65),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            part.prompt,
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: isDesktop ? 11.5 : 12.5,
+              height: 1.35,
+              color: cs.onSurface.withOpacity(0.8),
+            ),
+          ),
+          if (part.resultPath != null && part.resultPath!.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              part.resultPath!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: isDesktop ? 9.5 : 10.5,
+                color: cs.onSurface.withOpacity(0.5),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _ExportedBubble extends StatelessWidget {
   const _ExportedBubble({
     required this.message,
@@ -2916,6 +3147,14 @@ class _ExportedBubble extends StatelessWidget {
     String messageContent = message.content;
     List<ToolUIPart> toolParts = [];
     AnswerReviewRecord? reviewRecord;
+    VideoGenerationUIPart? videoPart;
+    if (isAssistant) {
+      try {
+        videoPart = context.read<ChatService>().getVideoGenerationPart(
+          message.id,
+        );
+      } catch (_) {}
+    }
 
     if (showThinkingAndToolCards && isAssistant) {
       // Get tool events first
@@ -2992,7 +3231,13 @@ class _ExportedBubble extends StatelessWidget {
     for (final d in parsed.docs) {
       mdText.writeln('\n- ${d.fileName}  `(${d.mime})`');
     }
-    final Widget contentWidget = (mdText.toString().trim().isNotEmpty)
+    final Widget contentWidget = videoPart != null
+        ? _ExportedVideoSummaryCard(
+            part: videoPart,
+            cs: cs,
+            isDesktop: isDesktop,
+          )
+        : (mdText.toString().trim().isNotEmpty)
         ? DefaultTextStyle.merge(
             style: TextStyle(fontSize: contentFontSize, height: 1.5),
             child: MarkdownSurfaceScope(
@@ -3007,6 +3252,15 @@ class _ExportedBubble extends StatelessWidget {
           )
         : Text('—', style: TextStyle(color: bubbleFg.withOpacity(0.5)));
 
+    if (isAssistant && videoPart != null) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: isDesktop ? 680.0 : 780.0),
+          child: contentWidget,
+        ),
+      );
+    }
     if (isAssistant) {
       // Build mixed content: reasoning segments and tool cards按 toolStartIndex 混合显示
       final List<Widget> mixedContent = [];

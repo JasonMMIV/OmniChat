@@ -231,6 +231,9 @@ class MessageGenerationService {
     // summaries, so fetch the full bodies for this slice before assembly
     // (including the token estimate below).
     await chatService.ensureToolEventsLoaded(messages.map((m) => m.id));
+    final excludedVideoTurnIds = chatService
+        .videoTurnMessageIdsForMessages(messages)
+        .allIds;
 
     // P1-2 trigger evaluation (assembly-time projection, ADR-A6): if the
     // measured usage of the last completed assistant turn is over the
@@ -281,6 +284,7 @@ class MessageGenerationService {
         final activeMessages = messageBuilderService.collapseVersions(
           messages,
           versionSelections,
+          excludedMessageIds: excludedVideoTurnIds,
         );
         final eventsByMessageId = <String, List<Map<String, dynamic>>>{
           for (final m in activeMessages) m.id: chatService.getToolEvents(m.id),
@@ -329,6 +333,7 @@ class MessageGenerationService {
           assistantId: conversation.assistantId ?? assistantId,
           currentConversationId: conversation.id,
           frozenByMessageId: frozenMentions,
+          excludedMessageIds: excludedVideoTurnIds,
         );
         conversationMentionRefs = resolution.refs;
         conversationMentionStripInfos = resolution.stripInfos;
@@ -356,6 +361,7 @@ class MessageGenerationService {
           versionSelections: versionSelections,
           conversation: conversation,
           checkpoints: manualCheckpoints,
+          excludedMessageIds: excludedVideoTurnIds,
         ).hasAppliedCheckpoint;
 
     if (evaluateAutoCompaction &&
@@ -376,8 +382,14 @@ class MessageGenerationService {
       // Explicit user configuration (Token limits fields) wins over the
       // learned window / catalog reserve (compaction plan §5).
       final userOv = catalogCfg.modelOverrides[modelId];
+      final compactionMessages = excludedVideoTurnIds.isEmpty
+          ? messages
+          : <ChatMessage>[
+              for (final m in messages)
+                if (!excludedVideoTurnIds.contains(m.id)) m,
+            ];
       final trigger = evaluatePrepTimeCompaction(
-        messages: messages,
+        messages: compactionMessages,
         measuredPromptTokens: measured,
         modelId: modelId,
         learnedWindowTokens: learned,
@@ -390,10 +402,25 @@ class MessageGenerationService {
         estimateMessageTokens: _estimateRawMessageTokens,
         hasToolEvents: (m) => chatService.getToolEvents(m.id).isNotEmpty,
       );
-      if (trigger.shouldCompact &&
-          trigger.boundaryIndex > conv.compactBeforeIndex) {
-        await chatService.setCompactBeforeIndex(conv.id, trigger.boundaryIndex);
-        conversation = conv.copyWith(compactBeforeIndex: trigger.boundaryIndex);
+      if (trigger.shouldCompact) {
+        // Map the boundary back from the filtered list onto the raw-index space
+        // without splitting a video turn (its user+assistant stay excluded).
+        var rawBoundary = trigger.boundaryIndex;
+        if (excludedVideoTurnIds.isNotEmpty) {
+          if (compactionMessages.isEmpty) {
+            rawBoundary = 0;
+          } else if (rawBoundary >= compactionMessages.length) {
+            rawBoundary = messages.length;
+          } else if (rawBoundary > 0) {
+            final targetId = compactionMessages[rawBoundary].id;
+            final mapped = messages.indexWhere((m) => m.id == targetId);
+            rawBoundary = mapped < 0 ? 0 : mapped;
+          }
+        }
+        if (rawBoundary > conv.compactBeforeIndex) {
+          await chatService.setCompactBeforeIndex(conv.id, rawBoundary);
+          conversation = conv.copyWith(compactBeforeIndex: rawBoundary);
+        }
       }
     }
 
@@ -412,6 +439,7 @@ class MessageGenerationService {
         providerKey,
       ),
       contextCheckpoints: manualCheckpoints,
+      excludedMessageIds: excludedVideoTurnIds,
     );
 
     // Process user messages (documents, OCR, templates). Native audio/PDF
@@ -607,6 +635,7 @@ class MessageGenerationService {
         final activeMessages = messageBuilderService.collapseVersions(
           messages,
           versionSelections,
+          excludedMessageIds: excludedVideoTurnIds,
         );
         final recentMessages = activeMessages.length > 200
             ? activeMessages.sublist(activeMessages.length - 200)

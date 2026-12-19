@@ -8571,4 +8571,240 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sketchWidthThick => 'Thick';
+
+  @override
+  String get videoModelBadge => 'Video';
+
+  @override
+  String get videoComposerHintNoContext =>
+      'Describe the video (each generation is independent and does not read chat history).';
+
+  @override
+  String get videoOptionAspectRatio => 'Aspect ratio';
+
+  @override
+  String get videoOptionDuration => 'Duration';
+
+  @override
+  String get videoOptionResolution => 'Resolution';
+
+  @override
+  String get videoOptionAuto => 'Auto';
+
+  @override
+  String get videoOptionAutoFromFirstFrame => 'Auto (from first frame)';
+
+  @override
+  String get videoInputModeTitle => 'Input mode';
+
+  @override
+  String get videoInputModeText => 'Text only';
+
+  @override
+  String get videoInputModeFrames => 'First/last frames';
+
+  @override
+  String get videoInputModeReferences => 'Reference images';
+
+  @override
+  String get videoFirstFrame => 'First frame';
+
+  @override
+  String get videoLastFrame => 'Last frame';
+
+  @override
+  String videoReferenceCount(int count, int max) {
+    return '$count/$max';
+  }
+
+  @override
+  String get videoGenerateButton => 'Generate video';
+
+  @override
+  String get videoJobSubmitting => 'Submitting…';
+
+  @override
+  String get videoJobGenerating => 'Generating video…';
+
+  @override
+  String get videoJobDownloading => 'Downloading video…';
+
+  @override
+  String get videoJobSucceeded => 'Video ready';
+
+  @override
+  String get videoJobFailed => 'Generation failed';
+
+  @override
+  String get videoJobCancelled => 'Generation cancelled';
+
+  @override
+  String get videoJobInterrupted => 'Generation interrupted';
+
+  @override
+  String get videoJobCancel => 'Cancel';
+
+  @override
+  String get videoJobRetryDownload => 'Retry download';
+
+  @override
+  String get videoJobRegenerate => 'Generate again';
+
+  @override
+  String get videoJobRegenerateCostHint =>
+      'Generating again starts a new job and may be billed again.';
+
+  @override
+  String get videoJobOpenFailed => 'Could not open the video.';
+
+  @override
+  String get videoJobFileMissing =>
+      'The local video file is no longer available.';
+
+  @override
+  String get videoJobStillGenerating => 'The video is still generating.';
+
+  @override
+  String get videoSourceTooLarge =>
+      'Source images exceed the size limit (max 10 MB each, 20 MB total).';
+
+  @override
+  String get videoFirstFrameRequired => 'Select a first frame to continue.';
+
+  @override
+  String get videoModelUnavailable =>
+      'This video model is unavailable. Check provider settings.';
+
+  @override
+  String get videoErrorAuth =>
+      'Video authentication failed. Check the provider API key.';
+
+  @override
+  String get videoErrorQuota => 'Video quota or balance is insufficient.';
+
+  @override
+  String get videoErrorRateLimit =>
+      'Video rate limit reached. Wait a moment and try again.';
+
+  @override
+  String get videoErrorFailed => 'Video generation failed.';
+
+  @override
+  String get videoJobLocalQueued => 'Queued on this device';
+
+  @override
+  String get videoJobRemoteQueued => 'Queued in the cloud';
+
+  @override
+  String get videoConversationGenerating => 'Video generating';
+
+  @override
+  String get videoConversationDone => 'Video ready';
+
+  @override
+  String get videoSaveAs => 'Save as…';
+
+  @override
+  String get videoShowInFolder => 'Show in folder';
+
+  @override
+  String get videoLoadPrompt => 'Load prompt to edit';
+
+  @override
+  String get videoSwapFrames => 'Swap first/last';
+
+  @override
+  String get videoSendBlockedTextStreaming =>
+      'Stop or wait for the current text reply first.';
+
+  @override
+  String get videoDocumentNotSupported =>
+      'Video models do not support document attachments. Remove them to send.';
+
+  @override
+  String videoBudgetUsage(String used, String max) {
+    return '$used / $max MB';
+  }
+
+  @override
+  String get videoProtocolLabel => 'Video protocol';
+
+  @override
+  String get videoProtocolAuto => 'Auto';
+
+  @override
+  String get videoProtocolArk => 'Ark Video';
+
+  @override
+  String get videoProtocolRelayHint =>
+      'This model may be on a self-hosted relay. To use the Ark video protocol, choose Ark Video in Advanced settings.';
+
+  @override
+  String get videoImageSourceTitle => 'Choose image source';
+
+  @override
+  String get videoErrorRestoredInterrupted =>
+      'This generation was interrupted when the app closed. Generate again to retry.';
+
+  @override
+  String get videoErrorTaskExpired => 'The remote video task has expired.';
+
+  @override
+  String videoDurationSeconds(int seconds) {
+    return '${seconds}s';
+  }
+
+  @override
+  String get videoOptionNotSupported =>
+      'This option is not supported by the selected model.';
+
+  @override
+  String get videoImageNotSupported =>
+      'This model cannot use the attached image. Remove it or change the input mode.';
+
+  @override
+  String get videoImageSlotFull => 'The frame slots are already full.';
+
+  @override
+  String get videoReferenceLimit =>
+      'Reached the reference image limit; extra images were ignored.';
+
+  @override
+  String get videoJobPlay => 'Play';
+
+  @override
+  String get videoJobShare => 'Share';
+
+  @override
+  String get videoJobMore => 'More';
+
+  @override
+  String get videoJobCopyPrompt => 'Copy prompt';
+
+  @override
+  String get videoJobDelete => 'Delete';
+
+  @override
+  String get videoJobPrompt => 'Prompt';
+
+  @override
+  String get videoJobOptions => 'Options';
+
+  @override
+  String get videoJobModel => 'Model';
+
+  @override
+  String videoJobMissingSources(int count) {
+    return 'Some source images are missing from disk ($count).';
+  }
+
+  @override
+  String get videoJobDeleteTitle => 'Delete video?';
+
+  @override
+  String get videoJobDeleteBody =>
+      'This removes the video, its prompt, and local files.';
+
+  @override
+  String get storageSpaceCategoryVideos => 'Videos';
 }

@@ -322,9 +322,13 @@ class RecentChatsToolHandler {
         toolName,
       );
     }
+    final excluded = (await chatService.getVideoTurnMessageIdsFromStorage(
+      conversationId,
+    )).allIds;
     final collapsed = collapseMessageVersions(
       raw,
       conversation.versionSelections,
+      excludedMessageIds: excluded,
     );
 
     final messages = <Map<String, dynamic>>[];
@@ -400,9 +404,13 @@ class RecentChatsToolHandler {
   ) async {
     try {
       final raw = await chatService.getMessagesForReference(conversation.id);
+      final excluded = (await chatService.getVideoTurnMessageIdsFromStorage(
+        conversation.id,
+      )).allIds;
       final collapsed = collapseMessageVersions(
         raw,
         conversation.versionSelections,
+        excludedMessageIds: excluded,
       );
       return <String>{
         for (final message in collapsed)

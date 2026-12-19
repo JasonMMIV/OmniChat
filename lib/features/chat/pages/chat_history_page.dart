@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 
 import '../../../icons/lucide_adapter.dart';
 import '../../../core/services/chat/chat_service.dart';
+import '../../../core/services/video/video_job_manager.dart';
 import '../../../core/models/conversation.dart';
 import '../../../l10n/app_localizations.dart';
 
@@ -109,6 +110,7 @@ class _ChatHistoryPageState extends State<ChatHistoryPage>
                     .map((c) => c.id)
                     .toList();
                 for (final id in idsToDelete) {
+                  await VideoJobManager.active?.cancelForConversation(id);
                   await svc.deleteConversation(id);
                 }
                 if (!mounted) return;

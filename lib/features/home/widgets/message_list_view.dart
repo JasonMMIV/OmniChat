@@ -8,6 +8,7 @@ import '../../../core/models/conversation.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/assistant_provider.dart';
 import '../../../core/services/chat/compression/context_projection.dart';
+import '../../../core/services/video/video_model_capabilities.dart';
 import '../../../core/services/skills/skill_invocations.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../utils/platform_utils.dart';
@@ -83,6 +84,12 @@ class MessageListView extends StatelessWidget {
     required this.reasoning,
     required this.reasoningSegments,
     required this.toolParts,
+    this.videoParts = const <String, VideoGenerationUIPart>{},
+    this.onVideoCancel,
+    this.onVideoRetryDownload,
+    this.onVideoRegenerate,
+    this.onVideoDelete,
+    this.onVideoLoadPrompt,
     this.answerReviews = const <String, AnswerReviewRecord>{},
     this.contextCheckpoints = const <ContextCheckpoint>[],
     this.onEditCheckpoint,
@@ -128,6 +135,14 @@ class MessageListView extends StatelessWidget {
   final Map<String, stream_ctrl.ReasoningData> reasoning;
   final Map<String, List<stream_ctrl.ReasoningSegmentData>> reasoningSegments;
   final Map<String, List<ToolUIPart>> toolParts;
+
+  /// Persisted video-generation parts by assistant message id.
+  final Map<String, VideoGenerationUIPart> videoParts;
+  final void Function(VideoGenerationUIPart part)? onVideoCancel;
+  final void Function(String assistantMessageId)? onVideoRetryDownload;
+  final void Function(VideoGenerationUIPart part)? onVideoRegenerate;
+  final void Function(VideoGenerationUIPart part)? onVideoDelete;
+  final void Function(VideoGenerationUIPart part)? onVideoLoadPrompt;
 
   /// Persisted answer-review cards by assistant message id.
   final Map<String, AnswerReviewRecord> answerReviews;
@@ -787,14 +802,38 @@ class MessageListView extends StatelessWidget {
     AnswerReviewViewData? answerReview,
     bool answerReviewLive = false,
   }) {
+    final videoPart = message.role == 'assistant'
+        ? videoParts[message.id]
+        : null;
+    final isVideoUserMessage =
+        message.role == 'user' &&
+        videoParts.values.any((p) => p.userMessageId == message.id);
     return ChatMessageWidget(
       message: message,
+      videoPart: videoPart,
+      isVideoUserMessage: isVideoUserMessage,
+      onVideoCancel: videoPart != null && onVideoCancel != null
+          ? () => onVideoCancel!(videoPart)
+          : null,
+      onVideoRetryDownload: videoPart != null && onVideoRetryDownload != null
+          ? () => onVideoRetryDownload!(videoPart.messageId)
+          : null,
+      onVideoRegenerate: videoPart != null && onVideoRegenerate != null
+          ? () => onVideoRegenerate!(videoPart)
+          : null,
+      onVideoDelete: videoPart != null && onVideoDelete != null
+          ? () => onVideoDelete!(videoPart)
+          : null,
+      onVideoLoadPrompt: videoPart != null && onVideoLoadPrompt != null
+          ? () => onVideoLoadPrompt!(videoPart)
+          : null,
       versionIndex: effectiveIndex,
       versionCount: effectiveTotal,
-      onPrevVersion: (showMsgNav && selectedIdx > 0)
+      onPrevVersion: (showMsgNav && selectedIdx > 0 && !isVideoUserMessage)
           ? () => onVersionChange?.call(gid, selectedIdx - 1)
           : null,
-      onNextVersion: (showMsgNav && selectedIdx < total - 1)
+      onNextVersion:
+          (showMsgNav && selectedIdx < total - 1 && !isVideoUserMessage)
           ? () => onVersionChange?.call(gid, selectedIdx + 1)
           : null,
       modelIcon:
@@ -857,7 +896,7 @@ class MessageListView extends StatelessWidget {
       onRegenerate: message.role == 'assistant'
           ? () => onRegenerateMessage?.call(message)
           : null,
-      onResend: message.role == 'user'
+      onResend: message.role == 'user' && !isVideoUserMessage
           ? () => onResendMessage?.call(message)
           : null,
       onTranslate: message.role == 'assistant'
@@ -866,29 +905,33 @@ class MessageListView extends StatelessWidget {
       onSpeak: message.role == 'assistant'
           ? () => onSpeakMessage?.call(message)
           : null,
-      onEdit: (message.role == 'user' || message.role == 'assistant')
+      onEdit:
+          ((message.role == 'user' && !isVideoUserMessage) ||
+              (message.role == 'assistant' && videoPart == null))
           ? () => onEditMessage?.call(message)
           : null,
       onDelete: message.role == 'user'
           ? () => onDeleteMessage?.call(message, byGroup)
           : null,
-      onMore: () async {
-        final action = await showMessageMoreSheet(context, message);
-        if (action == MessageMoreAction.delete) {
-          await onDeleteMessage?.call(message, byGroup);
-        } else if (action == MessageMoreAction.edit) {
-          onEditMessage?.call(message);
-        } else if (action == MessageMoreAction.fork) {
-          await onForkConversation?.call(message);
-        } else if (action == MessageMoreAction.share) {
-          onShareMessage?.call(index, messages);
-        } else if (action == MessageMoreAction.usage) {
-          final usage = resolveMessageUsage(message);
-          if (usage != null) {
-            await showMessageUsageSheet(context, usage);
-          }
-        }
-      },
+      onMore: isVideoUserMessage || videoPart != null
+          ? null
+          : () async {
+              final action = await showMessageMoreSheet(context, message);
+              if (action == MessageMoreAction.delete) {
+                await onDeleteMessage?.call(message, byGroup);
+              } else if (action == MessageMoreAction.edit) {
+                onEditMessage?.call(message);
+              } else if (action == MessageMoreAction.fork) {
+                await onForkConversation?.call(message);
+              } else if (action == MessageMoreAction.share) {
+                onShareMessage?.call(index, messages);
+              } else if (action == MessageMoreAction.usage) {
+                final usage = resolveMessageUsage(message);
+                if (usage != null) {
+                  await showMessageUsageSheet(context, usage);
+                }
+              }
+            },
       toolParts: message.role == 'assistant' ? toolParts[message.id] : null,
       latestTodoMessageId: message.role == 'assistant'
           ? latestTodoMessageId

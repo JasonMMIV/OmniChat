@@ -6,7 +6,9 @@ import '../../../models/message_usage.dart';
 import '../../../models/file_record.dart';
 import '../../../models/workspace_config.dart';
 import 'message_part_codec.dart';
+import 'video_part_row.dart';
 import '../../tools/tool_result_caps.dart';
+import '../../video/video_model_capabilities.dart';
 
 /// Persisted bound for `file_read` results. Reuses the per-tool cap so a
 /// 256 KB read survives replay; the constant cannot drift from the handler.
@@ -168,6 +170,51 @@ abstract class ChatStorage {
   Future<List<Map<String, dynamic>>> getSearchCitations(
     String assistantMessageId,
   );
+
+  // ---------------------------------------------------------------------------
+  // Video generation parts (SQLite live backend; Hive legacy returns defaults)
+  // ---------------------------------------------------------------------------
+
+  /// Loaded video part for one assistant message, or null.
+  VideoGenerationUIPart? getVideoGenerationPart(String assistantMessageId) =>
+      null;
+
+  /// Loaded video part whose user prompt message is [userMessageId].
+  VideoGenerationUIPart? findVideoPartByUserMessage(String userMessageId) =>
+      null;
+
+  Future<void> upsertVideoGenerationPart({
+    required String assistantMessageId,
+    required String argumentsJson,
+    required String metadataJson,
+    required String status,
+    String? content,
+    int? createdAtMs,
+    int? updatedAtMs,
+  }) async {}
+
+  Future<int> deleteVideoGenerationPart(String assistantMessageId) async => 0;
+
+  /// Reads video parts for the given message ids (raw rows decoded to DTOs).
+  Future<List<VideoGenerationUIPart>> videoPartsForMessages(
+    Iterable<String> messageIds,
+  ) async => const <VideoGenerationUIPart>[];
+
+  /// Pending video parts across all conversations (startup resume scan).
+  Future<List<StoredVideoPart>> listPendingVideoGenerationParts() async =>
+      const <StoredVideoPart>[];
+
+  /// Video parts for one conversation (backup export).
+  Future<List<StoredVideoPart>> videoGenerationPartsForConversation(
+    String conversationId,
+  ) async => const <StoredVideoPart>[];
+
+  /// Local video/poster paths referenced by persisted video parts (used for
+  /// post-restore orphan sweeps).
+  Future<Set<String>> referencedVideoPaths() async => const <String>{};
+
+  /// Conversation id of a cached message (paired delete resolution).
+  String? getConversationIdForMessage(String messageId) => null;
 
   String? getGeminiThoughtSignature(String assistantMessageId);
 

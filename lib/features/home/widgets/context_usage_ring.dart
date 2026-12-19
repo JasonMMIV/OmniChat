@@ -625,82 +625,70 @@ class ContextUsageMenuHeader extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.only(top: 10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        decoration: BoxDecoration(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.045)
-              : cs.onSurface.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: cs.onSurface.withValues(alpha: isDark ? 0.08 : 0.07),
-          ),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
+      child: Row(
+        children: [
+          Expanded(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: AppFontWeights.semibold,
+                      color: cs.onSurface,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ),
+                if (showFreePill) ...[
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 1.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.primary.withValues(
+                        alpha: isDark ? 0.16 : 0.12,
+                      ),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: cs.primary.withValues(alpha: 0.28),
+                        width: 0.8,
+                      ),
+                    ),
                     child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      l10n.messageUsageFree,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 11,
                         fontWeight: AppFontWeights.semibold,
-                        color: cs.onSurface,
+                        color: cs.primary,
                         decoration: TextDecoration.none,
                       ),
                     ),
                   ),
-                  if (showFreePill) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 1.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: cs.primary.withValues(
-                          alpha: isDark ? 0.16 : 0.12,
-                        ),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: cs.primary.withValues(alpha: 0.28),
-                          width: 0.8,
-                        ),
-                      ),
-                      child: Text(
-                        l10n.messageUsageFree,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: AppFontWeights.semibold,
-                          color: cs.primary,
-                          decoration: TextDecoration.none,
-                        ),
-                      ),
-                    ),
-                  ],
                 ],
-              ),
+              ],
             ),
-            const SizedBox(width: 10),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w400,
-                color: value == '-'
-                    ? cs.onSurface.withValues(alpha: 0.52)
-                    : cs.onSurface,
-                decoration: TextDecoration.none,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w400,
+              color: value == '-'
+                  ? cs.onSurface.withValues(alpha: 0.52)
+                  : cs.onSurface,
+              decoration: TextDecoration.none,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

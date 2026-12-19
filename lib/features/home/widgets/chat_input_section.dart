@@ -7,6 +7,8 @@ import '../../../core/models/assistant.dart';
 import '../../../core/models/answer_review.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/services/api/native_input_policy.dart';
+import '../../../core/services/video/video_model_capabilities.dart';
+import '../../../core/services/video/video_model_registry.dart';
 import '../../../core/providers/assistant_provider.dart';
 import '../../../core/providers/mcp_provider.dart';
 import '../../../core/providers/quick_phrase_provider.dart';
@@ -47,6 +49,7 @@ class ChatInputSection extends StatelessWidget {
     required this.inputFocus,
     required this.inputController,
     required this.mediaController,
+    this.conversationId = '',
     required this.isTablet,
     required this.isLoading,
     required this.isToolModel,
@@ -103,6 +106,7 @@ class ChatInputSection extends StatelessWidget {
   final FocusNode inputFocus;
   final TextEditingController inputController;
   final ChatInputBarController mediaController;
+  final String conversationId;
   final bool isTablet;
   final bool isLoading;
 
@@ -190,9 +194,13 @@ class ChatInputSection extends StatelessWidget {
     final modelIds = getActiveModelIds(settings, assistant: a);
     final pk = modelIds.providerKey;
     final mid = modelIds.modelId;
+    final videoCfg = pk != null ? settings.providerConfigs[pk] : null;
+    final videoCaps = (videoCfg != null && mid != null)
+        ? VideoModelRegistry.capabilitiesFor(videoCfg, mid)
+        : null;
 
     // Enforce model capabilities: disable MCP selection if model doesn't support tools
-    _enforceModelCapabilities(context, settings, ap, a, pk, mid);
+    _enforceModelCapabilities(context, settings, ap, a, pk, mid, videoCaps);
 
     // Compute whether built-in search is active
     final builtinSearchActive = _isBuiltinSearchActive(settings, a, pk, mid);
@@ -328,6 +336,10 @@ class ChatInputSection extends StatelessWidget {
       conversationCost: conversationCost,
       isEditing: isEditing,
       onCancelEdit: onCancelEdit,
+      videoCapabilities: videoCaps,
+      videoProviderKey: pk,
+      videoModelId: mid,
+      videoConversationId: conversationId,
     );
   }
 
@@ -345,8 +357,10 @@ class ChatInputSection extends StatelessWidget {
     Assistant? a,
     String? pk,
     String? mid,
+    VideoModelCapabilities? videoCaps,
   ) {
     if (pk == null || mid == null) return;
+    if (videoCaps != null) return;
 
     final supportsTools = isToolModel(pk, mid);
     if (!supportsTools && (a?.mcpServerIds.isNotEmpty ?? false)) {

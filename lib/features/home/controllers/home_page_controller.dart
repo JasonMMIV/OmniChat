@@ -37,6 +37,9 @@ import '../../../core/services/model_catalog/model_catalog_service.dart';
 import '../../../core/services/pricing/pricing_service.dart';
 import '../../../core/services/haptics.dart';
 import '../../../core/services/screen_wakelock.dart';
+import '../../../core/services/video/video_job_manager.dart';
+import '../../../core/services/video/video_model_capabilities.dart';
+import '../../../core/services/file/generated_video_store.dart';
 import '../../../core/services/stt/network_dictation_session.dart';
 import '../../../core/services/stt/network_stt.dart';
 import '../../voice_chat/services/platform_audio_setup.dart';
@@ -139,6 +142,8 @@ class HomePageController extends ChangeNotifier {
   late TranslationService _translationService;
   late FileUploadService _fileUploadService;
   late scroll_ctrl.ChatScrollController _scrollCtrl;
+  late VideoJobManager _videoJobManager;
+  VideoJobManager get videoJobManager => _videoJobManager;
 
   McpProvider? _mcpProvider;
   StreamSubscription<ChatAction>? _chatActionSub;
@@ -864,6 +869,8 @@ class HomePageController extends ChangeNotifier {
   Map<String, List<stream_ctrl.ReasoningSegmentData>> get reasoningSegments =>
       _streamController.reasoningSegments;
   Map<String, List<ToolUIPart>> get toolParts => _streamController.toolParts;
+  Map<String, VideoGenerationUIPart> get videoParts =>
+      _streamController.videoParts;
   Map<String, AnswerReviewRecord> get answerReviews =>
       _streamController.answerReviews;
 
@@ -1019,6 +1026,13 @@ class HomePageController extends ChangeNotifier {
       streamController: _streamController,
       contextProvider: _context,
     );
+    _videoJobManager = VideoJobManager(
+      chatService: _chatService,
+      providerConfigLookup: (key) =>
+          _context.read<SettingsProvider>().getProviderConfig(key),
+    );
+    _videoJobManager.addListener(_onVideoJobChanged);
+    unawaited(_videoJobManager.start());
   }
 
   void _initializeViewModel() {
@@ -1145,6 +1159,37 @@ class HomePageController extends ChangeNotifier {
         showAppSnackBar(
           _context,
           message: l10n.attachmentErrorInlineMediaTooLarge,
+          type: NotificationType.warning,
+        );
+      } else if (warning == 'video_document_not_supported') {
+        showAppSnackBar(
+          _context,
+          message: l10n.videoDocumentNotSupported,
+          type: NotificationType.warning,
+        );
+      } else if (warning == 'video_first_frame_required') {
+        showAppSnackBar(
+          _context,
+          message: l10n.videoFirstFrameRequired,
+          type: NotificationType.warning,
+        );
+      } else if (warning == 'video_source_too_large') {
+        showAppSnackBar(
+          _context,
+          message: l10n.videoSourceTooLarge,
+          type: NotificationType.warning,
+        );
+      } else if (warning == 'video_model_unavailable' ||
+          warning == 'model_unavailable') {
+        showAppSnackBar(
+          _context,
+          message: l10n.videoModelUnavailable,
+          type: NotificationType.warning,
+        );
+      } else if (warning == 'option_not_supported') {
+        showAppSnackBar(
+          _context,
+          message: l10n.videoOptionNotSupported,
           type: NotificationType.warning,
         );
       }
@@ -1876,6 +1921,9 @@ class HomePageController extends ChangeNotifier {
       estimateCompactedHeadTokens: (head) =>
           _estimateCompactedHeadTokens(head, settings, providerKey),
       contextCheckpoints: _chatService.getContextCheckpoints(conversation.id),
+      excludedMessageIds: _chatService
+          .getVideoTurnMessageIds(conversation.id)
+          .allIds,
     );
   }
 
@@ -2004,6 +2052,121 @@ class HomePageController extends ChangeNotifier {
   }) async {
     _translations.remove(message.id);
     await _viewModel.deleteMessage(message: message, byGroup: byGroup);
+    notifyListeners();
+  }
+
+  /// Cancel a running video job for one message (leaves the part history).
+  Future<void> cancelVideoForMessage(String messageId) async {
+    await _videoJobManager.cancelForMessage(messageId);
+    _onVideoJobChanged();
+  }
+
+  Future<void> retryVideoDownload(String assistantMessageId) async {
+    final ok = await _videoJobManager.retryDownload(assistantMessageId);
+    if (!ok) {
+      final l10n = AppLocalizations.of(_context);
+      if (l10n != null) {
+        showAppSnackBar(
+          _context,
+          message: l10n.videoJobStillGenerating,
+          type: NotificationType.warning,
+        );
+      }
+    }
+    _onVideoJobChanged();
+  }
+
+  /// Re-run a video prompt as a NEW turn/job using the original model.
+  Future<void> regenerateVideoTurn(VideoGenerationUIPart part) async {
+    final conversation = currentConversation;
+    if (conversation == null) return;
+    final result = await _viewModel.chatActions.regenerateVideoTurn(
+      conversation: conversation,
+      part: part,
+    );
+    if (!result.success) {
+      if (result.errorMessage == 'video_model_unavailable') {
+        _viewModel.onWarning?.call('video_model_unavailable');
+      } else if (result.errorMessage == 'video_source_too_large') {
+        _viewModel.onWarning?.call('video_source_too_large');
+      } else if (result.errorMessage == 'video_first_frame_required') {
+        _viewModel.onWarning?.call('video_first_frame_required');
+      } else if (result.errorMessage == 'option_not_supported') {
+        _viewModel.onWarning?.call('option_not_supported');
+      } else if (result.errorMessage != 'empty_input' &&
+          result.errorMessage != 'video_invalid_request') {
+        _viewModel.onError?.call(result.errorMessage ?? 'unknown_error');
+      }
+      return;
+    }
+    _onVideoJobChanged();
+    _scrollToBottomSoon();
+  }
+
+  /// Paired delete when the user deletes either side of a video turn.
+  Future<void> deleteVideoTurnByMessageId(String messageId) async {
+    await _videoJobManager.cancelForMessage(messageId);
+    final pair = _chatService.findVideoTurnPair(messageId);
+    if (pair == null) return;
+    VideoGenerationUIPart? part;
+    try {
+      final parts = await _chatService.videoPartsForMessages(<String>[
+        pair.assistantMessageId,
+      ]);
+      if (parts.isNotEmpty) part = parts.first;
+    } catch (_) {}
+    if (part != null) {
+      await deleteVideoTurn(part);
+      return;
+    }
+    await _chatService.deleteVideoTurnPair(
+      userMessageId: pair.userMessageId,
+      assistantMessageId: pair.assistantMessageId,
+    );
+    _streamController.setVideoPart(pair.assistantMessageId, null);
+    final conv = currentConversation;
+    if (conv != null) _chatController.setCurrentConversation(conv);
+    _onVideoJobChanged();
+  }
+
+  /// Paired delete for a video turn: cancel job, delete both messages + part,
+  /// delete local files best-effort, reload the current message list.
+  Future<void> deleteVideoTurn(VideoGenerationUIPart part) async {
+    final pair =
+        _chatService.findVideoTurnPair(part.messageId) ??
+        (userMessageId: part.userMessageId, assistantMessageId: part.messageId);
+    await _videoJobManager.cancelForMessage(part.messageId);
+    await _videoJobManager.cancelForMessage(pair.userMessageId);
+    await _chatService.deleteVideoTurnPair(
+      userMessageId: pair.userMessageId,
+      assistantMessageId: pair.assistantMessageId,
+    );
+    try {
+      await GeneratedVideoStore.deleteFiles(<String?>[
+        part.resultPath,
+        part.posterPath,
+      ]);
+    } catch (_) {}
+    _streamController.setVideoPart(pair.assistantMessageId, null);
+    _streamController.clearMessageState(pair.assistantMessageId);
+    final conv = currentConversation;
+    if (conv != null) {
+      _chatController.setCurrentConversation(conv);
+    }
+    _onVideoJobChanged();
+  }
+
+  void _onVideoJobChanged() {
+    if (_disposed) return;
+    for (final m in List<ChatMessage>.of(messages)) {
+      if (m.role != 'assistant') continue;
+      final part = _chatService.getVideoGenerationPart(m.id);
+      _streamController.setVideoPart(m.id, part);
+    }
+    final cid = currentConversation?.id;
+    if (cid != null && cid.isNotEmpty && _appInForeground) {
+      _videoJobManager.markConversationVideoSeen(cid);
+    }
     notifyListeners();
   }
 
@@ -2639,6 +2802,7 @@ class HomePageController extends ChangeNotifier {
   void onAppLifecycleStateChanged(AppLifecycleState state) {
     _appInForeground = (state == AppLifecycleState.resumed);
     if (state == AppLifecycleState.resumed) {
+      _videoJobManager.resume();
       ScreenWakelock.reassert();
       return;
     }
@@ -2647,6 +2811,7 @@ class HomePageController extends ChangeNotifier {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
+      _videoJobManager.pause();
       if (_networkDictation != null) {
         _cancelNetworkDictation();
       }
@@ -2715,6 +2880,7 @@ class HomePageController extends ChangeNotifier {
           getGeminiThoughtSigFromDb: (id) =>
               _chatService.getGeminiThoughtSignature(id),
           getAnswerReviewFromDb: (id) => _chatService.getAnswerReview(id),
+          getVideoPartFromDb: (id) => _chatService.getVideoGenerationPart(id),
         );
 
         final cleanedContent = _streamController.captureGeminiThoughtSignature(
@@ -2835,6 +3001,8 @@ class HomePageController extends ChangeNotifier {
     conversationCost.dispose();
     _chatController.dispose();
     _streamController.dispose();
+    _videoJobManager.removeListener(_onVideoJobChanged);
+    _videoJobManager.dispose();
     super.dispose();
   }
 }

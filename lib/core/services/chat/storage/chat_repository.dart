@@ -11,6 +11,7 @@ import '../../../models/file_record.dart';
 import '../../../models/workspace_config.dart';
 import 'app_database.dart';
 import 'message_part_codec.dart';
+import 'video_part_row.dart';
 import '../todo_models.dart';
 
 /// Thrown when a mature database contains a part that violates the replay
@@ -2348,6 +2349,200 @@ class ChatRepository {
       result.addAll(rows);
     }
     return result;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Video generation parts (kind='video_generation')
+  // ---------------------------------------------------------------------------
+
+  /// Inserts or updates the single `video_generation` row for an assistant
+  /// message. Never touches tool rows, never adds a new schema column.
+  Future<MessagePartRow> upsertVideoGenerationPart({
+    required String assistantMessageId,
+    required String argumentsJson,
+    required String metadataJson,
+    required String status,
+    String? content,
+    int? createdAtMs,
+    int? updatedAtMs,
+  }) async {
+    final effectiveStatus = status == kPartStatusCompleted && content == null
+        ? kPartStatusInterrupted
+        : status;
+    return db.transaction(() async {
+      final existing =
+          await (db.select(db.messageParts)
+                ..where(
+                  (t) =>
+                      t.messageId.equals(assistantMessageId) &
+                      t.kind.equals(kVideoGenerationPartKind),
+                )
+                ..orderBy([(t) => OrderingTerm.asc(t.ordinal)])
+                ..limit(1))
+              .getSingleOrNull();
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final effectiveUpdatedAt = updatedAtMs ?? now;
+      if (existing != null) {
+        await (db.update(
+          db.messageParts,
+        )..where((t) => t.partId.equals(existing.partId))).write(
+          MessagePartsCompanion(
+            argumentsJson: Value(argumentsJson),
+            content: Value(content),
+            status: Value(effectiveStatus),
+            metadataJson: Value(metadataJson),
+            updatedAtMs: Value(effectiveUpdatedAt),
+          ),
+        );
+        return (await (db.select(
+          db.messageParts,
+        )..where((t) => t.partId.equals(existing.partId))).getSingle());
+      }
+      final maxOrdinal = await db
+          .customSelect(
+            'SELECT COALESCE(MAX(ordinal), -1) AS m FROM message_parts '
+            'WHERE message_id = ?',
+            variables: [Variable.withString(assistantMessageId)],
+          )
+          .getSingle();
+      final nextOrdinal = maxOrdinal.read<int>('m') + 1;
+      final partId = await db
+          .into(db.messageParts)
+          .insert(
+            MessagePartsCompanion.insert(
+              messageId: assistantMessageId,
+              ordinal: nextOrdinal,
+              kind: kVideoGenerationPartKind,
+              argumentsJson: Value(argumentsJson),
+              content: Value(content),
+              status: Value(effectiveStatus),
+              metadataJson: Value(metadataJson),
+              createdAtMs: createdAtMs ?? now,
+              updatedAtMs: effectiveUpdatedAt,
+            ),
+          );
+      return (await (db.select(
+        db.messageParts,
+      )..where((t) => t.partId.equals(partId))).getSingle());
+    });
+  }
+
+  Future<int> deleteVideoGenerationPart(String assistantMessageId) async {
+    return (db.delete(db.messageParts)..where(
+          (t) =>
+              t.messageId.equals(assistantMessageId) &
+              t.kind.equals(kVideoGenerationPartKind),
+        ))
+        .go();
+  }
+
+  Future<List<MessagePartRow>> videoPartsForMessages(
+    Iterable<String> messageIds,
+  ) async {
+    final ids = messageIds.where((id) => id.isNotEmpty).toSet().toList();
+    final result = <MessagePartRow>[];
+    for (var start = 0; start < ids.length; start += 500) {
+      final chunk = ids.sublist(
+        start,
+        start + 500 > ids.length ? ids.length : start + 500,
+      );
+      final rows =
+          await (db.select(db.messageParts)
+                ..where(
+                  (t) =>
+                      t.messageId.isIn(chunk) &
+                      t.kind.equals(kVideoGenerationPartKind),
+                )
+                ..orderBy([
+                  (t) => OrderingTerm.asc(t.messageId),
+                  (t) => OrderingTerm.asc(t.ordinal),
+                ]))
+              .get();
+      result.addAll(rows);
+    }
+    return result;
+  }
+
+  Future<List<MessagePartRow>> allVideoGenerationParts() =>
+      (db.select(db.messageParts)
+            ..where((t) => t.kind.equals(kVideoGenerationPartKind))
+            ..orderBy([
+              (t) => OrderingTerm.asc(t.messageId),
+              (t) => OrderingTerm.asc(t.ordinal),
+            ]))
+          .get();
+
+  /// Pending video parts across all conversations (startup resume scan).
+  Future<List<StoredVideoPart>> pendingVideoGenerationParts() async {
+    final joined =
+        await (db.select(db.messageParts).join([
+                innerJoin(
+                  db.messageRows,
+                  db.messageRows.id.equalsExp(db.messageParts.messageId),
+                ),
+              ])
+              ..where(
+                db.messageParts.kind.equals(kVideoGenerationPartKind) &
+                    db.messageParts.status.equals(kPartStatusPending),
+              )
+              ..orderBy([
+                OrderingTerm.asc(db.messageRows.timestampMs),
+                OrderingTerm.asc(db.messageParts.ordinal),
+              ]))
+            .get();
+    return [
+      for (final row in joined)
+        _storedVideoPart(
+          row.readTable(db.messageParts),
+          row.readTable(db.messageRows),
+        ),
+    ];
+  }
+
+  /// Video parts for one conversation (backup export), ordered by message.
+  Future<List<StoredVideoPart>> videoGenerationPartsForConversation(
+    String conversationId,
+  ) async {
+    final joined =
+        await (db.select(db.messageParts).join([
+                innerJoin(
+                  db.messageRows,
+                  db.messageRows.id.equalsExp(db.messageParts.messageId),
+                ),
+              ])
+              ..where(
+                db.messageRows.conversationId.equals(conversationId) &
+                    db.messageParts.kind.equals(kVideoGenerationPartKind),
+              )
+              ..orderBy([
+                OrderingTerm.asc(db.messageRows.ordinal),
+                OrderingTerm.asc(db.messageParts.ordinal),
+              ]))
+            .get();
+    return [
+      for (final row in joined)
+        _storedVideoPart(
+          row.readTable(db.messageParts),
+          row.readTable(db.messageRows),
+        ),
+    ];
+  }
+
+  StoredVideoPart _storedVideoPart(MessagePartRow part, MessageRow message) {
+    return StoredVideoPart(
+      partId: part.partId,
+      messageId: part.messageId,
+      conversationId: message.conversationId,
+      messageRole: message.role,
+      messageOrdinal: message.ordinal,
+      ordinal: part.ordinal,
+      status: part.status,
+      argumentsJson: part.argumentsJson,
+      metadataJson: part.metadataJson,
+      content: part.content,
+      createdAtMs: part.createdAtMs,
+      updatedAtMs: part.updatedAtMs,
+    );
   }
 
   Future<List<MessagePartRow>> allPartsBatch(List<String> messageIds) async {

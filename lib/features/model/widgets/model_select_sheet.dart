@@ -11,6 +11,7 @@ import '../../../core/providers/model_provider.dart';
 import '../../../core/providers/assistant_provider.dart';
 import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/services/model_catalog/model_catalog.dart';
+import '../../../core/services/video/video_model_registry.dart';
 import '../../../core/utils/token_format.dart';
 import '../../../icons/lucide_adapter.dart';
 import '../../../utils/brand_assets.dart';
@@ -88,6 +89,10 @@ class _ModelProcessingData {
   /// `ModelRegistry.infer` uses) and shipped across the message port.
   final Map<String, Map<String, List<int?>>> catalogFacts;
 
+  /// `providerKey::modelId` keys classified as video-output models on the main
+  /// isolate (host allow-list + per-model override live there).
+  final Set<String> videoOutputModelKeys;
+
   _ModelProcessingData({
     required this.providerConfigs,
     required this.pinnedModels,
@@ -96,6 +101,7 @@ class _ModelProcessingData {
     this.limitProviderKey,
     this.allowedModelKeys,
     this.catalogFacts = const {},
+    this.videoOutputModelKeys = const <String>{},
   });
 }
 
@@ -211,6 +217,7 @@ _ModelProcessingResult _processModelsInBackground(_ModelProcessingData data) {
               pinned: data.pinnedModels.contains('$key::$mid'),
               selected: data.currentModelKey == '$key::$mid',
               asset: _assetForNameStatic(baseId),
+              videoOutput: data.videoOutputModelKeys.contains('$key::$mid'),
             );
           }(),
     ];
@@ -412,6 +419,9 @@ class _ModelSelectSheetState extends State<_ModelSelectSheet> {
         // Token-limit facts must be resolved here: the background isolate
         // cannot see ModelCatalog.instance.
         catalogFacts: _catalogFactsFor(payload),
+        videoOutputModelKeys: VideoModelRegistry.videoOutputModelKeys(
+          settings.providerConfigs.values,
+        ),
       );
 
       // Process in background isolate
@@ -484,6 +494,9 @@ class _ModelSelectSheetState extends State<_ModelSelectSheet> {
       limitProviderKey: widget.limitProviderKey,
       allowedModelKeys: widget.allowedModelKeys,
       catalogFacts: _catalogFactsFor(payload),
+      videoOutputModelKeys: VideoModelRegistry.videoOutputModelKeys(
+        settings.providerConfigs.values,
+      ),
     );
 
     final result = _processModelsInBackground(processingData);
@@ -1116,7 +1129,11 @@ class _ModelSelectSheetState extends State<_ModelSelectSheet> {
                           overflow: TextOverflow.ellipsis,
                         ),
                       const SizedBox(height: 4),
-                      modelTagWrap(context, effective),
+                      modelTagWrap(
+                        context,
+                        effective,
+                        isVideoOutput: m.videoOutput,
+                      ),
                     ],
                   ),
                 ),
@@ -1356,6 +1373,7 @@ class _ModelItem {
   final bool pinned;
   final bool selected;
   final String? asset; // pre-resolved avatar asset for performance
+  final bool videoOutput;
   _ModelItem({
     required this.providerKey,
     required this.providerName,
@@ -1364,6 +1382,7 @@ class _ModelItem {
     this.pinned = false,
     this.selected = false,
     this.asset,
+    this.videoOutput = false,
   });
   _ModelItem copyWith({bool? pinned, bool? selected}) => _ModelItem(
     providerKey: providerKey,
@@ -1373,6 +1392,7 @@ class _ModelItem {
     pinned: pinned ?? this.pinned,
     selected: selected ?? this.selected,
     asset: asset,
+    videoOutput: videoOutput,
   );
 }
 
@@ -1554,6 +1574,9 @@ class _DesktopModelSelectDialogBodyState
       limitProviderKey: widget.limitProviderKey,
       allowedModelKeys: widget.allowedModelKeys,
       catalogFacts: _catalogFactsFor(payload),
+      videoOutputModelKeys: VideoModelRegistry.videoOutputModelKeys(
+        settings.providerConfigs.values,
+      ),
     );
     // Synchronous processing is fast enough here
     final result = _processModelsInBackground(data);
@@ -1991,14 +2014,19 @@ class _DesktopModelSelectDialogBodyState
             ),
             const SizedBox(width: 6),
             Row(
-              children: _buildDesktopCapsules(context, m.info)
-                  .map(
-                    (w) => Padding(
-                      padding: const EdgeInsets.only(left: 4),
-                      child: w,
-                    ),
-                  )
-                  .toList(),
+              children:
+                  _buildDesktopCapsules(
+                        context,
+                        m.info,
+                        isVideoOutput: m.videoOutput,
+                      )
+                      .map(
+                        (w) => Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: w,
+                        ),
+                      )
+                      .toList(),
             ),
             const SizedBox(width: 4),
             Builder(
@@ -2028,7 +2056,11 @@ class _DesktopModelSelectDialogBodyState
     );
   }
 
-  List<Widget> _buildDesktopCapsules(BuildContext context, ModelInfo info) {
+  List<Widget> _buildDesktopCapsules(
+    BuildContext context,
+    ModelInfo info, {
+    bool isVideoOutput = false,
+  }) {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final caps = <Widget>[];
@@ -2045,6 +2077,20 @@ class _DesktopModelSelectDialogBodyState
         ),
         child: icon,
       );
+    }
+
+    if (isVideoOutput) {
+      return [
+        if (info.input.contains(Modality.image))
+          pillCapsule(
+            Icon(Lucide.Eye, size: 11, color: cs.secondary),
+            cs.secondary,
+          ),
+        pillCapsule(
+          Icon(Lucide.Video, size: 11, color: cs.tertiary),
+          cs.tertiary,
+        ),
+      ];
     }
 
     if (info.input.contains(Modality.image)) {

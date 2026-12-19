@@ -18,6 +18,9 @@ import '../../models/conversation.dart';
 import '../../models/file_record.dart';
 import '../../models/workspace_config.dart';
 import '../memory_store.dart';
+import '../file/generated_video_store.dart';
+import '../video/video_backup_codec.dart';
+import '../video/video_job_manager.dart';
 import '../chat/chat_service.dart';
 import '../chat/storage/chat_backup_restorer.dart';
 import '../chat/storage/message_part_codec.dart';
@@ -857,6 +860,39 @@ class DataSync {
       }
     }
 
+    final videoGenerations = <String, Map<String, dynamic>>{};
+    for (final c in conversations) {
+      final list = messagesByConversation[c.id] ?? const <ChatMessage>[];
+      final byId = <String, ChatMessage>{for (final m in list) m.id: m};
+      List<dynamic> parts;
+      try {
+        parts = await chatService.videoGenerationPartsForConversation(c.id);
+      } catch (_) {
+        continue;
+      }
+      for (final part in parts) {
+        final messageId = part.messageId as String;
+        final assistant = byId[messageId];
+        if (assistant == null || assistant.role != 'assistant') continue;
+        final entry = normalizeVideoGenerationBackupEntry(
+          messageId: messageId,
+          raw: <String, dynamic>{
+            'status': part.status,
+            'argumentsJson': part.argumentsJson,
+            'metadataJson': part.metadataJson,
+            'content': part.content,
+            'createdAtMs': part.createdAtMs,
+            'updatedAtMs': part.updatedAtMs,
+          },
+        );
+        if (entry == null) continue;
+        final userId = userMessageIdOfVideoEntry(entry);
+        final user = byId[userId];
+        if (user == null || user.role != 'user') continue;
+        videoGenerations[messageId] = entry;
+      }
+    }
+
     final tmp = await getTemporaryDirectory();
     final output = File(
       p.join(
@@ -884,6 +920,13 @@ class DataSync {
       _writeJsonMap(
         sink,
         _answerReviewEntries(conversations, messagesByConversation),
+      );
+      sink.write(',"videoGenerations":');
+      _writeJsonMap(
+        sink,
+        videoGenerations.entries.map(
+          (entry) => MapEntry<String, Object?>(entry.key, entry.value),
+        ),
       );
       sink.write(',"geminiThoughtSigs":');
       _writeJsonMap(
@@ -1042,12 +1085,22 @@ class DataSync {
     if (mode == RestoreMode.overwrite &&
         cfg.includeChats &&
         await ChatBackupRestorer.containsChats(file)) {
-      return chatService.restoreChatBackup(
+      // Stop active video jobs before the live database family is swapped so
+      // no background poll can write into the replaced rows.
+      try {
+        await VideoJobManager.active?.cancelAll();
+      } catch (_) {}
+      final result = await chatService.restoreChatBackup(
         file,
         includeFiles: cfg.includeFiles,
         restoreSettings: restoreSettings,
         backupPassword: backupPassword,
       );
+      try {
+        final refs = await chatService.referencedVideoPaths();
+        await GeneratedVideoStore().sweepOrphans(refs);
+      } catch (_) {}
+      return result;
     }
 
     // Counts describe what this legacy path actually applied: in merge mode a
@@ -1507,12 +1560,60 @@ class DataSync {
                 fileRecords[entry.key.toString()] = records;
             }
           }
+          final msgById = <String, ChatMessage>{for (final m in msgs) m.id: m};
+          final videoGenerations = <String, Map<String, dynamic>>{};
+          final invalidVideoAssistantIds = <String>{};
+          final rawVideoGenerations = obj['videoGenerations'];
+          if (rawVideoGenerations is Map) {
+            final nowMs = DateTime.now().millisecondsSinceEpoch;
+            for (final entry in rawVideoGenerations.entries) {
+              final messageId = entry.key.toString();
+              final assistant = msgById[messageId];
+              if (assistant == null || assistant.role != 'assistant') continue;
+              final normalized = normalizeVideoGenerationBackupEntry(
+                messageId: messageId,
+                raw: entry.value,
+                nowMs: nowMs,
+              );
+              final userId = normalized == null
+                  ? ''
+                  : userMessageIdOfVideoEntry(normalized);
+              final user = userId.isEmpty ? null : msgById[userId];
+              if (normalized == null ||
+                  user == null ||
+                  user.role != 'user' ||
+                  user.conversationId != assistant.conversationId) {
+                invalidVideoAssistantIds.add(messageId);
+                continue;
+              }
+              videoGenerations[messageId] = normalized;
+            }
+          }
+          for (final id in invalidVideoAssistantIds) {
+            final assistant = msgById[id];
+            if (assistant == null) continue;
+            if (assistant.content.trim().isNotEmpty) continue;
+            if (toolEvents.containsKey(id) ||
+                answerReviews.containsKey(id) ||
+                geminiThoughtSigs.containsKey(id) ||
+                fileRecords.containsKey(id)) {
+              continue;
+            }
+            msgs.removeWhere((m) => m.id == id);
+            backupMessageIds.remove(id);
+            msgById.remove(id);
+          }
+          int? videoEntryInt(Object? raw) =>
+              raw is num ? raw.toInt() : int.tryParse('${raw ?? ''}');
 
           if (mode == RestoreMode.overwrite) {
             // Clear rows only: a routine restore must not reset the database
             // installation or write the legacy-import-disabled sentinel. Local
             // uploads are only replaced by the file section below when the
             // archive actually contains an upload directory.
+            try {
+              await VideoJobManager.active?.cancelAll();
+            } catch (_) {}
             await chatService.clearAllChatRows();
             final byConv = <String, List<ChatMessage>>{};
             for (final m in msgs) {
@@ -1539,6 +1640,21 @@ class DataSync {
                   ),
                   status: data['status'] as String? ?? kPartStatusCompleted,
                   draft: data['draft']?.toString(),
+                );
+              } catch (_) {}
+            }
+            for (final entry in videoGenerations.entries) {
+              if (!backupMessageIds.contains(entry.key)) continue;
+              final data = entry.value;
+              try {
+                await chatService.upsertVideoGenerationPart(
+                  assistantMessageId: entry.key,
+                  argumentsJson: data['argumentsJson']?.toString() ?? '{}',
+                  metadataJson: data['metadataJson']?.toString() ?? '{}',
+                  status: data['status']?.toString() ?? kPartStatusInterrupted,
+                  content: data['content']?.toString(),
+                  createdAtMs: videoEntryInt(data['createdAtMs']),
+                  updatedAtMs: videoEntryInt(data['updatedAtMs']),
                 );
               } catch (_) {}
             }
@@ -1652,6 +1768,25 @@ class DataSync {
                   await chatService.addMessageFileRecord(entry.key, record);
                 }
               }
+            }
+            for (final entry in videoGenerations.entries) {
+              if (!backupMessageIds.contains(entry.key)) continue;
+              try {
+                final existing = await chatService.videoPartsForMessages(
+                  <String>[entry.key],
+                );
+                if (existing.isNotEmpty) continue;
+                final data = entry.value;
+                await chatService.upsertVideoGenerationPart(
+                  assistantMessageId: entry.key,
+                  argumentsJson: data['argumentsJson']?.toString() ?? '{}',
+                  metadataJson: data['metadataJson']?.toString() ?? '{}',
+                  status: data['status']?.toString() ?? kPartStatusInterrupted,
+                  content: data['content']?.toString(),
+                  createdAtMs: videoEntryInt(data['createdAtMs']),
+                  updatedAtMs: videoEntryInt(data['updatedAtMs']),
+                );
+              } catch (_) {}
             }
             // Merge mode never creates a second active checkpoint for a
             // conversation that already has one; a checkpoint-less conversation
@@ -1820,6 +1955,13 @@ class DataSync {
             }
           }
         }
+      }
+
+      if (mode == RestoreMode.overwrite) {
+        try {
+          final refs = await chatService.referencedVideoPaths();
+          await GeneratedVideoStore().sweepOrphans(refs);
+        } catch (_) {}
       }
 
       // A restored backup may still carry the retired fetch MCP entry; migrate

@@ -51,6 +51,8 @@ import '../../../core/services/haptics.dart';
 import '../utils/chat_input_button_catalog.dart';
 import '../utils/composer_autocomplete.dart';
 import '../../../core/services/pricing/conversation_cost_summary.dart';
+import '../../../core/services/video/video_model_capabilities.dart';
+import '../models/video_composer_draft.dart';
 import '../services/context_usage_service.dart';
 import 'composer_autocomplete_menu.dart';
 import 'context_usage_ring.dart';
@@ -224,9 +226,21 @@ class ChatInputBar extends StatefulWidget {
     this.conversationCost,
     this.autocompleteSkills = const <SkillDefinition>[],
     this.onRequestRefreshSkills,
+    this.videoCapabilities,
+    this.videoProviderKey,
+    this.videoModelId,
+    this.videoConversationId = '',
   });
 
   final ValueChanged<ChatInputData>? onSend;
+
+  /// Non-null when the active model is a video-output model. The composer
+  /// switches to a simplified video mode (prompt + typed image roles +
+  /// ratio/duration/resolution) and sends through the video job pipeline.
+  final VideoModelCapabilities? videoCapabilities;
+  final String? videoProviderKey;
+  final String? videoModelId;
+  final String videoConversationId;
 
   /// Queue: enqueues the full composer input (text + attachments) for the
   /// running turn. Shown while [loading] with queueable input (§3.2).
@@ -355,6 +369,8 @@ class _ChatInputBarState extends State<ChatInputBar>
       _controller.text.split('\n').length > 2 || _controller.text.length > 100;
   bool _searchEnabled = false;
   final List<String> _images = <String>[]; // local file paths
+  VideoComposerDraft? _videoDraft;
+  String? _videoWarning;
   final List<DocumentAttachment> _docs =
       <DocumentAttachment>[]; // files to upload
   final Map<LogicalKeyboardKey, Timer?> _repeatTimers = {};
@@ -504,17 +520,132 @@ class _ChatInputBarState extends State<ChatInputBar>
     } catch (_) {}
   }
 
+  bool get _isVideoMode => widget.videoCapabilities != null;
+
+  String get _videoDraftKey => VideoComposerDraftStore.instance.keyOf(
+    widget.videoConversationId,
+    widget.videoProviderKey ?? '',
+    widget.videoModelId ?? '',
+  );
+
+  VideoComposerDraft? _currentVideoDraft() {
+    final caps = widget.videoCapabilities;
+    if (caps == null) return null;
+    return _videoDraft ??= VideoComposerDraftStore.instance
+        .draftFor(
+          conversationId: widget.videoConversationId,
+          providerKey: widget.videoProviderKey ?? '',
+          modelId: widget.videoModelId ?? '',
+          caps: caps,
+        )
+        .normalize(caps);
+  }
+
+  void _saveVideoDraft(VideoComposerDraft draft) {
+    final caps = widget.videoCapabilities;
+    if (caps == null) return;
+    final normalized = draft.normalize(caps);
+    _videoDraft = normalized;
+    VideoComposerDraftStore.instance.save(_videoDraftKey, normalized);
+  }
+
+  void _loadVideoDraftFromWidget() {
+    final caps = widget.videoCapabilities;
+    if (caps == null) {
+      _videoDraft = null;
+      _videoWarning = null;
+      return;
+    }
+    var draft = VideoComposerDraftStore.instance
+        .draftFor(
+          conversationId: widget.videoConversationId,
+          providerKey: widget.videoProviderKey ?? '',
+          modelId: widget.videoModelId ?? '',
+          caps: caps,
+        )
+        .normalize(caps);
+    // Carry already attached images into the video roles when possible.
+    if (_images.isNotEmpty && draft.rolePaths.isEmpty) {
+      final res = VideoComposerImagePolicy.apply(
+        current: draft,
+        incomingPaths: List<String>.of(_images),
+        caps: caps,
+      );
+      draft = res.draft.normalize(caps);
+      _videoWarning = res.warnings.isNotEmpty ? res.warnings.first : null;
+    }
+    _videoDraft = draft;
+    VideoComposerDraftStore.instance.save(_videoDraftKey, draft);
+    _images
+      ..clear()
+      ..addAll(draft.rolePaths);
+  }
+
+  void _syncVideoAttachmentsFromDraft(VideoComposerDraft draft) {
+    _images
+      ..clear()
+      ..addAll(draft.rolePaths);
+  }
+
+  void _showVideoWarning(String code) {
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    final message = switch (code) {
+      'video_input_not_supported' => l10n.videoImageNotSupported,
+      'video_image_slot_full' => l10n.videoImageSlotFull,
+      'video_reference_limit' => l10n.videoReferenceLimit,
+      _ => l10n.videoSourceTooLarge,
+    };
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
   void _addImages(List<String> paths) {
     if (paths.isEmpty) return;
+    if (_isVideoMode) {
+      final caps = widget.videoCapabilities!;
+      final current = _currentVideoDraft() ?? const VideoComposerDraft();
+      final res = VideoComposerImagePolicy.apply(
+        current: current,
+        incomingPaths: paths,
+        caps: caps,
+      );
+      _saveVideoDraft(res.draft);
+      setState(() {
+        _syncVideoAttachmentsFromDraft(res.draft.normalize(caps));
+        _videoWarning = res.warnings.isNotEmpty ? res.warnings.first : null;
+      });
+      if (res.warnings.isNotEmpty) _showVideoWarning(res.warnings.first);
+      return;
+    }
     setState(() => _images.addAll(paths));
   }
 
   void _clearImages() {
+    if (_isVideoMode) {
+      final current = _currentVideoDraft() ?? const VideoComposerDraft();
+      _saveVideoDraft(
+        current.copyWith(
+          clearFirstFrame: true,
+          clearLastFrame: true,
+          referencePaths: const <String>[],
+        ),
+      );
+      _videoWarning = null;
+    }
     setState(() => _images.clear());
   }
 
   void _addFiles(List<DocumentAttachment> docs) {
     if (docs.isEmpty) return;
+    if (_isVideoMode) {
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context)!;
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(l10n.videoDocumentNotSupported)));
+      return;
+    }
     setState(() => _docs.addAll(docs));
   }
 
@@ -524,7 +655,21 @@ class _ChatInputBarState extends State<ChatInputBar>
 
   void _removeImageAt(int index) async {
     final path = _images[index];
-    setState(() => _images.removeAt(index));
+    if (_isVideoMode) {
+      final caps = widget.videoCapabilities!;
+      var draft = _currentVideoDraft() ?? const VideoComposerDraft();
+      if (draft.firstFramePath == path) {
+        draft = draft.copyWith(clearFirstFrame: true);
+      } else if (draft.lastFramePath == path) {
+        draft = draft.copyWith(clearLastFrame: true);
+      }
+      final refs = List<String>.of(draft.referencePaths)..remove(path);
+      draft = draft.copyWith(referencePaths: refs);
+      _saveVideoDraft(draft);
+      setState(() => _syncVideoAttachmentsFromDraft(draft.normalize(caps)));
+    } else {
+      setState(() => _images.removeAt(index));
+    }
     // best-effort delete
     try {
       final f = File(path);
@@ -539,6 +684,23 @@ class _ChatInputBarState extends State<ChatInputBar>
     if (_images[index] == newPath) return;
     // Never delete the old file here: it may still be referenced by a sent
     // message or the turn queue (plan §12.3).
+    if (_isVideoMode) {
+      final caps = widget.videoCapabilities!;
+      final old = _images[index];
+      var draft = _currentVideoDraft() ?? const VideoComposerDraft();
+      if (draft.firstFramePath == old) {
+        draft = draft.copyWith(firstFramePath: newPath);
+      } else if (draft.lastFramePath == old) {
+        draft = draft.copyWith(lastFramePath: newPath);
+      }
+      final refs = draft.referencePaths
+          .map((p) => p == old ? newPath : p)
+          .toList(growable: false);
+      draft = draft.copyWith(referencePaths: refs);
+      _saveVideoDraft(draft);
+      setState(() => _syncVideoAttachmentsFromDraft(draft.normalize(caps)));
+      return;
+    }
     setState(() => _images[index] = newPath);
   }
 
@@ -550,6 +712,7 @@ class _ChatInputBarState extends State<ChatInputBar>
     _attachFocusNode(_effectiveFocusNode);
     widget.mediaController?._bind(this);
     _searchEnabled = widget.searchEnabled;
+    _loadVideoDraftFromWidget();
     _lastHasText = _controller.text.trim().isNotEmpty;
     _lastShowExpandButton = _showExpandButton;
     _lastSendNowBlockReason = _computeSendNowBlockReason();
@@ -662,14 +825,29 @@ class _ChatInputBarState extends State<ChatInputBar>
     if (!identical(oldWidget.autocompleteSkills, widget.autocompleteSkills)) {
       _scheduleAutocompleteSync();
     }
+    final videoSessionChanged =
+        oldWidget.videoConversationId != widget.videoConversationId ||
+        oldWidget.videoProviderKey != widget.videoProviderKey ||
+        oldWidget.videoModelId != widget.videoModelId ||
+        oldWidget.videoCapabilities != widget.videoCapabilities;
+    if (videoSessionChanged) {
+      _loadVideoDraftFromWidget();
+      _scheduleAutocompleteSync();
+    }
   }
 
   String _hint(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    if (_isVideoMode) return l10n.videoComposerHintNoContext;
     return l10n.chatInputBarHint;
   }
 
   void _handleSend() {
+    if (_isVideoMode) {
+      if (widget.loading) return;
+      _submitComposer(widget.onSend);
+      return;
+    }
     // Queue-first (§3.2): during a run the primary Enter action queues the
     // input instead of dropping it; the idle path is unchanged. Without a
     // queue handler the bar must never swallow the input.
@@ -717,19 +895,46 @@ class _ChatInputBarState extends State<ChatInputBar>
     // Never clear the composer without a receiver: a null handler must not
     // silently discard the user's input.
     if (handler == null) return;
-    handler(
-      ChatInputData(
+    ChatInputData data;
+    if (_isVideoMode) {
+      final l10n = AppLocalizations.of(context)!;
+      if (_videoBlockReason(l10n) != null) return;
+      if (text.isEmpty) return;
+      final caps = widget.videoCapabilities!;
+      final draft = (_currentVideoDraft() ?? const VideoComposerDraft())
+          .normalize(caps);
+      data = ChatInputData(
+        text: text,
+        imagePaths: draft.rolePaths,
+        documents: const <DocumentAttachment>[],
+        videoOptions: draft.toOptions(modelName: widget.videoModelId),
+        videoInputs: draft.toInputs(),
+      );
+    } else {
+      data = ChatInputData(
         text: text,
         imagePaths: List.of(_images),
         documents: List.of(_docs),
-      ),
-    );
+      );
+    }
+    handler(data);
     _clearComposer();
     setState(() {});
     _refocusAfterSend();
   }
 
   void _clearComposer() {
+    if (_isVideoMode) {
+      final current = _currentVideoDraft() ?? const VideoComposerDraft();
+      _saveVideoDraft(
+        current.copyWith(
+          clearFirstFrame: true,
+          clearLastFrame: true,
+          referencePaths: const <String>[],
+        ),
+      );
+      _videoWarning = null;
+    }
     _controller.clear();
     _images.clear();
     _docs.clear();
@@ -865,6 +1070,11 @@ class _ChatInputBarState extends State<ChatInputBar>
 
   void _syncAutocomplete() {
     if (!mounted) return;
+    if (_isVideoMode) {
+      _slashRefreshRequested = false;
+      _hideAutocomplete();
+      return;
+    }
     if (SchedulerBinding.instance.schedulerPhase ==
         SchedulerPhase.persistentCallbacks) {
       _scheduleAutocompleteSync();
@@ -1631,6 +1841,10 @@ class _ChatInputBarState extends State<ChatInputBar>
   /// it exceeds the user-configured threshold and “long paste as file” is on.
   Future<void> _handlePastedText(String text) async {
     if (!mounted) return;
+    if (_isVideoMode) {
+      _insertPastedText(text);
+      return;
+    }
     final settings = context.read<SettingsProvider>();
     final threshold = settings.longPasteAsFileThreshold;
     final isLongPaste =
@@ -1839,7 +2053,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       // the menu content scrolls if the real header is taller.
       headerHeight: hasUsage
           ? (showCompressionSuggestion ? 124 : 84) +
-                (widget.conversationCost?.value != null ? 44 : 0)
+                (widget.conversationCost?.value != null ? 30 : 0)
           : 0,
       // Wide enough for the bar, `used / max` and the percentage pill
       // without ellipsizing the denominator.
@@ -1921,6 +2135,484 @@ class _ChatInputBarState extends State<ChatInputBar>
         platform == TargetPlatform.linux;
   }
 
+  String _formatVideoMb(int bytes) =>
+      (bytes / (1024 * 1024)).toStringAsFixed(1);
+
+  int _videoSourceBytes(List<String> paths) {
+    var total = 0;
+    for (final path in paths) {
+      try {
+        final f = File(path);
+        if (f.existsSync()) total += f.lengthSync();
+      } catch (_) {}
+    }
+    return total;
+  }
+
+  String? _videoBlockReason(AppLocalizations l10n) {
+    final caps = widget.videoCapabilities;
+    if (caps == null) return null;
+    if (widget.loading) return l10n.videoSendBlockedTextStreaming;
+    if (_docs.isNotEmpty) return l10n.videoDocumentNotSupported;
+    final draft = (_currentVideoDraft() ?? const VideoComposerDraft())
+        .normalize(caps);
+    if (caps.requiresFirstFrame &&
+        (draft.mode != VideoInputMode.frames ||
+            (draft.firstFramePath ?? '').isEmpty)) {
+      return l10n.videoFirstFrameRequired;
+    }
+    final text = _controller.text.trim();
+    if (text.length > caps.maxPromptChars) {
+      return l10n.videoOptionNotSupported;
+    }
+    final paths = draft.rolePaths;
+    var total = 0;
+    for (final path in paths) {
+      if (path.startsWith('http://') || path.startsWith('https://')) {
+        return l10n.videoImageNotSupported;
+      }
+      try {
+        final f = File(path);
+        if (!f.existsSync()) return l10n.videoImageNotSupported;
+        final size = f.lengthSync();
+        if (size > kVideoSourceMaxSingleBytes) {
+          return l10n.videoSourceTooLarge;
+        }
+        total += size;
+        if (total > kVideoSourceMaxTotalBytes) {
+          return l10n.videoSourceTooLarge;
+        }
+      } catch (_) {
+        return l10n.videoImageNotSupported;
+      }
+    }
+    return null;
+  }
+
+  void _showVideoImageSourceSheet() {
+    final l10n = AppLocalizations.of(context)!;
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                l10n.videoImageSourceTitle,
+                style: Theme.of(sheetContext).textTheme.titleSmall,
+              ),
+            ),
+            if (widget.onPickCamera != null)
+              ListTile(
+                leading: const Icon(Lucide.Camera),
+                title: Text(l10n.bottomToolsSheetCamera),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  widget.onPickCamera?.call();
+                },
+              ),
+            if (widget.onPickPhotos != null)
+              ListTile(
+                leading: const Icon(Lucide.Image),
+                title: Text(l10n.bottomToolsSheetPhotos),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  widget.onPickPhotos?.call();
+                },
+              ),
+            if (widget.onSketch != null)
+              ListTile(
+                leading: const Icon(Lucide.PenTool),
+                title: Text(l10n.sketchTooltip),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  widget.onSketch?.call();
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<T?> _pickVideoOption<T>({
+    required String title,
+    required List<MapEntry<String, T>> options,
+    required T current,
+  }) {
+    return showModalBottomSheet<T>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                title,
+                style: Theme.of(sheetContext).textTheme.titleSmall,
+              ),
+            ),
+            for (final opt in options)
+              ListTile(
+                title: Text(opt.key),
+                trailing: opt.value == current
+                    ? const Icon(Lucide.Check, size: 18)
+                    : null,
+                onTap: () => Navigator.pop(sheetContext, opt.value),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _videoPill({
+    required String label,
+    VoidCallback? onTap,
+    IconData? icon,
+    bool active = false,
+    ThemeData? theme,
+  }) {
+    final t = theme ?? Theme.of(context);
+    final isDark = t.brightness == Brightness.dark;
+    final bg = active
+        ? t.colorScheme.primary.withOpacity(0.14)
+        : (isDark
+              ? Colors.white.withOpacity(0.06)
+              : Colors.black.withOpacity(0.04));
+    final fg = onTap == null
+        ? t.colorScheme.onSurface.withOpacity(0.45)
+        : (active
+              ? t.colorScheme.primary
+              : t.colorScheme.onSurface.withOpacity(0.78));
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 13, color: fg),
+                const SizedBox(width: 4),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: fg,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _setVideoDraft(VideoComposerDraft next) {
+    final caps = widget.videoCapabilities;
+    if (caps == null) return;
+    _saveVideoDraft(next);
+    setState(() {
+      _syncVideoAttachmentsFromDraft(_videoDraft!.normalize(caps));
+      _videoWarning = null;
+    });
+  }
+
+  Widget _buildVideoParamRow(
+    BuildContext context,
+    AppLocalizations l10n,
+    ThemeData theme,
+    VideoModelCapabilities caps,
+    VideoComposerDraft draft,
+  ) {
+    final d = draft.normalize(caps);
+    final chips = <Widget>[];
+    final ratioLocked =
+        caps.framesUseAutomaticRatio &&
+        d.mode == VideoInputMode.frames &&
+        (d.firstFramePath ?? '').isNotEmpty;
+    final ratioLabel =
+        (d.aspectRatio == null ||
+            d.aspectRatio == 'auto' ||
+            d.aspectRatio == 'adaptive')
+        ? (ratioLocked
+              ? l10n.videoOptionAutoFromFirstFrame
+              : l10n.videoOptionAuto)
+        : d.aspectRatio!;
+    chips.add(
+      _videoPill(
+        label: ratioLabel,
+        icon: ratioLocked ? Lucide.Repeat : Lucide.Crop,
+        theme: theme,
+        onTap: ratioLocked
+            ? null
+            : () async {
+                final picked = await _pickVideoOption<String>(
+                  title: l10n.videoOptionAspectRatio,
+                  current: d.aspectRatio ?? 'auto',
+                  options: [
+                    for (final r in caps.aspectRatios)
+                      MapEntry(r == 'auto' ? l10n.videoOptionAuto : r, r),
+                  ],
+                );
+                if (picked == null) return;
+                _setVideoDraft(
+                  d.copyWith(aspectRatio: picked, lastExplicitRatio: picked),
+                );
+              },
+      ),
+    );
+    final durationLabel = d.durationSec == null
+        ? l10n.videoOptionAuto
+        : l10n.videoDurationSeconds(d.durationSec!);
+    chips.add(
+      _videoPill(
+        label: durationLabel,
+        icon: Lucide.Timer,
+        theme: theme,
+        onTap: () async {
+          final picked = await _pickVideoOption<int>(
+            title: l10n.videoOptionDuration,
+            current: d.durationSec ?? caps.durations.first,
+            options: [
+              for (final s in caps.durations)
+                MapEntry(l10n.videoDurationSeconds(s), s),
+            ],
+          );
+          if (picked == null) return;
+          _setVideoDraft(d.copyWith(durationSec: picked));
+        },
+      ),
+    );
+    if (caps.resolutions.isNotEmpty) {
+      final resLabel = d.resolution ?? caps.resolutions.first;
+      chips.add(
+        _videoPill(
+          label: resLabel,
+          icon: Lucide.Monitor,
+          theme: theme,
+          onTap: () async {
+            final picked = await _pickVideoOption<String>(
+              title: l10n.videoOptionResolution,
+              current: resLabel,
+              options: [for (final r in caps.resolutions) MapEntry(r, r)],
+            );
+            if (picked == null) return;
+            _setVideoDraft(d.copyWith(resolution: picked));
+          },
+        ),
+      );
+    }
+    if (caps.supportsAnyImage) {
+      final modes = <VideoInputMode>[
+        if (caps.supportsTextToVideo) VideoInputMode.textToVideo,
+        if (caps.supportsFrames) VideoInputMode.frames,
+        if (caps.maxReferenceImages > 0) VideoInputMode.references,
+      ];
+      if (modes.isNotEmpty) {
+        final modeLabel = switch (d.mode) {
+          VideoInputMode.textToVideo => l10n.videoInputModeText,
+          VideoInputMode.frames => l10n.videoInputModeFrames,
+          VideoInputMode.references => l10n.videoInputModeReferences,
+        };
+        chips.add(
+          _videoPill(
+            label: modeLabel,
+            icon: Lucide.Video,
+            active: true,
+            theme: theme,
+            onTap: modes.length <= 1
+                ? null
+                : () async {
+                    final picked = await _pickVideoOption<VideoInputMode>(
+                      title: l10n.videoInputModeTitle,
+                      current: d.mode,
+                      options: [
+                        for (final m in modes)
+                          MapEntry(switch (m) {
+                            VideoInputMode.textToVideo =>
+                              l10n.videoInputModeText,
+                            VideoInputMode.frames => l10n.videoInputModeFrames,
+                            VideoInputMode.references =>
+                              l10n.videoInputModeReferences,
+                          }, m),
+                      ],
+                    );
+                    if (picked == null || picked == d.mode) return;
+                    var next = d.copyWith(mode: picked);
+                    if (picked == VideoInputMode.textToVideo) {
+                      next = next.copyWith(
+                        clearFirstFrame: true,
+                        clearLastFrame: true,
+                        referencePaths: const <String>[],
+                      );
+                    } else if (picked == VideoInputMode.frames) {
+                      next = next.copyWith(referencePaths: const <String>[]);
+                    } else {
+                      next = next.copyWith(
+                        clearFirstFrame: true,
+                        clearLastFrame: true,
+                      );
+                    }
+                    _setVideoDraft(next);
+                  },
+          ),
+        );
+        if (d.mode == VideoInputMode.frames) {
+          chips.add(
+            _videoPill(
+              label:
+                  '${l10n.videoFirstFrame}${(d.firstFramePath ?? '').isNotEmpty ? ' ✓' : (caps.requiresFirstFrame ? ' *' : '')}',
+              icon: Lucide.Image,
+              active: (d.firstFramePath ?? '').isNotEmpty,
+              theme: theme,
+              onTap: _showVideoImageSourceSheet,
+            ),
+          );
+          if (caps.supportsLastFrame) {
+            chips.add(
+              _videoPill(
+                label:
+                    '${l10n.videoLastFrame}${(d.lastFramePath ?? '').isNotEmpty ? ' ✓' : ''}',
+                icon: Lucide.Image,
+                active: (d.lastFramePath ?? '').isNotEmpty,
+                theme: theme,
+                onTap: _showVideoImageSourceSheet,
+              ),
+            );
+          }
+          if ((d.firstFramePath ?? '').isNotEmpty &&
+              (d.lastFramePath ?? '').isNotEmpty) {
+            chips.add(
+              _videoPill(
+                label: l10n.videoSwapFrames,
+                icon: Lucide.Repeat,
+                theme: theme,
+                onTap: () => _setVideoDraft(
+                  d.copyWith(
+                    firstFramePath: d.lastFramePath,
+                    lastFramePath: d.firstFramePath,
+                  ),
+                ),
+              ),
+            );
+          }
+        } else if (d.mode == VideoInputMode.references) {
+          chips.add(
+            _videoPill(
+              label: l10n.videoReferenceCount(
+                d.referencePaths.length,
+                caps.maxReferenceImages,
+              ),
+              icon: Lucide.Layers,
+              active: d.referencePaths.isNotEmpty,
+              theme: theme,
+              onTap: d.referencePaths.length >= caps.maxReferenceImages
+                  ? null
+                  : _showVideoImageSourceSheet,
+            ),
+          );
+        }
+        if (d.rolePaths.isNotEmpty) {
+          final used = _videoSourceBytes(d.rolePaths);
+          chips.add(
+            _videoPill(
+              label: l10n.videoBudgetUsage(
+                _formatVideoMb(used),
+                _formatVideoMb(kVideoSourceMaxTotalBytes),
+              ),
+              icon: Lucide.HardDrive,
+              theme: theme,
+            ),
+          );
+        }
+      }
+    }
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      child: Row(
+        children: [
+          for (var i = 0; i < chips.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            chips[i],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVideoBottomRow(
+    BuildContext context,
+    bool hasText,
+    ThemeData theme,
+  ) {
+    final l10n = AppLocalizations.of(context)!;
+    final caps = widget.videoCapabilities!;
+    final block = _videoBlockReason(l10n);
+    final canSend = hasText && _docs.isEmpty && block == null;
+    return Row(
+      children: [
+        _CompactIconButton(
+          tooltip: l10n.chatInputBarSelectModelTooltip,
+          icon: Lucide.Boxes,
+          child: widget.modelIcon,
+          modelIcon: true,
+          onTap: widget.onSelectModel,
+          onLongPress: widget.onLongPressSelectModel,
+        ),
+        if (caps.supportsAnyImage) ...[
+          const SizedBox(width: 4),
+          _CompactIconButton(
+            tooltip: l10n.videoImageSourceTitle,
+            icon: Lucide.Image,
+            onTap: _showVideoImageSourceSheet,
+          ),
+        ],
+        if (block != null)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 8, right: 4),
+              child: Text(
+                block,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: widget.loading
+                      ? theme.colorScheme.onSurface.withOpacity(0.6)
+                      : theme.colorScheme.error,
+                ),
+              ),
+            ),
+          )
+        else
+          const Spacer(),
+        const SizedBox(width: 4),
+        _CompactSendButton(
+          enabled: canSend && !widget.loading,
+          loading: widget.loading,
+          onSend: _handleSend,
+          onStop: widget.loading ? widget.onStop : null,
+          color: theme.colorScheme.primary,
+          icon: Lucide.ArrowUp,
+          loadingColor: _composerStopColor(theme),
+          loadingForeground: Colors.white,
+        ),
+      ],
+    );
+  }
+
   Widget _buildResponsiveBottomRow(
     BuildContext context,
     bool hasText,
@@ -1928,6 +2620,9 @@ class _ChatInputBarState extends State<ChatInputBar>
     bool hasDocs,
     ThemeData theme,
   ) {
+    if (_isVideoMode) {
+      return _buildVideoBottomRow(context, hasText, theme);
+    }
     final l10n = AppLocalizations.of(context)!;
     const double spacing = 8;
     const double normalButtonW = 32; // 24 + padding(4*2)
@@ -3099,6 +3794,14 @@ class _ChatInputBarState extends State<ChatInputBar>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (_isVideoMode)
+                      _buildVideoParamRow(
+                        context,
+                        AppLocalizations.of(context)!,
+                        theme,
+                        widget.videoCapabilities!,
+                        _currentVideoDraft() ?? const VideoComposerDraft(),
+                      ),
                     // File attachments (if any)
                     if (hasDocs) ...[
                       SizedBox(

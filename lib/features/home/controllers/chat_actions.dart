@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
@@ -53,6 +54,10 @@ import '../../../core/services/chat/turn_queue/send_gate.dart';
 import '../../../core/services/chat/turn_queue/steering_mailbox.dart';
 import '../../../core/services/chat/turn_queue/turn_queue.dart';
 import '../../../core/services/workspace/workspace_resolver.dart';
+import '../../../core/services/video/video_job_manager.dart';
+import '../../../core/services/video/video_model_capabilities.dart';
+import '../../../core/services/video/video_model_registry.dart';
+import '../models/video_composer_draft.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../utils/assistant_regex.dart';
 import '../../../core/models/assistant_regex.dart';
@@ -447,6 +452,220 @@ class ChatActions {
   // Send Message
   // ============================================================================
 
+  Future<void> _validateVideoInputs({
+    required VideoModelCapabilities caps,
+    required String prompt,
+    required VideoGenerationOptions options,
+    required List<VideoGenerationInput> inputs,
+  }) async {
+    if (prompt.trim().isEmpty) {
+      throw const VideoTaskException('video_invalid_request');
+    }
+    if (prompt.length > caps.maxPromptChars) {
+      throw const VideoTaskException('option_not_supported');
+    }
+    if (inputs.isNotEmpty && !caps.supportsAnyImage) {
+      throw const VideoTaskException('option_not_supported');
+    }
+    var first = 0;
+    var last = 0;
+    var refs = 0;
+    for (final input in inputs) {
+      switch (input.role) {
+        case VideoSourceRole.firstFrame:
+          first++;
+          break;
+        case VideoSourceRole.lastFrame:
+          last++;
+          break;
+        case VideoSourceRole.referenceImage:
+          refs++;
+          break;
+      }
+    }
+    if (first > 1 || last > 1) {
+      throw const VideoTaskException('option_not_supported');
+    }
+    if ((first > 0 && !caps.supportsFirstFrame) ||
+        (last > 0 && !caps.supportsLastFrame)) {
+      throw const VideoTaskException('option_not_supported');
+    }
+    if (refs > 0 &&
+        (caps.maxReferenceImages == 0 || refs > caps.maxReferenceImages)) {
+      throw const VideoTaskException('option_not_supported');
+    }
+    if (caps.framesExcludeReferences && (first > 0 || last > 0) && refs > 0) {
+      throw const VideoTaskException('option_not_supported');
+    }
+    if (caps.requiresFirstFrame && first == 0) {
+      throw const VideoTaskException('video_first_frame_required');
+    }
+    if (options.aspectRatio != null &&
+        options.aspectRatio!.isNotEmpty &&
+        options.aspectRatio != 'auto' &&
+        options.aspectRatio != 'adaptive' &&
+        !caps.isValidRatio(options.aspectRatio)) {
+      throw const VideoTaskException('option_not_supported');
+    }
+    if (options.durationSec != null &&
+        !caps.isValidDuration(options.durationSec)) {
+      throw const VideoTaskException('option_not_supported');
+    }
+    if (options.resolution != null &&
+        options.resolution!.trim().isNotEmpty &&
+        !caps.isValidResolution(options.resolution)) {
+      throw const VideoTaskException('option_not_supported');
+    }
+    var total = 0;
+    for (final input in inputs) {
+      File file;
+      int size;
+      try {
+        file = File(input.path);
+        if (!await file.exists()) {
+          throw const VideoTaskException('video_invalid_request');
+        }
+        size = await file.length();
+      } on VideoTaskException {
+        rethrow;
+      } catch (_) {
+        throw const VideoTaskException('video_invalid_request');
+      }
+      if (size > kVideoSourceMaxSingleBytes) {
+        throw const VideoTaskException('video_source_too_large');
+      }
+      total += size;
+      if (total > kVideoSourceMaxTotalBytes) {
+        throw const VideoTaskException('video_source_too_large');
+      }
+    }
+  }
+
+  /// Re-run a persisted video prompt as a NEW user/assistant turn using the
+  /// original provider/model (not the currently selected model).
+  Future<ChatActionResult> regenerateVideoTurn({
+    required Conversation conversation,
+    required VideoGenerationUIPart part,
+  }) async {
+    final settings = contextProvider.read<SettingsProvider>();
+    final assistant = contextProvider
+        .read<AssistantProvider>()
+        .currentAssistant;
+    final cfg = settings.providerConfigs[part.providerKey];
+    if (cfg == null || !cfg.enabled) {
+      return ChatActionResult.error('video_model_unavailable');
+    }
+    final caps = VideoModelRegistry.capabilitiesFor(cfg, part.modelId);
+    if (caps == null) {
+      return ChatActionResult.error('video_model_unavailable');
+    }
+    final inputs = part.inputRoles;
+    return _sendVideoMessage(
+      input: ChatInputData(
+        text: part.prompt,
+        imagePaths: <String>[for (final input in inputs) input.path],
+        documents: const <DocumentAttachment>[],
+        videoOptions: part.options,
+        videoInputs: inputs,
+      ),
+      conversation: conversation,
+      settings: settings,
+      assistant: assistant,
+      providerKey: part.providerKey,
+      modelId: part.modelId,
+      capabilities: caps,
+    );
+  }
+
+  Future<ChatActionResult> _sendVideoMessage({
+    required ChatInputData input,
+    required Conversation conversation,
+    required SettingsProvider settings,
+    required Assistant? assistant,
+    required String providerKey,
+    required String modelId,
+    required VideoModelCapabilities capabilities,
+  }) async {
+    final text = input.text.trim();
+    if (text.isEmpty) return ChatActionResult.error('empty_input');
+    if (input.documents.isNotEmpty) {
+      return ChatActionResult.error('video_document_not_supported');
+    }
+    final manager = VideoJobManager.active;
+    if (manager == null) {
+      return ChatActionResult.error('video_model_unavailable');
+    }
+    VideoGenerationOptions options;
+    List<VideoGenerationInput> inputs;
+    if (input.videoOptions != null && input.videoInputs != null) {
+      options = input.videoOptions!;
+      inputs = input.videoInputs!;
+    } else {
+      final draft = VideoComposerDraftStore.instance.draftFor(
+        conversationId: conversation.id,
+        providerKey: providerKey,
+        modelId: modelId,
+        caps: capabilities,
+      );
+      options = draft.toOptions(modelName: modelId);
+      inputs = draft.toInputs();
+    }
+    try {
+      await _validateVideoInputs(
+        caps: capabilities,
+        prompt: text,
+        options: options,
+        inputs: inputs,
+      );
+    } on VideoTaskException catch (e) {
+      return ChatActionResult.error(e.code);
+    }
+
+    // Create user prompt + empty assistant container; manager owns the part.
+    final userMessage = await messageGenerationService.createUserMessage(
+      conversationId: conversation.id,
+      input: input,
+      assistant: assistant,
+    );
+    _messages.add(userMessage);
+    onMessagesChanged?.call();
+    final assistantMessage = await messageGenerationService
+        .createAssistantPlaceholder(
+          conversationId: conversation.id,
+          modelId: modelId,
+          providerKey: providerKey,
+        );
+    try {
+      await manager.submitTurn(
+        conversationId: conversation.id,
+        userMessageId: userMessage.id,
+        assistantMessageId: assistantMessage.id,
+        providerKey: providerKey,
+        modelId: modelId,
+        prompt: text,
+        options: options,
+        inputs: inputs,
+      );
+    } catch (e) {
+      // Roll back the empty turn when the part could not be created.
+      try {
+        await chatService.deleteMessage(assistantMessage.id);
+        await chatService.deleteMessage(userMessage.id);
+      } catch (_) {}
+      _messages.removeWhere(
+        (m) => m.id == assistantMessage.id || m.id == userMessage.id,
+      );
+      onMessagesChanged?.call();
+      final code = e is VideoTaskException ? e.code : 'video_generation_failed';
+      return ChatActionResult.error(code);
+    }
+    final ready = assistantMessage.copyWith(isStreaming: false);
+    final idx = _messages.indexWhere((m) => m.id == ready.id);
+    if (idx >= 0) _messages[idx] = ready;
+    onMessagesChanged?.call();
+    return ChatActionResult.success(ready);
+  }
+
   /// Send a new message and start generating assistant response.
   ///
   /// Returns [ChatActionResult] with success status and the assistant message.
@@ -472,6 +691,43 @@ class ChatActions {
         ? assistantProvider.currentAssistant
         : assistantProvider.getById(conversation.assistantId!);
     final assistantId = assistant?.id;
+
+    // Video-output models bypass the entire text pipeline (no system prompt,
+    // tools, AI Team, `@profile` delegation or stream). Read the active model
+    // BEFORE any delegation/aggregator override.
+    final activeModelConfig = messageGenerationService.getModelConfig(
+      settings,
+      assistant,
+    );
+    if (activeModelConfig.providerKey == null ||
+        activeModelConfig.modelId == null) {
+      return ChatActionResult.noModel();
+    }
+    final activeProviderKey = activeModelConfig.providerKey!;
+    final activeModelId = activeModelConfig.modelId!;
+    final activeCfg = settings.providerConfigs[activeProviderKey];
+    if (activeCfg == null) {
+      return ChatActionResult.noModel();
+    }
+    final activeVideoCaps = VideoModelRegistry.capabilitiesFor(
+      activeCfg,
+      activeModelId,
+    );
+    if (activeVideoCaps != null) {
+      return _sendVideoMessage(
+        input: input,
+        conversation: conversation,
+        settings: settings,
+        assistant: assistant,
+        providerKey: activeProviderKey,
+        modelId: activeModelId,
+        capabilities: activeVideoCaps,
+      );
+    }
+    if (!activeCfg.enabled &&
+        VideoModelRegistry.seedanceFamily(activeCfg, activeModelId) != null) {
+      return ChatActionResult.error('video_model_unavailable');
+    }
 
     // A leading `@profile` delegates directly to that helper. This path never
     // sends the task to the main model; the helper's final answer becomes the

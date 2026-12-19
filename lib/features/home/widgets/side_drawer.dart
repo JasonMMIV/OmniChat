@@ -10,6 +10,7 @@ import '../../../icons/lucide_adapter.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/services/chat/chat_service.dart';
+import '../../../core/services/video/video_job_manager.dart';
 import '../../../core/services/api/chat_api_service.dart';
 import '../../../core/providers/settings_provider.dart';
 import '../../../core/models/chat_item.dart';
@@ -244,6 +245,7 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
               final deletingCurrent =
                   chatService.currentConversationId == chat.id;
               final nextId = _nextRecentConversation(chatService, chat.id);
+              await VideoJobManager.active?.cancelForConversation(chat.id);
               await chatService.deleteConversation(chat.id);
               showAppSnackBar(
                 context,
@@ -450,6 +452,9 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
                             chatService.currentConversationId == chat.id;
                         final nextId = _nextRecentConversation(
                           chatService,
+                          chat.id,
+                        );
+                        await VideoJobManager.active?.cancelForConversation(
                           chat.id,
                         );
                         await chatService.deleteConversation(chat.id);
@@ -694,6 +699,9 @@ class _SideDrawerState extends State<SideDrawer> with TickerProviderStateMixin {
     );
     if (confirm != true) return;
 
+    for (final id in ids) {
+      await VideoJobManager.active?.cancelForConversation(id);
+    }
     final deleted = await chatService.deleteConversations(ids);
     if (deleted > 0) {
       showAppSnackBar(
@@ -2771,34 +2779,56 @@ extension on _SideDrawerState {
       Widget _buildChatTile(ChatItem chatItem) {
         final inSelection = _selectionMode;
         final checked = _selectedConversationIds.contains(chatItem.id);
-        return _ChatTile(
-          chat: chatItem,
-          loading: widget.loadingConversationIds.contains(chatItem.id),
-          selected:
-              !inSelection && chatService.currentConversationId == chatItem.id,
-          selectionMode: inSelection,
-          checked: checked,
-          onTap: () {
-            if (inSelection) {
-              _toggleConversationSelected(chatItem.id);
-              return;
-            }
-            final closeDrawer = !context
-                .read<SettingsProvider>()
-                .keepSidebarOpenOnTopicTap;
-            ap.setCurrentAssistant(a.id);
-            widget.onSelectConversation?.call(
+        Widget buildTile({
+          required bool videoGenerating,
+          required bool videoDone,
+        }) {
+          return _ChatTile(
+            chat: chatItem,
+            loading: widget.loadingConversationIds.contains(chatItem.id),
+            videoGenerating: videoGenerating,
+            videoDone: videoDone,
+            selected:
+                !inSelection &&
+                chatService.currentConversationId == chatItem.id,
+            selectionMode: inSelection,
+            checked: checked,
+            onTap: () {
+              if (inSelection) {
+                _toggleConversationSelected(chatItem.id);
+                return;
+              }
+              final closeDrawer = !context
+                  .read<SettingsProvider>()
+                  .keepSidebarOpenOnTopicTap;
+              ap.setCurrentAssistant(a.id);
+              widget.onSelectConversation?.call(
+                chatItem.id,
+                closeDrawer: closeDrawer,
+              );
+            },
+            onLongPress: inSelection
+                ? () => _toggleConversationSelected(chatItem.id)
+                : () => _showChatMenu(context, chatItem),
+            onSecondaryTap: inSelection
+                ? (pos) => _toggleConversationSelected(chatItem.id)
+                : (pos) => _showChatMenu(context, chatItem, anchor: pos),
+            textColor: textBase,
+          );
+        }
+
+        final videoManager = VideoJobManager.active;
+        if (videoManager == null) {
+          return buildTile(videoGenerating: false, videoDone: false);
+        }
+        return ListenableBuilder(
+          listenable: videoManager,
+          builder: (_, __) => buildTile(
+            videoGenerating: videoManager.hasActiveVideoForConversation(
               chatItem.id,
-              closeDrawer: closeDrawer,
-            );
-          },
-          onLongPress: inSelection
-              ? () => _toggleConversationSelected(chatItem.id)
-              : () => _showChatMenu(context, chatItem),
-          onSecondaryTap: inSelection
-              ? (pos) => _toggleConversationSelected(chatItem.id)
-              : (pos) => _showChatMenu(context, chatItem, anchor: pos),
-          textColor: textBase,
+            ),
+            videoDone: videoManager.hasCompletedUnseenVideo(chatItem.id),
+          ),
         );
       }
 
@@ -2951,6 +2981,8 @@ class _ChatTile extends StatefulWidget {
     this.onSecondaryTap,
     this.selected = false,
     this.loading = false,
+    this.videoGenerating = false,
+    this.videoDone = false,
     this.selectionMode = false,
     this.checked = false,
   });
@@ -2962,6 +2994,8 @@ class _ChatTile extends StatefulWidget {
   final void Function(Offset globalPosition)? onSecondaryTap;
   final bool selected;
   final bool loading;
+  final bool videoGenerating;
+  final bool videoDone;
   final bool selectionMode;
   final bool checked;
 
@@ -3054,6 +3088,21 @@ class _ChatTileState extends State<_ChatTile> {
                 if (widget.loading) ...[
                   const SizedBox(width: 8),
                   _LoadingDot(),
+                ],
+                if (widget.videoGenerating) ...[
+                  const SizedBox(width: 8),
+                  Tooltip(
+                    message: AppLocalizations.of(context)!
+                        .videoConversationGenerating,
+                    child: Icon(Lucide.Video, size: 16, color: cs.primary),
+                  ),
+                ] else if (widget.videoDone) ...[
+                  const SizedBox(width: 8),
+                  Tooltip(
+                    message: AppLocalizations.of(context)!
+                        .videoConversationDone,
+                    child: Icon(Lucide.Check, size: 16, color: cs.primary),
+                  ),
                 ],
               ],
             ),

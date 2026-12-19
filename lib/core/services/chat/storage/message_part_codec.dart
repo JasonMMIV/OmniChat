@@ -1,7 +1,12 @@
 import 'dart:convert';
 
+import '../../video/video_model_capabilities.dart';
+
 /// Phase-1 `message_parts.kind` for tool calls/results.
 const String kToolPartKind = 'tool';
+
+/// `message_parts.kind` for a directly generated video job message part.
+const String kVideoGenerationPartKind = 'video_generation';
 
 /// `provider_artifacts.kind` for the Gemini thought signature of a message.
 const String kGeminiThoughtSignatureKind = 'gemini_thought_signature';
@@ -136,6 +141,79 @@ String deriveRuntimeToolPartStatus({
 /// (§9.5.2). `pending` and `interrupted` are omitted as a pair.
 bool isReplayablePartStatus(String status) =>
     status == kPartStatusCompleted || status == kPartStatusDenied;
+
+/// Decodes one `message_parts(kind='video_generation')` row into the UI DTO.
+/// UI code must never parse raw metadata/arguments itself.
+VideoGenerationUIPart videoGenerationUIPartFromStored({
+  required String messageId,
+  required String status,
+  required String? argumentsJson,
+  required String? metadataJson,
+  required String? content,
+}) {
+  final args = decodeJsonMap(argumentsJson);
+  final metaMap = decodeJsonMap(metadataJson);
+  final meta = VideoGenerationJobMetadata.fromJson(
+    metaMap,
+    fallbackMessageId: messageId,
+    fallbackJobId: 'job_$messageId',
+  );
+  final result = VideoGenerationResult.tryFromJson(decodeJsonValue(content));
+  final inputsRaw = args['inputs'];
+  final inputs = <VideoGenerationInput>[];
+  if (inputsRaw is List) {
+    for (final raw in inputsRaw) {
+      final input = VideoGenerationInput.tryFromJson(raw);
+      if (input != null) inputs.add(input);
+    }
+  }
+  final optionsRaw = args['options'];
+  final options = VideoGenerationOptions.fromJson(optionsRaw);
+  final prompt = (args['prompt'] ?? '').toString();
+  final providerKey = meta.providerKey.isNotEmpty
+      ? meta.providerKey
+      : (args['providerKey'] ?? '').toString();
+  final modelId = meta.modelId.isNotEmpty
+      ? meta.modelId
+      : (args['modelId'] ?? '').toString();
+  return VideoGenerationUIPart(
+    messageId: messageId,
+    jobId: meta.jobId,
+    userMessageId: meta.userMessageId,
+    status: status,
+    jobState: meta.jobState,
+    prompt: prompt,
+    modelId: modelId,
+    providerKey: providerKey,
+    options: options,
+    inputRoles: inputs,
+    resultPath: meta.resultPath ?? result?.path,
+    posterPath: meta.posterPath ?? result?.posterPath,
+    error: meta.error,
+    progress: meta.progress,
+    taskId: meta.taskId,
+    createdAtMs: meta.createdAtMs == 0 ? null : meta.createdAtMs,
+    updatedAtMs: meta.updatedAtMs == 0 ? null : meta.updatedAtMs,
+    attempt: meta.attempt,
+    modelName: meta.modelName ?? options.modelName,
+  );
+}
+
+/// Arguments snapshot stored in `arguments_json` for a video job. Never
+/// contains API keys or base64 image data.
+String encodeVideoGenerationArguments({
+  required String prompt,
+  required String providerKey,
+  required String modelId,
+  required VideoGenerationOptions options,
+  List<VideoGenerationInput> inputs = const <VideoGenerationInput>[],
+}) => canonicalJsonEncode(<String, dynamic>{
+  'prompt': prompt,
+  'providerKey': providerKey,
+  'modelId': modelId,
+  'options': options.toJson(),
+  'inputs': <Map<String, dynamic>>[for (final input in inputs) input.toJson()],
+});
 
 /// A decoded legacy tool event, ready to be inserted as `message_parts`.
 class ToolPartDraft {

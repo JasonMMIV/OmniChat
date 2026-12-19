@@ -36,48 +36,20 @@ class _MessageStatsLineState extends State<MessageStatsLine> {
       allowanceLabel: l10n?.messageUsageAllowance ?? 'Go allowance',
       listPriceLabel: l10n?.messageUsageListCost ?? 'List price',
     );
-    final baseText = buildMessageStatsText(widget.message);
+    final text = buildMessageStatsText(widget.message, usageSummary: summary);
     final baseStyle = TextStyle(
       fontSize: 11,
       color: cs.onSurface.withValues(alpha: 0.5),
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    if (usage == null) return Text(baseText, style: baseStyle);
+    if (usage == null) return Text(text, style: baseStyle);
 
-    final hasSummary = summary != null && summary.isNotEmpty;
-    final costColor = usage.costKind == 'byokFee'
-        ? (isDark ? const Color(0xFFFBBF24) : const Color(0xFFC26A00))
-        : cs.onSurface.withValues(alpha: 0.78);
-
-    final labelWidget = hasSummary
-        ? Text.rich(
-            TextSpan(
-              style: baseStyle,
-              children: [
-                TextSpan(text: baseText),
-                TextSpan(
-                  text: ' · ',
-                  style: TextStyle(color: cs.onSurface.withValues(alpha: 0.34)),
-                ),
-                TextSpan(
-                  text: summary,
-                  style: TextStyle(
-                    color: costColor,
-                    fontWeight: FontWeight.w500,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          )
-        : Text(
-            baseText,
-            style: baseStyle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          );
+    final labelWidget = Text(
+      text,
+      style: baseStyle,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
 
     return Tooltip(
       message: _buildTooltip(usage, l10n),

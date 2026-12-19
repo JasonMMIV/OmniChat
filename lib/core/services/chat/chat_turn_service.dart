@@ -160,15 +160,22 @@ class ChatTurnService {
     bool includeToolMessages = false,
     bool includeGeminiThoughtSignatures = false,
     List<ContextCheckpoint> contextCheckpoints = const <ContextCheckpoint>[],
+    Set<String> excludedMessageIds = const <String>{},
   }) {
     // `<=` (not `<`): a boundary at the tail means "everything is isolated"
     // and must slice to empty — the same contract as MessageBuilderService.
     // With `<`, voice turns silently sent the full history after 隔離上下文.
+    final effectiveExcluded = <String>{
+      ...excludedMessageIds,
+      ...chatService.getVideoTurnMessageIds(conversation.id).allIds,
+      ...chatService.videoTurnMessageIdsForMessages(messages).allIds,
+    };
     final projection = projectContext(
       messages: messages,
       versionSelections: versionSelections,
       conversation: conversation,
       checkpoints: contextCheckpoints,
+      excludedMessageIds: effectiveExcluded,
     );
     final List<ChatMessage> source = projection.retained;
 

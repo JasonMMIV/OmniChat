@@ -10,6 +10,7 @@ import '../network/request_logger.dart';
 
 enum StorageUsageCategoryKey {
   images,
+  videos,
   files,
   chatData,
   assistantData,
@@ -202,6 +203,10 @@ abstract final class StorageUsageService {
             // Treat them as "Images" so users can manage them together.
             byCat[StorageUsageCategoryKey.images]!.add(bytes);
             break;
+          case 'videos':
+            // Generated videos and poster sidecars live under appData/videos.
+            byCat[StorageUsageCategoryKey.videos]!.add(bytes);
+            break;
           case 'cache':
             byCat[StorageUsageCategoryKey.cache]!.add(bytes);
             if (parts.length >= 2 && parts[1].toLowerCase() == 'avatars') {
@@ -274,6 +279,10 @@ abstract final class StorageUsageService {
       StorageUsageCategory(
         key: StorageUsageCategoryKey.images,
         stats: byCat[StorageUsageCategoryKey.images]!.toStats(),
+      ),
+      StorageUsageCategory(
+        key: StorageUsageCategoryKey.videos,
+        stats: byCat[StorageUsageCategoryKey.videos]!.toStats(),
       ),
       StorageUsageCategory(
         key: StorageUsageCategoryKey.files,
@@ -581,6 +590,7 @@ class _MutableStats {
 
 const List<StorageUsageCategoryKey> _categoryOrder = <StorageUsageCategoryKey>[
   StorageUsageCategoryKey.images,
+  StorageUsageCategoryKey.videos,
   StorageUsageCategoryKey.files,
   StorageUsageCategoryKey.chatData,
   StorageUsageCategoryKey.assistantData,

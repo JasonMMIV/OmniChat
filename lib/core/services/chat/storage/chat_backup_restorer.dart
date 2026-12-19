@@ -18,6 +18,7 @@ import 'chat_database_files.dart';
 import 'chat_repository.dart';
 import 'database_family_publisher.dart';
 import 'message_part_codec.dart';
+import '../../video/video_backup_codec.dart';
 
 /// A deliberate restore failure that the UI may present. [stage] is a stable
 /// identifier (parse/import/verify/publish/open/rollback), never a message body.
@@ -63,6 +64,7 @@ class ChatBackupPayload {
     required this.settings,
     required this.archiveSha256,
     this.contextCheckpoints = const <ContextCheckpoint>[],
+    this.videoGenerations = const <String, Map<String, dynamic>>{},
   });
 
   final List<Conversation> conversations;
@@ -77,6 +79,10 @@ class ChatBackupPayload {
   /// Optional v2 payload: manual compression checkpoints. Older backups omit
   /// the key entirely and restore an empty list.
   final List<ContextCheckpoint> contextCheckpoints;
+
+  /// Optional video generation parts keyed by assistant message id. Older
+  /// backups omit the key and restore an empty map.
+  final Map<String, Map<String, dynamic>> videoGenerations;
 
   int get messageCount =>
       messagesByConversation.values.fold(0, (sum, list) => sum + list.length);
@@ -99,6 +105,8 @@ class ChatBackupPayload {
   int get workspaceBindingCount => workspaceBindings.length;
 
   int get contextCheckpointCount => contextCheckpoints.length;
+
+  int get videoGenerationCount => videoGenerations.length;
 }
 
 /// Builds a complete staging database from an archive, verifies its counts and
@@ -472,10 +480,70 @@ class ChatBackupRestorer {
       }
     }
 
+    // Video generation parts: keep only entries whose assistant container and
+    // paired user message both survive in this backup. Non-terminal jobs are
+    // normalized to interrupted/restored_interrupted by the shared codec.
+    final videoGenerations = <String, Map<String, dynamic>>{};
+    final messageById = <String, ChatMessage>{};
+    for (final list in messagesByConversation.values) {
+      for (final message in list) {
+        messageById[message.id] = message;
+      }
+    }
+    final invalidVideoAssistantIds = <String>{};
+    final rawVideoGenerations = raw[kVideoGenerationsBackupKey];
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (rawVideoGenerations is Map) {
+      for (final entry in rawVideoGenerations.entries) {
+        final messageId = entry.key.toString();
+        final assistant = messageById[messageId];
+        if (assistant == null || assistant.role != 'assistant') continue;
+        final normalized = normalizeVideoGenerationBackupEntry(
+          messageId: messageId,
+          raw: entry.value,
+          nowMs: nowMs,
+        );
+        final userId = normalized == null
+            ? ''
+            : userMessageIdOfVideoEntry(normalized);
+        final user = userId.isEmpty ? null : messageById[userId];
+        if (normalized == null ||
+            user == null ||
+            user.role != 'user' ||
+            user.conversationId != assistant.conversationId) {
+          invalidVideoAssistantIds.add(messageId);
+          continue;
+        }
+        videoGenerations[messageId] = normalized;
+      }
+    }
+    // Drop an assistant container that only existed for a discarded video
+    // part; never leave an orphan empty bubble or prompt behind.
+    final rawAnswerReviews = raw['answerReviews'];
+    for (final id in invalidVideoAssistantIds) {
+      final assistant = messageById[id];
+      if (assistant == null) continue;
+      if (assistant.content.trim().isNotEmpty) continue;
+      if (toolEvents.containsKey(id) ||
+          signatures.containsKey(id) ||
+          fileRecords.containsKey(id)) {
+        continue;
+      }
+      if (rawAnswerReviews is Map && rawAnswerReviews.containsKey(id)) {
+        continue;
+      }
+      messagesByConversation[assistant.conversationId]?.removeWhere(
+        (m) => m.id == id,
+      );
+      messageIds.remove(id);
+      messageById.remove(id);
+    }
+
     FlutterLogger.log(
       'Parsed backup: conversations=${conversations.length} '
       'messages=${messagesByConversation.values.fold<int>(0, (sum, list) => sum + list.length)} '
-      'toolEventMessages=${toolEvents.length} settings=${settings != null}',
+      'toolEventMessages=${toolEvents.length} videoParts=${videoGenerations.length} '
+      'settings=${settings != null}',
       tag: 'backup-restore',
     );
 
@@ -489,6 +557,7 @@ class ChatBackupRestorer {
       settings: settings,
       archiveSha256: archiveHash,
       contextCheckpoints: contextCheckpoints,
+      videoGenerations: videoGenerations,
     );
   }
 
@@ -567,6 +636,20 @@ class ChatBackupRestorer {
           entry.value.map(toolPartDraftFromLegacyEvent).toList(),
         );
       }
+      for (final entry in payload.videoGenerations.entries) {
+        final data = entry.value;
+        int? readInt(Object? raw) =>
+            raw is num ? raw.toInt() : int.tryParse('${raw ?? ''}');
+        await repository.upsertVideoGenerationPart(
+          assistantMessageId: entry.key,
+          argumentsJson: data['argumentsJson']?.toString() ?? '{}',
+          metadataJson: data['metadataJson']?.toString() ?? '{}',
+          status: data['status']?.toString() ?? kPartStatusInterrupted,
+          content: data['content']?.toString(),
+          createdAtMs: readInt(data['createdAtMs']),
+          updatedAtMs: readInt(data['updatedAtMs']),
+        );
+      }
       for (final entry in payload.geminiThoughtSigs.entries) {
         await repository.setProviderArtifact(
           entry.key,
@@ -642,8 +725,9 @@ class ChatBackupRestorer {
     if (actual.messages != payload.messageCount) {
       mismatches.add('messages ${actual.messages}/${payload.messageCount}');
     }
-    if (actual.parts != payload.partCount) {
-      mismatches.add('tool parts ${actual.parts}/${payload.partCount}');
+    final expectedParts = payload.partCount + payload.videoGenerationCount;
+    if (actual.parts != expectedParts) {
+      mismatches.add('message parts ${actual.parts}/$expectedParts');
     }
     if (signatureArtifacts != payload.signatureCount) {
       mismatches.add(

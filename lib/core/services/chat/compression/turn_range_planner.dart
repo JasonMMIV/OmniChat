@@ -95,12 +95,14 @@ class TurnRangePlanner {
     required bool Function(Map<String, dynamic> event) isPendingTool,
     required List<Map<String, dynamic>> Function(String messageId) readEvents,
     ContextCheckpoint? recompressTarget,
+    Set<String> excludedMessageIds = const <String>{},
   }) {
     final projection = projectContext(
       messages: rawMessages,
       versionSelections: versionSelections,
       conversation: conversation,
       checkpoints: const <ContextCheckpoint>[],
+      excludedMessageIds: excludedMessageIds,
     );
     final visible = projection.collapsed;
     if (visible.isEmpty) {

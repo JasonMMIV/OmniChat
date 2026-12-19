@@ -215,6 +215,7 @@ ContextUsageSnapshot computeContextUsage({
   required int Function(List<ChatMessage> headMessages)
   estimateCompactedHeadTokens,
   List<ContextCheckpoint> contextCheckpoints = const <ContextCheckpoint>[],
+  Set<String> excludedMessageIds = const <String>{},
 }) {
   // 1. Window: user override > learned > catalog > unknown. Never the 1M
   //    fallback — an unknown window must show an empty ring, not a fake
@@ -240,6 +241,7 @@ ContextUsageSnapshot computeContextUsage({
         truncateIndex: truncateIndex,
       ),
       checkpoints: contextCheckpoints,
+      excludedMessageIds: excludedMessageIds,
     );
     if (manual.hasAppliedCheckpoint) {
       final active = manual.retained;
@@ -318,19 +320,26 @@ ContextUsageSnapshot computeContextUsage({
       compactSplit > 0 &&
       compactSplit < sourceAll.length;
 
+  List<ChatMessage> filterExcluded(List<ChatMessage> items) =>
+      excludedMessageIds.isEmpty
+      ? items
+      : <ChatMessage>[
+          for (final m in items)
+            if (!excludedMessageIds.contains(m.id)) m,
+        ];
   final List<ChatMessage> active;
   final List<ChatMessage>? compactedHead;
   if (hasCompact) {
     compactedHead = collapseVersions(
-      sourceAll.sublist(0, compactSplit),
+      filterExcluded(sourceAll.sublist(0, compactSplit)),
       versionSelections,
     );
     active = collapseVersions(
-      sourceAll.sublist(compactSplit),
+      filterExcluded(sourceAll.sublist(compactSplit)),
       versionSelections,
     );
   } else {
-    active = collapseVersions(sourceAll, versionSelections);
+    active = collapseVersions(filterExcluded(sourceAll), versionSelections);
     compactedHead = null;
   }
 

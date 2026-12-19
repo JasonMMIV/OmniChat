@@ -69,6 +69,12 @@ class AppDirectories {
     return Directory('${root.path}/images');
   }
 
+  /// Gets the directory for generated video files and poster sidecars.
+  static Future<Directory> getVideosDirectory() async {
+    final root = await getAppDataDirectory();
+    return Directory('${root.path}/videos');
+  }
+
   /// Gets the directory for avatar files.
   static Future<Directory> getAvatarsDirectory() async {
     final root = await getAppDataDirectory();

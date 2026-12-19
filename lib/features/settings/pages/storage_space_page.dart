@@ -75,6 +75,8 @@ class _StorageSpacePageState extends State<StorageSpacePage> {
     switch (key) {
       case StorageUsageCategoryKey.images:
         return const Color(0xFF6366F1); // indigo
+      case StorageUsageCategoryKey.videos:
+        return const Color(0xFF0EA5E9); // sky
       case StorageUsageCategoryKey.files:
         return const Color(0xFFA855F7); // purple
       case StorageUsageCategoryKey.chatData:
@@ -94,6 +96,8 @@ class _StorageSpacePageState extends State<StorageSpacePage> {
     switch (key) {
       case StorageUsageCategoryKey.images:
         return Lucide.Image;
+      case StorageUsageCategoryKey.videos:
+        return Lucide.Video;
       case StorageUsageCategoryKey.files:
         return Lucide.Paperclip;
       case StorageUsageCategoryKey.chatData:
@@ -113,6 +117,8 @@ class _StorageSpacePageState extends State<StorageSpacePage> {
     switch (key) {
       case StorageUsageCategoryKey.images:
         return l10n.storageSpaceCategoryImages;
+      case StorageUsageCategoryKey.videos:
+        return l10n.storageSpaceCategoryVideos;
       case StorageUsageCategoryKey.files:
         return l10n.storageSpaceCategoryFiles;
       case StorageUsageCategoryKey.chatData:

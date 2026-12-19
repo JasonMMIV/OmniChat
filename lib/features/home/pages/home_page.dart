@@ -23,6 +23,9 @@ import '../../../core/models/skill.dart';
 import '../../../core/services/android_background.dart';
 import '../../../core/services/background/background_run_monitor.dart';
 import '../../../core/services/chat/chat_service.dart';
+import '../../../core/services/video/video_model_capabilities.dart';
+import '../../../core/services/video/video_model_registry.dart';
+import '../models/video_composer_draft.dart';
 import '../../../core/services/notification_service.dart';
 import '../../../core/services/chat/storage/chat_storage_gate.dart';
 import '../../../core/services/workspace/workspace_resolver.dart';
@@ -398,6 +401,7 @@ class _HomePageState extends State<HomePage>
   Future<void> _resetChatStorage() async {
     final l10n = AppLocalizations.of(context)!;
     final chatService = context.read<ChatService>();
+    await _controller.videoJobManager.cancelAll();
     await chatService.resetChatStorage();
     if (!mounted) return;
     await _initializeChat();
@@ -1140,6 +1144,15 @@ class _HomePageState extends State<HomePage>
       reasoning: _controller.reasoning,
       reasoningSegments: _controller.reasoningSegments,
       toolParts: _controller.toolParts,
+      videoParts: _controller.videoParts,
+      onVideoCancel: (part) =>
+          unawaited(_controller.cancelVideoForMessage(part.messageId)),
+      onVideoRetryDownload: (id) =>
+          unawaited(_controller.retryVideoDownload(id)),
+      onVideoRegenerate: (part) =>
+          unawaited(_controller.regenerateVideoTurn(part)),
+      onVideoDelete: (part) => unawaited(_controller.deleteVideoTurn(part)),
+      onVideoLoadPrompt: (part) => unawaited(_loadVideoPrompt(part)),
       answerReviews: _controller.answerReviews,
       contextCheckpoints: _controller.currentConversation == null
           ? const <ContextCheckpoint>[]
@@ -1309,6 +1322,7 @@ class _HomePageState extends State<HomePage>
       inputFocus: _inputFocus,
       inputController: _inputController,
       mediaController: _mediaController,
+      conversationId: _controller.currentConversation?.id ?? '',
       isTablet: isTablet,
       isLoading: _controller.isCurrentConversationLoading,
       contextUsage: _controller.contextUsage,
@@ -1820,12 +1834,22 @@ class _HomePageState extends State<HomePage>
     Map<String, List<ChatMessage>> byGroup,
   ) async {
     final l10n = AppLocalizations.of(context)!;
+    final chatService = context.read<ChatService>();
+    final videoPair = chatService.findVideoTurnPair(message.id);
     // Confirm dialog
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(l10n.homePageDeleteMessage),
-        content: Text(l10n.homePageDeleteMessageConfirm),
+        title: Text(
+          videoPair != null
+              ? l10n.videoJobDeleteTitle
+              : l10n.homePageDeleteMessage,
+        ),
+        content: Text(
+          videoPair != null
+              ? l10n.videoJobDeleteBody
+              : l10n.homePageDeleteMessageConfirm,
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -1839,8 +1863,115 @@ class _HomePageState extends State<HomePage>
         ],
       ),
     );
-    if (confirm == true) {
-      await _controller.deleteMessage(message: message, byGroup: byGroup);
+    if (confirm != true) return;
+    if (videoPair != null) {
+      await _controller.deleteVideoTurnByMessageId(message.id);
+      return;
+    }
+    await _controller.deleteMessage(message: message, byGroup: byGroup);
+  }
+
+  Future<void> _loadVideoPrompt(VideoGenerationUIPart part) async {
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    final settings = context.read<SettingsProvider>();
+    final cfg = settings.providerConfigs[part.providerKey];
+    final caps = cfg == null
+        ? null
+        : VideoModelRegistry.capabilitiesFor(cfg, part.modelId);
+    if (cfg == null || !cfg.enabled || caps == null) {
+      showAppSnackBar(
+        context,
+        message: l10n.videoModelUnavailable,
+        type: NotificationType.warning,
+      );
+      return;
+    }
+    var missing = 0;
+    bool hasPath(String? path) => path != null && path.isNotEmpty;
+    final first = part.inputRoles
+        .where((i) => i.role == VideoSourceRole.firstFrame)
+        .map((i) => i.path)
+        .cast<String?>()
+        .firstWhere(hasPath, orElse: () => null);
+    final last = part.inputRoles
+        .where((i) => i.role == VideoSourceRole.lastFrame)
+        .map((i) => i.path)
+        .cast<String?>()
+        .firstWhere(hasPath, orElse: () => null);
+    final refs = <String>[];
+    for (final input in part.inputRoles) {
+      if (input.role != VideoSourceRole.referenceImage) continue;
+      if (await File(input.path).exists()) {
+        refs.add(input.path);
+      } else {
+        missing++;
+      }
+    }
+    String? firstExisting;
+    if (first != null) {
+      if (await File(first).exists()) {
+        firstExisting = first;
+      } else {
+        missing++;
+      }
+    }
+    String? lastExisting;
+    if (last != null) {
+      if (await File(last).exists()) {
+        lastExisting = last;
+      } else {
+        missing++;
+      }
+    }
+    final mode = switch (part.options.mode) {
+      'frames' => VideoInputMode.frames,
+      'references' => VideoInputMode.references,
+      _ => VideoInputMode.textToVideo,
+    };
+    final conversationId = _controller.currentConversation?.id ?? '';
+    final draft = VideoComposerDraft(
+      mode: mode,
+      aspectRatio: part.options.aspectRatio,
+      durationSec: part.options.durationSec,
+      resolution: part.options.resolution,
+      firstFramePath: firstExisting,
+      lastFramePath: lastExisting,
+      referencePaths: refs,
+    ).normalize(caps);
+    VideoComposerDraftStore.instance.save(
+      VideoComposerDraftStore.instance.keyOf(
+        conversationId,
+        part.providerKey,
+        part.modelId,
+      ),
+      draft,
+    );
+    // Switch active model first so the composer re-enters video mode and
+    // loads the seeded draft (not the other way around).
+    final ap = context.read<AssistantProvider>();
+    final assistant = ap.currentAssistant;
+    if (assistant != null) {
+      await ap.updateAssistant(
+        assistant.copyWith(
+          chatModelProvider: part.providerKey,
+          chatModelId: part.modelId,
+        ),
+      );
+    } else {
+      await settings.setCurrentModel(part.providerKey, part.modelId);
+    }
+    if (!mounted) return;
+    _inputController.text = part.prompt;
+    _inputController.selection = TextSelection.collapsed(
+      offset: _inputController.text.length,
+    );
+    if (missing > 0) {
+      showAppSnackBar(
+        context,
+        message: l10n.videoJobMissingSources(missing),
+        type: NotificationType.warning,
+      );
     }
   }
 

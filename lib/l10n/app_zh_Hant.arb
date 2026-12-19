@@ -2504,7 +2504,13 @@
   "messageUsagePriceModel": "計價模型",
   "messageUsageTotalTokens": "總計",
   "messageUsageCacheHitRate": "快取命中 {percent}%",
-  "@messageUsageCacheHitRate": {"placeholders": {"percent": {"type": "int"}}},
+  "@messageUsageCacheHitRate": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "messageUsageStatsTooltipHint": "點擊檢視用量明細",
   "messageUsageEstimateDisclaimer": "僅估算模型 token 費用，不含平台手續費、按次費、工具、搜尋與媒體等費用。",
   "messageUsageCacheWriteTokens": "快取寫入",
@@ -2535,15 +2541,48 @@
   "contextCostPartial": "對話費用（不完整）",
   "contextCostUnknown": "無法估算",
   "contextCostPartialKnown": "已計 {amount}",
-  "@contextCostPartialKnown": {"placeholders": {"amount": {"type": "String"}}},
+  "@contextCostPartialKnown": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "contextCostUnknownCount": "{count, plural, other{{count} 則訊息無法估算}}",
-  "@contextCostUnknownCount": {"placeholders": {"count": {"type": "int"}}},
+  "@contextCostUnknownCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "contextCostActualBreakdown": "實際 {actual}・估算 ~{estimated}",
-  "@contextCostActualBreakdown": {"placeholders": {"actual": {"type": "String"}, "estimated": {"type": "String"}}},
+  "@contextCostActualBreakdown": {
+    "placeholders": {
+      "actual": {
+        "type": "String"
+      },
+      "estimated": {
+        "type": "String"
+      }
+    }
+  },
   "contextCostByokFee": "OpenRouter BYOK 服務費 {amount}（上游另計）",
-  "@contextCostByokFee": {"placeholders": {"amount": {"type": "String"}}},
+  "@contextCostByokFee": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "contextCostGoAllowance": "Go 額度 {amount}",
-  "@contextCostGoAllowance": {"placeholders": {"amount": {"type": "String"}}},
+  "@contextCostGoAllowance": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "contextCostNoUsage": "此對話尚無用量資料",
   "storageSpaceSubCachePricing": "價格快取",
   "settingsPageMemory": "記憶",
@@ -2936,5 +2975,76 @@
   "sketchCropRatioOriginal": "原始",
   "sketchWidthThin": "細",
   "sketchWidthMedium": "中",
-  "sketchWidthThick": "粗"
+  "sketchWidthThick": "粗",
+  "videoModelBadge": "影片",
+  "videoComposerHintNoContext": "描述影片內容（每次生成獨立，不讀取對話紀錄）",
+  "videoOptionAspectRatio": "畫面比例",
+  "videoOptionDuration": "時長",
+  "videoOptionResolution": "解析度",
+  "videoOptionAuto": "自動",
+  "videoOptionAutoFromFirstFrame": "自動（依首幀）",
+  "videoInputModeTitle": "素材用途",
+  "videoInputModeText": "純文字",
+  "videoInputModeFrames": "首尾幀",
+  "videoInputModeReferences": "參考圖",
+  "videoFirstFrame": "首幀",
+  "videoLastFrame": "尾幀",
+  "videoReferenceCount": "{count}/{max}",
+  "videoGenerateButton": "生成影片",
+  "videoJobSubmitting": "送出中…",
+  "videoJobGenerating": "影片生成中…",
+  "videoJobDownloading": "下載影片中…",
+  "videoJobSucceeded": "影片已完成",
+  "videoJobFailed": "生成失敗",
+  "videoJobCancelled": "已取消生成",
+  "videoJobInterrupted": "生成已中斷",
+  "videoJobCancel": "取消",
+  "videoJobRetryDownload": "重新下載",
+  "videoJobRegenerate": "重新生成",
+  "videoJobRegenerateCostHint": "重新生成會建立新任務，可能再次計費。",
+  "videoJobOpenFailed": "無法開啟影片",
+  "videoJobFileMissing": "本機影片檔案已不存在",
+  "videoJobStillGenerating": "影片仍在生成中",
+  "videoSourceTooLarge": "來源圖片超過大小限制（單張最多 10 MB，合計最多 20 MB）",
+  "videoFirstFrameRequired": "請先選擇首幀",
+  "videoModelUnavailable": "此影片模型目前不可用，請檢查供應商設定",
+  "videoErrorAuth": "影片服務驗證失敗，請檢查供應商 API 金鑰",
+  "videoErrorQuota": "影片額度或餘額不足",
+  "videoErrorRateLimit": "影片服務觸發速率限制，請稍後再試",
+  "videoErrorFailed": "影片生成失敗",
+  "videoJobLocalQueued": "本機排隊中",
+  "videoJobRemoteQueued": "雲端排隊中",
+  "videoConversationGenerating": "影片生成中",
+  "videoConversationDone": "影片已完成",
+  "videoSaveAs": "另存新檔…",
+  "videoShowInFolder": "在資料夾中顯示",
+  "videoLoadPrompt": "載入 prompt 修改",
+  "videoSwapFrames": "對調首尾幀",
+  "videoSendBlockedTextStreaming": "請先停止或等待目前文字回覆",
+  "videoDocumentNotSupported": "影片模型不支援文件附件，請移除後再送出",
+  "videoBudgetUsage": "{used} / {max} MB",
+  "videoProtocolLabel": "影片協議",
+  "videoProtocolAuto": "自動",
+  "videoProtocolArk": "Ark Video",
+  "videoProtocolRelayHint": "此模型可能位於自架 relay；若要使用 Ark 影片協議，請在進階設定選擇 Ark Video",
+  "videoImageSourceTitle": "選擇圖片來源",
+  "videoErrorRestoredInterrupted": "應用程式關閉時生成已中斷，請重新生成",
+  "videoErrorTaskExpired": "遠端影片任務已過期",
+  "videoDurationSeconds": "{seconds} 秒",
+  "videoOptionNotSupported": "所選模型不支援此選項",
+  "videoImageNotSupported": "此模型無法使用附加的圖片，請移除或切換素材用途",
+  "videoImageSlotFull": "首尾幀槽位已滿",
+  "videoReferenceLimit": "已達參考圖上限，多餘圖片已忽略",
+  "videoJobPlay": "播放",
+  "videoJobShare": "分享",
+  "videoJobMore": "更多",
+  "videoJobCopyPrompt": "複製 prompt",
+  "videoJobDelete": "刪除",
+  "videoJobPrompt": "提示詞",
+  "videoJobOptions": "選項",
+  "videoJobModel": "模型",
+  "videoJobMissingSources": "部分來源圖片已不在磁碟上（{count} 張）",
+  "videoJobDeleteTitle": "刪除影片？",
+  "videoJobDeleteBody": "這會刪除影片、prompt 與本機檔案",
+  "storageSpaceCategoryVideos": "影片"
 }

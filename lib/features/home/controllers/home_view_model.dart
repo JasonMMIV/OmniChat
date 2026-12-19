@@ -359,7 +359,13 @@ class HomeViewModel extends ChangeNotifier {
           result.errorMessage == 'subagent_profile_model_unavailable') {
         onWarning?.call(result.errorMessage!);
       } else if (result.errorMessage == 'unsupported_video_input' ||
-          result.errorMessage == 'inline_media_too_large') {
+          result.errorMessage == 'inline_media_too_large' ||
+          result.errorMessage == 'video_document_not_supported' ||
+          result.errorMessage == 'video_first_frame_required' ||
+          result.errorMessage == 'video_source_too_large' ||
+          result.errorMessage == 'video_model_unavailable' ||
+          result.errorMessage == 'model_unavailable' ||
+          result.errorMessage == 'option_not_supported') {
         // Actionable warnings (draft kept): never surface raw error codes.
         onWarning?.call(result.errorMessage!);
       } else if (result.errorMessage != 'empty_input') {

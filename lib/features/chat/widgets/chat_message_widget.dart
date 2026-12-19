@@ -21,6 +21,8 @@ import '../../../core/services/api/attachment_kind.dart';
 import '../../../shared/widgets/audio_clip_player.dart';
 import 'user_attachment_card.dart';
 import 'generated_images_inline.dart';
+import 'video_generation_card.dart';
+import '../../../core/services/video/video_model_capabilities.dart';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:path/path.dart' as p;
@@ -180,6 +182,17 @@ class ChatMessageWidget extends StatefulWidget {
   // MCP tool calls/results mixed-in cards
   final List<ToolUIPart>? toolParts;
 
+  /// Persisted `video_generation` part for assistant video turns.
+  final VideoGenerationUIPart? videoPart;
+
+  /// True for the user prompt paired with a video turn (copy/delete only).
+  final bool isVideoUserMessage;
+  final VoidCallback? onVideoCancel;
+  final VoidCallback? onVideoRetryDownload;
+  final VoidCallback? onVideoRegenerate;
+  final VoidCallback? onVideoDelete;
+  final VoidCallback? onVideoLoadPrompt;
+
   /// Id of the newest assistant message on the active branch that carries a
   /// `write_todos` part. Only that message's last plan card starts expanded
   /// (Phase 3-3); older plans stay folded.
@@ -268,6 +281,13 @@ class ChatMessageWidget extends StatefulWidget {
     this.translationExpanded = true,
     this.onToggleTranslation,
     this.toolParts,
+    this.videoPart,
+    this.isVideoUserMessage = false,
+    this.onVideoCancel,
+    this.onVideoRetryDownload,
+    this.onVideoRegenerate,
+    this.onVideoDelete,
+    this.onVideoLoadPrompt,
     this.latestTodoMessageId,
     this.answerReview,
     this.answerReviewLive = false,
@@ -857,7 +877,8 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
       visual: true,
     );
     final showUserActions = settings.showUserMessageActions;
-    final showVersionSwitcher = (widget.versionCount ?? 1) > 1;
+    final showVersionSwitcher =
+        !widget.isVideoUserMessage && (widget.versionCount ?? 1) > 1;
     final bool isDesktop =
         defaultTargetPlatform == TargetPlatform.macOS ||
         defaultTargetPlatform == TargetPlatform.windows ||
@@ -1119,7 +1140,9 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
                                 widget.onCopy ??
                                 () async {
                                   await _copyFormattedText(
-                                    widget.message.content,
+                                    widget.isVideoUserMessage
+                                        ? parsed.text
+                                        : widget.message.content,
                                   );
                                   if (mounted) {
                                     showAppSnackBar(
@@ -1133,20 +1156,39 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      SizedBox(
-                        width: 28,
-                        height: 28,
-                        child: Center(
-                          child: IosIconButton(
-                            size: 16,
-                            padding: EdgeInsets.all(4),
-                            icon: Lucide.RefreshCw,
-                            color: cs.onSurface.withOpacity(0.9),
-                            onTap: widget.onResend,
+                      if (widget.isVideoUserMessage &&
+                          widget.onDelete != null) ...[
+                        const SizedBox(width: 6),
+                        SizedBox(
+                          width: 28,
+                          height: 28,
+                          child: Center(
+                            child: IosIconButton(
+                              size: 16,
+                              padding: EdgeInsets.all(4),
+                              icon: Lucide.Trash2,
+                              color: cs.onSurface.withOpacity(0.9),
+                              onTap: widget.onDelete,
+                            ),
                           ),
                         ),
-                      ),
+                      ],
+                      if (!widget.isVideoUserMessage) ...[
+                        const SizedBox(width: 6),
+                        SizedBox(
+                          width: 28,
+                          height: 28,
+                          child: Center(
+                            child: IosIconButton(
+                              size: 16,
+                              padding: EdgeInsets.all(4),
+                              icon: Lucide.RefreshCw,
+                              color: cs.onSurface.withOpacity(0.9),
+                              onTap: widget.onResend,
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(width: 6),
                       if (widget.onEdit != null) ...[
                         SizedBox(
@@ -1164,49 +1206,52 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
                         ),
                         const SizedBox(width: 6),
                       ],
-                      SizedBox(
-                        width: 28,
-                        height: 28,
-                        child: Center(
-                          child: GestureDetector(
-                            key: _moreBtnKey1,
-                            onTapDown: (d) {
-                              final isDesktop =
-                                  defaultTargetPlatform ==
-                                      TargetPlatform.macOS ||
-                                  defaultTargetPlatform ==
-                                      TargetPlatform.windows ||
-                                  defaultTargetPlatform == TargetPlatform.linux;
-                              if (isDesktop) {
-                                try {
-                                  DesktopMenuAnchor.setPosition(
-                                    d.globalPosition,
-                                  );
-                                } catch (_) {}
-                              }
-                            },
-                            onTap: () {
-                              final isDesktop =
-                                  defaultTargetPlatform ==
-                                      TargetPlatform.macOS ||
-                                  defaultTargetPlatform ==
-                                      TargetPlatform.windows ||
-                                  defaultTargetPlatform == TargetPlatform.linux;
-                              if (isDesktop) {
-                                _setAnchorFromKey(_moreBtnKey1);
-                              }
-                              widget.onMore?.call();
-                            },
-                            child: IosIconButton(
-                              size: 16,
-                              padding: EdgeInsets.all(4),
-                              icon: Lucide.Ellipsis,
-                              color: cs.onSurface.withOpacity(0.9),
-                              onTap: null,
+                      if (!widget.isVideoUserMessage)
+                        SizedBox(
+                          width: 28,
+                          height: 28,
+                          child: Center(
+                            child: GestureDetector(
+                              key: _moreBtnKey1,
+                              onTapDown: (d) {
+                                final isDesktop =
+                                    defaultTargetPlatform ==
+                                        TargetPlatform.macOS ||
+                                    defaultTargetPlatform ==
+                                        TargetPlatform.windows ||
+                                    defaultTargetPlatform ==
+                                        TargetPlatform.linux;
+                                if (isDesktop) {
+                                  try {
+                                    DesktopMenuAnchor.setPosition(
+                                      d.globalPosition,
+                                    );
+                                  } catch (_) {}
+                                }
+                              },
+                              onTap: () {
+                                final isDesktop =
+                                    defaultTargetPlatform ==
+                                        TargetPlatform.macOS ||
+                                    defaultTargetPlatform ==
+                                        TargetPlatform.windows ||
+                                    defaultTargetPlatform ==
+                                        TargetPlatform.linux;
+                                if (isDesktop) {
+                                  _setAnchorFromKey(_moreBtnKey1);
+                                }
+                                widget.onMore?.call();
+                              },
+                              child: IosIconButton(
+                                size: 16,
+                                padding: EdgeInsets.all(4),
+                                icon: Lucide.Ellipsis,
+                                color: cs.onSurface.withOpacity(0.9),
+                                onTap: null,
+                              ),
                             ),
                           ),
                         ),
-                      ),
                     ],
                     if (showVersionSwitcher) ...[
                       if (showUserActions) const SizedBox(width: 6),
@@ -1244,7 +1289,11 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
             if (widget.onCopy != null) {
               widget.onCopy!.call();
             } else {
-              await _copyFormattedText(widget.message.content);
+              await _copyFormattedText(
+                widget.isVideoUserMessage && widget.message.role == 'user'
+                    ? _parseUserContent(widget.message.content).text
+                    : widget.message.content,
+              );
               if (mounted) {
                 showAppSnackBar(
                   context,
@@ -1255,11 +1304,12 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
             }
           },
         ),
-        DesktopContextMenuItem(
-          icon: Lucide.Pencil,
-          label: l10n.messageMoreSheetEdit,
-          onTap: () => (widget.onEdit ?? widget.onMore)?.call(),
-        ),
+        if (!widget.isVideoUserMessage)
+          DesktopContextMenuItem(
+            icon: Lucide.Pencil,
+            label: l10n.messageMoreSheetEdit,
+            onTap: () => (widget.onEdit ?? widget.onMore)?.call(),
+          ),
         DesktopContextMenuItem(
           icon: Lucide.Trash2,
           label: l10n.messageMoreSheetDelete,
@@ -2976,6 +3026,18 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
     );
   }
 
+  Widget _buildVideoAssistantMessage() {
+    final part = widget.videoPart!;
+    return VideoGenerationCard(
+      part: part,
+      onCancel: widget.onVideoCancel,
+      onRetryDownload: widget.onVideoRetryDownload,
+      onRegenerate: widget.onVideoRegenerate,
+      onDelete: widget.onVideoDelete,
+      onLoadPrompt: widget.onVideoLoadPrompt,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsProvider>();
@@ -2985,6 +3047,7 @@ class _ChatMessageWidgetState extends State<ChatMessageWidget> {
           ? _buildToolMessage()
           : const SizedBox.shrink();
     }
+    if (widget.videoPart != null) return _buildVideoAssistantMessage();
     return _buildAssistantMessage();
   }
 }

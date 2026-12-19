@@ -393,6 +393,7 @@ ConversationMentionResolution resolveConversationMentionRefs({
   Map<String, String> assistantNames = const <String, String>{},
   Map<String, List<FrozenConversationMention>> frozenByMessageId =
       const <String, List<FrozenConversationMention>>{},
+  Set<String> excludedMessageIds = const <String>{},
 }) {
   final known = conversationMentionInfos(
     conversations,
@@ -406,6 +407,7 @@ ConversationMentionResolution resolveConversationMentionRefs({
   final collapsed = collapseMessageVersions(
     messages.toList(growable: false),
     versionSelections,
+    excludedMessageIds: excludedMessageIds,
   );
   final refs = <ConversationMentionInfo>[];
   final stripInfos = <ConversationMentionInfo>[];

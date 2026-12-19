@@ -165,6 +165,9 @@ class ContextCompressionService extends ChangeNotifier {
         isPendingTool: isPendingToolEvent,
         readEvents: chatService.getToolEvents,
         recompressTarget: recompressTarget,
+        excludedMessageIds: chatService
+            .getVideoTurnMessageIds(conversation.id)
+            .allIds,
       );
       if (planResult.plan == null) {
         return CompressionOutcome(errorKey: planResult.error ?? 'no_range');
@@ -389,6 +392,9 @@ class ContextCompressionService extends ChangeNotifier {
       versionSelections: chatService.getVersionSelections(conversation.id),
       conversation: conversation,
       checkpoints: const <ContextCheckpoint>[],
+      excludedMessageIds: chatService
+          .getVideoTurnMessageIds(conversation.id)
+          .allIds,
     );
     final fingerprint = buildContextFingerprint(
       current.collapsed,
@@ -443,6 +449,9 @@ class ContextCompressionService extends ChangeNotifier {
       versionSelections: selections,
       conversation: conversation,
       checkpoints: const <ContextCheckpoint>[],
+      excludedMessageIds: chatService
+          .getVideoTurnMessageIds(conversation.id)
+          .allIds,
     ).collapsed;
     final endPos = visible.indexWhere(
       (m) => contextGroupId(m) == plan.sourceEndGroupId,
@@ -498,6 +507,9 @@ class ContextCompressionService extends ChangeNotifier {
       versionSelections: chatService.getVersionSelections(conversation.id),
       conversation: conversation,
       checkpoints: const <ContextCheckpoint>[],
+      excludedMessageIds: chatService
+          .getVideoTurnMessageIds(conversation.id)
+          .allIds,
     );
     final endPos = current.collapsed.indexWhere(
       (m) => contextGroupId(m) == plan.sourceEndGroupId,

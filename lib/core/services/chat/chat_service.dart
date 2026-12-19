@@ -40,6 +40,9 @@ import 'storage/hive_chat_storage.dart';
 import 'storage/file_restore_stager.dart';
 import 'storage/legacy_reimport_service.dart';
 import 'storage/message_part_codec.dart';
+import 'storage/video_part_row.dart';
+import 'video_turn_ids.dart';
+import '../video/video_model_capabilities.dart';
 import 'storage/restore_journal.dart';
 import 'storage/restore_journal_recovery.dart';
 import 'storage/settings_snapshot.dart';
@@ -123,6 +126,7 @@ class ChatService extends ChangeNotifier {
 
   String? _currentConversationId;
   final Map<String, Conversation> _draftConversations = {};
+  final Map<String, VideoTurnMessageIds> _videoTurnIdsCache = {};
 
   /// Monotonic cache-invalidation token for UI that reads the device-local
   /// digest anchor out-of-band (for example the assistant-settings "updated
@@ -608,9 +612,12 @@ class ChatService extends ChangeNotifier {
     } catch (_) {
       raw = const <ChatMessage>[];
     }
+    final excluded = (await getVideoTurnMessageIdsFromStorage(conversationId))
+        .allIds;
     final collapsed = collapseMessageVersions(
       raw,
       conversation.versionSelections,
+      excludedMessageIds: excluded,
     );
     final last = collapsed.isEmpty ? null : collapsed.last;
     final summary = (conversation.summary ?? '').trim();
@@ -764,6 +771,7 @@ class ChatService extends ChangeNotifier {
     if (conversation == null) return false;
 
     await _storage!.deleteConversation(id);
+    _videoTurnIdsCache.clear();
     // P1-6: shell output files are app-private and must not outlive their
     // conversation (retention alone would keep them up to 7 days).
     await SessionOutputs.deleteConversation(id);
@@ -788,6 +796,7 @@ class ChatService extends ChangeNotifier {
     if (!_initialized) await init();
     _draftConversations.remove(conversation.id);
     await _storage!.restoreConversation(conversation, messages);
+    _videoTurnIdsCache.clear();
     notifyListeners();
   }
 
@@ -1072,6 +1081,7 @@ class ChatService extends ChangeNotifier {
     if (!_initialized) return;
     final deleted = await _storage!.deleteMessage(messageId);
     if (!deleted) return;
+    _videoTurnIdsCache.clear();
     await _clearConversationMentionRefs(<String>[messageId]);
     await _cleanupOrphanUploads();
     notifyListeners();
@@ -1596,6 +1606,211 @@ class ChatService extends ChangeNotifier {
     if (!_initialized) await init();
     await _storage!.removeOpenCodeUsage(messageId);
     notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Video generation parts
+  // ---------------------------------------------------------------------------
+
+  VideoGenerationUIPart? getVideoGenerationPart(String assistantMessageId) {
+    if (!_initialized) return null;
+    return _storage!.getVideoGenerationPart(assistantMessageId);
+  }
+
+  String? getConversationIdForMessage(String messageId) {
+    if (!_initialized) return null;
+    return _storage!.getConversationIdForMessage(messageId);
+  }
+
+  /// Local paths referenced by any persisted video part (orphan sweep).
+  Future<Set<String>> referencedVideoPaths() async {
+    if (!_initialized) await init();
+    return _storage!.referencedVideoPaths();
+  }
+
+  Future<void> upsertVideoGenerationPart({
+    required String assistantMessageId,
+    required String argumentsJson,
+    required String metadataJson,
+    required String status,
+    String? content,
+    bool notify = true,
+    int? createdAtMs,
+    int? updatedAtMs,
+  }) async {
+    if (!_initialized) await init();
+    await _storage!.upsertVideoGenerationPart(
+      assistantMessageId: assistantMessageId,
+      argumentsJson: argumentsJson,
+      metadataJson: metadataJson,
+      status: status,
+      content: content,
+      createdAtMs: createdAtMs,
+      updatedAtMs: updatedAtMs,
+    );
+    _videoTurnIdsCache.clear();
+    if (notify) notifyListeners();
+  }
+
+  Future<void> deleteVideoGenerationPart(String assistantMessageId) async {
+    if (!_initialized) await init();
+    await _storage!.deleteVideoGenerationPart(assistantMessageId);
+    _videoTurnIdsCache.clear();
+    notifyListeners();
+  }
+
+  Future<List<VideoGenerationUIPart>> videoPartsForMessages(
+    Iterable<String> messageIds,
+  ) async {
+    if (!_initialized) await init();
+    return _storage!.videoPartsForMessages(messageIds);
+  }
+
+  Future<List<StoredVideoPart>> listPendingVideoGenerationParts() async {
+    if (!_initialized) await init();
+    return _storage!.listPendingVideoGenerationParts();
+  }
+
+  Future<List<StoredVideoPart>> videoGenerationPartsForConversation(
+    String conversationId,
+  ) async {
+    if (!_initialized) await init();
+    return _storage!.videoGenerationPartsForConversation(conversationId);
+  }
+
+  /// Video turn ids for the given messages (assistant + paired user prompt).
+  VideoTurnMessageIds videoTurnMessageIdsForMessages(
+    Iterable<ChatMessage> messages,
+  ) {
+    if (!_initialized) return VideoTurnMessageIds.empty;
+    final assistant = <String>{};
+    final user = <String>{};
+    for (final message in messages) {
+      final part = _storage!.getVideoGenerationPart(message.id);
+      if (part != null) {
+        assistant.add(message.id);
+        if (part.userMessageId.isNotEmpty) user.add(part.userMessageId);
+      }
+      final byUser = _storage!.findVideoPartByUserMessage(message.id);
+      if (byUser != null) {
+        user.add(message.id);
+        assistant.add(byUser.messageId);
+      }
+    }
+    if (assistant.isEmpty && user.isEmpty) return VideoTurnMessageIds.empty;
+    return VideoTurnMessageIds(
+      assistantMessageIds: assistant,
+      userMessageIds: user,
+    );
+  }
+
+  /// Video turn ids read directly from storage. Used by cross-conversation
+  /// reference/digest paths whose conversation is not loaded into the cache.
+  Future<VideoTurnMessageIds> getVideoTurnMessageIdsFromStorage(
+    String conversationId,
+  ) async {
+    if (!_initialized) await init();
+    final parts = await _storage!.videoGenerationPartsForConversation(
+      conversationId,
+    );
+    if (parts.isEmpty) return VideoTurnMessageIds.empty;
+    final assistant = <String>{};
+    final user = <String>{};
+    for (final part in parts) {
+      assistant.add(part.messageId);
+      final meta = VideoGenerationJobMetadata.fromJson(
+        decodeJsonMap(part.metadataJson),
+        fallbackMessageId: part.messageId,
+        fallbackJobId: 'job_${part.messageId}',
+      );
+      if (meta.userMessageId.isNotEmpty) user.add(meta.userMessageId);
+    }
+    return VideoTurnMessageIds(
+      assistantMessageIds: assistant,
+      userMessageIds: user,
+    );
+  }
+
+  /// Video turn ids of a loaded conversation (cached until a part changes).
+  VideoTurnMessageIds getVideoTurnMessageIds(String conversationId) {
+    if (!_initialized) return VideoTurnMessageIds.empty;
+    final cached = _videoTurnIdsCache[conversationId];
+    if (cached != null) return cached;
+    if (_draftConversations.containsKey(conversationId)) {
+      return VideoTurnMessageIds.empty;
+    }
+    final List<ChatMessage> messages;
+    try {
+      messages = _storage!.getMessages(conversationId);
+    } on ChatStorageNotLoadedException {
+      return VideoTurnMessageIds.empty;
+    }
+    final ids = videoTurnMessageIdsForMessages(messages);
+    _videoTurnIdsCache[conversationId] = ids;
+    return ids;
+  }
+
+  /// Resolves the paired video turn for either side of the turn, or null.
+  ({String userMessageId, String assistantMessageId})? findVideoTurnPair(
+    String messageId,
+  ) {
+    if (!_initialized) return null;
+    final storage = _storage!;
+    VideoGenerationUIPart? part = storage.getVideoGenerationPart(messageId);
+    var userId = part?.userMessageId ?? '';
+    if (part == null) {
+      part = storage.findVideoPartByUserMessage(messageId);
+      if (part != null) userId = messageId;
+    }
+    if (part == null) return null;
+    if (userId.isEmpty) {
+      // Defensive fallback: walk back to the preceding user message.
+      final conversationId = storage.getConversationIdForMessage(
+        part.messageId,
+      );
+      if (conversationId != null) {
+        try {
+          final messages = storage.getMessages(conversationId);
+          final idx = messages.indexWhere((m) => m.id == part!.messageId);
+          for (var i = idx - 1; i >= 0; i--) {
+            if (messages[i].role == 'user') {
+              userId = messages[i].id;
+              break;
+            }
+          }
+        } catch (_) {}
+      }
+    }
+    if (userId.isEmpty) return null;
+    return (userMessageId: userId, assistantMessageId: part.messageId);
+  }
+
+  /// Deletes both messages of a video turn (paired delete) plus its part.
+  /// The caller must cancel the job first and delete local files best-effort.
+  Future<bool> deleteVideoTurnPair({
+    required String userMessageId,
+    required String assistantMessageId,
+  }) async {
+    if (!_initialized) await init();
+    var deletedAny = false;
+    if (assistantMessageId.isNotEmpty) {
+      final deleted = await _storage!.deleteMessage(assistantMessageId);
+      deletedAny = deletedAny || deleted;
+      await _storage!.deleteVideoGenerationPart(assistantMessageId);
+    }
+    if (userMessageId.isNotEmpty && userMessageId != assistantMessageId) {
+      final deleted = await _storage!.deleteMessage(userMessageId);
+      deletedAny = deletedAny || deleted;
+    }
+    _videoTurnIdsCache.clear();
+    if (!deletedAny) return false;
+    await _clearConversationMentionRefs(<String>[
+      userMessageId,
+      assistantMessageId,
+    ]);
+    await _cleanupOrphanUploads();
+    notifyListeners();
+    return true;
   }
 
   // ---------------------------------------------------------------------------
@@ -2417,6 +2632,7 @@ class ChatService extends ChangeNotifier {
     if (!_initialized) return;
     try {
       await _storage!.clearAllData();
+      _videoTurnIdsCache.clear();
     } catch (_) {
       // A failed reset may leave the backend closed. Do not keep serving the
       // stale cache as if it were live data; a later init() re-admits.
@@ -2496,6 +2712,7 @@ class ChatService extends ChangeNotifier {
   Future<void> clearAllChatRows() async {
     if (!_initialized) return;
     await _storage!.clearAllRows();
+    _videoTurnIdsCache.clear();
     await _afterClearRows(deleteUploads: false);
   }
 

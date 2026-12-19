@@ -225,8 +225,13 @@ class MessageBuilderService {
   /// `collapseMessageVersions` (docs/manual_compression_plan.md M2.1).
   List<ChatMessage> collapseVersions(
     List<ChatMessage> items,
-    Map<String, int> versionSelections,
-  ) => collapseMessageVersions(items, versionSelections);
+    Map<String, int> versionSelections, {
+    Set<String> excludedMessageIds = const <String>{},
+  }) => collapseMessageVersions(
+    items,
+    versionSelections,
+    excludedMessageIds: excludedMessageIds,
+  );
 
   /// Build API messages list from current conversation state.
   ///
@@ -255,6 +260,7 @@ class MessageBuilderService {
     String? compactionTodoSummary,
     bool includeGeminiThoughtSignatures = true,
     List<ContextCheckpoint> contextCheckpoints = const <ContextCheckpoint>[],
+    Set<String> excludedMessageIds = const <String>{},
   }) {
     // Manual checkpoint projection wins over P1-2 L1 mechanical compaction.
     // The checkpoint replaces the head; L0 still runs below and R0 remains a
@@ -264,6 +270,7 @@ class MessageBuilderService {
       versionSelections: versionSelections,
       conversation: currentConversation,
       checkpoints: contextCheckpoints,
+      excludedMessageIds: excludedMessageIds,
     );
     if (projection.hasAppliedCheckpoint) {
       final out = <Map<String, dynamic>>[
@@ -302,16 +309,26 @@ class MessageBuilderService {
         headSource = collapseVersions(
           sourceAll.sublist(0, compactSplit),
           versionSelections,
+          excludedMessageIds: excludedMessageIds,
         );
         tailSource = collapseVersions(
           sourceAll.sublist(compactSplit),
           versionSelections,
+          excludedMessageIds: excludedMessageIds,
         );
       } else {
-        tailSource = collapseVersions(sourceAll, versionSelections);
+        tailSource = collapseVersions(
+          sourceAll,
+          versionSelections,
+          excludedMessageIds: excludedMessageIds,
+        );
       }
     } else {
-      tailSource = collapseVersions(sourceAll, versionSelections);
+      tailSource = collapseVersions(
+        sourceAll,
+        versionSelections,
+        excludedMessageIds: excludedMessageIds,
+      );
     }
 
     final out = <Map<String, dynamic>>[];

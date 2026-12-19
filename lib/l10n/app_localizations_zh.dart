@@ -8326,6 +8326,228 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sketchWidthThick => '粗';
+
+  @override
+  String get videoModelBadge => '视频';
+
+  @override
+  String get videoComposerHintNoContext => '描述视频内容（每次生成独立，不读取对话历史）';
+
+  @override
+  String get videoOptionAspectRatio => '画面比例';
+
+  @override
+  String get videoOptionDuration => '时长';
+
+  @override
+  String get videoOptionResolution => '分辨率';
+
+  @override
+  String get videoOptionAuto => '自动';
+
+  @override
+  String get videoOptionAutoFromFirstFrame => '自动（依首帧）';
+
+  @override
+  String get videoInputModeTitle => '素材用途';
+
+  @override
+  String get videoInputModeText => '纯文字';
+
+  @override
+  String get videoInputModeFrames => '首尾帧';
+
+  @override
+  String get videoInputModeReferences => '参考图';
+
+  @override
+  String get videoFirstFrame => '首帧';
+
+  @override
+  String get videoLastFrame => '尾帧';
+
+  @override
+  String videoReferenceCount(int count, int max) {
+    return '$count/$max';
+  }
+
+  @override
+  String get videoGenerateButton => '生成视频';
+
+  @override
+  String get videoJobSubmitting => '提交中…';
+
+  @override
+  String get videoJobGenerating => '视频生成中…';
+
+  @override
+  String get videoJobDownloading => '下载视频中…';
+
+  @override
+  String get videoJobSucceeded => '视频已完成';
+
+  @override
+  String get videoJobFailed => '生成失败';
+
+  @override
+  String get videoJobCancelled => '已取消生成';
+
+  @override
+  String get videoJobInterrupted => '生成已中断';
+
+  @override
+  String get videoJobCancel => '取消';
+
+  @override
+  String get videoJobRetryDownload => '重新下载';
+
+  @override
+  String get videoJobRegenerate => '重新生成';
+
+  @override
+  String get videoJobRegenerateCostHint => '重新生成会创建新任务，可能再次计费。';
+
+  @override
+  String get videoJobOpenFailed => '无法打开视频';
+
+  @override
+  String get videoJobFileMissing => '本地视频文件已不存在';
+
+  @override
+  String get videoJobStillGenerating => '视频仍在生成中';
+
+  @override
+  String get videoSourceTooLarge => '来源图片超过大小限制（单张最多 10 MB，合计最多 20 MB）';
+
+  @override
+  String get videoFirstFrameRequired => '请先选择首帧';
+
+  @override
+  String get videoModelUnavailable => '此视频模型当前不可用，请检查供应商设置';
+
+  @override
+  String get videoErrorAuth => '视频服务认证失败，请检查供应商 API 密钥';
+
+  @override
+  String get videoErrorQuota => '视频额度或余额不足';
+
+  @override
+  String get videoErrorRateLimit => '视频服务触发速率限制，请稍后重试';
+
+  @override
+  String get videoErrorFailed => '视频生成失败';
+
+  @override
+  String get videoJobLocalQueued => '本地排队中';
+
+  @override
+  String get videoJobRemoteQueued => '云端排队中';
+
+  @override
+  String get videoConversationGenerating => '视频生成中';
+
+  @override
+  String get videoConversationDone => '视频已完成';
+
+  @override
+  String get videoSaveAs => '另存为…';
+
+  @override
+  String get videoShowInFolder => '在文件夹中显示';
+
+  @override
+  String get videoLoadPrompt => '加载 prompt 修改';
+
+  @override
+  String get videoSwapFrames => '对调首尾帧';
+
+  @override
+  String get videoSendBlockedTextStreaming => '请先停止或等待当前文字回复';
+
+  @override
+  String get videoDocumentNotSupported => '视频模型不支持文件附件，请移除后再提交';
+
+  @override
+  String videoBudgetUsage(String used, String max) {
+    return '$used / $max MB';
+  }
+
+  @override
+  String get videoProtocolLabel => '视频协议';
+
+  @override
+  String get videoProtocolAuto => '自动';
+
+  @override
+  String get videoProtocolArk => 'Ark Video';
+
+  @override
+  String get videoProtocolRelayHint =>
+      '此模型可能位于自建 relay；若要使用 Ark 视频协议，请在高级设置选择 Ark Video';
+
+  @override
+  String get videoImageSourceTitle => '选择图片来源';
+
+  @override
+  String get videoErrorRestoredInterrupted => '应用关闭时生成已中断，请重新生成';
+
+  @override
+  String get videoErrorTaskExpired => '远程视频任务已过期';
+
+  @override
+  String videoDurationSeconds(int seconds) {
+    return '$seconds 秒';
+  }
+
+  @override
+  String get videoOptionNotSupported => '所选模型不支持此选项';
+
+  @override
+  String get videoImageNotSupported => '此模型无法使用附加的图片，请移除或切换素材用途';
+
+  @override
+  String get videoImageSlotFull => '首尾帧槽位已满';
+
+  @override
+  String get videoReferenceLimit => '已达参考图上限，多余图片已忽略';
+
+  @override
+  String get videoJobPlay => '播放';
+
+  @override
+  String get videoJobShare => '分享';
+
+  @override
+  String get videoJobMore => '更多';
+
+  @override
+  String get videoJobCopyPrompt => '复制 prompt';
+
+  @override
+  String get videoJobDelete => '删除';
+
+  @override
+  String get videoJobPrompt => '提示词';
+
+  @override
+  String get videoJobOptions => '选项';
+
+  @override
+  String get videoJobModel => '模型';
+
+  @override
+  String videoJobMissingSources(int count) {
+    return '部分来源图片已不在磁盘上（$count 张）';
+  }
+
+  @override
+  String get videoJobDeleteTitle => '删除视频？';
+
+  @override
+  String get videoJobDeleteBody => '这会删除视频、prompt 与本地文件';
+
+  @override
+  String get storageSpaceCategoryVideos => '视频';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hans`).
@@ -16438,6 +16660,228 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get sketchWidthThick => '粗';
+
+  @override
+  String get videoModelBadge => '视频';
+
+  @override
+  String get videoComposerHintNoContext => '描述视频内容（每次生成独立，不读取对话历史）';
+
+  @override
+  String get videoOptionAspectRatio => '画面比例';
+
+  @override
+  String get videoOptionDuration => '时长';
+
+  @override
+  String get videoOptionResolution => '分辨率';
+
+  @override
+  String get videoOptionAuto => '自动';
+
+  @override
+  String get videoOptionAutoFromFirstFrame => '自动（依首帧）';
+
+  @override
+  String get videoInputModeTitle => '素材用途';
+
+  @override
+  String get videoInputModeText => '纯文字';
+
+  @override
+  String get videoInputModeFrames => '首尾帧';
+
+  @override
+  String get videoInputModeReferences => '参考图';
+
+  @override
+  String get videoFirstFrame => '首帧';
+
+  @override
+  String get videoLastFrame => '尾帧';
+
+  @override
+  String videoReferenceCount(int count, int max) {
+    return '$count/$max';
+  }
+
+  @override
+  String get videoGenerateButton => '生成视频';
+
+  @override
+  String get videoJobSubmitting => '提交中…';
+
+  @override
+  String get videoJobGenerating => '视频生成中…';
+
+  @override
+  String get videoJobDownloading => '下载视频中…';
+
+  @override
+  String get videoJobSucceeded => '视频已完成';
+
+  @override
+  String get videoJobFailed => '生成失败';
+
+  @override
+  String get videoJobCancelled => '已取消生成';
+
+  @override
+  String get videoJobInterrupted => '生成已中断';
+
+  @override
+  String get videoJobCancel => '取消';
+
+  @override
+  String get videoJobRetryDownload => '重新下载';
+
+  @override
+  String get videoJobRegenerate => '重新生成';
+
+  @override
+  String get videoJobRegenerateCostHint => '重新生成会创建新任务，可能再次计费。';
+
+  @override
+  String get videoJobOpenFailed => '无法打开视频';
+
+  @override
+  String get videoJobFileMissing => '本地视频文件已不存在';
+
+  @override
+  String get videoJobStillGenerating => '视频仍在生成中';
+
+  @override
+  String get videoSourceTooLarge => '来源图片超过大小限制（单张最多 10 MB，合计最多 20 MB）';
+
+  @override
+  String get videoFirstFrameRequired => '请先选择首帧';
+
+  @override
+  String get videoModelUnavailable => '此视频模型当前不可用，请检查供应商设置';
+
+  @override
+  String get videoErrorAuth => '视频服务认证失败，请检查供应商 API 密钥';
+
+  @override
+  String get videoErrorQuota => '视频额度或余额不足';
+
+  @override
+  String get videoErrorRateLimit => '视频服务触发速率限制，请稍后重试';
+
+  @override
+  String get videoErrorFailed => '视频生成失败';
+
+  @override
+  String get videoJobLocalQueued => '本地排队中';
+
+  @override
+  String get videoJobRemoteQueued => '云端排队中';
+
+  @override
+  String get videoConversationGenerating => '视频生成中';
+
+  @override
+  String get videoConversationDone => '视频已完成';
+
+  @override
+  String get videoSaveAs => '另存为…';
+
+  @override
+  String get videoShowInFolder => '在文件夹中显示';
+
+  @override
+  String get videoLoadPrompt => '加载 prompt 修改';
+
+  @override
+  String get videoSwapFrames => '对调首尾帧';
+
+  @override
+  String get videoSendBlockedTextStreaming => '请先停止或等待当前文字回复';
+
+  @override
+  String get videoDocumentNotSupported => '视频模型不支持文件附件，请移除后再提交';
+
+  @override
+  String videoBudgetUsage(String used, String max) {
+    return '$used / $max MB';
+  }
+
+  @override
+  String get videoProtocolLabel => '视频协议';
+
+  @override
+  String get videoProtocolAuto => '自动';
+
+  @override
+  String get videoProtocolArk => 'Ark Video';
+
+  @override
+  String get videoProtocolRelayHint =>
+      '此模型可能位于自建 relay；若要使用 Ark 视频协议，请在高级设置选择 Ark Video';
+
+  @override
+  String get videoImageSourceTitle => '选择图片来源';
+
+  @override
+  String get videoErrorRestoredInterrupted => '应用关闭时生成已中断，请重新生成';
+
+  @override
+  String get videoErrorTaskExpired => '远程视频任务已过期';
+
+  @override
+  String videoDurationSeconds(int seconds) {
+    return '$seconds 秒';
+  }
+
+  @override
+  String get videoOptionNotSupported => '所选模型不支持此选项';
+
+  @override
+  String get videoImageNotSupported => '此模型无法使用附加的图片，请移除或切换素材用途';
+
+  @override
+  String get videoImageSlotFull => '首尾帧槽位已满';
+
+  @override
+  String get videoReferenceLimit => '已达参考图上限，多余图片已忽略';
+
+  @override
+  String get videoJobPlay => '播放';
+
+  @override
+  String get videoJobShare => '分享';
+
+  @override
+  String get videoJobMore => '更多';
+
+  @override
+  String get videoJobCopyPrompt => '复制 prompt';
+
+  @override
+  String get videoJobDelete => '删除';
+
+  @override
+  String get videoJobPrompt => '提示词';
+
+  @override
+  String get videoJobOptions => '选项';
+
+  @override
+  String get videoJobModel => '模型';
+
+  @override
+  String videoJobMissingSources(int count) {
+    return '部分来源图片已不在磁盘上（$count 张）';
+  }
+
+  @override
+  String get videoJobDeleteTitle => '删除视频？';
+
+  @override
+  String get videoJobDeleteBody => '这会删除视频、prompt 与本地文件';
+
+  @override
+  String get storageSpaceCategoryVideos => '视频';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -24649,4 +25093,226 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get sketchWidthThick => '粗';
+
+  @override
+  String get videoModelBadge => '影片';
+
+  @override
+  String get videoComposerHintNoContext => '描述影片內容（每次生成獨立，不讀取對話紀錄）';
+
+  @override
+  String get videoOptionAspectRatio => '畫面比例';
+
+  @override
+  String get videoOptionDuration => '時長';
+
+  @override
+  String get videoOptionResolution => '解析度';
+
+  @override
+  String get videoOptionAuto => '自動';
+
+  @override
+  String get videoOptionAutoFromFirstFrame => '自動（依首幀）';
+
+  @override
+  String get videoInputModeTitle => '素材用途';
+
+  @override
+  String get videoInputModeText => '純文字';
+
+  @override
+  String get videoInputModeFrames => '首尾幀';
+
+  @override
+  String get videoInputModeReferences => '參考圖';
+
+  @override
+  String get videoFirstFrame => '首幀';
+
+  @override
+  String get videoLastFrame => '尾幀';
+
+  @override
+  String videoReferenceCount(int count, int max) {
+    return '$count/$max';
+  }
+
+  @override
+  String get videoGenerateButton => '生成影片';
+
+  @override
+  String get videoJobSubmitting => '送出中…';
+
+  @override
+  String get videoJobGenerating => '影片生成中…';
+
+  @override
+  String get videoJobDownloading => '下載影片中…';
+
+  @override
+  String get videoJobSucceeded => '影片已完成';
+
+  @override
+  String get videoJobFailed => '生成失敗';
+
+  @override
+  String get videoJobCancelled => '已取消生成';
+
+  @override
+  String get videoJobInterrupted => '生成已中斷';
+
+  @override
+  String get videoJobCancel => '取消';
+
+  @override
+  String get videoJobRetryDownload => '重新下載';
+
+  @override
+  String get videoJobRegenerate => '重新生成';
+
+  @override
+  String get videoJobRegenerateCostHint => '重新生成會建立新任務，可能再次計費。';
+
+  @override
+  String get videoJobOpenFailed => '無法開啟影片';
+
+  @override
+  String get videoJobFileMissing => '本機影片檔案已不存在';
+
+  @override
+  String get videoJobStillGenerating => '影片仍在生成中';
+
+  @override
+  String get videoSourceTooLarge => '來源圖片超過大小限制（單張最多 10 MB，合計最多 20 MB）';
+
+  @override
+  String get videoFirstFrameRequired => '請先選擇首幀';
+
+  @override
+  String get videoModelUnavailable => '此影片模型目前不可用，請檢查供應商設定';
+
+  @override
+  String get videoErrorAuth => '影片服務驗證失敗，請檢查供應商 API 金鑰';
+
+  @override
+  String get videoErrorQuota => '影片額度或餘額不足';
+
+  @override
+  String get videoErrorRateLimit => '影片服務觸發速率限制，請稍後再試';
+
+  @override
+  String get videoErrorFailed => '影片生成失敗';
+
+  @override
+  String get videoJobLocalQueued => '本機排隊中';
+
+  @override
+  String get videoJobRemoteQueued => '雲端排隊中';
+
+  @override
+  String get videoConversationGenerating => '影片生成中';
+
+  @override
+  String get videoConversationDone => '影片已完成';
+
+  @override
+  String get videoSaveAs => '另存新檔…';
+
+  @override
+  String get videoShowInFolder => '在資料夾中顯示';
+
+  @override
+  String get videoLoadPrompt => '載入 prompt 修改';
+
+  @override
+  String get videoSwapFrames => '對調首尾幀';
+
+  @override
+  String get videoSendBlockedTextStreaming => '請先停止或等待目前文字回覆';
+
+  @override
+  String get videoDocumentNotSupported => '影片模型不支援文件附件，請移除後再送出';
+
+  @override
+  String videoBudgetUsage(String used, String max) {
+    return '$used / $max MB';
+  }
+
+  @override
+  String get videoProtocolLabel => '影片協議';
+
+  @override
+  String get videoProtocolAuto => '自動';
+
+  @override
+  String get videoProtocolArk => 'Ark Video';
+
+  @override
+  String get videoProtocolRelayHint =>
+      '此模型可能位於自架 relay；若要使用 Ark 影片協議，請在進階設定選擇 Ark Video';
+
+  @override
+  String get videoImageSourceTitle => '選擇圖片來源';
+
+  @override
+  String get videoErrorRestoredInterrupted => '應用程式關閉時生成已中斷，請重新生成';
+
+  @override
+  String get videoErrorTaskExpired => '遠端影片任務已過期';
+
+  @override
+  String videoDurationSeconds(int seconds) {
+    return '$seconds 秒';
+  }
+
+  @override
+  String get videoOptionNotSupported => '所選模型不支援此選項';
+
+  @override
+  String get videoImageNotSupported => '此模型無法使用附加的圖片，請移除或切換素材用途';
+
+  @override
+  String get videoImageSlotFull => '首尾幀槽位已滿';
+
+  @override
+  String get videoReferenceLimit => '已達參考圖上限，多餘圖片已忽略';
+
+  @override
+  String get videoJobPlay => '播放';
+
+  @override
+  String get videoJobShare => '分享';
+
+  @override
+  String get videoJobMore => '更多';
+
+  @override
+  String get videoJobCopyPrompt => '複製 prompt';
+
+  @override
+  String get videoJobDelete => '刪除';
+
+  @override
+  String get videoJobPrompt => '提示詞';
+
+  @override
+  String get videoJobOptions => '選項';
+
+  @override
+  String get videoJobModel => '模型';
+
+  @override
+  String videoJobMissingSources(int count) {
+    return '部分來源圖片已不在磁碟上（$count 張）';
+  }
+
+  @override
+  String get videoJobDeleteTitle => '刪除影片？';
+
+  @override
+  String get videoJobDeleteBody => '這會刪除影片、prompt 與本機檔案';
+
+  @override
+  String get storageSpaceCategoryVideos => '影片';
 }

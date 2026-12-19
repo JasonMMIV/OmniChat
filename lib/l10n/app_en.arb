@@ -1750,12 +1750,20 @@
   "chatAnswerReviewStatusInterrupted": "Interrupted",
   "chatAnswerReviewIssueCount": "{count, plural, =1{1 issue} other{{count} issues}}",
   "@chatAnswerReviewIssueCount": {
-    "placeholders": {"count": {"type": "int"}}
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "chatAnswerReviewDraftTitle": "Draft",
   "chatAnswerReviewDraftChars": "{count} chars",
   "@chatAnswerReviewDraftChars": {
-    "placeholders": {"count": {"type": "int"}}
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "chatAnswerReviewDraftTruncated": "Draft was too long and is truncated.",
   "chatAnswerReviewShowDraft": "Show full draft",
@@ -1771,22 +1779,41 @@
   "chatAnswerReviewDiffTitle": "Revision diff",
   "chatAnswerReviewDiffSummary": "+{added} / −{removed}",
   "@chatAnswerReviewDiffSummary": {
-    "placeholders": {"added": {"type": "int"}, "removed": {"type": "int"}}
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "removed": {
+        "type": "int"
+      }
+    }
   },
   "chatAnswerReviewDiffNone": "The revised answer is identical to the draft.",
   "chatAnswerReviewShowDiff": "Show diff",
   "chatAnswerReviewHideDiff": "Hide diff",
   "chatAnswerReviewReviewTime": "Self-review {ms} ms",
   "@chatAnswerReviewReviewTime": {
-    "placeholders": {"ms": {"type": "int"}}
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
   },
   "chatAnswerReviewRevisionTime": "Revision {ms} ms",
   "@chatAnswerReviewRevisionTime": {
-    "placeholders": {"ms": {"type": "int"}}
+    "placeholders": {
+      "ms": {
+        "type": "int"
+      }
+    }
   },
   "chatAnswerReviewTokens": "{tokens} tokens",
   "@chatAnswerReviewTokens": {
-    "placeholders": {"tokens": {"type": "int"}}
+    "placeholders": {
+      "tokens": {
+        "type": "int"
+      }
+    }
   },
   "chatAnswerReviewFailTimeout": "Timed out",
   "chatAnswerReviewFailError": "Request failed",
@@ -1801,7 +1828,14 @@
   "chatAnswerReviewReviewingHint": "Reviewing the draft answer.",
   "chatAnswerReviewGroupSummary": "{status} · {count} issues",
   "@chatAnswerReviewGroupSummary": {
-    "placeholders": {"status": {"type": "String"}, "count": {"type": "int"}}
+    "placeholders": {
+      "status": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "displaySettingsPageShowUpdatesTitle": "Updates",
   "displaySettingsPageMessageNavButtonsTitle": "Nav",
@@ -3068,7 +3102,13 @@
   "oauthLoginRequired": "Sign-in required",
   "oauthChatRecoveryReadyTitle": "Ready to retry",
   "oauthChatRecoveryBody": "The subscription account for {provider} needs to sign in again. Sign in, then press Retry. This turn is not re-sent automatically.",
-  "@oauthChatRecoveryBody": {"placeholders": {"provider": {"type": "String"}}},
+  "@oauthChatRecoveryBody": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
   "oauthChatRecoveryNotice": "This turn stopped because the account needed to sign in again.",
   "oauthChatRecoverySignIn": "Sign in again",
   "oauthChatRecoveryRetry": "Retry",
@@ -3087,7 +3127,13 @@
   "oauthUsageAdvisory": "Estimated",
   "oauthUsageExtra": "Extra usage",
   "oauthUsageResets": "Resets {time}",
-  "@oauthUsageResets": {"placeholders": {"time": {"type": "String"}}},
+  "@oauthUsageResets": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "oauthStageRequestDeviceCode": "Requesting the device code",
   "oauthStageWaitDeviceAuthorization": "Waiting for authorization",
   "oauthStagePrepareBrowser": "Opening the sign-in page",
@@ -3105,10 +3151,22 @@
   "oauthRefreshUsage": "Refresh usage",
   "oauthSyncModels": "Sync models",
   "oauthSyncSuccess": "Models updated ({count})",
-  "@oauthSyncSuccess": {"placeholders": {"count": {"type": "int"}}},
+  "@oauthSyncSuccess": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "oauthSyncFailed": "Model sync failed",
   "oauthModelsTitle": "Models ({count})",
-  "@oauthModelsTitle": {"placeholders": {"count": {"type": "int"}}},
+  "@oauthModelsTitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "oauthModelsEmpty": "No models synced yet. Use Sync models.",
   "oauthPromptCaching": "Prompt caching",
   "oauthPromptCacheTtl5m": "5 minutes",
@@ -3175,7 +3233,13 @@
   "messageUsagePriceModel": "Pricing model",
   "messageUsageTotalTokens": "Total",
   "messageUsageCacheHitRate": "Cache hit {percent}%",
-  "@messageUsageCacheHitRate": {"placeholders": {"percent": {"type": "int"}}},
+  "@messageUsageCacheHitRate": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "messageUsageStatsTooltipHint": "Tap to view usage details",
   "messageUsageEstimateDisclaimer": "Token estimate only; platform fees, per-request charges, tools, search and media are excluded.",
   "messageUsageCacheWriteTokens": "Cache write",
@@ -3206,28 +3270,73 @@
   "contextCostPartial": "Conversation cost (incomplete)",
   "contextCostUnknown": "Cost unavailable",
   "contextCostPartialKnown": "Priced so far: {amount}",
-  "@contextCostPartialKnown": {"placeholders": {"amount": {"type": "String"}}},
+  "@contextCostPartialKnown": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "contextCostUnknownCount": "{count, plural, =1{1 message could not be priced} other{{count} messages could not be priced}}",
-  "@contextCostUnknownCount": {"placeholders": {"count": {"type": "int"}}},
+  "@contextCostUnknownCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "contextCostActualBreakdown": "Actual {actual} · Estimated ~{estimated}",
-  "@contextCostActualBreakdown": {"placeholders": {"actual": {"type": "String"}, "estimated": {"type": "String"}}},
+  "@contextCostActualBreakdown": {
+    "placeholders": {
+      "actual": {
+        "type": "String"
+      },
+      "estimated": {
+        "type": "String"
+      }
+    }
+  },
   "contextCostByokFee": "OpenRouter BYOK fee {amount} (upstream billed separately)",
-  "@contextCostByokFee": {"placeholders": {"amount": {"type": "String"}}},
+  "@contextCostByokFee": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "contextCostGoAllowance": "Go allowance {amount}",
-  "@contextCostGoAllowance": {"placeholders": {"amount": {"type": "String"}}},
+  "@contextCostGoAllowance": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "contextCostNoUsage": "No usage data for this conversation",
   "storageSpaceSubCachePricing": "Pricing cache",
   "settingsPageMemory": "Memory",
   "memorySettingsTitle": "Memory",
   "memorySettingsMaxItemsTitle": "Entries injected per type",
   "memorySettingsMaxItemsSubtitle": "Current cap: {count}. Extra entries switch that type to summary mode; the model can page through them with memory_read.",
-  "@memorySettingsMaxItemsSubtitle": {"placeholders": {"count": {"type": "int"}}},
+  "@memorySettingsMaxItemsSubtitle": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "memorySettingsFullInjectionTitle": "Inject all entries",
   "memorySettingsFullInjectionSubtitle": "Selected types ignore the per-type cap.",
   "memorySettingsOrganizeModelTitle": "Organize model",
   "memorySettingsOrganizeModelSubtitle": "Only used by the manual Organize memory action.",
   "memorySettingsMigrated": "Imported {count} legacy memories",
-  "@memorySettingsMigrated": {"placeholders": {"count": {"type": "int"}}},
+  "@memorySettingsMigrated": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "memorySettingsCustom": "Custom…",
   "memorySettingsGlobalEntriesTitle": "Global memories",
   "memorySettingsNotSet": "Not set",
@@ -3248,7 +3357,19 @@
   "memoryOrganizeFailed": "Memory organization failed. Try again later.",
   "memoryOrganizeGated": "Nothing new worth remembering.",
   "memoryOrganizeSummary": "Extracted {extracted}, merged {merged}, skipped {skipped}",
-  "@memoryOrganizeSummary": {"placeholders": {"extracted": {"type": "int"}, "merged": {"type": "int"}, "skipped": {"type": "int"}}},
+  "@memoryOrganizeSummary": {
+    "placeholders": {
+      "extracted": {
+        "type": "int"
+      },
+      "merged": {
+        "type": "int"
+      },
+      "skipped": {
+        "type": "int"
+      }
+    }
+  },
   "memoryArchivedTitle": "Archived",
   "memoryRestore": "Restore",
   "memoryDeleteForever": "Delete permanently",
@@ -3410,35 +3531,82 @@
   "subagentTraceMore": "(+{count} more)",
   "@subagentTraceMore": {
     "placeholders": {
-      "count": {"type": "String"}
+      "count": {
+        "type": "String"
+      }
     }
   },
   "subagentTraceTitle": "Helper trace",
-  "@subagentTraceTitle": { "description": "Expandable per-tool trace of a subagent run." },
+  "@subagentTraceTitle": {
+    "description": "Expandable per-tool trace of a subagent run."
+  },
   "subagentTraceSteps": "{count} steps",
-  "@subagentTraceSteps": { "placeholders": { "count": { "type": "String" } } },
+  "@subagentTraceSteps": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "subagentTraceToolCalls": "{count} calls",
-  "@subagentTraceToolCalls": { "placeholders": { "count": { "type": "String" } } },
+  "@subagentTraceToolCalls": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "subagentTraceTokens": "{tokens} tokens",
-  "@subagentTraceTokens": { "placeholders": { "tokens": { "type": "String" } } },
+  "@subagentTraceTokens": {
+    "placeholders": {
+      "tokens": {
+        "type": "String"
+      }
+    }
+  },
   "subagentTraceEmpty": "No tool calls recorded.",
   "subagentTraceRunning": "Running…",
   "subagentTraceStepMeta": "{ms} ms · {chars} chars",
-  "@subagentTraceStepMeta": { "placeholders": { "ms": { "type": "String" }, "chars": { "type": "String" } } },
+  "@subagentTraceStepMeta": {
+    "placeholders": {
+      "ms": {
+        "type": "String"
+      },
+      "chars": {
+        "type": "String"
+      }
+    }
+  },
   "subagentTraceRunningTool": "Running {tool}…",
-  "@subagentTraceRunningTool": { "placeholders": { "tool": { "type": "String" } } },
+  "@subagentTraceRunningTool": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      }
+    }
+  },
   "subagentDelegatedTo": "Delegated to {name}",
-  "@subagentDelegatedTo": { "placeholders": { "name": { "type": "String" } } },
+  "@subagentDelegatedTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "subagentDelegatedContinue": "Continue",
   "subagentDelegatedContinueHint": "Ask a follow-up in this session",
   "subagentDelegatedFailed": "The subagent could not complete this task.",
   "subagentDelegatedEmpty": "The subagent returned no result.",
   "toolNameDelegateSubagent": "Delegated subagent",
   "subagentProfilesTitle": "Subagent profiles",
-  "@subagentProfilesTitle": { "description": "Settings page listing named subagent profiles." },
+  "@subagentProfilesTitle": {
+    "description": "Settings page listing named subagent profiles."
+  },
   "subagentProfilesDescription": "Named helpers decide the tool set, permissions and model used by spawn_subagent.",
   "subagentMaxConcurrencyTitle": "Maximum parallelism",
-  "@subagentMaxConcurrencyTitle": { "description": "Subagent settings: how many helpers may run at once." },
+  "@subagentMaxConcurrencyTitle": {
+    "description": "Subagent settings: how many helpers may run at once."
+  },
   "subagentMaxConcurrencySubtitle": "Only pure-read helpers (file and web reads) may run in parallel within one workspace; helpers that write, use an MCP tool or run shell commands always serialize, and a provider that answers HTTP 429 falls back to one helper at a time.",
   "subagentMaxConcurrencySerialOption": "1 · serial",
   "subagentProfileNew": "New profile",
@@ -3493,10 +3661,22 @@
   "subagentProfileIdReserved": "This id is reserved by a built-in profile.",
   "subagentProfileLimitReached": "Limit reached (20 profiles).",
   "subagentProfileToolsCount": "{count} tools",
-  "@subagentProfileToolsCount": { "placeholders": { "count": { "type": "String" } } },
+  "@subagentProfileToolsCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "addonsSubagentEnable": "Enable subagents",
   "addonsSubagentProfileCount": "{count} profiles",
-  "@addonsSubagentProfileCount": { "placeholders": { "count": { "type": "String" } } },
+  "@addonsSubagentProfileCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "addonsSubagentPickHint": "Pick a profile to insert an @mention.",
   "subagentProfileContextMode": "Context inheritance",
   "subagentProfileContextNone": "Isolated (none)",
@@ -3617,5 +3797,110 @@
   "sketchCropRatioOriginal": "Original",
   "sketchWidthThin": "Thin",
   "sketchWidthMedium": "Medium",
-  "sketchWidthThick": "Thick"
+  "sketchWidthThick": "Thick",
+  "videoModelBadge": "Video",
+  "videoComposerHintNoContext": "Describe the video (each generation is independent and does not read chat history).",
+  "videoOptionAspectRatio": "Aspect ratio",
+  "videoOptionDuration": "Duration",
+  "videoOptionResolution": "Resolution",
+  "videoOptionAuto": "Auto",
+  "videoOptionAutoFromFirstFrame": "Auto (from first frame)",
+  "videoInputModeTitle": "Input mode",
+  "videoInputModeText": "Text only",
+  "videoInputModeFrames": "First/last frames",
+  "videoInputModeReferences": "Reference images",
+  "videoFirstFrame": "First frame",
+  "videoLastFrame": "Last frame",
+  "videoReferenceCount": "{count}/{max}",
+  "@videoReferenceCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "videoGenerateButton": "Generate video",
+  "videoJobSubmitting": "Submitting…",
+  "videoJobGenerating": "Generating video…",
+  "videoJobDownloading": "Downloading video…",
+  "videoJobSucceeded": "Video ready",
+  "videoJobFailed": "Generation failed",
+  "videoJobCancelled": "Generation cancelled",
+  "videoJobInterrupted": "Generation interrupted",
+  "videoJobCancel": "Cancel",
+  "videoJobRetryDownload": "Retry download",
+  "videoJobRegenerate": "Generate again",
+  "videoJobRegenerateCostHint": "Generating again starts a new job and may be billed again.",
+  "videoJobOpenFailed": "Could not open the video.",
+  "videoJobFileMissing": "The local video file is no longer available.",
+  "videoJobStillGenerating": "The video is still generating.",
+  "videoSourceTooLarge": "Source images exceed the size limit (max 10 MB each, 20 MB total).",
+  "videoFirstFrameRequired": "Select a first frame to continue.",
+  "videoModelUnavailable": "This video model is unavailable. Check provider settings.",
+  "videoErrorAuth": "Video authentication failed. Check the provider API key.",
+  "videoErrorQuota": "Video quota or balance is insufficient.",
+  "videoErrorRateLimit": "Video rate limit reached. Wait a moment and try again.",
+  "videoErrorFailed": "Video generation failed.",
+  "videoJobLocalQueued": "Queued on this device",
+  "videoJobRemoteQueued": "Queued in the cloud",
+  "videoConversationGenerating": "Video generating",
+  "videoConversationDone": "Video ready",
+  "videoSaveAs": "Save as…",
+  "videoShowInFolder": "Show in folder",
+  "videoLoadPrompt": "Load prompt to edit",
+  "videoSwapFrames": "Swap first/last",
+  "videoSendBlockedTextStreaming": "Stop or wait for the current text reply first.",
+  "videoDocumentNotSupported": "Video models do not support document attachments. Remove them to send.",
+  "videoBudgetUsage": "{used} / {max} MB",
+  "@videoBudgetUsage": {
+    "placeholders": {
+      "used": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "videoProtocolLabel": "Video protocol",
+  "videoProtocolAuto": "Auto",
+  "videoProtocolArk": "Ark Video",
+  "videoProtocolRelayHint": "This model may be on a self-hosted relay. To use the Ark video protocol, choose Ark Video in Advanced settings.",
+  "videoImageSourceTitle": "Choose image source",
+  "videoErrorRestoredInterrupted": "This generation was interrupted when the app closed. Generate again to retry.",
+  "videoErrorTaskExpired": "The remote video task has expired.",
+  "videoDurationSeconds": "{seconds}s",
+  "@videoDurationSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "videoOptionNotSupported": "This option is not supported by the selected model.",
+  "videoImageNotSupported": "This model cannot use the attached image. Remove it or change the input mode.",
+  "videoImageSlotFull": "The frame slots are already full.",
+  "videoReferenceLimit": "Reached the reference image limit; extra images were ignored.",
+  "videoJobPlay": "Play",
+  "videoJobShare": "Share",
+  "videoJobMore": "More",
+  "videoJobCopyPrompt": "Copy prompt",
+  "videoJobDelete": "Delete",
+  "videoJobPrompt": "Prompt",
+  "videoJobOptions": "Options",
+  "videoJobModel": "Model",
+  "videoJobMissingSources": "Some source images are missing from disk ({count}).",
+  "@videoJobMissingSources": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "videoJobDeleteTitle": "Delete video?",
+  "videoJobDeleteBody": "This removes the video, its prompt, and local files.",
+  "storageSpaceCategoryVideos": "Videos"
 }

@@ -14,6 +14,8 @@ import '../../../core/services/pricing/cost_estimator.dart';
 import '../../../core/services/pricing/model_price_override.dart';
 import '../../../core/services/pricing/pricing_service.dart';
 import '../../../core/services/pricing/pricing_types.dart';
+import '../../../core/services/video/video_model_capabilities.dart';
+import '../../../core/services/video/video_model_registry.dart';
 import '../../../core/utils/reasoning_overrides.dart';
 import '../../../core/utils/token_format.dart';
 import '../../../utils/usd_format.dart';
@@ -143,7 +145,6 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
   late final TextEditingController _pricingCacheWriteCtrl;
   AutoPriceLookup? _autoPrice;
   final Set<String> _pricingTouchedFields = <String>{};
-  bool _pricingCacheExpanded = false;
 
   // Native audio/video/PDF transport (multimodal plan B5). `null` = follow
   // the host/provider default; a bool is an explicit per-model override.
@@ -176,6 +177,8 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
   ReasoningOverride? _reasoningOverride;
   // Explicit reasoning wire dialect (plan batch 2). `null` = auto.
   String? _reasoningWire;
+  // Explicit video protocol override (`videoProtocol`); null = auto.
+  String? _videoProtocol;
   late final ReasoningWireTransport _wireTransport;
   bool _reasoningProbing = false;
   String _reasoningProbeProgress = '';
@@ -388,6 +391,10 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
           rawOv['reasoningWire']?.toString(),
         );
         _reasoningWire = wire == ReasoningWire.auto ? null : wire;
+        final vp = rawOv[kVideoProtocolOverrideKey]?.toString().trim();
+        _videoProtocol = (vp == null || vp.isEmpty || vp == 'auto')
+            ? null
+            : vp.toLowerCase();
       }
     }
     // Register last: the listener reads `_idCtrl`, which is initialized above.
@@ -855,6 +862,77 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
     return nativeVideoPossibleForConfig(cfg, id);
   }
 
+  List<Widget> _buildVideoProtocolSection(
+    BuildContext context,
+    AppLocalizations l10n,
+  ) {
+    if (_type != ModelType.chat) return const <Widget>[];
+    final cs = Theme.of(context).colorScheme;
+    final id = widget.isNew ? _idCtrl.text.trim() : widget.modelId;
+    bool showRelayHint = false;
+    try {
+      final cfg = context.read<SettingsProvider>().getProviderConfig(
+        widget.providerKey,
+      );
+      showRelayHint =
+          id.isNotEmpty &&
+          _videoProtocol == null &&
+          VideoModelRegistry.shouldShowRelayHint(cfg, id);
+    } catch (_) {}
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+        child: Text(
+          l10n.videoProtocolLabel,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: cs.onSurface.withOpacity(0.05),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: cs.outlineVariant.withOpacity(0.4)),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: _videoProtocol ?? 'auto',
+              isExpanded: true,
+              items: [
+                DropdownMenuItem(
+                  value: 'auto',
+                  child: Text(l10n.videoProtocolAuto),
+                ),
+                DropdownMenuItem(
+                  value: kVideoProtocolArk,
+                  child: Text(l10n.videoProtocolArk),
+                ),
+              ],
+              onChanged: (value) => setState(() {
+                _videoProtocol = (value == null || value == 'auto')
+                    ? null
+                    : value;
+              }),
+            ),
+          ),
+        ),
+      ),
+      if (showRelayHint)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Text(
+            l10n.videoProtocolRelayHint,
+            style: TextStyle(
+              color: cs.onSurface.withOpacity(0.65),
+              fontSize: 12,
+            ),
+          ),
+        ),
+    ];
+  }
+
   List<Widget> _buildAdvanced(BuildContext context, AppLocalizations l10n) {
     final cs = Theme.of(context).colorScheme;
     final bool showNativeVideo =
@@ -865,6 +943,7 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
             _input.contains(Modality.audio) ||
             showNativeVideo);
     return [
+      ..._buildVideoProtocolSection(context, l10n),
       ..._buildReasoningOverrideSection(context, l10n),
       if (showNativeInputs) ...[
         Padding(
@@ -1879,9 +1958,6 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
     _pricingOutputCtrl.text = formatPricePerMtok(base?.output);
     _pricingCacheReadCtrl.text = formatPricePerMtok(base?.cacheRead);
     _pricingCacheWriteCtrl.text = formatPricePerMtok(base?.cacheWrite);
-    if (base?.cacheRead == null && base?.cacheWrite == null) {
-      _pricingCacheExpanded = false;
-    }
   });
 
   Widget _buildPricingSection(
@@ -1892,7 +1968,7 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
     if (_type != ModelType.chat) return const SizedBox.shrink();
     final cs = Theme.of(context).colorScheme;
     final quote = _autoPrice?.hasAutoPrice == true ? _autoPrice!.quote : null;
-    final String sourceText;
+    String? sourceText;
     if (quote != null) {
       final sourceName = switch (quote.source) {
         CostSource.tokenrouterPricing => 'TokenRouter',
@@ -1902,16 +1978,8 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
       };
       final date = _priceDateLabel(quote.fetchedAt);
       sourceText = date == null ? sourceName : '$sourceName · $date';
-    } else {
-      sourceText = l10n.modelDetailSheetPricingUnavailable;
     }
     final rates = _autoRates;
-    final hasCacheData =
-        rates?.cacheRead != null ||
-        rates?.cacheWrite != null ||
-        _pricingCacheReadCtrl.text.trim().isNotEmpty ||
-        _pricingCacheWriteCtrl.text.trim().isNotEmpty;
-    final showCacheFields = hasCacheData || _pricingCacheExpanded;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1954,84 +2022,47 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
           ],
         ),
         const SizedBox(height: 10),
-        if (showCacheFields)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: _pricingTextField(
-                  context,
-                  l10n,
-                  isDark,
-                  field: 'cacheRead',
-                  fieldKey: 'model-pricing-cache-read-field',
-                  controller: _pricingCacheReadCtrl,
-                  label: l10n.modelDetailSheetPricingCacheReadLabel,
-                  baseValue: rates?.cacheRead,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _pricingTextField(
-                  context,
-                  l10n,
-                  isDark,
-                  field: 'cacheWrite',
-                  fieldKey: 'model-pricing-cache-write-field',
-                  controller: _pricingCacheWriteCtrl,
-                  label: l10n.modelDetailSheetPricingCacheWriteLabel,
-                  baseValue: rates?.cacheWrite,
-                ),
-              ),
-            ],
-          )
-        else
-          InkWell(
-            key: const ValueKey('model-pricing-cache-toggle'),
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => setState(() => _pricingCacheExpanded = true),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.05)
-                    : const Color(0xFFF2F3F5),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: cs.outlineVariant.withValues(
-                    alpha: isDark ? 0.2 : 0.35,
-                  ),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.modelDetailSheetPricingCacheToggle,
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: cs.onSurface.withValues(alpha: 0.68),
-                      ),
-                    ),
-                  ),
-                  Icon(
-                    Lucide.ChevronRight,
-                    size: 15,
-                    color: cs.onSurface.withValues(alpha: 0.45),
-                  ),
-                ],
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: _pricingTextField(
+                context,
+                l10n,
+                isDark,
+                field: 'cacheRead',
+                fieldKey: 'model-pricing-cache-read-field',
+                controller: _pricingCacheReadCtrl,
+                label: l10n.modelDetailSheetPricingCacheReadLabel,
+                baseValue: rates?.cacheRead,
               ),
             ),
-          ),
-        const SizedBox(height: 8),
-        Text(
-          sourceText,
-          key: const ValueKey('model-pricing-source-text'),
-          style: TextStyle(
-            fontSize: 12,
-            color: cs.onSurface.withValues(alpha: 0.52),
-          ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _pricingTextField(
+                context,
+                l10n,
+                isDark,
+                field: 'cacheWrite',
+                fieldKey: 'model-pricing-cache-write-field',
+                controller: _pricingCacheWriteCtrl,
+                label: l10n.modelDetailSheetPricingCacheWriteLabel,
+                baseValue: rates?.cacheWrite,
+              ),
+            ),
+          ],
         ),
+        if (sourceText != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            sourceText,
+            key: const ValueKey('model-pricing-source-text'),
+            style: TextStyle(
+              fontSize: 12,
+              color: cs.onSurface.withValues(alpha: 0.52),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -2370,6 +2401,8 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
               ReasoningWire.optionsFor(_wireTransport)
                   .contains(_reasoningWire)))
         'reasoningWire': _reasoningWire,
+      if (_videoProtocol != null && _videoProtocol != 'auto')
+        kVideoProtocolOverrideKey: _videoProtocol,
     };
     // Only a change to a provider-owned field makes the model user-owned.
     // A no-op save (or a reasoning-only edit) must keep the OAuth sync link.
@@ -2436,6 +2469,11 @@ bool _syncOwnedFieldsChanged(
   Map<String, dynamic> next,
   Map<String, dynamic> base,
 ) {
+  // Explicit user selection of a video protocol always makes the instance
+  // user-owned, even when the key did not exist in `prev` before.
+  if (prev[kVideoProtocolOverrideKey] != next[kVideoProtocolOverrideKey]) {
+    return true;
+  }
   for (final key in const <String>[
     'name',
     'type',

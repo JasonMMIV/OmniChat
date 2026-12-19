@@ -2475,7 +2475,13 @@
   "messageUsagePriceModel": "计价模型",
   "messageUsageTotalTokens": "总计",
   "messageUsageCacheHitRate": "缓存命中 {percent}%",
-  "@messageUsageCacheHitRate": {"placeholders": {"percent": {"type": "int"}}},
+  "@messageUsageCacheHitRate": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "messageUsageStatsTooltipHint": "点击查看用量明细",
   "messageUsageEstimateDisclaimer": "仅估算模型 token 费用，不含平台手续费、按次费、工具、搜索与媒体等费用。",
   "messageUsageCacheWriteTokens": "缓存写入",
@@ -2506,15 +2512,48 @@
   "contextCostPartial": "对话费用（不完整）",
   "contextCostUnknown": "无法估算",
   "contextCostPartialKnown": "已计 {amount}",
-  "@contextCostPartialKnown": {"placeholders": {"amount": {"type": "String"}}},
+  "@contextCostPartialKnown": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "contextCostUnknownCount": "{count, plural, other{{count} 条消息无法估算}}",
-  "@contextCostUnknownCount": {"placeholders": {"count": {"type": "int"}}},
+  "@contextCostUnknownCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "contextCostActualBreakdown": "实际 {actual}・估算 ~{estimated}",
-  "@contextCostActualBreakdown": {"placeholders": {"actual": {"type": "String"}, "estimated": {"type": "String"}}},
+  "@contextCostActualBreakdown": {
+    "placeholders": {
+      "actual": {
+        "type": "String"
+      },
+      "estimated": {
+        "type": "String"
+      }
+    }
+  },
   "contextCostByokFee": "OpenRouter BYOK 服务费 {amount}（上游另计）",
-  "@contextCostByokFee": {"placeholders": {"amount": {"type": "String"}}},
+  "@contextCostByokFee": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "contextCostGoAllowance": "Go 额度 {amount}",
-  "@contextCostGoAllowance": {"placeholders": {"amount": {"type": "String"}}},
+  "@contextCostGoAllowance": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "contextCostNoUsage": "此对话尚无用量数据",
   "storageSpaceSubCachePricing": "价格缓存",
   "settingsPageMemory": "记忆",
@@ -2698,11 +2737,32 @@
   "subagentTraceEmpty": "没有记录到工具调用。",
   "subagentTraceRunning": "执行中…",
   "subagentTraceStepMeta": "{ms} 毫秒 · {chars} 字符",
-  "@subagentTraceStepMeta": { "placeholders": { "ms": { "type": "String" }, "chars": { "type": "String" } } },
+  "@subagentTraceStepMeta": {
+    "placeholders": {
+      "ms": {
+        "type": "String"
+      },
+      "chars": {
+        "type": "String"
+      }
+    }
+  },
   "subagentTraceRunningTool": "正在执行 {tool}…",
-  "@subagentTraceRunningTool": { "placeholders": { "tool": { "type": "String" } } },
+  "@subagentTraceRunningTool": {
+    "placeholders": {
+      "tool": {
+        "type": "String"
+      }
+    }
+  },
   "subagentDelegatedTo": "已委派给 {name}",
-  "@subagentDelegatedTo": { "placeholders": { "name": { "type": "String" } } },
+  "@subagentDelegatedTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "subagentDelegatedContinue": "继续",
   "subagentDelegatedContinueHint": "在这个 session 继续追问",
   "subagentDelegatedFailed": "子代理未能完成此任务。",
@@ -2767,7 +2827,13 @@
   "subagentProfileToolsCount": "{count} 个工具",
   "addonsSubagentEnable": "启用子代理",
   "addonsSubagentProfileCount": "{count} 个子代理",
-  "@addonsSubagentProfileCount": { "placeholders": { "count": { "type": "String" } } },
+  "@addonsSubagentProfileCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "addonsSubagentPickHint": "选择子代理以插入 @提及。",
   "subagentProfileContextMode": "上下文继承",
   "subagentProfileContextNone": "隔离（不继承）",
@@ -2880,5 +2946,76 @@
   "sketchCropRatioOriginal": "原始",
   "sketchWidthThin": "细",
   "sketchWidthMedium": "中",
-  "sketchWidthThick": "粗"
+  "sketchWidthThick": "粗",
+  "videoModelBadge": "视频",
+  "videoComposerHintNoContext": "描述视频内容（每次生成独立，不读取对话历史）",
+  "videoOptionAspectRatio": "画面比例",
+  "videoOptionDuration": "时长",
+  "videoOptionResolution": "分辨率",
+  "videoOptionAuto": "自动",
+  "videoOptionAutoFromFirstFrame": "自动（依首帧）",
+  "videoInputModeTitle": "素材用途",
+  "videoInputModeText": "纯文字",
+  "videoInputModeFrames": "首尾帧",
+  "videoInputModeReferences": "参考图",
+  "videoFirstFrame": "首帧",
+  "videoLastFrame": "尾帧",
+  "videoReferenceCount": "{count}/{max}",
+  "videoGenerateButton": "生成视频",
+  "videoJobSubmitting": "提交中…",
+  "videoJobGenerating": "视频生成中…",
+  "videoJobDownloading": "下载视频中…",
+  "videoJobSucceeded": "视频已完成",
+  "videoJobFailed": "生成失败",
+  "videoJobCancelled": "已取消生成",
+  "videoJobInterrupted": "生成已中断",
+  "videoJobCancel": "取消",
+  "videoJobRetryDownload": "重新下载",
+  "videoJobRegenerate": "重新生成",
+  "videoJobRegenerateCostHint": "重新生成会创建新任务，可能再次计费。",
+  "videoJobOpenFailed": "无法打开视频",
+  "videoJobFileMissing": "本地视频文件已不存在",
+  "videoJobStillGenerating": "视频仍在生成中",
+  "videoSourceTooLarge": "来源图片超过大小限制（单张最多 10 MB，合计最多 20 MB）",
+  "videoFirstFrameRequired": "请先选择首帧",
+  "videoModelUnavailable": "此视频模型当前不可用，请检查供应商设置",
+  "videoErrorAuth": "视频服务认证失败，请检查供应商 API 密钥",
+  "videoErrorQuota": "视频额度或余额不足",
+  "videoErrorRateLimit": "视频服务触发速率限制，请稍后重试",
+  "videoErrorFailed": "视频生成失败",
+  "videoJobLocalQueued": "本地排队中",
+  "videoJobRemoteQueued": "云端排队中",
+  "videoConversationGenerating": "视频生成中",
+  "videoConversationDone": "视频已完成",
+  "videoSaveAs": "另存为…",
+  "videoShowInFolder": "在文件夹中显示",
+  "videoLoadPrompt": "加载 prompt 修改",
+  "videoSwapFrames": "对调首尾帧",
+  "videoSendBlockedTextStreaming": "请先停止或等待当前文字回复",
+  "videoDocumentNotSupported": "视频模型不支持文件附件，请移除后再提交",
+  "videoBudgetUsage": "{used} / {max} MB",
+  "videoProtocolLabel": "视频协议",
+  "videoProtocolAuto": "自动",
+  "videoProtocolArk": "Ark Video",
+  "videoProtocolRelayHint": "此模型可能位于自建 relay；若要使用 Ark 视频协议，请在高级设置选择 Ark Video",
+  "videoImageSourceTitle": "选择图片来源",
+  "videoErrorRestoredInterrupted": "应用关闭时生成已中断，请重新生成",
+  "videoErrorTaskExpired": "远程视频任务已过期",
+  "videoDurationSeconds": "{seconds} 秒",
+  "videoOptionNotSupported": "所选模型不支持此选项",
+  "videoImageNotSupported": "此模型无法使用附加的图片，请移除或切换素材用途",
+  "videoImageSlotFull": "首尾帧槽位已满",
+  "videoReferenceLimit": "已达参考图上限，多余图片已忽略",
+  "videoJobPlay": "播放",
+  "videoJobShare": "分享",
+  "videoJobMore": "更多",
+  "videoJobCopyPrompt": "复制 prompt",
+  "videoJobDelete": "删除",
+  "videoJobPrompt": "提示词",
+  "videoJobOptions": "选项",
+  "videoJobModel": "模型",
+  "videoJobMissingSources": "部分来源图片已不在磁盘上（{count} 张）",
+  "videoJobDeleteTitle": "删除视频？",
+  "videoJobDeleteBody": "这会删除视频、prompt 与本地文件",
+  "storageSpaceCategoryVideos": "视频"
 }

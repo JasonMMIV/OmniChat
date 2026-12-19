@@ -1,3 +1,5 @@
+import '../services/video/video_model_capabilities.dart';
+
 class DocumentAttachment {
   final String path; // absolute file path
   final String fileName;
@@ -24,12 +26,19 @@ class ChatInputData {
   /// mention cannot attach the session to a different helper.
   final String? subagentSessionProfileId;
 
+  /// Snapshot of the video composer options/inputs when this send came from a
+  /// video-output model. Null for normal text-model sends.
+  final VideoGenerationOptions? videoOptions;
+  final List<VideoGenerationInput>? videoInputs;
+
   const ChatInputData({
     required this.text,
     this.imagePaths = const [],
     this.documents = const [],
     this.subagentSessionId,
     this.subagentSessionProfileId,
+    this.videoOptions,
+    this.videoInputs,
   });
 
   ChatInputData copyWith({
@@ -43,6 +52,8 @@ class ChatInputData {
       subagentSessionId: subagentSessionId ?? this.subagentSessionId,
       subagentSessionProfileId:
           subagentSessionProfileId ?? this.subagentSessionProfileId,
+      videoOptions: videoOptions,
+      videoInputs: videoInputs,
     );
   }
 }

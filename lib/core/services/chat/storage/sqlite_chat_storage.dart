@@ -21,6 +21,8 @@ import 'chat_repository.dart';
 import 'chat_storage.dart';
 import 'database_installation_gate.dart';
 import 'message_part_codec.dart';
+import 'video_part_row.dart';
+import '../../video/video_model_capabilities.dart';
 
 /// SQLite-backed [ChatStorage] backed by `ChatRepository` (§9.2).
 ///
@@ -104,6 +106,10 @@ class SqliteChatStorage extends ChatStorage {
   final Set<String> _loadedAnswerReviewMessages = <String>{};
   final Map<String, List<ContextCheckpoint>> _contextCheckpoints =
       <String, List<ContextCheckpoint>>{};
+  final Map<String, VideoGenerationUIPart> _videoParts =
+      <String, VideoGenerationUIPart>{};
+  final Map<String, String> _videoPartUserIndex = <String, String>{};
+  final Set<String> _loadedVideoPartMessages = <String>{};
 
   @override
   ChatStorageBackend get backend => ChatStorageBackend.sqlite;
@@ -356,6 +362,124 @@ class SqliteChatStorage extends ChatStorage {
       _answerReviews[messageId];
 
   @override
+  VideoGenerationUIPart? getVideoGenerationPart(String assistantMessageId) =>
+      _videoParts[assistantMessageId];
+
+  @override
+  VideoGenerationUIPart? findVideoPartByUserMessage(String userMessageId) {
+    final assistantId = _videoPartUserIndex[userMessageId];
+    if (assistantId == null) return null;
+    return _videoParts[assistantId];
+  }
+
+  @override
+  Future<void> upsertVideoGenerationPart({
+    required String assistantMessageId,
+    required String argumentsJson,
+    required String metadataJson,
+    required String status,
+    String? content,
+    int? createdAtMs,
+    int? updatedAtMs,
+  }) async {
+    final row = await _repo.upsertVideoGenerationPart(
+      assistantMessageId: assistantMessageId,
+      argumentsJson: argumentsJson,
+      metadataJson: metadataJson,
+      status: status,
+      content: content,
+      createdAtMs: createdAtMs,
+      updatedAtMs: updatedAtMs,
+    );
+    _setVideoPartFromRow(row);
+    _loadedVideoPartMessages.add(assistantMessageId);
+  }
+
+  @override
+  Future<int> deleteVideoGenerationPart(String assistantMessageId) async {
+    final deleted = await _repo.deleteVideoGenerationPart(assistantMessageId);
+    _removeVideoPartCache(assistantMessageId);
+    return deleted;
+  }
+
+  @override
+  Future<Set<String>> referencedVideoPaths() async {
+    final rows = await _repo.allVideoGenerationParts();
+    final out = <String>{};
+    for (final row in rows) {
+      final meta = VideoGenerationJobMetadata.fromJson(
+        decodeJsonMap(row.metadataJson),
+        fallbackMessageId: row.messageId,
+        fallbackJobId: 'job_${row.messageId}',
+      );
+      if (meta.resultPath != null && meta.resultPath!.trim().isNotEmpty) {
+        out.add(meta.resultPath!.trim());
+      }
+      if (meta.posterPath != null && meta.posterPath!.trim().isNotEmpty) {
+        out.add(meta.posterPath!.trim());
+      }
+      final result = VideoGenerationResult.tryFromJson(
+        decodeJsonValue(row.content),
+      );
+      if (result != null) {
+        if (result.path.trim().isNotEmpty) out.add(result.path.trim());
+        if (result.posterPath != null && result.posterPath!.trim().isNotEmpty) {
+          out.add(result.posterPath!.trim());
+        }
+      }
+    }
+    return out;
+  }
+
+  @override
+  Future<List<VideoGenerationUIPart>> videoPartsForMessages(
+    Iterable<String> messageIds,
+  ) async {
+    final rows = await _repo.videoPartsForMessages(messageIds);
+    return [for (final row in rows) _videoUIPartFromRow(row)];
+  }
+
+  @override
+  Future<List<StoredVideoPart>> listPendingVideoGenerationParts() =>
+      _repo.pendingVideoGenerationParts();
+
+  @override
+  Future<List<StoredVideoPart>> videoGenerationPartsForConversation(
+    String conversationId,
+  ) => _repo.videoGenerationPartsForConversation(conversationId);
+
+  @override
+  String? getConversationIdForMessage(String messageId) =>
+      _messageById[messageId]?.conversationId;
+
+  VideoGenerationUIPart _videoUIPartFromRow(MessagePartRow row) =>
+      videoGenerationUIPartFromStored(
+        messageId: row.messageId,
+        status: row.status,
+        argumentsJson: row.argumentsJson,
+        metadataJson: row.metadataJson,
+        content: row.content,
+      );
+
+  void _setVideoPartFromRow(MessagePartRow row) {
+    final part = _videoUIPartFromRow(row);
+    _removeVideoPartCache(row.messageId);
+    _videoParts[row.messageId] = part;
+    if (part.userMessageId.isNotEmpty) {
+      _videoPartUserIndex[part.userMessageId] = row.messageId;
+    }
+  }
+
+  void _removeVideoPartCache(String assistantMessageId) {
+    final previous = _videoParts.remove(assistantMessageId);
+    if (previous != null && previous.userMessageId.isNotEmpty) {
+      if (_videoPartUserIndex[previous.userMessageId] == assistantMessageId) {
+        _videoPartUserIndex.remove(previous.userMessageId);
+      }
+    }
+  }
+
+  @override
   Map<String, AnswerReviewRecord> getAnswerReviews(
     Iterable<String> messageIds,
   ) {
@@ -495,6 +619,34 @@ class SqliteChatStorage extends ChatStorage {
           .where((message) => message.role == 'assistant')
           .map((message) => message.id),
     );
+    await _loadVideoParts(
+      messages
+          .where((message) => message.role == 'assistant')
+          .map((message) => message.id),
+    );
+  }
+
+  Future<void> _loadVideoParts(Iterable<String> messageIds) async {
+    final missing = <String>{
+      for (final id in messageIds)
+        if (id.isNotEmpty && !_loadedVideoPartMessages.contains(id)) id,
+    };
+    if (missing.isEmpty) return;
+    final rows = await _repo.videoPartsForMessages(missing);
+    final byMessage = <String, MessagePartRow>{};
+    for (final row in rows) {
+      byMessage[row.messageId] = row;
+    }
+    for (final id in missing) {
+      _removeVideoPartCache(id);
+      final row = byMessage[id];
+      if (row != null) {
+        _videoParts[id] = _videoUIPartFromRow(row);
+        final userId = _videoParts[id]!.userMessageId;
+        if (userId.isNotEmpty) _videoPartUserIndex[userId] = id;
+      }
+      _loadedVideoPartMessages.add(id);
+    }
   }
 
   Future<void> _loadAnswerReviews(Iterable<String> messageIds) async {
@@ -842,6 +994,8 @@ class SqliteChatStorage extends ChatStorage {
         _loadedSummaryMessages.remove(message.id);
         _answerReviews.remove(message.id);
         _loadedAnswerReviewMessages.remove(message.id);
+        _removeVideoPartCache(message.id);
+        _loadedVideoPartMessages.remove(message.id);
         _fileRecords.remove(message.id);
         _signatures.remove(message.id);
         _openCodeUsage.remove(message.id);
@@ -864,6 +1018,8 @@ class SqliteChatStorage extends ChatStorage {
       _messageById[message.id] = next;
       _loadedToolEventMessages.remove(message.id);
       _loadedAnswerReviewMessages.remove(message.id);
+      _removeVideoPartCache(message.id);
+      _loadedVideoPartMessages.remove(message.id);
     }
     _messages[conversation.id] = decorated;
   }
@@ -970,6 +1126,8 @@ class SqliteChatStorage extends ChatStorage {
     _loadedToolEventMessages.remove(messageId);
     _answerReviews.remove(messageId);
     _loadedAnswerReviewMessages.remove(messageId);
+    _removeVideoPartCache(messageId);
+    _loadedVideoPartMessages.remove(messageId);
     _fileRecords.remove(messageId);
     _signatures.remove(messageId);
     return true;
@@ -1380,6 +1538,9 @@ class SqliteChatStorage extends ChatStorage {
     _loadedSummaryMessages.clear();
     _answerReviews.clear();
     _loadedAnswerReviewMessages.clear();
+    _videoParts.clear();
+    _videoPartUserIndex.clear();
+    _loadedVideoPartMessages.clear();
     _contextCheckpoints.clear();
 
     final conversations = await _repo.listConversations();
@@ -1498,6 +1659,8 @@ class SqliteChatStorage extends ChatStorage {
         _loadedSummaryMessages.remove(message.id);
         _answerReviews.remove(message.id);
         _loadedAnswerReviewMessages.remove(message.id);
+        _removeVideoPartCache(message.id);
+        _loadedVideoPartMessages.remove(message.id);
         _fileRecords.remove(message.id);
         _signatures.remove(message.id);
       }
@@ -1657,6 +1820,8 @@ class SqliteChatStorage extends ChatStorage {
         _loadedSummaryMessages.remove(message.id);
         _answerReviews.remove(message.id);
         _loadedAnswerReviewMessages.remove(message.id);
+        _removeVideoPartCache(message.id);
+        _loadedVideoPartMessages.remove(message.id);
         _fileRecords.remove(message.id);
         _signatures.remove(message.id);
       }
