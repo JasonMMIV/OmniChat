@@ -8,9 +8,10 @@
 //   - Unsupported combinations return a structured [NativeInputError] instead
 //     of throwing. A thrown error would be classified as terminal by the L1
 //     stream-retry layer (§3.10) and kill the whole turn (§2.5).
-//   - Budgets are encoded-length based: Gemini rejects a request whose total
-//     inline payload exceeds 20 MB, and base64 inflates by ~33%. Single file
-//     raw ≤ 10 MB, per-message encoded ≤ 18 MB (§7 F8).
+//   - Budgets are encoded-length based: base64 inflates by ~33%. Single file
+//     raw ≤ 10 MB, per-message encoded ≤ 18 MB (§7 F8). Inline video shares
+//     the request-wide 24 MiB `inlineMediaBudgetBytes` ceiling with these
+//     parts (`inline_media_budget.dart`).
 //   - Formats follow the upstream-verified contract, corrected against the
 //     official OpenAI schema: Chat Completions nests `file` / `input_audio`;
 //     the Responses API `input_file` fields are flat.
@@ -19,6 +20,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'attachment_kind.dart';
+import 'inline_media_budget.dart';
 
 /// Wire protocol that will carry the parts.
 enum NativeInputProtocol { openAiChat, responses, claude, gemini }
@@ -41,12 +43,13 @@ class NativeAttachment {
 
   bool get isAudio => kind == AttachmentKind.audio;
   bool get isPdf => kind == AttachmentKind.pdf;
+  bool get isVideo => kind == AttachmentKind.video;
 
   Map<String, dynamic> toMap() => <String, dynamic>{
     'path': path,
     'name': name,
     'mime': mime,
-    'type': isAudio ? 'audio' : 'pdf',
+    'type': isAudio ? 'audio' : (isVideo ? 'video' : 'pdf'),
   };
 }
 
@@ -195,6 +198,90 @@ class NativeInputParts {
   static bool isOfficialOpenAiHost(String baseUrl) =>
       hostOf(baseUrl) == 'api.openai.com';
 
+  /// Audio format / host validation shared by [build] and
+  /// [estimateEncodedBytes] so the two never drift.
+  static NativeInputError? audioFormatError({
+    required NativeInputProtocol protocol,
+    required NativeAttachment attachment,
+    required String baseUrl,
+  }) {
+    if (protocol == NativeInputProtocol.responses ||
+        protocol == NativeInputProtocol.claude) {
+      return NativeInputError(
+        NativeInputError.unsupportedProvider,
+        attachment.name,
+        '${protocol.name} has no native audio input',
+      );
+    }
+    final format = audioFormatFor(attachment.mime);
+    if (format == null || !supportedAudioFormats.contains(format)) {
+      return NativeInputError(
+        NativeInputError.unsupportedFormat,
+        attachment.name,
+        'unsupported audio format for ${attachment.mime}',
+      );
+    }
+    if (protocol == NativeInputProtocol.openAiChat &&
+        isOfficialOpenAiHost(baseUrl) &&
+        !openAiOfficialAudioFormats.contains(format)) {
+      return NativeInputError(
+        NativeInputError.unsupportedFormat,
+        attachment.name,
+        'api.openai.com accepts only wav/mp3 (got $format)',
+      );
+    }
+    if (protocol == NativeInputProtocol.gemini &&
+        !geminiAudioFormats.contains(format)) {
+      return NativeInputError(
+        NativeInputError.unsupportedFormat,
+        attachment.name,
+        'Gemini accepts wav/mp3/aiff/aac/ogg/flac (got $format)',
+      );
+    }
+    return null;
+  }
+
+  /// Cheap encoded-byte estimate for the same-turn native attachments without
+  /// reading any file bytes (`stat` only). Mirrors [build]'s acceptance rules
+  /// (format/host checks, per-file raw and per-message encoded ceilings).
+  static Future<int> estimateEncodedBytes({
+    required NativeInputProtocol protocol,
+    required List<NativeAttachment> attachments,
+    required String baseUrl,
+    String Function(String path)? fixPath,
+    int maxFileBytes = defaultMaxFileBytes,
+    int maxEncodedBytes = defaultMaxEncodedBytesPerMessage,
+  }) async {
+    var encodedTotal = 0;
+    for (final attachment in attachments) {
+      final isAudio = attachment.isAudio;
+      final isPdf = attachment.isPdf;
+      if (!isAudio && !isPdf) continue;
+      if (isAudio &&
+          audioFormatError(
+                protocol: protocol,
+                attachment: attachment,
+                baseUrl: baseUrl,
+              ) !=
+              null) {
+        continue;
+      }
+      try {
+        final fixed = fixPath != null
+            ? fixPath(attachment.path)
+            : attachment.path;
+        final length = await File(fixed).length();
+        if (length <= 0 || length > maxFileBytes) continue;
+        final encoded = inlineMediaEncodedLength(length);
+        if (encodedTotal + encoded > maxEncodedBytes) continue;
+        encodedTotal += encoded;
+      } catch (_) {
+        continue;
+      }
+    }
+    return encodedTotal;
+  }
+
   static Future<NativeInputBuildResult> build({
     required NativeInputProtocol protocol,
     required List<NativeAttachment> attachments,
@@ -215,49 +302,13 @@ class NativeInputParts {
       if (!isAudio && !isPdf) continue;
 
       if (isAudio) {
-        if (protocol == NativeInputProtocol.responses ||
-            protocol == NativeInputProtocol.claude) {
-          errors.add(
-            NativeInputError(
-              NativeInputError.unsupportedProvider,
-              attachment.name,
-              '${protocol.name} has no native audio input',
-            ),
-          );
-          continue;
-        }
-        final format = audioFormatFor(attachment.mime);
-        if (format == null || !supportedAudioFormats.contains(format)) {
-          errors.add(
-            NativeInputError(
-              NativeInputError.unsupportedFormat,
-              attachment.name,
-              'unsupported audio format for ${attachment.mime}',
-            ),
-          );
-          continue;
-        }
-        if (protocol == NativeInputProtocol.openAiChat &&
-            isOfficialOpenAiHost(baseUrl) &&
-            !openAiOfficialAudioFormats.contains(format)) {
-          errors.add(
-            NativeInputError(
-              NativeInputError.unsupportedFormat,
-              attachment.name,
-              'api.openai.com accepts only wav/mp3 (got $format)',
-            ),
-          );
-          continue;
-        }
-        if (protocol == NativeInputProtocol.gemini &&
-            !geminiAudioFormats.contains(format)) {
-          errors.add(
-            NativeInputError(
-              NativeInputError.unsupportedFormat,
-              attachment.name,
-              'Gemini accepts wav/mp3/aiff/aac/ogg/flac (got $format)',
-            ),
-          );
+        final formatError = audioFormatError(
+          protocol: protocol,
+          attachment: attachment,
+          baseUrl: baseUrl,
+        );
+        if (formatError != null) {
+          errors.add(formatError);
           continue;
         }
       }

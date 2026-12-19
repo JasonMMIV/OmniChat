@@ -2,9 +2,13 @@
 // sampling-param stripping in every round, instruction-only fix-up and session
 // headers.
 
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:OmniChat/core/models/provider_oauth.dart';
+import 'package:OmniChat/core/services/api/api_request_encoding.dart';
 import 'package:OmniChat/core/services/auth/codex_request.dart';
 
 CodexRequestContext _ctx() => const CodexRequestContext(
@@ -169,5 +173,83 @@ void main() {
     expect(headers['x-client-request-id'], 'req_9');
     expect(headers['x-openai-internal-codex-residency'], 'us');
     expect(headers['x-codex-routing-hint'], 'hint');
+  });
+
+  group('CodexMediaRequest', () {
+    test(
+      'defers JSON encoding until bodyBytes/finalize and clears payload',
+      () async {
+        final request = CodexMediaRequest(
+          'POST',
+          Uri.parse('https://chatgpt.com/backend-api/codex/responses'),
+          payload: <String, dynamic>{
+            'model': 'gpt-6.3-astra',
+            'input': <dynamic>[
+              <String, dynamic>{
+                'type': 'input_audio',
+                'audio_url': 'data:audio/wav;base64,AAAA',
+              },
+            ],
+          },
+        );
+        expect(request.payload, isNotNull);
+        final first = request.bodyBytes;
+        expect(jsonDecode(utf8.decode(first)), <String, dynamic>{
+          'model': 'gpt-6.3-astra',
+          'input': <dynamic>[
+            <String, dynamic>{
+              'type': 'input_audio',
+              'audio_url': 'data:audio/wav;base64,AAAA',
+            },
+          ],
+        });
+        expect(request.payload, isNull);
+        // Second read returns the same bytes (encode once).
+        expect(request.bodyBytes, first);
+
+        final finalized = CodexMediaRequest(
+          'POST',
+          Uri.parse('https://example.com/responses'),
+          payload: <String, dynamic>{'a': 1},
+        );
+        final bytes = await finalized.finalize().toBytes();
+        expect(jsonDecode(utf8.decode(bytes)), <String, dynamic>{'a': 1});
+        expect(finalized.payload, isNull);
+      },
+    );
+
+    test('setting body/bodyBytes clears the pending payload', () async {
+      final request = CodexMediaRequest(
+        'POST',
+        Uri.parse('https://example.com/responses'),
+        payload: <String, dynamic>{'old': true},
+      );
+      request.bodyBytes = Uint8List.fromList(utf8.encode('{"new":1}'));
+      expect(request.payload, isNull);
+      expect(jsonDecode(request.body), <String, dynamic>{'new': 1});
+
+      final request2 = CodexMediaRequest(
+        'POST',
+        Uri.parse('https://example.com/responses'),
+        payload: <String, dynamic>{'old': true},
+      );
+      request2.body = '{"text":1}';
+      expect(request2.payload, isNull);
+      expect(jsonDecode(request2.body), <String, dynamic>{'text': 1});
+    });
+
+    test('enforces the 32 MiB JSON body ceiling on first encode', () {
+      final request = CodexMediaRequest(
+        'POST',
+        Uri.parse('https://example.com/responses'),
+        payload: <String, dynamic>{
+          'big': 'A' * (ApiRequestEncoding.defaultMaxJsonBodyBytes + 16),
+        },
+      );
+      expect(
+        () => request.bodyBytes,
+        throwsA(isA<ApiRequestTooLargeException>()),
+      );
+    });
   });
 }

@@ -7,8 +7,68 @@
 // the wrapper never double-injects.
 
 import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
 
 import '../../models/provider_oauth.dart';
+import '../api/api_request_encoding.dart';
+
+/// A `http.Request` that defers JSON encoding until the OAuth interceptor has
+/// shaped the payload map directly.
+///
+/// Codex OAuth requests with inline audio can carry up to 24 MiB of base64.
+/// Without this type `OAuthHttpClient` would decode the request bytes to a
+/// string, shape them and re-encode, duplicating a huge body several times.
+/// [payload] stays available until the first encode so a 401 refresh can
+/// shape the very same payload map again with the refreshed token.
+///
+/// Ported from Chevey339/kelivo@47e09051c (AGPL-3.0), modified for OmniChat
+/// on 2026-12-19 (uses [ApiRequestEncoding]'s 32 MiB ceiling).
+class CodexMediaRequest extends http.Request {
+  CodexMediaRequest(
+    super.method,
+    super.url, {
+    required Map<String, dynamic> payload,
+  }) : _payload = Map<String, dynamic>.from(payload);
+
+  Map<String, dynamic>? _payload;
+
+  /// The un-encoded payload map, or `null` once encoded / replaced.
+  Map<String, dynamic>? get payload => _payload;
+
+  void _ensureEncoded() {
+    final pending = _payload;
+    if (pending == null) return;
+    final bytes = ApiRequestEncoding.encodeJsonBody(pending);
+    _payload = null;
+    super.bodyBytes = bytes;
+  }
+
+  @override
+  Uint8List get bodyBytes {
+    _ensureEncoded();
+    return super.bodyBytes;
+  }
+
+  @override
+  set bodyBytes(List<int> value) {
+    _payload = null;
+    super.bodyBytes = value;
+  }
+
+  @override
+  set body(String value) {
+    _payload = null;
+    super.body = value;
+  }
+
+  @override
+  http.ByteStream finalize() {
+    _ensureEncoded();
+    return super.finalize();
+  }
+}
 
 class CodexRequestContext {
   const CodexRequestContext({

@@ -137,6 +137,7 @@ class HomeViewModel extends ChangeNotifier {
     _chatService.addListener(_onChatServiceChanged);
     _chatActions.onQueueDispatchFailed = () =>
         onWarning?.call('queue_send_failed');
+    _chatActions.onInputBlocked = (warning) => onWarning?.call(warning);
   }
 
   // ============================================================================
@@ -357,6 +358,10 @@ class HomeViewModel extends ChangeNotifier {
               'subagent_profile_provider_unavailable' ||
           result.errorMessage == 'subagent_profile_model_unavailable') {
         onWarning?.call(result.errorMessage!);
+      } else if (result.errorMessage == 'unsupported_video_input' ||
+          result.errorMessage == 'inline_media_too_large') {
+        // Actionable warnings (draft kept): never surface raw error codes.
+        onWarning?.call(result.errorMessage!);
       } else if (result.errorMessage != 'empty_input') {
         onError?.call(result.errorMessage ?? 'unknown_error');
       }
@@ -391,6 +396,9 @@ class HomeViewModel extends ChangeNotifier {
     if (!result.success) {
       if (result.errorMessage == 'no_model') {
         onWarning?.call('no_model');
+      } else if (result.errorMessage == 'unsupported_video_input' ||
+          result.errorMessage == 'inline_media_too_large') {
+        onWarning?.call(result.errorMessage!);
       } else {
         onError?.call(result.errorMessage ?? 'unknown_error');
       }

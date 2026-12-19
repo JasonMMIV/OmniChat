@@ -9,12 +9,14 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 
 import '../../models/provider_oauth.dart';
 import '../../providers/settings_provider.dart';
+import '../../services/api/api_request_encoding.dart';
 import '../../services/api/provider_request_headers.dart';
 import 'claude_oauth_request.dart';
 import 'codex_request.dart';
@@ -138,7 +140,17 @@ class OAuthHttpClient extends http.BaseClient {
     final headers = Map<String, String>.from(original.headers);
     _removeHeader(headers, 'content-length');
     var url = original.url;
-    var body = utf8.decode(original.bodyBytes, allowMalformed: true);
+    // Large inline audio comes through a [CodexMediaRequest] whose payload map
+    // is shaped directly (no decode/re-encode round trip). Payload stays set
+    // until the clone is produced, so a 401 refresh re-shapes the same map.
+    final Map<String, dynamic>? codexMediaPayload =
+        provider == OAuthProvider.chatgpt && original is CodexMediaRequest
+        ? original.payload
+        : null;
+    var body = codexMediaPayload == null
+        ? utf8.decode(original.bodyBytes, allowMalformed: true)
+        : '';
+    Uint8List? encodedBody;
 
     switch (provider) {
       case OAuthProvider.chatgpt:
@@ -161,7 +173,21 @@ class OAuthHttpClient extends http.BaseClient {
             requestId: requestId,
           ),
         );
-        if (body.trim().isNotEmpty) {
+        if (codexMediaPayload != null) {
+          final shaped = applyCodexRequest(
+            Map<String, dynamic>.from(codexMediaPayload),
+            ctx: CodexRequestContext(
+              accountId: credentials.accountId ?? '',
+              sessionId: session,
+              conversationId: conversationId,
+              requestId: requestId,
+              residency: credentials.extra['residency']?.toString(),
+              routingHint: credentials.extra['routingHint']?.toString(),
+              clientVersion: codexVersion,
+            ),
+          );
+          encodedBody = ApiRequestEncoding.encodeJsonBody(shaped);
+        } else if (body.trim().isNotEmpty) {
           final decoded = _tryDecodeObject(body);
           if (decoded != null) {
             final shaped = applyCodexRequest(
@@ -274,7 +300,7 @@ class OAuthHttpClient extends http.BaseClient {
       ..followRedirects = original.followRedirects
       ..maxRedirects = original.maxRedirects
       ..persistentConnection = original.persistentConnection;
-    clone.bodyBytes = utf8.encode(body);
+    clone.bodyBytes = encodedBody ?? utf8.encode(body);
     return _ShapedRequest(clone);
   }
 

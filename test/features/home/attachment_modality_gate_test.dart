@@ -52,7 +52,7 @@ void main() {
     expect(AttachmentModalityGate.unsupported([audio], info), isEmpty);
   });
 
-  test('PDF/video/images are never reported as unsupported', () {
+  test('PDF/video/images are never reported by the audio gate', () {
     final info = ModelInfo(id: 'text-only', displayName: 'text-only');
     final stripped = AttachmentModalityGate.unsupported([
       pdf,
@@ -60,5 +60,40 @@ void main() {
       _doc('photo.png', 'image/png'),
     ], info);
     expect(stripped, isEmpty);
+  });
+
+  test('unsupportedVideo fails closed without capability or native policy', () {
+    final textOnly = ModelInfo(id: 'text-only', displayName: 'text-only');
+    expect(
+      AttachmentModalityGate.unsupportedVideo([video, pdf, audio], textOnly),
+      <DocumentAttachment>[video],
+    );
+    final videoModel = ModelInfo(
+      id: 'video-model',
+      displayName: 'video-model',
+      input: const [Modality.text, Modality.video],
+    );
+    expect(
+      AttachmentModalityGate.unsupportedVideo([video], videoModel),
+      <DocumentAttachment>[video],
+    );
+    expect(
+      AttachmentModalityGate.unsupportedVideo(
+        [video],
+        videoModel,
+        nativeVideoEnabled: true,
+      ),
+      isEmpty,
+    );
+    expect(
+      AttachmentModalityGate.unsupportedVideo(
+        [video],
+        videoModel,
+        nativeVideoEnabled: false,
+      ),
+      <DocumentAttachment>[video],
+    );
+    // Audio gate still ignores video on a video-capable model.
+    expect(AttachmentModalityGate.unsupported([video], videoModel), isEmpty);
   });
 }

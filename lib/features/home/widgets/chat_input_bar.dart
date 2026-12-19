@@ -146,6 +146,15 @@ class ChatInputBarController {
       (d) => attachmentKindFor(d.mime, d.fileName) == AttachmentKind.audio,
     );
   }
+
+  /// Whether the composer currently holds a video attachment. Lets the parent
+  /// resolve the native-video policy only when it matters.
+  bool get hasVideoAttachments {
+    final docs = <DocumentAttachment>[...?_state?._docs, ..._pendingFiles];
+    return docs.any(
+      (d) => attachmentKindFor(d.mime, d.fileName) == AttachmentKind.video,
+    );
+  }
 }
 
 class ChatInputBar extends StatefulWidget {
@@ -210,6 +219,7 @@ class ChatInputBar extends StatefulWidget {
     this.isEditing = false,
     this.onCancelEdit,
     this.audioInputSupported = true,
+    this.videoInputSupported = true,
     this.contextUsage,
     this.conversationCost,
     this.autocompleteSkills = const <SkillDefinition>[],
@@ -318,6 +328,11 @@ class ChatInputBar extends StatefulWidget {
   /// (capability + host policy + AI Team gate). Drives the composer warning
   /// chip; send-time stripping is independent.
   final bool audioInputSupported;
+
+  /// Whether the active model/provider can send video attachments natively
+  /// (capability + host policy + AI Team gate). Drives the video chip warning
+  /// tooltip; send-time blocking is independent.
+  final bool videoInputSupported;
 
   /// Cached skills (global + active workspace project skills) used by `/`
   /// autocomplete. Passed in from the parent so widgets/tests without a
@@ -3094,11 +3109,16 @@ class _ChatInputBarState extends State<ChatInputBar>
                           separatorBuilder: (_, __) => const SizedBox(width: 8),
                           itemBuilder: (context, idx) {
                             final d = _docs[idx];
-                            final isAudio =
-                                attachmentKindFor(d.mime, d.fileName) ==
-                                AttachmentKind.audio;
+                            final docKind = attachmentKindFor(
+                              d.mime,
+                              d.fileName,
+                            );
+                            final isAudio = docKind == AttachmentKind.audio;
+                            final isVideo = docKind == AttachmentKind.video;
                             final unsupportedAudio =
                                 isAudio && !widget.audioInputSupported;
+                            final unsupportedVideo =
+                                isVideo && !widget.videoInputSupported;
                             final removeButton = GestureDetector(
                               onTap: () async {
                                 setState(() => _docs.removeAt(idx));
@@ -3147,6 +3167,13 @@ class _ChatInputBarState extends State<ChatInputBar>
                               path: d.path,
                               fileName: d.fileName,
                               removeButton: removeButton,
+                              icon: isVideo ? Lucide.Video : null,
+                              warningTooltip: unsupportedVideo
+                                  ? (AppLocalizations.of(
+                                          context,
+                                        )?.attachmentVideoNotSupportedByModel ??
+                                        '')
+                                  : null,
                             );
                           },
                         ),
@@ -4032,11 +4059,15 @@ class _ComposerDocChip extends StatefulWidget {
     required this.path,
     required this.fileName,
     required this.removeButton,
+    this.icon,
+    this.warningTooltip,
   });
 
   final String path;
   final String fileName;
   final Widget removeButton;
+  final IconData? icon;
+  final String? warningTooltip;
 
   @override
   State<_ComposerDocChip> createState() => _ComposerDocChipState();
@@ -4081,7 +4112,7 @@ class _ComposerDocChipState extends State<_ComposerDocChip> {
           Icon(
             missing
                 ? Icons.insert_drive_file_outlined
-                : Icons.insert_drive_file,
+                : (widget.icon ?? Icons.insert_drive_file),
             size: 18,
             color: missing ? cs.error.withOpacity(0.8) : null,
           ),
@@ -4107,6 +4138,19 @@ class _ComposerDocChipState extends State<_ComposerDocChip> {
               ],
             ),
           ),
+          if (widget.warningTooltip != null &&
+              widget.warningTooltip!.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(left: 2),
+              child: Tooltip(
+                message: widget.warningTooltip!,
+                child: Icon(
+                  Icons.warning_amber_rounded,
+                  size: 15,
+                  color: cs.error,
+                ),
+              ),
+            ),
           const SizedBox(width: 6),
           widget.removeButton,
         ],

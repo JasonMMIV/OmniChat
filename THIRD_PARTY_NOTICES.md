@@ -94,6 +94,42 @@ same notice in the in-app license page (`LicenseRegistry` in `lib/main.dart`).
 - no Kelivo branding, package ids, URL schemes, assets or application ids are
   carried over.
 
+## Kelivo — GPT-6.3 Astra Responses media
+
+| Item | Value |
+|:--|:--|
+| Project | [Chevey339/kelivo](https://github.com/Chevey339/kelivo) |
+| Anchored commit | `47e09051c` |
+| License | GNU Affero General Public License v3.0 |
+| Ported | 2026-12-19, modified for OmniChat |
+
+### Ported / adapted files
+
+- `lib/core/services/api/responses_media_support.dart`
+- `lib/core/services/api/responses_media.dart`
+- `lib/core/services/auth/codex_request.dart` (`CodexMediaRequest` deferred JSON
+  encoding)
+- `lib/core/services/auth/oauth_http_client.dart` (`CodexMediaRequest`
+  re-shaping path)
+- `lib/core/services/api/chat_api_service.dart` (Responses media integration)
+
+### Modifications
+
+- inline audio uses OmniChat's shared 24 MiB `inlineMediaBudgetBytes` (32 MiB
+  JSON body cap minus 8 MiB headroom) instead of 50 MiB;
+- Files API uploads use an injected streaming client factory rather than
+  `DioHttpClient` (which buffers multipart bodies);
+- path remapping is injected (`fixPath`) so the media module stays pure Dart;
+- Responses video server items are stripped from persisted
+  `responses_output_items`;
+- error codes, localized copy and UI/planner gating follow OmniChat
+  conventions;
+- no Kelivo branding, package ids, URL schemes, assets or application ids are
+  carried over.
+
+These derivative files remain licensed under AGPL-3.0. The app registers the
+same notice in the in-app license page (`LicenseRegistry` in `lib/main.dart`).
+
 ## Markdown preview vendor assets
 
 `assets/html/mark.html` loads the following vendored browser libraries from

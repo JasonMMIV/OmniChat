@@ -21,7 +21,9 @@ import '../../../core/services/agent/subagent.dart';
 import '../../../core/services/agent/subagent_context.dart';
 import 'context_usage_service.dart';
 import '../../../core/services/api/chat_stream_chunk.dart' show ToolCallHandler;
+import '../../../core/services/api/attachment_kind.dart';
 import '../../../core/services/api/learned_context_windows.dart';
+import '../../../core/services/api/native_input_parts.dart';
 import '../../../core/services/api/native_input_policy.dart';
 import '../../../core/services/api/tool_result_images.dart';
 import '../../../core/services/chat/chat_service.dart';
@@ -1077,11 +1079,18 @@ class MessageGenerationService {
     return removeIds;
   }
 
-  /// Build user image paths considering OCR mode.
+  /// Build user image paths considering OCR mode and the native-video policy.
+  ///
+  /// Video paths only stay on the planner path for Gemini / OpenAI-compatible
+  /// chat when [nativePolicy] allows native video. Responses hosted video is
+  /// carried by `_native_media`; unsupported models/providers must never send
+  /// the video (and never a fake placeholder). A null policy keeps the legacy
+  /// unfiltered behaviour for callers without capability context.
   List<String> buildUserImagePaths({
     required ChatInputData? input,
     required List<String> lastUserImagePaths,
     required SettingsProvider settings,
+    NativeInputPolicy? nativePolicy,
   }) {
     final bool ocrActive =
         settings.ocrEnabled &&
@@ -1092,14 +1101,24 @@ class MessageGenerationService {
       return const <String>[];
     }
 
+    final allowPlannerVideo =
+        nativePolicy == null ||
+        (nativePolicy.nativeVideo &&
+            nativePolicy.protocol != NativeInputProtocol.responses);
+    bool keepPath(String path) =>
+        allowPlannerVideo || !isVideoAttachmentPath(path);
+
     if (input != null) {
       final currentVideoPaths = <String>[
         for (final d in input.documents)
           if (d.mime.toLowerCase().startsWith('video/')) d.path,
+      ].where(keepPath).toList();
+      return <String>[
+        ...input.imagePaths.where(keepPath),
+        ...currentVideoPaths,
       ];
-      return <String>[...input.imagePaths, ...currentVideoPaths];
     }
 
-    return lastUserImagePaths;
+    return lastUserImagePaths.where(keepPath).toList();
   }
 }

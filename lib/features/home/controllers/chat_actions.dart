@@ -20,9 +20,13 @@ import '../../../core/providers/settings_provider.dart';
 import '../../../core/providers/model_provider.dart';
 import '../../../core/services/ai_team_evidence.dart';
 import '../../../core/services/api/api_request_encoding.dart';
+import '../../../core/services/api/attachment_kind.dart';
 import '../../../core/services/api/chat_api_service.dart';
+import '../../../core/services/api/inline_media_budget.dart';
 import '../../../core/services/api/learned_context_windows.dart';
+import '../../../core/services/api/native_input_parts.dart';
 import '../../../core/services/api/native_input_policy.dart';
+import '../../../core/services/api/responses_media.dart';
 import '../../../core/services/api/opencode.dart';
 import '../../../core/services/api/opencode_errors.dart';
 import '../../../core/services/api/tool_result_images.dart';
@@ -53,6 +57,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../../utils/assistant_regex.dart';
 import '../../../core/models/assistant_regex.dart';
 import '../../../utils/markdown_media_sanitizer.dart';
+import '../../../utils/sandbox_path_resolver.dart';
 import '../../../core/services/agent/agent_orchestrator.dart';
 import '../../../core/services/agent/answer_review.dart';
 import '../../../core/services/agent/subagent.dart';
@@ -91,6 +96,72 @@ class ChatActionResult {
 
   factory ChatActionResult.noModel() =>
       ChatActionResult(success: false, errorMessage: 'no_model');
+}
+
+/// Localized message for a typed media failure (Responses media / planner
+/// inline media budget). Returns null for unrelated errors so callers keep the
+/// existing fallback chain. Never surfaces raw English wire messages.
+String? responsesMediaErrorText(AppLocalizations? l10n, Object error) {
+  if (error is InlineMediaBudgetExceededException) {
+    return l10n?.attachmentErrorInlineMediaTooLarge ??
+        'Video and attachments exceed the 24 MB inline media limit. '
+            'Shorten or remove the video, or use GPT-6.3 Astra hosted video.';
+  }
+  if (error is InlineMediaUnreadableException) {
+    return l10n?.attachmentErrorVideoUnsupportedFormat ??
+        'The video file is unreadable or uses an unsupported format.';
+  }
+  if (error is ResponsesMediaError) {
+    switch (error.code) {
+      case ResponsesMediaError.videoToolsConflict:
+      case ResponsesMediaError.toolChoiceConflict:
+        return l10n?.videoToolsConflictNotice ??
+            'OpenAI hosted video cannot run with client tools. Disable tools '
+                'or use a separate chat.';
+      case ResponsesMediaError.videoRequiresOpenAiKey:
+        return l10n?.videoRequiresOpenAiKeyNotice ??
+            'Video input requires an OpenAI API key (ChatGPT sign-in does '
+                'not support hosted video).';
+      case ResponsesMediaError.conversationUnsupported:
+      case ResponsesMediaError.customOverrideConflict:
+        return l10n?.responsesMediaCustomOverrideConflict ??
+            'Remove the custom input or model override before sending audio '
+                'or video.';
+      case ResponsesMediaError.inlineAudioTooLarge:
+        return l10n?.attachmentErrorInlineAudioTooLarge ??
+            'Inline audio exceeds the 24 MB limit. Shorten the audio or start '
+                'a new chat.';
+      case ResponsesMediaError.inlineMediaTooLarge:
+        return l10n?.attachmentErrorInlineMediaTooLarge ??
+            'Video and attachments exceed the 24 MB inline media limit.';
+      case ResponsesMediaError.unsupportedVideoConnection:
+        return l10n?.unsupportedVideoInputBlocked ??
+            'This model or provider cannot receive video attachments.';
+      case ResponsesMediaError.unsupportedAudioConnection:
+        return l10n?.attachmentErrorUnsupportedProvider ??
+            'This provider does not support native input.';
+      case ResponsesMediaError.videoTooLarge:
+        return l10n?.attachmentErrorVideoTooLarge ??
+            'The video exceeds the 512 MB limit.';
+      case ResponsesMediaError.audioTooLarge:
+        return l10n?.attachmentErrorAudioTooLarge ??
+            'The audio exceeds the 100 MB limit.';
+      case ResponsesMediaError.unsupportedAudioFormat:
+        return l10n?.attachmentErrorUnsupportedFormat ??
+            'Unsupported audio format.';
+      case ResponsesMediaError.fileUnreadable:
+        return l10n?.attachmentErrorUnavailable ??
+            'The attachment is missing or unreadable.';
+      case ResponsesMediaError.filesUploadFailed:
+        return l10n?.attachmentErrorUploadFailed ??
+            'Could not upload the attachment to the provider. Try again.';
+      case ResponsesMediaError.audioEnableInput:
+      case ResponsesMediaError.videoEnableInput:
+        return l10n?.attachmentNotSupportedByModel ??
+            'This model or provider cannot receive this attachment.';
+    }
+  }
+  return null;
 }
 
 /// Actions class for chat operations (send, regenerate, cancel, streaming).
@@ -257,6 +328,121 @@ class ChatActions {
     );
   }
 
+  /// Inline media preflight for the planner-video path (Gemini / OpenAI-
+  /// compatible chat): video base64 + same-turn native audio/PDF must fit the
+  /// shared 24 MiB inline media budget. Returns an error code or null. Images
+  /// are deliberately not counted (the planner degrades older images).
+  Future<String?> _inlineMediaBudgetError(
+    ChatInputData input,
+    NativeInputPolicy policy,
+    bool nativeInputsEnabled,
+  ) async {
+    if (!nativeInputsEnabled) return null;
+    if (!policy.nativeVideo ||
+        policy.protocol == NativeInputProtocol.responses) {
+      return null;
+    }
+    var videoBytes = 0;
+    for (final doc in input.documents) {
+      final kind = attachmentKindFor(doc.mime, doc.fileName);
+      if (kind != AttachmentKind.video) continue;
+      try {
+        videoBytes += await mediaEncodedBytesForPath(
+          doc.path,
+          fixPath: SandboxPathResolver.fix,
+        );
+      } catch (_) {
+        // Unreadable videos are rejected by the planner/transport typed error.
+      }
+    }
+    if (videoBytes == 0) return null;
+    final nativeAttachments = <NativeAttachment>[];
+    for (final doc in input.documents) {
+      final kind = attachmentKindFor(doc.mime, doc.fileName);
+      final wantsAudio = kind == AttachmentKind.audio && policy.nativeAudio;
+      final wantsPdf = kind == AttachmentKind.pdf && policy.nativePdf;
+      if (!wantsAudio && !wantsPdf) continue;
+      nativeAttachments.add(
+        NativeAttachment(
+          path: doc.path,
+          name: doc.fileName,
+          mime: attachmentMimeFor(doc.mime, doc.fileName),
+          kind: kind,
+        ),
+      );
+    }
+    final nativeBytes = nativeAttachments.isEmpty
+        ? 0
+        : await NativeInputParts.estimateEncodedBytes(
+            protocol: policy.protocol,
+            attachments: nativeAttachments,
+            baseUrl: policy.baseUrl,
+            fixPath: SandboxPathResolver.fix,
+          );
+    if (videoBytes + nativeBytes > inlineMediaBudgetBytes) {
+      return 'inline_media_too_large';
+    }
+    return null;
+  }
+
+  /// Validates queued input before it enters the turn queue. Unsupported
+  /// video / over-budget media must not enter the queue (a dispatch failure
+  /// would otherwise be retried or pause the queue).
+  Future<String?> _validateQueuedInput(
+    String conversationId,
+    ChatInputData input,
+  ) async {
+    if (input.documents.isEmpty) return null;
+    try {
+      final settings = contextProvider.read<SettingsProvider>();
+      final conv = _currentConversation?.id == conversationId
+          ? _currentConversation
+          : chatService.getConversation(conversationId);
+      final assistant = conv == null ? null : _assistantForConversation(conv);
+      final modelConfig = messageGenerationService.getModelConfig(
+        settings,
+        assistant,
+      );
+      if (modelConfig.providerKey == null || modelConfig.modelId == null) {
+        return null;
+      }
+      final aiTeam = contextProvider.read<AiTeamProvider>();
+      final aiTeamConfig = aiTeam.config;
+      var effProviderKey = modelConfig.providerKey!;
+      var effModelId = modelConfig.modelId!;
+      if (aiTeam.enabled && aiTeamConfig.aggregator != null) {
+        effProviderKey = aiTeamConfig.aggregator!.providerKey;
+        effModelId = aiTeamConfig.aggregator!.modelId;
+      }
+      final nativeInputsEnabled = nativeInputsEnabledForAiTeam(
+        aiTeamEnabled: aiTeam.enabled,
+        hasProposers: aiTeam.hasProposers,
+      );
+      final gateInfo = ChatApiService.effectiveModelInfo(
+        settings.getProviderConfig(effProviderKey),
+        effModelId,
+      );
+      final nativePolicy = resolveNativeInputPolicy(
+        settings,
+        effProviderKey,
+        effModelId,
+      );
+      final unsupportedVideo = AttachmentModalityGate.unsupportedVideo(
+        input.documents,
+        gateInfo,
+        nativeVideoEnabled: nativePolicy.nativeVideo && nativeInputsEnabled,
+      );
+      if (unsupportedVideo.isNotEmpty) return 'unsupported_video_input';
+      return await _inlineMediaBudgetError(
+        input,
+        nativePolicy,
+        nativeInputsEnabled,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   // ============================================================================
   // Send Message
   // ============================================================================
@@ -384,7 +570,10 @@ class ChatActions {
 
     // Attachment modality gate (multimodal plan C1): warn up front when the
     // selected model has no audio input. The card is kept in the message; the
-    // assembler omits the audio part (no mojibake, no provider 400).
+    // assembler omits the audio part (no mojibake, no provider 400). Video is
+    // a hard gate: block the send before creating any message, keeping the
+    // draft and attachments intact (no `[video: name]` fake placeholder).
+    NativeInputPolicy? gatePolicy;
     try {
       final gateInfo = ChatApiService.effectiveModelInfo(
         settings.getProviderConfig(effProviderKey),
@@ -395,6 +584,7 @@ class ChatActions {
         effProviderKey,
         effModelId,
       );
+      gatePolicy = nativePolicy;
       final unsupportedAudio = AttachmentModalityGate.unsupported(
         input.documents,
         gateInfo,
@@ -411,6 +601,22 @@ class ChatActions {
             type: NotificationType.warning,
           );
         }
+      }
+      final unsupportedVideo = AttachmentModalityGate.unsupportedVideo(
+        input.documents,
+        gateInfo,
+        nativeVideoEnabled: nativePolicy.nativeVideo && nativeInputsEnabled,
+      );
+      if (unsupportedVideo.isNotEmpty) {
+        return ChatActionResult.error('unsupported_video_input');
+      }
+      final mediaError = await _inlineMediaBudgetError(
+        input,
+        nativePolicy,
+        nativeInputsEnabled,
+      );
+      if (mediaError != null) {
+        return ChatActionResult.error(mediaError);
       }
     } catch (_) {}
 
@@ -473,6 +679,9 @@ class ChatActions {
       input: input,
       lastUserImagePaths: prepared.lastUserImagePaths,
       settings: settings,
+      nativePolicy: nativeInputsEnabled
+          ? gatePolicy
+          : NativeInputPolicy.disabled,
     );
 
     // Execute generation
@@ -601,14 +810,28 @@ class ChatActions {
             modelId: modelId,
             enableNativeInputs: true,
           );
+      // Delegated @profile runs never carry Responses hosted media; only the
+      // subagent's own model planner-video path is allowed.
+      for (final m in prepared.apiMessages) {
+        m.remove('_native_media');
+      }
       final launch = prepared.subagentLaunch;
       if (launch == null) {
         throw StateError('subagent launch context is unavailable');
       }
+      NativeInputPolicy? delegatedPolicy;
+      try {
+        delegatedPolicy = resolveNativeInputPolicy(
+          settings,
+          providerKey,
+          modelId,
+        );
+      } catch (_) {}
       final userImagePaths = messageGenerationService.buildUserImagePaths(
         input: input,
         lastUserImagePaths: prepared.lastUserImagePaths,
         settings: settings,
+        nativePolicy: delegatedPolicy,
       );
       final ctx = messageGenerationService.buildGenerationContext(
         assistantMessage: assistantMessage,
@@ -1070,10 +1293,19 @@ class ChatActions {
           modelId: modelConfig.modelId!,
         );
 
+    NativeInputPolicy? continuationPolicy;
+    try {
+      continuationPolicy = resolveNativeInputPolicy(
+        settings,
+        modelConfig.providerKey!,
+        modelConfig.modelId!,
+      );
+    } catch (_) {}
     final userImagePaths = messageGenerationService.buildUserImagePaths(
       input: null,
       lastUserImagePaths: prepared.lastUserImagePaths,
       settings: settings,
+      nativePolicy: continuationPolicy,
     );
 
     final ctx = messageGenerationService.buildGenerationContext(
@@ -1415,10 +1647,19 @@ class ChatActions {
           modelId: modelConfig.modelId!,
         );
 
+    NativeInputPolicy? continuationPolicy;
+    try {
+      continuationPolicy = resolveNativeInputPolicy(
+        settings,
+        modelConfig.providerKey!,
+        modelConfig.modelId!,
+      );
+    } catch (_) {}
     final userImagePaths = messageGenerationService.buildUserImagePaths(
       input: null,
       lastUserImagePaths: prepared.lastUserImagePaths,
       settings: settings,
+      nativePolicy: continuationPolicy,
     );
 
     final ctx = messageGenerationService.buildGenerationContext(
@@ -1715,6 +1956,63 @@ class ChatActions {
       hasProposers: aiTeam.hasProposers,
     );
 
+    // Regenerate gate: unsupported video is warned + omitted (never faked as
+    // `[video: name]`); an inline media budget overflow blocks before any
+    // placeholder is created so no request is sent.
+    NativeInputPolicy? regenPolicy;
+    try {
+      final gateInfo = ChatApiService.effectiveModelInfo(
+        settings.getProviderConfig(effProviderKey),
+        effModelId,
+      );
+      final nativePolicy = resolveNativeInputPolicy(
+        settings,
+        effProviderKey,
+        effModelId,
+      );
+      regenPolicy = nativePolicy;
+      ChatMessage? targetUser;
+      for (var j = idx - 1; j >= 0; j--) {
+        if (_messages[j].role == 'user') {
+          targetUser = _messages[j];
+          break;
+        }
+      }
+      if (targetUser != null) {
+        final parsedInput = messageGenerationService.messageBuilderService
+            .parseInputFromRaw(targetUser.content);
+        final hasVideo = parsedInput.documents.any(
+          (d) => attachmentKindFor(d.mime, d.fileName) == AttachmentKind.video,
+        );
+        if (hasVideo) {
+          final unsupportedVideo = AttachmentModalityGate.unsupportedVideo(
+            parsedInput.documents,
+            gateInfo,
+            nativeVideoEnabled: nativePolicy.nativeVideo && nativeInputsEnabled,
+          );
+          if (unsupportedVideo.isNotEmpty) {
+            final l10n = AppLocalizations.of(contextProvider);
+            if (l10n != null) {
+              showAppSnackBar(
+                contextProvider,
+                message: l10n.unsupportedVideoInputBlocked,
+                type: NotificationType.warning,
+              );
+            }
+          } else {
+            final mediaError = await _inlineMediaBudgetError(
+              parsedInput,
+              nativePolicy,
+              nativeInputsEnabled,
+            );
+            if (mediaError != null) {
+              return ChatActionResult.error(mediaError);
+            }
+          }
+        }
+      }
+    } catch (_) {}
+
     // Create assistant message placeholder (new version)
     final assistantMessage = await messageGenerationService
         .createAssistantPlaceholder(
@@ -1787,6 +2085,9 @@ class ChatActions {
       input: null,
       lastUserImagePaths: prepared.lastUserImagePaths,
       settings: settings,
+      nativePolicy: nativeInputsEnabled
+          ? regenPolicy
+          : NativeInputPolicy.disabled,
     );
 
     // Execute generation
@@ -2489,6 +2790,11 @@ class ChatActions {
   /// can surface the localized `queueDockSendFailed` hint.
   VoidCallback? onQueueDispatchFailed;
 
+  /// Called when a queued input is refused before entering the queue (for
+  /// example unsupported video or the inline media budget gate) so the UI
+  /// can show the localized warning instead of silently dropping the input.
+  void Function(String warning)? onInputBlocked;
+
   /// Formal dispatch entry point, wired by HomeViewModel to its sendMessage
   /// (the full user-facing send pipeline: snackbars, title, review).
   Future<bool> Function(ChatInputData input)? onDispatchSend;
@@ -2521,6 +2827,14 @@ class ChatActions {
   ) async {
     final hasText = input.text.trim().isNotEmpty;
     if (!hasText && input.imagePaths.isEmpty && input.documents.isEmpty) {
+      return false;
+    }
+    // Unsupported video / over-budget media must not enter the queue: a
+    // dispatch failure would be retried or pause the queue instead of giving
+    // actionable feedback.
+    final blocked = await _validateQueuedInput(conversationId, input);
+    if (blocked != null) {
+      onInputBlocked?.call(blocked);
       return false;
     }
     turnQueue.enqueue(
@@ -2914,10 +3228,19 @@ class ChatActions {
             modelId: ctx.modelId,
           );
 
+      NativeInputPolicy? continuationPolicy;
+      try {
+        continuationPolicy = resolveNativeInputPolicy(
+          ctx.settings,
+          ctx.providerKey,
+          ctx.modelId,
+        );
+      } catch (_) {}
       final userImagePaths = messageGenerationService.buildUserImagePaths(
         input: null,
         lastUserImagePaths: prepared.lastUserImagePaths,
         settings: ctx.settings,
+        nativePolicy: continuationPolicy,
       );
 
       final nextCtx = messageGenerationService.buildGenerationContext(
@@ -4731,11 +5054,15 @@ class ChatActions {
         ? (l10n?.apiRequestTooLarge ??
               'The request is too large. Remove some images or shorten the message.')
         : null;
+    final mediaErrorText = responsesMediaErrorText(l10n, e);
     final errorText = oauthLoginRequired
         ? oauthNotice
         : oauthDisabled
         ? (l10n?.oauthDisabledNotice ?? e.toString())
-        : (requestTooLargeText ?? openCodeNotice ?? e.toString());
+        : (requestTooLargeText ??
+              mediaErrorText ??
+              openCodeNotice ??
+              e.toString());
     final isRetriesExhausted =
         e is TransientStreamError && e.isRetriesExhausted;
 

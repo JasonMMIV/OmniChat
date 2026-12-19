@@ -6,8 +6,10 @@
 // Scope notes:
 //   - PDF is always deliverable: native document input when supported,
 //     otherwise the existing DocumentTextExtractor fallback.
-//   - Video keeps its existing `userImagePaths` path (§7 F5); it is not gated
-//     here to avoid double-send changes.
+//   - Video is a hard gate: it requires model video capability AND the
+//     resolved native-video policy (host gate + AI Team disable). Unsupported
+//     video blocks the send before a message is created (no `[video: name]`
+//     placeholder, no silent drop).
 //   - Images keep the existing path; only the last message's images are sent
 //     and the transport already gates remote fetching on image capability.
 
@@ -33,6 +35,27 @@ class AttachmentModalityGate {
       final kind = attachmentKindFor(doc.mime, doc.fileName);
       if (kind != AttachmentKind.audio) continue;
       if (!info.input.contains(Modality.audio) || !nativeAudioEnabled) {
+        out.add(doc);
+      }
+    }
+    return out;
+  }
+
+  /// Video documents that cannot be sent natively on this model / provider.
+  ///
+  /// The transport projection already folds Responses Astra and Claude into
+  /// [info], but [nativeVideoEnabled] still carries the per-model override and
+  /// the AI Team disable, so both must allow the attachment.
+  static List<DocumentAttachment> unsupportedVideo(
+    List<DocumentAttachment> documents,
+    ModelInfo info, {
+    bool nativeVideoEnabled = false,
+  }) {
+    final out = <DocumentAttachment>[];
+    for (final doc in documents) {
+      final kind = attachmentKindFor(doc.mime, doc.fileName);
+      if (kind != AttachmentKind.video) continue;
+      if (!info.input.contains(Modality.video) || !nativeVideoEnabled) {
         out.add(doc);
       }
     }

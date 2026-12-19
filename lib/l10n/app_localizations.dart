@@ -3797,10 +3797,22 @@ abstract class AppLocalizations {
   /// **'Override the host gate to force native audio blocks. Requires a model with audio input and a provider that accepts the format.'**
   String get modelDetailSheetNativeAudioToolDescription;
 
+  /// No description provided for @modelDetailSheetNativeVideoTool.
+  ///
+  /// In en, this message translates to:
+  /// **'Native video override'**
+  String get modelDetailSheetNativeVideoTool;
+
+  /// No description provided for @modelDetailSheetNativeVideoToolDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Override the host gate to force native video blocks. Requires a model with video input and a provider that accepts the format.'**
+  String get modelDetailSheetNativeVideoToolDescription;
+
   /// No description provided for @modelDetailSheetNativeAdvancedDescription.
   ///
   /// In en, this message translates to:
-  /// **'Follows the provider host gate by default. Change this only to force native input on or off. When native PDF is off, extraction is still used automatically.'**
+  /// **'Audio, video and PDF follow the provider host gate by default. Change this only to force native input on or off. When native PDF is off, extraction is still used automatically.'**
   String get modelDetailSheetNativeAdvancedDescription;
 
   /// No description provided for @modelDetailSheetOutputModesLabel.
@@ -4568,7 +4580,7 @@ abstract class AppLocalizations {
   /// No description provided for @unsupportedAttachmentStripped.
   ///
   /// In en, this message translates to:
-  /// **'This model has no audio input; {count} audio attachment(s) will not be sent.'**
+  /// **'This model or provider cannot receive audio; {count} audio attachment(s) will not be sent.'**
   String unsupportedAttachmentStripped(int count);
 
   /// No description provided for @attachmentSkippedNotice.
@@ -4610,7 +4622,7 @@ abstract class AppLocalizations {
   /// No description provided for @attachmentNotSupportedByModel.
   ///
   /// In en, this message translates to:
-  /// **'This model cannot receive audio attachments.'**
+  /// **'This model or provider cannot receive audio attachments.'**
   String get attachmentNotSupportedByModel;
 
   /// No description provided for @attachmentAudioLabel.
@@ -4618,6 +4630,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Audio'**
   String get attachmentAudioLabel;
+
+  /// No description provided for @attachmentVideoNotSupportedByModel.
+  ///
+  /// In en, this message translates to:
+  /// **'This model or provider cannot receive video attachments.'**
+  String get attachmentVideoNotSupportedByModel;
+
+  /// No description provided for @unsupportedVideoInputBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'This model or provider cannot receive video attachments. Remove the video or switch to a model that supports video input.'**
+  String get unsupportedVideoInputBlocked;
+
+  /// No description provided for @attachmentErrorVideoTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'video exceeds the 512 MB hosted limit'**
+  String get attachmentErrorVideoTooLarge;
+
+  /// No description provided for @attachmentErrorInlineMediaTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'video plus same-turn attachments exceed the 24 MB inline media limit. Shorten or remove the video, or use GPT-6.3 Astra hosted video.'**
+  String get attachmentErrorInlineMediaTooLarge;
+
+  /// No description provided for @attachmentErrorVideoUnsupportedFormat.
+  ///
+  /// In en, this message translates to:
+  /// **'video file is missing or unreadable'**
+  String get attachmentErrorVideoUnsupportedFormat;
+
+  /// No description provided for @attachmentErrorInlineAudioTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'inline audio exceeds the 24 MB limit. Shorten the audio or start a new chat.'**
+  String get attachmentErrorInlineAudioTooLarge;
+
+  /// No description provided for @attachmentErrorAudioTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'audio exceeds the 100 MB limit'**
+  String get attachmentErrorAudioTooLarge;
+
+  /// No description provided for @attachmentErrorUploadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'could not upload the attachment to the provider. Try again.'**
+  String get attachmentErrorUploadFailed;
+
+  /// No description provided for @videoRequiresOpenAiKeyNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Video input requires an OpenAI API key (ChatGPT sign-in does not support hosted video).'**
+  String get videoRequiresOpenAiKeyNotice;
+
+  /// No description provided for @videoToolsConflictNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'OpenAI hosted video cannot run with client tools. Disable tools or use a separate chat.'**
+  String get videoToolsConflictNotice;
+
+  /// No description provided for @responsesMediaCustomOverrideConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the custom input or model override before sending audio or video.'**
+  String get responsesMediaCustomOverrideConflict;
+
+  /// No description provided for @videoAttachmentLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get videoAttachmentLabel;
 
   /// No description provided for @attachmentUnavailable.
   ///

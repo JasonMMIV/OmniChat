@@ -8,6 +8,8 @@
 //   3. normalizes local attachments, `[image:path]` markers, local Markdown
 //      images and `data:` URIs through `VisionImageCodec`,
 //   4. separates `video/*` attachments out of the vision codec pipeline,
+//      charging them first against the shared 24 MiB inline media budget
+//      when native video is allowed (and refusing silently-sent text otherwise),
 //   5. enforces the per-transport assistant-local-image contract (ADR-7),
 //   6. degrades every failure into a text placeholder — never a failed turn.
 //
@@ -24,6 +26,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import '../../../utils/markdown_media_sanitizer.dart';
+import 'inline_media_budget.dart';
 import 'native_input_parts.dart';
 import 'tool_result_images.dart';
 import 'vision_image_codec.dart';
@@ -154,6 +157,7 @@ class VisionRequestImagePlanner {
     ToolImagePlan? toolPlanOverride,
     bool normalizeUserImages = true,
     NativeInputProtocol? nativeProtocol,
+    bool allowNativeVideo = false,
     String Function(String path)? fixPath,
     VisionImageCodec codec = const VisionImageCodec(),
   }) async {
@@ -163,12 +167,75 @@ class VisionRequestImagePlanner {
       modelId: modelId,
     );
     final nativeUsed = _nativeInputBase64Bytes(messages, nativeProtocol);
-    final remainingBudget = _Budget(
-      base64: math.max(0, spec.maxTotalBase64Bytes - nativeUsed),
-      slots: spec.maxImagesPerRequest,
-    );
     final stats = _PlanStats();
     final drafts = <int, _MessageDraft>{};
+
+    final tailUserIndex =
+        normalizeUserImages &&
+            messages.isNotEmpty &&
+            (messages.last['role'] ?? '').toString() == 'user' &&
+            messages.last['content'] is String
+        ? messages.length - 1
+        : -1;
+
+    // Video pre-pass (must run before the tool plan and any markup/image
+    // allocation): videos are charged first against the shared 24 MiB inline
+    // media budget and never enter the image codec. The remaining image budget
+    // is `min(spec cap - native, media budget - video)`, which is exactly the
+    // old formula when no video is present (18/12 MiB < 24 MiB).
+    var mediaRemaining = math.max(0, inlineMediaBudgetBytes - nativeUsed);
+    final preVideos = <String>[];
+    List<String>? plannerUserImagePaths = userImagePaths;
+    if (normalizeUserImages &&
+        tailUserIndex >= 0 &&
+        userImagePaths != null &&
+        userImagePaths.isNotEmpty) {
+      final rest = <String>[];
+      for (final rawPath in userImagePaths) {
+        final path = rawPath.trim();
+        if (path.isEmpty) continue;
+        if (_videoMimeForPath(path).isNotEmpty) {
+          if (allowNativeVideo && target != VisionImageTarget.responses) {
+            final encoded = await _videoEncodedBytes(
+              path,
+              fixPath: fixPath ?? _identityFixPath,
+              messageIndex: tailUserIndex,
+              stats: stats,
+            );
+            if (encoded > mediaRemaining) {
+              throw InlineMediaBudgetExceededException(
+                requiredBytes: encoded,
+                budgetBytes: mediaRemaining,
+              );
+            }
+            mediaRemaining -= encoded;
+            preVideos.add(path);
+          } else {
+            // Never produce a `[video: name]` placeholder pretending the model
+            // saw the video: record an issue and send plain text only.
+            stats.issues.add(
+              VisionImageIssue(
+                code: 'video_unsupported',
+                name: _basename(path),
+                detail: 'Video input is not supported for this request.',
+                messageIndex: tailUserIndex,
+              ),
+            );
+          }
+        } else {
+          rest.add(rawPath);
+        }
+      }
+      plannerUserImagePaths = rest;
+    }
+    final imageBudget = math.max(
+      0,
+      math.min(spec.maxTotalBase64Bytes - nativeUsed, mediaRemaining),
+    );
+    final remainingBudget = _Budget(
+      base64: imageBudget,
+      slots: spec.maxImagesPerRequest,
+    );
 
     var toolPlan = toolPlanOverride ?? ToolImagePlan.empty;
     final toolLast =
@@ -201,12 +268,6 @@ class VisionRequestImagePlanner {
     if (toolLast) await buildToolPlanIfNeeded();
 
     if (normalizeUserImages) {
-      final tailUserIndex =
-          messages.isNotEmpty &&
-              (messages.last['role'] ?? '').toString() == 'user' &&
-              messages.last['content'] is String
-          ? messages.length - 1
-          : -1;
       final tailUserSeenKeys = <String>{};
       _AssistantCandidate? responsesAssistantCandidate;
       var responsesAssistantResolved = false;
@@ -255,8 +316,8 @@ class VisionRequestImagePlanner {
         final hasPaths =
             role == 'user' &&
             i == tailUserIndex &&
-            userImagePaths != null &&
-            userImagePaths.isNotEmpty;
+            plannerUserImagePaths != null &&
+            plannerUserImagePaths.isNotEmpty;
         final hasMarkup =
             (content.contains('![') && content.contains('](')) ||
             content.contains('[image:');
@@ -294,7 +355,7 @@ class VisionRequestImagePlanner {
         var cleanText = scan.cleanText;
 
         if (hasPaths) {
-          for (final rawPath in userImagePaths) {
+          for (final rawPath in plannerUserImagePaths) {
             final path = rawPath.trim();
             if (path.isEmpty) continue;
             final videoMime = _videoMimeForPath(path);
@@ -429,6 +490,16 @@ class VisionRequestImagePlanner {
         if (i == tailUserIndex) {
           tailUserSeenKeys.addAll(seenKeys);
         }
+      }
+
+      if (preVideos.isNotEmpty && tailUserIndex >= 0) {
+        final draft =
+            drafts[tailUserIndex] ??
+            _MessageDraft(
+              cleanText: (messages[tailUserIndex]['content'] ?? '').toString(),
+            );
+        draft.videos.addAll(preVideos);
+        drafts[tailUserIndex] = draft;
       }
 
       if (responsesAssistantCandidate != null && tailUserIndex >= 0) {
@@ -1526,6 +1597,57 @@ String _inlineDisplayNameFromDataUri(String uri) {
     }
   }
   return 'inline-image';
+}
+
+/// Encoded (base64) size of one planner video path without reading bytes.
+///
+/// Remote `http(s)` URLs count 0 (sent by reference). A missing/empty/`
+/// malformed video records a `video_unreadable` issue and throws
+/// [InlineMediaUnreadableException] so the transport never sends a text-only
+/// request pretending the video was seen.
+Future<int> _videoEncodedBytes(
+  String path, {
+  required String Function(String path) fixPath,
+  required int messageIndex,
+  required _PlanStats stats,
+}) async {
+  final lower = path.toLowerCase();
+  if (lower.startsWith('http://') || lower.startsWith('https://')) return 0;
+  if (lower.startsWith('data:')) {
+    final comma = path.indexOf(',');
+    final header = comma >= 0 ? path.substring(0, comma).toLowerCase() : '';
+    final length = comma >= 0 ? path.length - comma - 1 : 0;
+    if (comma < 0 || !header.endsWith(';base64') || length <= 0) {
+      stats.issues.add(
+        VisionImageIssue(
+          code: 'video_unreadable',
+          name: _basename(path),
+          detail: 'Malformed video data URI.',
+          messageIndex: messageIndex,
+        ),
+      );
+      throw InlineMediaUnreadableException(_basename(path));
+    }
+    return length;
+  }
+  try {
+    final fixed = _fixPath(path, fixPath);
+    final stat = await File(fixed).stat();
+    if (stat.type != FileSystemEntityType.file || stat.size <= 0) {
+      throw const FileSystemException('Video attachment is missing or empty.');
+    }
+    return base64EncodedLength(stat.size);
+  } catch (_) {
+    stats.issues.add(
+      VisionImageIssue(
+        code: 'video_unreadable',
+        name: _basename(path),
+        detail: 'The video file does not exist or is not readable.',
+        messageIndex: messageIndex,
+      ),
+    );
+    throw InlineMediaUnreadableException(_basename(path));
+  }
 }
 
 String _videoMimeForPath(String path) {

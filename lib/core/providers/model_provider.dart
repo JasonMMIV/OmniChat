@@ -12,7 +12,9 @@ import '../services/network/dio_http_client.dart';
 import '../services/api_key_manager.dart';
 import '../services/model_catalog/model_catalog.dart';
 import '../services/model_catalog/model_catalog_service.dart';
+import '../services/api/native_input_parts.dart';
 import '../services/api/opencode.dart';
+import '../services/api/responses_media_support.dart';
 import '../services/model_list_metadata_cache.dart';
 
 import 'package:OmniChat/secrets/fallback.dart';
@@ -332,16 +334,96 @@ class ModelRegistry {
       ),
       gateway: gatewayMetadata,
     );
+    // Transport truth (multimodal plan §5.1.3): the wire decides whether
+    // audio/video can actually travel. Responses only Astra media, Claude
+    // never audio/video, official OpenAI chat-completions never video.
+    final projected = _projectInputForTransport(
+      cfg,
+      normalizedId,
+      inferred.input,
+    );
+    final projectedInfo = _sameModalities(projected, inferred.input)
+        ? inferred
+        : inferred.copyWith(input: projected);
     // Keep the user's logical id/display name; only the capability probe uses
     // the bare upstream id. An empty base name must not erase a catalog name.
     return normalizedId == base.id
-        ? inferred
-        : inferred.copyWith(
+        ? projectedInfo
+        : projectedInfo.copyWith(
             id: base.id,
             displayName: base.displayName.isEmpty
-                ? inferred.displayName
+                ? projectedInfo.displayName
                 : base.displayName,
           );
+  }
+
+  static bool _sameModalities(List<Modality> a, List<Modality> b) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  /// Project catalog/gateway/regex input modalities onto what the selected
+  /// transport can really carry (mirrors upstream Kelivo `_protocolInput`).
+  ///
+  /// Runs before `applyOverride`, so an explicit user input list still wins
+  /// after this projection.
+  static List<Modality> _projectInputForTransport(
+    ProviderConfig cfg,
+    String upstreamId,
+    List<Modality> input,
+  ) {
+    final kind = ProviderConfig.classify(
+      cfg.id,
+      explicitType: cfg.providerType,
+    );
+    final isOpenAiLike =
+        kind == ProviderKind.openai || kind == ProviderKind.neuralwatt;
+
+    if (isOpenAiLike && cfg.useResponseApi == true) {
+      final support = ResponsesMediaSupport.resolve(cfg, upstreamId);
+      final keepAudio = support != ResponsesMediaSupport.none;
+      final keepVideo = support == ResponsesMediaSupport.audioAndVideo;
+      final hadAudio = input.contains(Modality.audio);
+      final hadVideo = input.contains(Modality.video);
+      final projected = <Modality>[];
+      for (final modality in input) {
+        if (modality == Modality.audio) {
+          if (keepAudio) projected.add(modality);
+        } else if (modality == Modality.video) {
+          if (keepVideo) projected.add(modality);
+        } else {
+          projected.add(modality);
+        }
+      }
+      if (keepAudio && !hadAudio) projected.add(Modality.audio);
+      if (keepVideo && !hadVideo) projected.add(Modality.video);
+      return projected;
+    }
+
+    final out = <Modality>[...input];
+    void removeAudioVideo() =>
+        out.removeWhere((m) => m == Modality.audio || m == Modality.video);
+    if (kind == ProviderKind.claude ||
+        (kind == ProviderKind.google &&
+            cfg.vertexAI == true &&
+            upstreamId.toLowerCase().startsWith('claude-'))) {
+      // Claude Messages has no audio/video wire block (Vertex-hosted Claude
+      // included).
+      removeAudioVideo();
+      return out;
+    }
+    if (isOpenAiLike &&
+        cfg.useResponseApi != true &&
+        NativeInputParts.isOfficialOpenAiHost(cfg.baseUrl)) {
+      // Official OpenAI chat-completions has no video input.
+      out.removeWhere((m) => m == Modality.video);
+      return out;
+    }
+    return out;
   }
 
   /// Whether [id] is a verified Gemini image family (Nano Banana).

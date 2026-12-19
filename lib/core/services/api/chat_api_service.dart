@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:http_parser/http_parser.dart';
 
 import '../../providers/settings_provider.dart';
@@ -45,14 +46,20 @@ import 'image_generation_result.dart';
 import 'image_generation_wire.dart';
 import 'image_result_fetcher.dart';
 import 'gemini_image_generation.dart';
+import 'inline_media_budget.dart';
 import 'model_override_values.dart';
+import 'attachment_kind.dart';
 import 'native_input_parts.dart';
+import 'native_input_policy.dart';
+import 'responses_media.dart';
+import 'responses_media_support.dart';
 import '../file/generated_image_store.dart';
 import 'claude_max_tokens.dart';
 import 'context_overflow.dart';
 import 'openai_prompt_cache.dart';
 import 'learned_context_windows.dart';
 import 'learned_max_output_caps.dart';
+import '../auth/codex_request.dart' show CodexMediaRequest;
 import '../auth/oauth_http_client.dart';
 import '../auth/oauth_pkce.dart';
 import '../auth/provider_oauth_service.dart';
@@ -72,6 +79,16 @@ export 'chat_stream_chunk.dart'
 
 class ChatApiService {
   static const String _aihubmixAppCode = 'ZKRT3588';
+
+  /// Test seam: when non-null, `_clientFor` returns this client instead of
+  /// building the real Dio / OAuth stack. Tests only.
+  @visibleForTesting
+  static http.Client Function(ProviderConfig config)? debugClientFactory;
+
+  /// Test seam: when non-null, upload clients (`ResponsesFiles` streaming
+  /// upload) come from this factory. Tests only.
+  @visibleForTesting
+  static http.Client Function()? debugMediaUploadClientFactory;
 
   /// Per-requestId tracking of "has the parser yielded any visible chunk
   /// yet?" The L1 retry loop no longer gates retries on this flag (the
@@ -1142,6 +1159,21 @@ class ChatApiService {
     }
   }
 
+  /// Gemini's MIME spelling for inline video (Kelivo parity): some OS MIME
+  /// names are not accepted verbatim by `generateContent`.
+  static String _normalizeGeminiVideoMime(String mime) {
+    switch (mime.trim().toLowerCase()) {
+      case 'video/quicktime':
+        return 'video/mov';
+      case 'video/x-msvideo':
+        return 'video/avi';
+      case 'video/x-ms-wmv':
+        return 'video/wmv';
+      default:
+        return mime;
+    }
+  }
+
   static String _mimeFromPath(String path) {
     final lower = path.toLowerCase();
     // Images
@@ -1828,19 +1860,99 @@ class ChatApiService {
     };
   }
 
+  /// Test seam for the streaming base64 encoder (parity + `withPrefix`).
+  @visibleForTesting
+  static Future<String> debugEncodeBase64File(
+    String path, {
+    bool withPrefix = false,
+  }) => _encodeBase64File(path, withPrefix: withPrefix);
+
   static Future<String> _encodeBase64File(
     String path, {
     bool withPrefix = false,
   }) async {
     final fixed = SandboxPathResolver.fix(path);
     final file = File(fixed);
-    final bytes = await file.readAsBytes();
-    final b64 = base64Encode(bytes);
+    // Streaming base64 encode avoids one raw-bytes copy for large inline
+    // media (JSON encoding still allocates the final string). Read to EOF
+    // rather than trusting a prior length() snapshot (no TOCTOU truncation).
+    final buffer = StringBuffer();
+    await for (final chunk in file.openRead().transform(base64.encoder)) {
+      buffer.write(chunk);
+    }
+    final b64 = buffer.toString();
     if (withPrefix) {
       final mime = _mimeFromPath(fixed);
       return 'data:$mime;base64,$b64';
     }
     return b64;
+  }
+
+  /// Streaming HTTP client for OpenAI Files API uploads.
+  ///
+  /// Never uses [DioHttpClient] (it buffers `finalize().toBytes()` — a 512 MiB
+  /// video cannot go through it). Mirrors the provider proxy configuration and
+  /// closes the client when the user cancels.
+  static http.Client _mediaUploadClientFor(
+    ProviderConfig cfg,
+    CancelToken? cancelToken,
+  ) {
+    final override = debugMediaUploadClientFactory;
+    if (override != null) return override();
+    final io = HttpClient();
+    io.connectionTimeout = null;
+    io.idleTimeout = const Duration(days: 3650);
+    if (cfg.proxyEnabled == true) {
+      final host = (cfg.proxyHost ?? '').trim();
+      final port = int.tryParse((cfg.proxyPort ?? '').trim()) ?? 8080;
+      if (host.isNotEmpty) {
+        io.findProxy = (_) => 'PROXY $host:$port';
+        final user = (cfg.proxyUsername ?? '').trim();
+        if (user.isNotEmpty) {
+          io.addProxyCredentials(
+            host,
+            port,
+            '',
+            HttpClientBasicCredentials(user, (cfg.proxyPassword ?? '').trim()),
+          );
+        }
+      }
+    }
+    final client = IOClient(io);
+    if (cancelToken != null) {
+      cancelToken.whenCancel.then<void>((_) {
+        try {
+          client.close();
+        } catch (_) {}
+      }, onError: (Object _, StackTrace __) {});
+    }
+    return client;
+  }
+
+  /// Headers forwarded to the Files API: only Authorization plus the optional
+  /// OpenAI-Project / OpenAI-Organization custom headers.
+  static Map<String, String> _mediaUploadHeaders(
+    ProviderConfig cfg,
+    String modelId,
+    String apiKey,
+  ) {
+    final custom = _customHeaders(cfg, modelId);
+    String? pick(String name) {
+      final lower = name.toLowerCase();
+      for (final entry in custom.entries) {
+        if (entry.key.toLowerCase() == lower) return entry.value;
+      }
+      return null;
+    }
+
+    final project = pick('OpenAI-Project');
+    final organization = pick('OpenAI-Organization');
+    return <String, String>{
+      'Authorization': 'Bearer $apiKey',
+      if (project != null && project.isNotEmpty) 'OpenAI-Project': project,
+      if (organization != null && organization.isNotEmpty)
+        'OpenAI-Organization': organization,
+    };
   }
 
   static http.Client _clientFor(
@@ -1849,6 +1961,8 @@ class ChatApiService {
     String? sessionId,
     String? requestId,
   }) {
+    final override = debugClientFactory;
+    if (override != null) return override(cfg);
     final enabled = cfg.proxyEnabled == true;
     final host = (cfg.proxyHost ?? '').trim();
     final portStr = (cfg.proxyPort ?? '').trim();
@@ -2053,6 +2167,22 @@ class ChatApiService {
     final bool canImageInput = effectiveModelInfo.input.contains(
       Modality.image,
     );
+    // Second-line video gate: only Gemini / OpenAI-compatible chat may hand a
+    // video path to the planner, and only when the resolved policy allows
+    // native video. Responses hosted video travels through `_native_media`
+    // and must never occupy the planner's inline media budget.
+    final NativeInputPolicy nativeInputPolicy =
+        resolveNativeInputPolicyForConfig(config, modelId);
+    final bool allowPlannerVideo =
+        nativeInputPolicy.nativeVideo &&
+        nativeInputPolicy.protocol != NativeInputProtocol.responses;
+    final List<String>? plannerUserImagePaths = userImagePaths == null
+        ? null
+        : (allowPlannerVideo
+              ? userImagePaths
+              : userImagePaths
+                    .where((p) => !isVideoAttachmentPath(p))
+                    .toList());
     final bool usingOpenAiImagesApi =
         kind == ProviderKind.openai &&
         shouldUseOpenAIImagesApi(config, modelId);
@@ -2171,12 +2301,13 @@ class ChatApiService {
               target: visionTarget,
               profile: visionImageProfile,
               modelId: _apiModelId(config, modelId),
-              userImagePaths: userImagePaths,
+              userImagePaths: plannerUserImagePaths,
               canImageInput: canImageInput,
               toolImageTarget: toolImageTarget,
               toolImagePolicy: toolBuildPolicy,
               toolPlanOverride: toolPlanOverride,
               nativeProtocol: _nativeProtocolForTarget(visionTarget),
+              allowNativeVideo: allowPlannerVideo,
               fixPath: SandboxPathResolver.fix,
             );
             imagePlan = visionPlan.toolImagePlan;
@@ -2206,6 +2337,11 @@ class ChatApiService {
                 tag: 'chat-api',
               );
             }
+          } on InlineMediaBudgetExceededException {
+            // Never swallow: the request must not be sent without its video.
+            rethrow;
+          } on InlineMediaUnreadableException {
+            rethrow;
           } catch (e) {
             FlutterLogger.log('vision-image plan failed: $e', tag: 'chat-api');
           }
@@ -2261,7 +2397,7 @@ class ChatApiService {
                 config,
                 modelId,
                 truncatedMessages,
-                userImagePaths: userImagePaths,
+                userImagePaths: plannerUserImagePaths,
                 extraHeaders: extraHeaders,
                 extraBody: extraBody,
                 imageAspectRatio: imageAspectRatio,
@@ -2281,7 +2417,8 @@ class ChatApiService {
                 config,
                 modelId,
                 truncatedMessages,
-                userImagePaths: userImagePaths,
+                userImagePaths: plannerUserImagePaths,
+                cancelToken: cancelToken,
                 thinkingBudget: thinkingBudget,
                 temperature: temperature,
                 topP: topP,
@@ -2313,7 +2450,7 @@ class ChatApiService {
                 config,
                 modelId,
                 truncatedMessages,
-                userImagePaths: userImagePaths,
+                userImagePaths: plannerUserImagePaths,
                 thinkingBudget: thinkingBudget,
                 temperature: temperature,
                 topP: topP,
@@ -2342,7 +2479,7 @@ class ChatApiService {
                 config,
                 modelId,
                 truncatedMessages,
-                userImagePaths: userImagePaths,
+                userImagePaths: plannerUserImagePaths,
                 thinkingBudget: thinkingBudget,
                 temperature: temperature,
                 topP: topP,
@@ -3290,12 +3427,36 @@ class ChatApiService {
     );
   }
 
+  /// Server-side video product items that must never be persisted / replayed
+  /// as `responses_output_items` (the video reference is rebuilt each round
+  /// from the attachment; frames / PCM / expiring file ids stay out of DB).
+  static const Set<String> _responsesVideoServerItemTypes = <String>{
+    'video_metadata_call',
+    'video_metadata_call_output',
+    'video_read_call',
+    'video_read_call_output',
+  };
+
+  static List<Map<String, dynamic>> _stripResponsesVideoServerItems(
+    List<Map<String, dynamic>> items,
+  ) => <Map<String, dynamic>>[
+    for (final item in items)
+      if (!_responsesVideoServerItemTypes.contains(
+        (item['type'] ?? '').toString(),
+      ))
+        item,
+  ];
+
   static List<Map<String, dynamic>> _withResponsesFunctionCallItems(
     List<Map<String, dynamic>> outputItems,
     Iterable<ToolCallInfo> calls,
   ) {
     final replayItems = <Map<String, dynamic>>[
-      for (final item in outputItems) Map<String, dynamic>.from(item),
+      for (final item in outputItems)
+        if (!_responsesVideoServerItemTypes.contains(
+          (item['type'] ?? '').toString(),
+        ))
+          Map<String, dynamic>.from(item),
     ];
     final presentCallIds = replayItems
         .where((item) => item['type'] == 'function_call')
@@ -4073,6 +4234,8 @@ class ChatApiService {
     String? sessionId,
     // Stop token for result-image downloads in the chat fallback.
     CancelToken? downloadCancelToken,
+    // Stop token for Responses media uploads / preflight cancellation.
+    CancelToken? cancelToken,
   }) async* {
     final upstreamModelId = _apiModelId(config, modelId);
     // Result-image downloads are deduped per stream: a provider that re-sends
@@ -4173,278 +4336,531 @@ class ChatApiService {
       if (maxTokens != null) map[completionTokensKey] = maxTokens;
     }
 
-    Map<String, dynamic> body;
-    if (config.useResponseApi == true) {
-      final input = <Map<String, dynamic>>[];
-      // Extract system messages into `instructions` (Responses API best practice)
-      String instructions = '';
-      // Prepare tools list for Responses path (may be augmented with built-in web search)
-      final List<Map<String, dynamic>> toolList = [];
-      if (tools != null && tools.isNotEmpty) {
-        for (final t in tools) {
-          if (t is Map<String, dynamic>) {
-            toolList.add(Map<String, dynamic>.from(t));
-          }
-        }
-      }
+    // Responses media state. A single send attempt rebuilds the media input
+    // and body when a cached Files API id is rejected (400/404 file_expired);
+    // that retry does not consume the L1 transient retry budget.
+    final bool isResponses = config.useResponseApi == true;
+    final ResponsesMediaSupport responsesSupport = isResponses
+        ? ResponsesMediaSupport.resolve(config, upstreamModelId)
+        : ResponsesMediaSupport.none;
+    final String pinnedApiKey = _apiKeyForRequest(config, modelId);
+    final String? mediaConversationId = (sessionId ?? '').trim().isNotEmpty
+        ? sessionId!.trim()
+        : null;
+    final Map<String, dynamic> responsesOverrides = <String, dynamic>{
+      ..._customBody(config, modelId),
+    };
+    if (extraBody != null) {
+      extraBody.forEach((k, v) {
+        responsesOverrides[k] = (v is String) ? _parseOverrideValue(v) : v;
+      });
+    }
+    ResponsesFiles? responsesFiles;
+    if (isResponses &&
+        responsesSupport == ResponsesMediaSupport.audioAndVideo) {
+      responsesFiles = ResponsesFiles(
+        clientFactory: () => _mediaUploadClientFor(config, cancelToken),
+        headers: _mediaUploadHeaders(config, modelId, pinnedApiKey),
+        providerId: config.id,
+        conversationId: mediaConversationId,
+      );
+    }
+    ResponsesMediaInput? activeMedia;
+    late Map<String, dynamic> body;
+    late http.StreamedResponse response;
+    late http.Request request;
+    Uint8List? encodedBodyBytes;
 
-      final builtIns = _builtInTools(config, modelId);
-      void addResponsesBuiltInTool(Map<String, dynamic> entry) {
-        final type = (entry['type'] ?? '').toString();
-        if (type.isEmpty) return;
-        final exists = toolList.any(
-          (e) => (e['type'] ?? '').toString() == type,
-        );
-        if (!exists) toolList.add(entry);
-      }
-
-      // OpenAI built-in tools (Responses API)
-      if (builtIns.contains(BuiltInToolNames.codeInterpreter)) {
-        addResponsesBuiltInTool({
-          'type': 'code_interpreter',
-          'container': {'type': 'auto', 'memory_limit': '4g'},
-        });
-      }
-      if (builtIns.contains(BuiltInToolNames.imageGeneration)) {
-        addResponsesBuiltInTool({'type': 'image_generation'});
-      }
-
-      // Built-in web search for Responses API when enabled on supported models
-      bool _isResponsesWebSearchSupported(String id) {
-        final m = id.toLowerCase();
-        if (m.startsWith('gpt-4o')) return true; // gpt-4o, gpt-4o-mini
-        if (m == 'gpt-4.1' || m == 'gpt-4.1-mini') return true;
-        if (m.startsWith('o4-mini')) return true;
-        if (m == 'o3' || m.startsWith('o3-')) return true;
-        if (m.startsWith('gpt-5')) return true; // supports reasoning web search
-        return false;
-      }
-
-      if (_isResponsesWebSearchSupported(upstreamModelId)) {
-        if (builtIns.contains(BuiltInToolNames.search)) {
-          // Optional per-model configuration under modelOverrides[modelId]['webSearch']
-          Map<String, dynamic> ws = const <String, dynamic>{};
-          try {
-            final ov = config.modelOverrides[modelId];
-            if (ov is Map && ov['webSearch'] is Map) {
-              ws = (ov['webSearch'] as Map).cast<String, dynamic>();
+    for (var mediaAttempt = 0; mediaAttempt < 2; mediaAttempt++) {
+      activeMedia = null;
+      encodedBodyBytes = null;
+      if (config.useResponseApi == true) {
+        final input = <Map<String, dynamic>>[];
+        // Extract system messages into `instructions` (Responses API best practice)
+        String instructions = '';
+        // Prepare tools list for Responses path (may be augmented with built-in web search)
+        final List<Map<String, dynamic>> toolList = [];
+        if (tools != null && tools.isNotEmpty) {
+          for (final t in tools) {
+            if (t is Map<String, dynamic>) {
+              toolList.add(Map<String, dynamic>.from(t));
             }
-          } catch (_) {}
-          final usePreview =
-              (ws['preview'] == true) ||
-              ((ws['tool'] ?? '').toString() == 'preview');
-          final entry = <String, dynamic>{
-            'type': usePreview ? 'web_search_preview' : 'web_search',
-          };
-          // Domain filters
-          if (ws['allowed_domains'] is List &&
-              (ws['allowed_domains'] as List).isNotEmpty) {
-            entry['filters'] = {
-              'allowed_domains': List<String>.from(
-                (ws['allowed_domains'] as List).map((e) => e.toString()),
-              ),
+          }
+        }
+
+        final builtIns = _builtInTools(config, modelId);
+        void addResponsesBuiltInTool(Map<String, dynamic> entry) {
+          final type = (entry['type'] ?? '').toString();
+          if (type.isEmpty) return;
+          final exists = toolList.any(
+            (e) => (e['type'] ?? '').toString() == type,
+          );
+          if (!exists) toolList.add(entry);
+        }
+
+        // OpenAI built-in tools (Responses API)
+        if (builtIns.contains(BuiltInToolNames.codeInterpreter)) {
+          addResponsesBuiltInTool({
+            'type': 'code_interpreter',
+            'container': {'type': 'auto', 'memory_limit': '4g'},
+          });
+        }
+        if (builtIns.contains(BuiltInToolNames.imageGeneration)) {
+          addResponsesBuiltInTool({'type': 'image_generation'});
+        }
+
+        // Built-in web search for Responses API when enabled on supported models
+        bool _isResponsesWebSearchSupported(String id) {
+          final m = id.toLowerCase();
+          if (m.startsWith('gpt-4o')) return true; // gpt-4o, gpt-4o-mini
+          if (m == 'gpt-4.1' || m == 'gpt-4.1-mini') return true;
+          if (m.startsWith('o4-mini')) return true;
+          if (m == 'o3' || m.startsWith('o3-')) return true;
+          if (m.startsWith('gpt-5'))
+            return true; // supports reasoning web search
+          return false;
+        }
+
+        if (_isResponsesWebSearchSupported(upstreamModelId)) {
+          if (builtIns.contains(BuiltInToolNames.search)) {
+            // Optional per-model configuration under modelOverrides[modelId]['webSearch']
+            Map<String, dynamic> ws = const <String, dynamic>{};
+            try {
+              final ov = config.modelOverrides[modelId];
+              if (ov is Map && ov['webSearch'] is Map) {
+                ws = (ov['webSearch'] as Map).cast<String, dynamic>();
+              }
+            } catch (_) {}
+            final usePreview =
+                (ws['preview'] == true) ||
+                ((ws['tool'] ?? '').toString() == 'preview');
+            final entry = <String, dynamic>{
+              'type': usePreview ? 'web_search_preview' : 'web_search',
             };
-          }
-          // User location
-          if (ws['user_location'] is Map) {
-            entry['user_location'] = (ws['user_location'] as Map)
-                .cast<String, dynamic>();
-          }
-          // Search context size (preview tool only)
-          if (usePreview && ws['search_context_size'] is String) {
-            entry['search_context_size'] = ws['search_context_size'];
-          }
-          addResponsesBuiltInTool(entry);
-          // Optionally request sources in output
-          if (ws['include_sources'] == true) {
-            // Merge/append include array
-            // We'll add this after input loop when building body
+            // Domain filters
+            if (ws['allowed_domains'] is List &&
+                (ws['allowed_domains'] as List).isNotEmpty) {
+              entry['filters'] = {
+                'allowed_domains': List<String>.from(
+                  (ws['allowed_domains'] as List).map((e) => e.toString()),
+                ),
+              };
+            }
+            // User location
+            if (ws['user_location'] is Map) {
+              entry['user_location'] = (ws['user_location'] as Map)
+                  .cast<String, dynamic>();
+            }
+            // Search context size (preview tool only)
+            if (usePreview && ws['search_context_size'] is String) {
+              entry['search_context_size'] = ws['search_context_size'];
+            }
+            addResponsesBuiltInTool(entry);
+            // Optionally request sources in output
+            if (ws['include_sources'] == true) {
+              // Merge/append include array
+              // We'll add this after input loop when building body
+            }
           }
         }
-      }
-      // Collect the last assistant image to attach to the new user message
-      String? lastAssistantImageUrl;
-      for (int i = 0; i < messages.length; i++) {
-        final m = messages[i];
-        final isLast = i == messages.length - 1;
-        final raw = (m['content'] ?? '').toString();
-        final roleRaw = (m['role'] ?? 'user').toString();
-
-        // Responses API supports a top-level `instructions` field that has higher priority
-        if (roleRaw == 'system') {
-          if (raw.isNotEmpty) {
-            instructions = instructions.isEmpty
-                ? raw
-                : (instructions + '\n\n' + raw);
+        final mediaToolList = _toResponsesToolsFormat(toolList);
+        final ResponsesMediaInput media = ResponsesMediaInput(
+          files: responsesFiles,
+          overrides: responsesOverrides,
+          tools: mediaToolList,
+          fixPath: SandboxPathResolver.fix,
+        );
+        activeMedia = media;
+        int lastUserIndex = -1;
+        for (int i = messages.length - 1; i >= 0; i--) {
+          if ((messages[i]['role'] ?? '').toString() == 'user') {
+            lastUserIndex = i;
+            break;
           }
-          continue;
         }
+        if (lastUserIndex >= 0) {
+          var latestHasAudio = false;
+          var latestHasVideo = false;
+          final latestMedia = messages[lastUserIndex]['_native_media'];
+          if (latestMedia is List) {
+            for (final rawDescriptor in latestMedia) {
+              if (rawDescriptor is! Map) continue;
+              final kind = (rawDescriptor['kind'] ?? '').toString();
+              if (kind == 'video') {
+                latestHasVideo = true;
+              } else if (kind == 'audio') {
+                latestHasAudio = true;
+              }
+            }
+          }
+          ResponsesMediaInput.validateLatest(
+            support: responsesSupport,
+            hasAudio: latestHasAudio,
+            hasVideo: latestHasVideo,
+          );
+        }
+        // Collect the last assistant image to attach to the new user message
+        String? lastAssistantImageUrl;
+        for (int i = 0; i < messages.length; i++) {
+          final m = messages[i];
+          final isLast = i == messages.length - 1;
+          final raw = (m['content'] ?? '').toString();
+          final roleRaw = (m['role'] ?? 'user').toString();
 
-        // Handle replayed tool result messages (role: 'tool') → function_call_output
-        if (roleRaw == 'tool') {
-          final toolCallId = (m['tool_call_id'] ?? '').toString();
-          final content = (m['content'] ?? '').toString();
-          final resolution = imagePlan?.byMessageIndex[i];
-          final attachedImages =
-              resolution?.images ?? const <ToolImagePayload>[];
-          final hasImages = attachedImages.isNotEmpty;
-          final cleanText = resolution?.cleanText ?? content;
-          final output = !hasImages
-              ? content
-              : <Map<String, dynamic>>[
-                  {
-                    'type': 'input_text',
-                    'text': cleanText.isEmpty ? '(no output)' : cleanText,
-                  },
-                  for (final image in attachedImages)
+          // Responses API supports a top-level `instructions` field that has higher priority
+          if (roleRaw == 'system') {
+            if (raw.isNotEmpty) {
+              instructions = instructions.isEmpty
+                  ? raw
+                  : (instructions + '\n\n' + raw);
+            }
+            continue;
+          }
+
+          // Handle replayed tool result messages (role: 'tool') → function_call_output
+          if (roleRaw == 'tool') {
+            final toolCallId = (m['tool_call_id'] ?? '').toString();
+            final content = (m['content'] ?? '').toString();
+            final resolution = imagePlan?.byMessageIndex[i];
+            final attachedImages =
+                resolution?.images ?? const <ToolImagePayload>[];
+            final hasImages = attachedImages.isNotEmpty;
+            final cleanText = resolution?.cleanText ?? content;
+            final output = !hasImages
+                ? content
+                : <Map<String, dynamic>>[
                     {
-                      'type': 'input_image',
-                      'image_url':
-                          'data:${image.mime};base64,${base64Encode(image.bytes)}',
-                      'detail': 'auto',
+                      'type': 'input_text',
+                      'text': cleanText.isEmpty ? '(no output)' : cleanText,
                     },
-                ];
-          if (toolCallId.isNotEmpty) {
-            input.add({
-              'type': 'function_call_output',
-              'call_id': toolCallId,
-              'output': output,
-            });
+                    for (final image in attachedImages)
+                      {
+                        'type': 'input_image',
+                        'image_url':
+                            'data:${image.mime};base64,${base64Encode(image.bytes)}',
+                        'detail': 'auto',
+                      },
+                  ];
+            if (toolCallId.isNotEmpty) {
+              input.add({
+                'type': 'function_call_output',
+                'call_id': toolCallId,
+                'output': output,
+              });
+            }
+            continue;
           }
-          continue;
-        }
 
-        final isAssistant = roleRaw == 'assistant';
+          final isAssistant = roleRaw == 'assistant';
 
-        // Handle replayed assistant messages carrying tool_calls → function_call items
-        if (isAssistant && m['tool_calls'] is List) {
-          final toolCalls = m['tool_calls'] as List;
-          // Kernel path: the round's raw output items are carried on the
-          // neutral assistant message via `assistantExtras`; replay them
-          // verbatim (message item included) and append any function_call
-          // items missing from the raw set, so follow-up rounds stay
-          // byte-identical to the streamed response.
-          final rawOutputItems = m['responses_output_items'];
-          if (rawOutputItems is List && rawOutputItems.isNotEmpty) {
-            final callInfos = <ToolCallInfo>[
-              for (final tc in toolCalls)
-                if (tc is Map)
-                  ToolCallInfo(
-                    id: (tc['id'] ?? '').toString(),
-                    name:
-                        ((tc['function'] is Map)
-                                ? (tc['function'] as Map)['name']
-                                : null)
-                            ?.toString() ??
-                        '',
-                    arguments: _decodeToolArguments(
-                      (tc['function'] is Map)
-                          ? (tc['function'] as Map)['arguments']
-                          : null,
-                      ((tc['function'] is Map)
+          // Responses audio/video descriptors attached by the message builder
+          // (last user turn only). Latest-turn errors abort the request (typed
+          // error); historical media degrades to a text placeholder.
+          final mediaParts = <Map<String, dynamic>>[];
+          final rawMedia = m['_native_media'];
+          if (!isAssistant && rawMedia is List && rawMedia.isNotEmpty) {
+            final isLatestUser = i == lastUserIndex;
+            for (final rawDescriptor in rawMedia) {
+              if (rawDescriptor is! Map) continue;
+              final descriptor = rawDescriptor;
+              final partPath = (descriptor['path'] ?? '').toString();
+              final partMime = (descriptor['mime'] ?? '').toString();
+              final partKind = (descriptor['kind'] ?? '').toString();
+              final isVideo = partKind == 'video';
+              final placeholder = <String, dynamic>{
+                'type': 'input_text',
+                'text': isVideo
+                    ? '[Earlier video attachment unavailable.]'
+                    : '[Earlier audio attachment unavailable.]',
+              };
+              try {
+                mediaParts.add(
+                  await media.build(
+                    support: responsesSupport,
+                    upstreamId: upstreamModelId,
+                    uri: partPath,
+                    mime: partMime,
+                    video: isVideo,
+                  ),
+                );
+              } on ResponsesMediaError {
+                if (isLatestUser) rethrow;
+                mediaParts.add(placeholder);
+              } on FileSystemException {
+                if (isLatestUser) {
+                  throw const ResponsesMediaError(
+                    ResponsesMediaError.fileUnreadable,
+                    'The media attachment is missing or unreadable.',
+                  );
+                }
+                mediaParts.add(placeholder);
+              } on FormatException {
+                if (isLatestUser) {
+                  throw const ResponsesMediaError(
+                    ResponsesMediaError.unsupportedAudioFormat,
+                    'Unsupported Responses audio format. Use WAV, MP3, M4A or '
+                    'OGG.',
+                  );
+                }
+                mediaParts.add(placeholder);
+              } on UnsupportedError {
+                if (isLatestUser) {
+                  throw const ResponsesMediaError(
+                    ResponsesMediaError.unsupportedAudioConnection,
+                    'This connection does not support this attachment type.',
+                  );
+                }
+                mediaParts.add(placeholder);
+              }
+            }
+          }
+
+          // Handle replayed assistant messages carrying tool_calls → function_call items
+          if (isAssistant && m['tool_calls'] is List) {
+            final toolCalls = m['tool_calls'] as List;
+            // Kernel path: the round's raw output items are carried on the
+            // neutral assistant message via `assistantExtras`; replay them
+            // verbatim (message item included) and append any function_call
+            // items missing from the raw set, so follow-up rounds stay
+            // byte-identical to the streamed response.
+            final rawOutputItems = m['responses_output_items'];
+            if (rawOutputItems is List && rawOutputItems.isNotEmpty) {
+              final callInfos = <ToolCallInfo>[
+                for (final tc in toolCalls)
+                  if (tc is Map)
+                    ToolCallInfo(
+                      id: (tc['id'] ?? '').toString(),
+                      name:
+                          ((tc['function'] is Map)
                                   ? (tc['function'] as Map)['name']
                                   : null)
                               ?.toString() ??
                           '',
-                    ).arguments,
-                  ),
-            ];
-            input.addAll(
-              _withResponsesFunctionCallItems(
-                rawOutputItems
-                    .map((e) => (e as Map).cast<String, dynamic>())
-                    .toList(),
-                callInfos,
-              ),
-            );
-          } else {
-            for (final tc in toolCalls) {
-              if (tc is! Map) continue;
-              final callId = (tc['id'] ?? '').toString();
-              final fn = tc['function'];
-              if (fn is! Map) continue;
-              final name = (fn['name'] ?? '').toString();
-              final arguments = (fn['arguments'] ?? '{}').toString();
-              if (callId.isNotEmpty && name.isNotEmpty) {
-                input.add({
-                  'type': 'function_call',
-                  'call_id': callId,
-                  'name': name,
-                  'arguments': arguments,
-                });
+                      arguments: _decodeToolArguments(
+                        (tc['function'] is Map)
+                            ? (tc['function'] as Map)['arguments']
+                            : null,
+                        ((tc['function'] is Map)
+                                    ? (tc['function'] as Map)['name']
+                                    : null)
+                                ?.toString() ??
+                            '',
+                      ).arguments,
+                    ),
+              ];
+              input.addAll(
+                _withResponsesFunctionCallItems(
+                  rawOutputItems
+                      .map((e) => (e as Map).cast<String, dynamic>())
+                      .toList(),
+                  callInfos,
+                ),
+              );
+            } else {
+              for (final tc in toolCalls) {
+                if (tc is! Map) continue;
+                final callId = (tc['id'] ?? '').toString();
+                final fn = tc['function'];
+                if (fn is! Map) continue;
+                final name = (fn['name'] ?? '').toString();
+                final arguments = (fn['arguments'] ?? '{}').toString();
+                if (callId.isNotEmpty && name.isNotEmpty) {
+                  input.add({
+                    'type': 'function_call',
+                    'call_id': callId,
+                    'name': name,
+                    'arguments': arguments,
+                  });
+                }
               }
             }
+            // Skip adding the assistant message content if it only contains tool calls
+            if (raw.trim().isEmpty || raw.trim() == '\n\n') continue;
           }
-          // Skip adding the assistant message content if it only contains tool calls
-          if (raw.trim().isEmpty || raw.trim() == '\n\n') continue;
-        }
 
-        // Unified planner path: one clean text + normalized images per
-        // message. Assistant turns never carry input_image blocks here; the
-        // planner already attached their newest valid image to the tail user
-        // turn (deduped) per ADR-7.
-        final msgPlan = visionPlan?.byMessageIndex[i];
-        if (msgPlan != null) {
-          if (isAssistant) {
-            input.add({
-              'type': 'message',
-              'role': 'assistant',
-              'status': 'completed',
-              'content': <Map<String, dynamic>>[
-                {'type': 'output_text', 'text': msgPlan.cleanText},
-              ],
-            });
+          // Unified planner path: one clean text + normalized images per
+          // message. Assistant turns never carry input_image blocks here; the
+          // planner already attached their newest valid image to the tail user
+          // turn (deduped) per ADR-7.
+          final msgPlan = visionPlan?.byMessageIndex[i];
+          if (msgPlan != null) {
+            if (isAssistant) {
+              input.add({
+                'type': 'message',
+                'role': 'assistant',
+                'status': 'completed',
+                'content': <Map<String, dynamic>>[
+                  {'type': 'output_text', 'text': msgPlan.cleanText},
+                ],
+              });
+              continue;
+            }
+            final parts = <Map<String, dynamic>>[];
+            final nativeParts = _nativeInputPartsFor(
+              m,
+              NativeInputProtocol.responses,
+            );
+            if (msgPlan.cleanText.isNotEmpty) {
+              parts.add({'type': 'input_text', 'text': msgPlan.cleanText});
+            }
+            for (final image in msgPlan.images) {
+              parts.add({
+                'type': 'input_image',
+                'image_url':
+                    'data:${image.mime};base64,${base64Encode(image.bytes)}',
+              });
+            }
+            for (final url in msgPlan.remoteImageUrls) {
+              parts.add({'type': 'input_image', 'image_url': url});
+            }
+            if (msgPlan.videos.isNotEmpty &&
+                responsesSupport != ResponsesMediaSupport.audioAndVideo) {
+              // Defense: Responses video only travels via `_native_media`. Never
+              // produce a `[video: name]` placeholder pretending the model saw it.
+              throw const ResponsesMediaError(
+                ResponsesMediaError.unsupportedVideoConnection,
+                'This connection does not support video_read. Use GPT-6.3 '
+                'Astra with an OpenAI API key.',
+              );
+            }
+            if (nativeParts.isNotEmpty) parts.addAll(nativeParts);
+            if (mediaParts.isNotEmpty) parts.addAll(mediaParts);
+            input.add({'role': roleRaw, 'content': parts.isEmpty ? '' : parts});
             continue;
           }
-          final parts = <Map<String, dynamic>>[];
+
+          final plannerActive =
+              visionPlan != null &&
+              visionPlan.normalizeUserImages &&
+              m['content'] is String;
+          // Prebuilt `input_file` items (multimodal plan B3). Responses has no
+          // native audio input, so only PDFs are present here.
           final nativeParts = _nativeInputPartsFor(
             m,
             NativeInputProtocol.responses,
           );
-          if (msgPlan.cleanText.isNotEmpty) {
-            parts.add({'type': 'input_text', 'text': msgPlan.cleanText});
+          if (plannerActive) {
+            if (nativeParts.isNotEmpty || mediaParts.isNotEmpty) {
+              final parts = <Map<String, dynamic>>[];
+              if (raw.isNotEmpty) {
+                parts.add({
+                  'type': isAssistant ? 'output_text' : 'input_text',
+                  'text': raw,
+                });
+              }
+              parts.addAll(nativeParts);
+              parts.addAll(mediaParts);
+              if (isAssistant) {
+                input.add({
+                  'type': 'message',
+                  'role': 'assistant',
+                  'status': 'completed',
+                  'content': parts,
+                });
+              } else {
+                input.add({'role': roleRaw, 'content': parts});
+              }
+            } else if (isAssistant) {
+              input.add({
+                'type': 'message',
+                'role': 'assistant',
+                'status': 'completed',
+                'content': [
+                  {'type': 'output_text', 'text': raw},
+                ],
+              });
+            } else {
+              input.add({'role': roleRaw, 'content': raw});
+            }
+            continue;
           }
-          for (final image in msgPlan.images) {
-            parts.add({
-              'type': 'input_image',
-              'image_url':
-                  'data:${image.mime};base64,${base64Encode(image.bytes)}',
-            });
-          }
-          for (final url in msgPlan.remoteImageUrls) {
-            parts.add({'type': 'input_image', 'image_url': url});
-          }
-          for (final video in msgPlan.videos) {
-            parts.add({
-              'type': 'input_text',
-              'text': '[video: ${_visionBasename(video)}]',
-            });
-          }
-          if (nativeParts.isNotEmpty) parts.addAll(nativeParts);
-          input.add({'role': roleRaw, 'content': parts.isEmpty ? '' : parts});
-          continue;
-        }
 
-        final plannerActive =
-            visionPlan != null &&
-            visionPlan.normalizeUserImages &&
-            m['content'] is String;
-        // Prebuilt `input_file` items (multimodal plan B3). Responses has no
-        // native audio input, so only PDFs are present here.
-        final nativeParts = _nativeInputPartsFor(
-          m,
-          NativeInputProtocol.responses,
-        );
-        if (plannerActive) {
-          if (nativeParts.isNotEmpty) {
+          // Only parse images if there are images to process
+          final hasMarkdownImages = raw.contains('![') && raw.contains('](');
+          final hasCustomImages = raw.contains('[image:');
+          final hasAttachedImages =
+              isLast &&
+              (userImagePaths?.isNotEmpty == true) &&
+              (m['role'] == 'user');
+          // For the last user message, also attach the last assistant image if available
+          final shouldAttachAssistantImage =
+              isLast && (m['role'] == 'user') && lastAssistantImageUrl != null;
+
+          if (hasMarkdownImages ||
+              hasCustomImages ||
+              hasAttachedImages ||
+              shouldAttachAssistantImage ||
+              nativeParts.isNotEmpty ||
+              mediaParts.isNotEmpty) {
+            final parsed = await _parseTextAndImages(
+              raw,
+              allowRemoteImages: canImageInput,
+              allowLocalImages: true,
+              keepRemoteMarkdownText: true,
+            );
             final parts = <Map<String, dynamic>>[];
-            if (raw.isNotEmpty) {
+            final seenImageSources = <String>{};
+            final seenImageUrls = <String>{};
+            String normalizeSrc(String src) {
+              if (src.startsWith('http') || src.startsWith('data:')) return src;
+              try {
+                return SandboxPathResolver.fix(src);
+              } catch (_) {
+                return src;
+              }
+            }
+
+            void addImage(String url) {
+              if (url.isEmpty) return;
+              if (seenImageUrls.add(url)) {
+                parts.add({'type': 'input_image', 'image_url': url});
+              }
+            }
+
+            if (parsed.text.isNotEmpty) {
+              // Use output_text for assistant, input_text for user
               parts.add({
                 'type': isAssistant ? 'output_text' : 'input_text',
-                'text': raw,
+                'text': parsed.text,
               });
             }
-            parts.addAll(nativeParts);
+            // Images extracted from this message's text
+            for (final ref in parsed.images) {
+              final normalized = normalizeSrc(ref.src);
+              if (!seenImageSources.add(normalized)) continue;
+              String url;
+              if (ref.kind == 'data') {
+                url = ref.src;
+              } else if (ref.kind == 'path') {
+                url = await _encodeBase64File(ref.src, withPrefix: true);
+              } else {
+                url = ref.src; // http(s)
+              }
+              // For assistant messages, collect the last image; for user messages, add directly
+              if (isAssistant) {
+                lastAssistantImageUrl = url;
+              } else {
+                addImage(url);
+              }
+            }
+            // Additional images explicitly attached to the last user message
+            if (hasAttachedImages) {
+              for (final p in userImagePaths!) {
+                final normalized = normalizeSrc(p);
+                if (!seenImageSources.add(normalized)) continue;
+                final dataUrl = (p.startsWith('http') || p.startsWith('data:'))
+                    ? p
+                    : await _encodeBase64File(p, withPrefix: true);
+                addImage(dataUrl);
+              }
+            }
+            // Attach last assistant image to the last user message
+            if (shouldAttachAssistantImage && lastAssistantImageUrl != null) {
+              addImage(lastAssistantImageUrl);
+            }
+            if (nativeParts.isNotEmpty) parts.addAll(nativeParts);
+            if (mediaParts.isNotEmpty) parts.addAll(mediaParts);
+            // Use proper message object format for assistant messages
             if (isAssistant) {
               input.add({
                 'type': 'message',
@@ -4455,314 +4871,348 @@ class ChatApiService {
             } else {
               input.add({'role': roleRaw, 'content': parts});
             }
-          } else if (isAssistant) {
-            input.add({
-              'type': 'message',
-              'role': 'assistant',
-              'status': 'completed',
-              'content': [
-                {'type': 'output_text', 'text': raw},
-              ],
-            });
           } else {
-            input.add({'role': roleRaw, 'content': raw});
-          }
-          continue;
-        }
-
-        // Only parse images if there are images to process
-        final hasMarkdownImages = raw.contains('![') && raw.contains('](');
-        final hasCustomImages = raw.contains('[image:');
-        final hasAttachedImages =
-            isLast &&
-            (userImagePaths?.isNotEmpty == true) &&
-            (m['role'] == 'user');
-        // For the last user message, also attach the last assistant image if available
-        final shouldAttachAssistantImage =
-            isLast && (m['role'] == 'user') && lastAssistantImageUrl != null;
-
-        if (hasMarkdownImages ||
-            hasCustomImages ||
-            hasAttachedImages ||
-            shouldAttachAssistantImage ||
-            nativeParts.isNotEmpty) {
-          final parsed = await _parseTextAndImages(
-            raw,
-            allowRemoteImages: canImageInput,
-            allowLocalImages: true,
-            keepRemoteMarkdownText: true,
-          );
-          final parts = <Map<String, dynamic>>[];
-          final seenImageSources = <String>{};
-          final seenImageUrls = <String>{};
-          String normalizeSrc(String src) {
-            if (src.startsWith('http') || src.startsWith('data:')) return src;
-            try {
-              return SandboxPathResolver.fix(src);
-            } catch (_) {
-              return src;
-            }
-          }
-
-          void addImage(String url) {
-            if (url.isEmpty) return;
-            if (seenImageUrls.add(url)) {
-              parts.add({'type': 'input_image', 'image_url': url});
-            }
-          }
-
-          if (parsed.text.isNotEmpty) {
-            // Use output_text for assistant, input_text for user
-            parts.add({
-              'type': isAssistant ? 'output_text' : 'input_text',
-              'text': parsed.text,
-            });
-          }
-          // Images extracted from this message's text
-          for (final ref in parsed.images) {
-            final normalized = normalizeSrc(ref.src);
-            if (!seenImageSources.add(normalized)) continue;
-            String url;
-            if (ref.kind == 'data') {
-              url = ref.src;
-            } else if (ref.kind == 'path') {
-              url = await _encodeBase64File(ref.src, withPrefix: true);
-            } else {
-              url = ref.src; // http(s)
-            }
-            // For assistant messages, collect the last image; for user messages, add directly
+            // No images
             if (isAssistant) {
-              lastAssistantImageUrl = url;
+              // Use proper message object format for assistant messages
+              input.add({
+                'type': 'message',
+                'role': 'assistant',
+                'status': 'completed',
+                'content': [
+                  {'type': 'output_text', 'text': raw},
+                ],
+              });
+            } else if (mediaParts.isNotEmpty) {
+              final parts = <Map<String, dynamic>>[];
+              if (raw.isNotEmpty) {
+                parts.add({'type': 'input_text', 'text': raw});
+              }
+              parts.addAll(mediaParts);
+              input.add({'role': roleRaw, 'content': parts});
             } else {
-              addImage(url);
+              input.add({'role': roleRaw, 'content': raw});
             }
           }
-          // Additional images explicitly attached to the last user message
-          if (hasAttachedImages) {
-            for (final p in userImagePaths!) {
-              final normalized = normalizeSrc(p);
-              if (!seenImageSources.add(normalized)) continue;
-              final dataUrl = (p.startsWith('http') || p.startsWith('data:'))
-                  ? p
-                  : await _encodeBase64File(p, withPrefix: true);
-              addImage(dataUrl);
-            }
-          }
-          // Attach last assistant image to the last user message
-          if (shouldAttachAssistantImage && lastAssistantImageUrl != null) {
-            addImage(lastAssistantImageUrl);
-          }
-          if (nativeParts.isNotEmpty) parts.addAll(nativeParts);
-          // Use proper message object format for assistant messages
-          if (isAssistant) {
-            input.add({
-              'type': 'message',
-              'role': 'assistant',
-              'status': 'completed',
-              'content': parts,
-            });
-          } else {
-            input.add({'role': roleRaw, 'content': parts});
-          }
-        } else {
-          // No images
-          if (isAssistant) {
-            // Use proper message object format for assistant messages
-            input.add({
-              'type': 'message',
-              'role': 'assistant',
-              'status': 'completed',
-              'content': [
-                {'type': 'output_text', 'text': raw},
-              ],
-            });
-          } else {
-            input.add({'role': roleRaw, 'content': raw});
-          }
         }
-      }
-      body = {
-        'model': upstreamModelId,
-        'input': input,
-        'stream': stream,
-        if (instructions.isNotEmpty) 'instructions': instructions,
-        if (temperature != null) 'temperature': temperature,
-        if (topP != null) 'top_p': topP,
-        if (maxTokens != null) 'max_output_tokens': maxTokens,
-        if (toolList.isNotEmpty) 'tools': _toResponsesToolsFormat(toolList),
-        if (toolList.isNotEmpty) 'tool_choice': 'auto',
-        if (isReasoning && effort != 'off')
-          'reasoning': {
-            'summary': 'auto',
-            if (effort != 'auto') 'effort': effort,
-          },
-      };
-      applyResponsesReasoningWire(
-        body as Map<String, dynamic>,
-        wire: reasoningWire,
-        isReasoning: isReasoning,
-        thinkingBudget: thinkingBudget,
-        caps: reasoningCaps,
-        effort: effort,
-      );
-      _applyGpt55SamplingParams(
-        body as Map<String, dynamic>,
-        upstreamModelId: upstreamModelId,
-        isReasoning: isReasoning,
-        thinkingBudget: thinkingBudget,
-        config: config,
-      );
-      // Append include parameter if we opted into sources via overrides
-      try {
-        final ov = config.modelOverrides[modelId];
-        final ws = (ov is Map ? ov['webSearch'] : null);
-        if (ws is Map && ws['include_sources'] == true) {
-          (body as Map<String, dynamic>)['include'] = [
-            'web_search_call.action.sources',
-          ];
+        if (media.hasVideo) {
+          addResponsesBuiltInTool(
+            Map<String, dynamic>.from(responsesVideoTool),
+          );
         }
-      } catch (_) {}
-    } else {
-      final mm = <Map<String, dynamic>>[];
-      for (int i = 0; i < messages.length; i++) {
-        final m = messages[i];
-        final isLast = i == messages.length - 1;
-        // Chat-completions wire-shape guard: List content on a non-tool
-        // message is a *request-side* block list, not a wire shape —
-        // stringify it here so the else-branch always sees a String and no
-        // role:'tool' / assistant message can ever reach the wire with a
-        // non-string `content` (DeepSeek HTTP 400 messages.N.content).
-        final raw = (m['content'] is List)
-            ? flattenContentBlocksToText(m['content'])
-            : (m['content'] ?? '').toString();
-        final role = (m['role'] ?? 'user').toString();
+        body = {
+          'model': upstreamModelId,
+          'input': input,
+          'stream': stream,
+          if (instructions.isNotEmpty) 'instructions': instructions,
+          if (temperature != null) 'temperature': temperature,
+          if (topP != null) 'top_p': topP,
+          if (maxTokens != null) 'max_output_tokens': maxTokens,
+          if (toolList.isNotEmpty) 'tools': _toResponsesToolsFormat(toolList),
+          if (toolList.isNotEmpty) 'tool_choice': 'auto',
+          if (isReasoning && effort != 'off')
+            'reasoning': {
+              'summary': 'auto',
+              if (effort != 'auto') 'effort': effort,
+            },
+        };
+        applyResponsesReasoningWire(
+          body as Map<String, dynamic>,
+          wire: reasoningWire,
+          isReasoning: isReasoning,
+          thinkingBudget: thinkingBudget,
+          caps: reasoningCaps,
+          effort: effort,
+        );
+        _applyGpt55SamplingParams(
+          body as Map<String, dynamic>,
+          upstreamModelId: upstreamModelId,
+          isReasoning: isReasoning,
+          thinkingBudget: thinkingBudget,
+          config: config,
+        );
+        // Append include parameter if we opted into sources via overrides
+        try {
+          final ov = config.modelOverrides[modelId];
+          final ws = (ov is Map ? ov['webSearch'] : null);
+          if (ws is Map && ws['include_sources'] == true) {
+            (body as Map<String, dynamic>)['include'] = [
+              'web_search_call.action.sources',
+            ];
+          }
+        } catch (_) {}
+      } else {
+        final mm = <Map<String, dynamic>>[];
+        for (int i = 0; i < messages.length; i++) {
+          final m = messages[i];
+          final isLast = i == messages.length - 1;
+          // Chat-completions wire-shape guard: List content on a non-tool
+          // message is a *request-side* block list, not a wire shape —
+          // stringify it here so the else-branch always sees a String and no
+          // role:'tool' / assistant message can ever reach the wire with a
+          // non-string `content` (DeepSeek HTTP 400 messages.N.content).
+          final raw = (m['content'] is List)
+              ? flattenContentBlocksToText(m['content'])
+              : (m['content'] ?? '').toString();
+          final role = (m['role'] ?? 'user').toString();
 
-        // System 消息保持为纯文本，不解析为图片
-        if (role == 'system') {
-          mm.add({'role': role, 'content': raw});
-          continue;
-        }
-
-        // Preserve replayed tool result messages and assistant tool_calls as-is.
-        if (role == 'tool' ||
-            (role == 'assistant' &&
-                m['tool_calls'] is List &&
-                (m['tool_calls'] as List).isNotEmpty)) {
-          final copy = Map<String, dynamic>.from(m);
-          // Internal Stage 2 metadata is for the send-time planner only.
-          copy.remove('_tool_image_allowed_paths');
-          copy.remove('_tool_image_sha256');
-          copy.remove('_tool_images');
-          if (role == 'assistant') {
-            if (needsReasoningEcho) {
-              // P1-3 fix: echo-capable models (DeepSeek / Zhipu /
-              // Kimi-thinking / Mimo) must always receive a `reasoning_content`
-              // key on the assistant tool_calls message — the multi-round
-              // follow-up path relies on this exact contract. DeepSeek v4
-              // treats an EMPTY string as missing (wire-capture 2026-09-12:
-              // reasoning_content:"" on every message still 400s), so the
-              // value is normalized to a non-empty sentinel when absent.
-              copy['reasoning_content'] = _reasoningEchoValue(
-                copy['reasoning_content'],
-              );
-            } else {
-              // Non-echo models must not see the vendor-specific fields.
-              copy.remove('reasoning_content');
-              copy.remove('reasoning_details');
-            }
-          }
-          mm.add(copy);
-          continue;
-        }
-
-        // Unified planner path. Assistant turns stay plain strings (never base64
-        // in assistant text); user turns carry normalized images / videos.
-        final msgPlan = visionPlan?.byMessageIndex[i];
-        if (msgPlan != null) {
-          if (role == 'assistant') {
-            mm.add({
-              'role': 'assistant',
-              'content': msgPlan.cleanText,
-              if (needsReasoningEcho)
-                'reasoning_content': _reasoningEchoValue(
-                  m['reasoning_content'],
-                ),
-            });
+          // System 消息保持为纯文本，不解析为图片
+          if (role == 'system') {
+            mm.add({'role': role, 'content': raw});
             continue;
           }
+
+          // Preserve replayed tool result messages and assistant tool_calls as-is.
+          if (role == 'tool' ||
+              (role == 'assistant' &&
+                  m['tool_calls'] is List &&
+                  (m['tool_calls'] as List).isNotEmpty)) {
+            final copy = Map<String, dynamic>.from(m);
+            // Internal Stage 2 metadata is for the send-time planner only.
+            copy.remove('_tool_image_allowed_paths');
+            copy.remove('_tool_image_sha256');
+            copy.remove('_tool_images');
+            if (role == 'assistant') {
+              if (needsReasoningEcho) {
+                // P1-3 fix: echo-capable models (DeepSeek / Zhipu /
+                // Kimi-thinking / Mimo) must always receive a `reasoning_content`
+                // key on the assistant tool_calls message — the multi-round
+                // follow-up path relies on this exact contract. DeepSeek v4
+                // treats an EMPTY string as missing (wire-capture 2026-09-12:
+                // reasoning_content:"" on every message still 400s), so the
+                // value is normalized to a non-empty sentinel when absent.
+                copy['reasoning_content'] = _reasoningEchoValue(
+                  copy['reasoning_content'],
+                );
+              } else {
+                // Non-echo models must not see the vendor-specific fields.
+                copy.remove('reasoning_content');
+                copy.remove('reasoning_details');
+              }
+            }
+            mm.add(copy);
+            continue;
+          }
+
+          // Unified planner path. Assistant turns stay plain strings (never base64
+          // in assistant text); user turns carry normalized images / videos.
+          final msgPlan = visionPlan?.byMessageIndex[i];
+          if (msgPlan != null) {
+            if (role == 'assistant') {
+              mm.add({
+                'role': 'assistant',
+                'content': msgPlan.cleanText,
+                if (needsReasoningEcho)
+                  'reasoning_content': _reasoningEchoValue(
+                    m['reasoning_content'],
+                  ),
+              });
+              continue;
+            }
+            final nativeParts = _nativeInputPartsFor(
+              m,
+              NativeInputProtocol.openAiChat,
+            );
+            // Strict text-only OpenAI-compatible endpoints reject array content.
+            // Markup that produced no media (missing local image, literal
+            // placeholder, SVG data URI) must stay a plain string.
+            if (msgPlan.images.isEmpty &&
+                msgPlan.remoteImageUrls.isEmpty &&
+                msgPlan.videos.isEmpty &&
+                nativeParts.isEmpty) {
+              mm.add({'role': role, 'content': msgPlan.cleanText});
+              continue;
+            }
+            final parts = <Map<String, dynamic>>[];
+            if (msgPlan.cleanText.isNotEmpty) {
+              parts.add({'type': 'text', 'text': msgPlan.cleanText});
+            }
+            for (final image in msgPlan.images) {
+              parts.add({
+                'type': 'image_url',
+                'image_url': {
+                  'url':
+                      'data:${image.mime};base64,${base64Encode(image.bytes)}',
+                },
+              });
+            }
+            for (final url in msgPlan.remoteImageUrls) {
+              parts.add({
+                'type': 'image_url',
+                'image_url': {'url': url},
+              });
+            }
+            for (final video in msgPlan.videos) {
+              final bool isInlineUrl =
+                  video.startsWith('http://') ||
+                  video.startsWith('https://') ||
+                  video.startsWith('data:');
+              final String dataUrl = isInlineUrl
+                  ? video
+                  : await _encodeBase64File(video, withPrefix: true);
+              parts.add({
+                'type': 'video_url',
+                'video_url': {'url': dataUrl},
+              });
+            }
+            if (nativeParts.isNotEmpty) parts.addAll(nativeParts);
+            // DeepSeek v4.1 Flash rejects an array with no text block.
+            if (msgPlan.cleanText.isEmpty && parts.isNotEmpty) {
+              parts.insert(0, {'type': 'text', 'text': ''});
+            }
+            mm.add({'role': role, 'content': parts});
+            continue;
+          }
+
+          final plannerActive =
+              visionPlan != null &&
+              visionPlan.normalizeUserImages &&
+              m['content'] is String;
+          // Native audio/PDF parts were serialized at assembly time. Appending
+          // the ready-made blocks here keeps the base64 work (and its budget
+          // guard) out of every retry/follow-up round.
           final nativeParts = _nativeInputPartsFor(
             m,
             NativeInputProtocol.openAiChat,
           );
-          // Strict text-only OpenAI-compatible endpoints reject array content.
-          // Markup that produced no media (missing local image, literal
-          // placeholder, SVG data URI) must stay a plain string.
-          if (msgPlan.images.isEmpty &&
-              msgPlan.remoteImageUrls.isEmpty &&
-              msgPlan.videos.isEmpty &&
-              nativeParts.isEmpty) {
-            mm.add({'role': role, 'content': msgPlan.cleanText});
+          if (plannerActive) {
+            if (nativeParts.isNotEmpty) {
+              // Always include a text block (even when empty) so strict
+              // OpenAI-compatible validators (e.g. DeepSeek) accept the array.
+              final parts = <Map<String, dynamic>>[
+                {'type': 'text', 'text': raw},
+                ...nativeParts,
+              ];
+              mm.add({
+                'role': role,
+                'content': parts,
+                if (needsReasoningEcho && role == 'assistant')
+                  'reasoning_content': _reasoningEchoValue(
+                    m['reasoning_content'],
+                  ),
+              });
+            } else {
+              mm.add({
+                'role': role,
+                'content': raw,
+                if (needsReasoningEcho && role == 'assistant')
+                  'reasoning_content': _reasoningEchoValue(
+                    m['reasoning_content'],
+                  ),
+              });
+            }
             continue;
           }
-          final parts = <Map<String, dynamic>>[];
-          if (msgPlan.cleanText.isNotEmpty) {
-            parts.add({'type': 'text', 'text': msgPlan.cleanText});
-          }
-          for (final image in msgPlan.images) {
-            parts.add({
-              'type': 'image_url',
-              'image_url': {
-                'url': 'data:${image.mime};base64,${base64Encode(image.bytes)}',
-              },
-            });
-          }
-          for (final url in msgPlan.remoteImageUrls) {
-            parts.add({
-              'type': 'image_url',
-              'image_url': {'url': url},
-            });
-          }
-          for (final video in msgPlan.videos) {
-            final bool isInlineUrl =
-                video.startsWith('http://') ||
-                video.startsWith('https://') ||
-                video.startsWith('data:');
-            final String dataUrl = isInlineUrl
-                ? video
-                : await _encodeBase64File(video, withPrefix: true);
-            parts.add({
-              'type': 'video_url',
-              'video_url': {'url': dataUrl},
-            });
-          }
-          if (nativeParts.isNotEmpty) parts.addAll(nativeParts);
-          // DeepSeek v4.1 Flash rejects an array with no text block.
-          if (msgPlan.cleanText.isEmpty && parts.isNotEmpty) {
-            parts.insert(0, {'type': 'text', 'text': ''});
-          }
-          mm.add({'role': role, 'content': parts});
-          continue;
-        }
 
-        final plannerActive =
-            visionPlan != null &&
-            visionPlan.normalizeUserImages &&
-            m['content'] is String;
-        // Native audio/PDF parts were serialized at assembly time. Appending
-        // the ready-made blocks here keeps the base64 work (and its budget
-        // guard) out of every retry/follow-up round.
-        final nativeParts = _nativeInputPartsFor(
-          m,
-          NativeInputProtocol.openAiChat,
-        );
-        if (plannerActive) {
-          if (nativeParts.isNotEmpty) {
-            // Always include a text block (even when empty) so strict
-            // OpenAI-compatible validators (e.g. DeepSeek) accept the array.
-            final parts = <Map<String, dynamic>>[
-              {'type': 'text', 'text': raw},
-              ...nativeParts,
-            ];
+          // Only parse images if there are images to process. Assistant
+          // messages carrying tool_calls and role:'tool' messages are preserved
+          // verbatim above and must never enter this branch. A plain assistant
+          // message (no tool_calls) may enter it — safe only because the entry
+          // guard flattens every assistant array back to a plain string before
+          // encode (DeepSeek HTTP 400 messages.N.content), so any image parts
+          // it produces degrade to Markdown on the wire.
+          final hasMultimodalEligibleRole =
+              role == 'user' ||
+              (role == 'assistant' && m['tool_calls'] == null);
+          final hasMarkdownImages =
+              hasMultimodalEligibleRole &&
+              raw.contains('![') &&
+              raw.contains('](');
+          final hasCustomImages =
+              hasMultimodalEligibleRole && raw.contains('[image:');
+          final hasAttachedImages =
+              isLast &&
+              (userImagePaths?.isNotEmpty == true) &&
+              (role == 'user');
+
+          if (hasMarkdownImages ||
+              hasCustomImages ||
+              hasAttachedImages ||
+              nativeParts.isNotEmpty) {
+            final parsed = await _parseTextAndImages(
+              raw,
+              allowRemoteImages: canImageInput,
+              allowLocalImages: true,
+              keepRemoteMarkdownText: true,
+            );
+            final parts = <Map<String, dynamic>>[];
+            final seenSources = <String>{};
+            final seenImageUrls = <String>{};
+            final seenVideoUrls = <String>{};
+            String normalizeSrc(String src) {
+              if (src.startsWith('http') || src.startsWith('data:')) return src;
+              try {
+                return SandboxPathResolver.fix(src);
+              } catch (_) {
+                return src;
+              }
+            }
+
+            void addImageUrl(String url) {
+              if (url.isEmpty) return;
+              if (seenImageUrls.add(url)) {
+                parts.add({
+                  'type': 'image_url',
+                  'image_url': {'url': url},
+                });
+              }
+            }
+
+            void addVideoUrl(String url) {
+              if (url.isEmpty) return;
+              if (seenVideoUrls.add(url)) {
+                parts.add({
+                  'type': 'video_url',
+                  'video_url': {'url': url},
+                });
+              }
+            }
+
+            if (parsed.text.isNotEmpty) {
+              parts.add({'type': 'text', 'text': parsed.text});
+            }
+            for (final ref in parsed.images) {
+              final normalized = normalizeSrc(ref.src);
+              if (!seenSources.add(normalized)) continue;
+              String url;
+              if (ref.kind == 'data') {
+                url = ref.src;
+              } else if (ref.kind == 'path') {
+                url = await _encodeBase64File(ref.src, withPrefix: true);
+              } else {
+                url = ref.src;
+              }
+              addImageUrl(url);
+            }
+            if (nativeParts.isNotEmpty) parts.addAll(nativeParts);
+            // DeepSeek v4.1 Flash (wire-capture 2026-09-12, Android) rejects a
+            // `content` array that contains NO text block with HTTP 400
+            // `param: messages.N.content` — OpenAI tolerates image-only arrays,
+            // strict validators do not. Attach an empty text part whenever this
+            // message has non-text parts but no text part.
+            if (parsed.text.isEmpty && parts.isNotEmpty) {
+              parts.insert(0, {'type': 'text', 'text': ''});
+            }
+            if (hasAttachedImages) {
+              for (final p in userImagePaths!) {
+                final normalized = normalizeSrc(p);
+                if (!seenSources.add(normalized)) continue;
+                final bool isInlineUrl =
+                    p.startsWith('http') || p.startsWith('data:');
+                final String mime = isInlineUrl
+                    ? _mimeFromDataUrl(p)
+                    : _mimeFromPath(p);
+                final bool isVideo = mime.toLowerCase().startsWith('video/');
+                final String dataUrl = isInlineUrl
+                    ? p
+                    : await _encodeBase64File(p, withPrefix: true);
+                if (isVideo) {
+                  addVideoUrl(dataUrl);
+                } else {
+                  addImageUrl(dataUrl);
+                }
+              }
+            }
             mm.add({
               'role': role,
               'content': parts,
@@ -4772,6 +5222,11 @@ class ChatApiService {
                 ),
             });
           } else {
+            // No images, use simple string content. Echo-capable reasoning
+            // models must receive `reasoning_content` on EVERY assistant
+            // message — a trailing text-only assistant message without the
+            // key triggers DeepSeek HTTP 400 "must be passed back"
+            // (wire-capture confirmed 2026-09-12).
             mm.add({
               'role': role,
               'content': raw,
@@ -4781,337 +5236,253 @@ class ChatApiService {
                 ),
             });
           }
+        }
+        // Chat Completions has no native image-in-tool-result shape. Attach the
+        // final tool group's images as one synthetic user message instead; the
+        // tool-role messages above stay protocol-correct text. Send-time only:
+        // this message is never persisted and is rebuilt on every round.
+        final tailToolImages =
+            imagePlan?.tailUserImages ?? const <ToolImagePayload>[];
+        if (tailToolImages.isNotEmpty && canImageInput) {
+          mm.add({
+            'role': 'user',
+            'content': <Map<String, dynamic>>[
+              {
+                'type': 'text',
+                'text': 'Tool output images (auto-attached for inspection; continue the task):',
+              },
+              for (final image in tailToolImages)
+                {
+                  'type': 'image_url',
+                  'image_url': {
+                    'url':
+                        'data:${image.mime};base64,${base64Encode(image.bytes)}',
+                  },
+                },
+            ],
+          });
+        }
+        body = {
+          'model': upstreamModelId,
+          'messages': mm,
+          'stream': stream,
+          if (temperature != null) 'temperature': temperature,
+          if (topP != null) 'top_p': topP,
+          if (isReasoning && effort != 'off' && effort != 'auto')
+            'reasoning_effort': effort,
+          if (tools != null && tools.isNotEmpty)
+            'tools': _cleanToolsForCompatibility(tools),
+          if (tools != null && tools.isNotEmpty) 'tool_choice': 'auto',
+        };
+        _setMaxTokens(body);
+        _removeKimiK3SamplingParams(body, upstreamModelId);
+        _applyGpt55SamplingParams(
+          body,
+          upstreamModelId: upstreamModelId,
+          isReasoning: isReasoning,
+          thinkingBudget: thinkingBudget,
+          config: config,
+        );
+        _applyOpenRouterClaudePromptCaching(
+          body,
+          config: config,
+          upstreamModelId: upstreamModelId,
+        );
+        _normalizeMoonshotKimiChatBody(
+          body,
+          upstreamModelId: upstreamModelId,
+          isReasoning: isReasoning,
+          thinkingBudget: thinkingBudget,
+          wire: reasoningWire,
+        );
+      }
+
+      // Vendor-specific reasoning knobs for chat-completions compatible hosts
+      if (config.useResponseApi != true) {
+        applyChatReasoningWire(
+          body,
+          wire: reasoningWire,
+          host: host,
+          upstreamModelId: upstreamModelId,
+          isReasoning: isReasoning,
+          thinkingBudget: thinkingBudget,
+          caps: reasoningCaps,
+          isZhipu: isZhipu,
+          isMimo: isMimo,
+          effort: effort,
+        );
+      }
+
+      final headers = <String, String>{
+        // Pin the API key once per attempt so multi-key rotation cannot make
+        // the Files API upload and the chat request use different keys.
+        'Authorization': 'Bearer $pinnedApiKey',
+        'Content-Type': 'application/json',
+        'Accept': stream ? 'text/event-stream' : 'application/json',
+      };
+      // Merge custom headers (override takes precedence)
+      headers.addAll(_customHeaders(config, modelId));
+      if (extraHeaders != null && extraHeaders.isNotEmpty) {
+        headers.addAll(extraHeaders);
+      }
+      // Ask for usage in streaming for chat-completions compatible hosts (when supported)
+      if (stream && config.useResponseApi != true) {
+        final h = Uri.tryParse(config.baseUrl)?.host.toLowerCase() ?? '';
+        if (!h.contains('mistral.ai') && !h.contains('openrouter')) {
+          (body as Map<String, dynamic>)['stream_options'] = {
+            'include_usage': true,
+          };
+        }
+      }
+      // Inject Grok built-in search if configured
+      if (upstreamModelId.toLowerCase().contains('grok')) {
+        final builtIns = _builtInTools(config, modelId);
+        if (builtIns.contains(BuiltInToolNames.search)) {
+          (body as Map<String, dynamic>)['search_parameters'] = {
+            'mode': 'auto',
+            'return_citations': true,
+          };
+        }
+      }
+
+      // Inject OpenRouter built-in search (chat-completions path only) as a
+      // `plugins: [{'id': 'web'}]` body key, merged with any existing plugins.
+      if (BuiltInToolsHelper.isOpenRouterProvider(config) &&
+          config.useResponseApi != true &&
+          _builtInTools(config, modelId).contains(BuiltInToolNames.search)) {
+        final plugins = <Map<String, dynamic>>[];
+        final existingPlugins = body['plugins'];
+        if (existingPlugins is List) {
+          for (final plugin in existingPlugins) {
+            if (plugin is Map) {
+              plugins.add(plugin.cast<String, dynamic>());
+            }
+          }
+        }
+        final hasWebPlugin = plugins.any(
+          (plugin) => (plugin['id'] ?? '').toString() == 'web',
+        );
+        if (!hasWebPlugin) {
+          plugins.add({'id': 'web'});
+        }
+        body['plugins'] = plugins;
+      }
+
+      // Merge custom body keys (override takes precedence). Responses pre-merges
+      // the same map into `responsesOverrides` for media preflight checks.
+      if (responsesOverrides.isNotEmpty) {
+        (body as Map<String, dynamic>).addAll(responsesOverrides);
+      }
+      if (activeMedia != null && activeMedia.hasMedia) {
+        // Custom `input` / different `model` override conflicts with media even
+        // if build-time validation did not run on the latest turn.
+        final customInput = activeMedia.overrides.containsKey('input');
+        final customModel =
+            activeMedia.overrides.containsKey('model') &&
+            (activeMedia.overrides['model']?.toString().trim() ?? '') !=
+                upstreamModelId;
+        if (customInput || customModel) {
+          throw const ResponsesMediaError(
+            ResponsesMediaError.customOverrideConflict,
+            'Remove the custom input or model override before sending audio or '
+            'video.',
+          );
+        }
+        activeMedia.restoreVideoTool(body as Map<String, dynamic>);
+      }
+      // Image-output models on the chat-completions path ("Use Images API" toggle
+      // off) still emit images via responseModalities; apply the selected ratio
+      // as `size`/`aspect_ratio` there too (custom body keys still win).
+      if (wantsImageOutput &&
+          config.useResponseApi != true &&
+          imageAspectRatio != null &&
+          imageAspectRatio.isNotEmpty) {
+        _applyOpenAIImagesSize(body, config, modelId, imageAspectRatio);
+      }
+      // Final wire-shape guard: every other body mutation above (vendor knobs,
+      // extraBody overrides, prompt caching) is now settled, so this is the
+      // single point where the request can be proven DeepSeek-shaped before it
+      // leaves the app (HTTP 400 messages.N.content regression, 2026-09-12).
+      if (config.useResponseApi != true) {
+        body['messages'] = _normalizeOpenAiCompatMessageContent(
+          (body['messages'] as List)
+              .map((e) => (e as Map).cast<String, dynamic>())
+              .toList(),
+        );
+      }
+      _normalizeReasoningEchoBody(
+        body,
+        preserveDetails: preserveReasoningDetails,
+        needsText: needsReasoningEcho,
+      );
+      // Prompt-cache affinity for official OpenAI / Azure OpenAI. Inject after
+      // custom body and extraBody so a user override still wins; unknown
+      // gateways are skipped because strict validators reject unknown keys.
+      final cacheKey = (sessionId ?? '').trim();
+      if (cacheKey.isNotEmpty &&
+          shouldInjectOpenAiPromptCacheKey(config, url)) {
+        body.putIfAbsent('prompt_cache_key', () => cacheKey);
+      }
+      // Single-pass JSON→UTF-8 (plan §B): no intermediate UTF-16 JSON string
+      // and no `request.body` getter read (which would re-decode all bytes).
+      // ChatGPT OAuth with inline audio defers encoding to CodexMediaRequest so
+      // the OAuth interceptor shapes the payload map directly (no decode/re-encode).
+      final bool useCodexMediaRequest =
+          config.useResponseApi == true &&
+          config.oauthProvider == OAuthProvider.chatgpt &&
+          (activeMedia?.hasInlineMedia ?? false);
+      if (useCodexMediaRequest) {
+        request = CodexMediaRequest(
+          'POST',
+          url,
+          payload: Map<String, dynamic>.from(body),
+        )..headers.addAll(headers);
+        encodedBodyBytes = null;
+      } else {
+        final req = http.Request('POST', url)..headers.addAll(headers);
+        final bytes = ApiRequestEncoding.encodeJsonBody(body);
+        req.bodyBytes = bytes;
+        request = req;
+        encodedBodyBytes = bytes;
+      }
+
+      response = await client.send(request);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final errorBody = await response.stream.bytesToString();
+        // 400/404 for an expired / missing cached Files API id: discard the
+        // cached id and rebuild media + body once (does not consume L1 retries).
+        if (isResponses &&
+            responsesFiles != null &&
+            responsesFiles.used &&
+            mediaAttempt == 0 &&
+            (response.statusCode == 400 || response.statusCode == 404) &&
+            !(cancelToken?.isCancelled ?? false) &&
+            responsesFiles.isRejectionError(errorBody)) {
+          responsesFiles.discardRejected(errorBody);
           continue;
         }
-
-        // Only parse images if there are images to process. Assistant
-        // messages carrying tool_calls and role:'tool' messages are preserved
-        // verbatim above and must never enter this branch. A plain assistant
-        // message (no tool_calls) may enter it — safe only because the entry
-        // guard flattens every assistant array back to a plain string before
-        // encode (DeepSeek HTTP 400 messages.N.content), so any image parts
-        // it produces degrade to Markdown on the wire.
-        final hasMultimodalEligibleRole =
-            role == 'user' || (role == 'assistant' && m['tool_calls'] == null);
-        final hasMarkdownImages =
-            hasMultimodalEligibleRole &&
-            raw.contains('![') &&
-            raw.contains('](');
-        final hasCustomImages =
-            hasMultimodalEligibleRole && raw.contains('[image:');
-        final hasAttachedImages =
-            isLast && (userImagePaths?.isNotEmpty == true) && (role == 'user');
-
-        if (hasMarkdownImages ||
-            hasCustomImages ||
-            hasAttachedImages ||
-            nativeParts.isNotEmpty) {
-          final parsed = await _parseTextAndImages(
-            raw,
-            allowRemoteImages: canImageInput,
-            allowLocalImages: true,
-            keepRemoteMarkdownText: true,
-          );
-          final parts = <Map<String, dynamic>>[];
-          final seenSources = <String>{};
-          final seenImageUrls = <String>{};
-          final seenVideoUrls = <String>{};
-          String normalizeSrc(String src) {
-            if (src.startsWith('http') || src.startsWith('data:')) return src;
-            try {
-              return SandboxPathResolver.fix(src);
-            } catch (_) {
-              return src;
-            }
-          }
-
-          void addImageUrl(String url) {
-            if (url.isEmpty) return;
-            if (seenImageUrls.add(url)) {
-              parts.add({
-                'type': 'image_url',
-                'image_url': {'url': url},
-              });
-            }
-          }
-
-          void addVideoUrl(String url) {
-            if (url.isEmpty) return;
-            if (seenVideoUrls.add(url)) {
-              parts.add({
-                'type': 'video_url',
-                'video_url': {'url': url},
-              });
-            }
-          }
-
-          if (parsed.text.isNotEmpty) {
-            parts.add({'type': 'text', 'text': parsed.text});
-          }
-          for (final ref in parsed.images) {
-            final normalized = normalizeSrc(ref.src);
-            if (!seenSources.add(normalized)) continue;
-            String url;
-            if (ref.kind == 'data') {
-              url = ref.src;
-            } else if (ref.kind == 'path') {
-              url = await _encodeBase64File(ref.src, withPrefix: true);
-            } else {
-              url = ref.src;
-            }
-            addImageUrl(url);
-          }
-          if (nativeParts.isNotEmpty) parts.addAll(nativeParts);
-          // DeepSeek v4.1 Flash (wire-capture 2026-09-12, Android) rejects a
-          // `content` array that contains NO text block with HTTP 400
-          // `param: messages.N.content` — OpenAI tolerates image-only arrays,
-          // strict validators do not. Attach an empty text part whenever this
-          // message has non-text parts but no text part.
-          if (parsed.text.isEmpty && parts.isNotEmpty) {
-            parts.insert(0, {'type': 'text', 'text': ''});
-          }
-          if (hasAttachedImages) {
-            for (final p in userImagePaths!) {
-              final normalized = normalizeSrc(p);
-              if (!seenSources.add(normalized)) continue;
-              final bool isInlineUrl =
-                  p.startsWith('http') || p.startsWith('data:');
-              final String mime = isInlineUrl
-                  ? _mimeFromDataUrl(p)
-                  : _mimeFromPath(p);
-              final bool isVideo = mime.toLowerCase().startsWith('video/');
-              final String dataUrl = isInlineUrl
-                  ? p
-                  : await _encodeBase64File(p, withPrefix: true);
-              if (isVideo) {
-                addVideoUrl(dataUrl);
-              } else {
-                addImageUrl(dataUrl);
-              }
-            }
-          }
-          mm.add({
-            'role': role,
-            'content': parts,
-            if (needsReasoningEcho && role == 'assistant')
-              'reasoning_content': _reasoningEchoValue(m['reasoning_content']),
-          });
-        } else {
-          // No images, use simple string content. Echo-capable reasoning
-          // models must receive `reasoning_content` on EVERY assistant
-          // message — a trailing text-only assistant message without the
-          // key triggers DeepSeek HTTP 400 "must be passed back"
-          // (wire-capture confirmed 2026-09-12).
-          mm.add({
-            'role': role,
-            'content': raw,
-            if (needsReasoningEcho && role == 'assistant')
-              'reasoning_content': _reasoningEchoValue(m['reasoning_content']),
-          });
-        }
+        final loggedBytes = encodedBodyBytes?.length ?? 0;
+        _logFailedRequestSummary(
+          debugRequestId: debugRequestId,
+          // Responses-dialect bodies share this send site; label the actual
+          // wire shape so the summary matches what the provider rejected.
+          label: config.useResponseApi == true
+              ? 'openai responses/stream main request'
+              : 'openai chat-completions/stream main request',
+          statusCode: response.statusCode,
+          bodyBytes: loggedBytes,
+          target: visionTarget,
+          profile: visionImageProfile,
+          visionPlan: visionPlan,
+          imagePlan: imagePlan,
+        );
+        throw ApiHttpException(
+          response.statusCode,
+          errorBody,
+          headers: response.headers,
+        );
       }
-      // Chat Completions has no native image-in-tool-result shape. Attach the
-      // final tool group's images as one synthetic user message instead; the
-      // tool-role messages above stay protocol-correct text. Send-time only:
-      // this message is never persisted and is rebuilt on every round.
-      final tailToolImages =
-          imagePlan?.tailUserImages ?? const <ToolImagePayload>[];
-      if (tailToolImages.isNotEmpty && canImageInput) {
-        mm.add({
-          'role': 'user',
-          'content': <Map<String, dynamic>>[
-            {
-              'type': 'text',
-              'text': 'Tool output images (auto-attached for inspection; continue the task):',
-            },
-            for (final image in tailToolImages)
-              {
-                'type': 'image_url',
-                'image_url': {
-                  'url':
-                      'data:${image.mime};base64,${base64Encode(image.bytes)}',
-                },
-              },
-          ],
-        });
-      }
-      body = {
-        'model': upstreamModelId,
-        'messages': mm,
-        'stream': stream,
-        if (temperature != null) 'temperature': temperature,
-        if (topP != null) 'top_p': topP,
-        if (isReasoning && effort != 'off' && effort != 'auto')
-          'reasoning_effort': effort,
-        if (tools != null && tools.isNotEmpty)
-          'tools': _cleanToolsForCompatibility(tools),
-        if (tools != null && tools.isNotEmpty) 'tool_choice': 'auto',
-      };
-      _setMaxTokens(body);
-      _removeKimiK3SamplingParams(body, upstreamModelId);
-      _applyGpt55SamplingParams(
-        body,
-        upstreamModelId: upstreamModelId,
-        isReasoning: isReasoning,
-        thinkingBudget: thinkingBudget,
-        config: config,
-      );
-      _applyOpenRouterClaudePromptCaching(
-        body,
-        config: config,
-        upstreamModelId: upstreamModelId,
-      );
-      _normalizeMoonshotKimiChatBody(
-        body,
-        upstreamModelId: upstreamModelId,
-        isReasoning: isReasoning,
-        thinkingBudget: thinkingBudget,
-        wire: reasoningWire,
-      );
-    }
-
-    // Vendor-specific reasoning knobs for chat-completions compatible hosts
-    if (config.useResponseApi != true) {
-      applyChatReasoningWire(
-        body,
-        wire: reasoningWire,
-        host: host,
-        upstreamModelId: upstreamModelId,
-        isReasoning: isReasoning,
-        thinkingBudget: thinkingBudget,
-        caps: reasoningCaps,
-        isZhipu: isZhipu,
-        isMimo: isMimo,
-        effort: effort,
-      );
-    }
-
-    final request = http.Request('POST', url);
-    final headers = <String, String>{
-      'Authorization': 'Bearer ${_apiKeyForRequest(config, modelId)}',
-      'Content-Type': 'application/json',
-      'Accept': stream ? 'text/event-stream' : 'application/json',
-    };
-    // Merge custom headers (override takes precedence)
-    headers.addAll(_customHeaders(config, modelId));
-    if (extraHeaders != null && extraHeaders.isNotEmpty) {
-      headers.addAll(extraHeaders);
-    }
-    request.headers.addAll(headers);
-    // Ask for usage in streaming for chat-completions compatible hosts (when supported)
-    if (stream && config.useResponseApi != true) {
-      final h = Uri.tryParse(config.baseUrl)?.host.toLowerCase() ?? '';
-      if (!h.contains('mistral.ai') && !h.contains('openrouter')) {
-        (body as Map<String, dynamic>)['stream_options'] = {
-          'include_usage': true,
-        };
-      }
-    }
-    // Inject Grok built-in search if configured
-    if (upstreamModelId.toLowerCase().contains('grok')) {
-      final builtIns = _builtInTools(config, modelId);
-      if (builtIns.contains(BuiltInToolNames.search)) {
-        (body as Map<String, dynamic>)['search_parameters'] = {
-          'mode': 'auto',
-          'return_citations': true,
-        };
-      }
-    }
-
-    // Inject OpenRouter built-in search (chat-completions path only) as a
-    // `plugins: [{'id': 'web'}]` body key, merged with any existing plugins.
-    if (BuiltInToolsHelper.isOpenRouterProvider(config) &&
-        config.useResponseApi != true &&
-        _builtInTools(config, modelId).contains(BuiltInToolNames.search)) {
-      final plugins = <Map<String, dynamic>>[];
-      final existingPlugins = body['plugins'];
-      if (existingPlugins is List) {
-        for (final plugin in existingPlugins) {
-          if (plugin is Map) {
-            plugins.add(plugin.cast<String, dynamic>());
-          }
-        }
-      }
-      final hasWebPlugin = plugins.any(
-        (plugin) => (plugin['id'] ?? '').toString() == 'web',
-      );
-      if (!hasWebPlugin) {
-        plugins.add({'id': 'web'});
-      }
-      body['plugins'] = plugins;
-    }
-
-    // Merge custom body keys (override takes precedence)
-    final extraBodyCfg = _customBody(config, modelId);
-    if (extraBodyCfg.isNotEmpty) {
-      (body as Map<String, dynamic>).addAll(extraBodyCfg);
-    }
-    if (extraBody != null && extraBody.isNotEmpty) {
-      extraBody.forEach((k, v) {
-        (body as Map<String, dynamic>)[k] = (v is String)
-            ? _parseOverrideValue(v)
-            : v;
-      });
-    }
-    // Image-output models on the chat-completions path ("Use Images API" toggle
-    // off) still emit images via responseModalities; apply the selected ratio
-    // as `size`/`aspect_ratio` there too (custom body keys still win).
-    if (wantsImageOutput &&
-        config.useResponseApi != true &&
-        imageAspectRatio != null &&
-        imageAspectRatio.isNotEmpty) {
-      _applyOpenAIImagesSize(body, config, modelId, imageAspectRatio);
-    }
-    // Final wire-shape guard: every other body mutation above (vendor knobs,
-    // extraBody overrides, prompt caching) is now settled, so this is the
-    // single point where the request can be proven DeepSeek-shaped before it
-    // leaves the app (HTTP 400 messages.N.content regression, 2026-09-12).
-    if (config.useResponseApi != true) {
-      body['messages'] = _normalizeOpenAiCompatMessageContent(
-        (body['messages'] as List)
-            .map((e) => (e as Map).cast<String, dynamic>())
-            .toList(),
-      );
-    }
-    _normalizeReasoningEchoBody(
-      body,
-      preserveDetails: preserveReasoningDetails,
-      needsText: needsReasoningEcho,
-    );
-    // Prompt-cache affinity for official OpenAI / Azure OpenAI. Inject after
-    // custom body and extraBody so a user override still wins; unknown
-    // gateways are skipped because strict validators reject unknown keys.
-    final cacheKey = (sessionId ?? '').trim();
-    if (cacheKey.isNotEmpty && shouldInjectOpenAiPromptCacheKey(config, url)) {
-      body.putIfAbsent('prompt_cache_key', () => cacheKey);
-    }
-    // Single-pass JSON→UTF-8 (plan §B): no intermediate UTF-16 JSON string
-    // and no `request.body` getter read (which would re-decode all bytes).
-    final bodyBytes = ApiRequestEncoding.encodeJsonBody(body);
-    request.bodyBytes = bodyBytes;
-
-    final response = await client.send(request);
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      final errorBody = await response.stream.bytesToString();
-      _logFailedRequestSummary(
-        debugRequestId: debugRequestId,
-        // Responses-dialect bodies share this send site; label the actual
-        // wire shape so the summary matches what the provider rejected.
-        label: config.useResponseApi == true
-            ? 'openai responses/stream main request'
-            : 'openai chat-completions/stream main request',
-        statusCode: response.statusCode,
-        bodyBytes: bodyBytes.length,
-        target: visionTarget,
-        profile: visionImageProfile,
-        visionPlan: visionPlan,
-        imagePlan: imagePlan,
-      );
-      throw ApiHttpException(
-        response.statusCode,
-        errorBody,
-        headers: response.headers,
-      );
+      break;
     }
 
     // Non-streaming path: parse one-shot JSON and optionally follow tool calls.
@@ -5571,10 +5942,10 @@ class ChatApiService {
                 // Save output items for potential follow-up call input
                 lastResponseOutputItems = const <Map<String, dynamic>>[];
                 if (output is List) {
-                  lastResponseOutputItems = [
+                  lastResponseOutputItems = _stripResponsesVideoServerItems([
                     for (final it in output)
                       if (it is Map) (it.cast<String, dynamic>()),
-                  ];
+                  ]);
                 }
                 if (output is List) {
                   int idx = 1;
@@ -6367,12 +6738,9 @@ class ChatApiService {
               'source': {'type': 'url', 'url': url},
             });
           }
-          for (final video in msgPlan.videos) {
-            parts.add({
-              'type': 'text',
-              'text': '[video: ${_visionBasename(video)}]',
-            });
-          }
+          // Claude has no video input: the planner already dropped video
+          // paths (issue `video_unsupported`). Never emit a `[video: name]`
+          // placeholder pretending the model saw the clip.
           initialMessages.add({
             'role': 'user',
             'content': parts.isEmpty ? '' : parts,
@@ -7535,7 +7903,7 @@ class ChatApiService {
       }
       for (final video in msgPlan.videos) {
         if (video.startsWith('data:')) {
-          final mime = _mimeFromDataUrl(video);
+          final mime = _normalizeGeminiVideoMime(_mimeFromDataUrl(video));
           final idx = video.indexOf('base64,');
           if (idx > 0) {
             parts.add({
@@ -7544,21 +7912,21 @@ class ChatApiService {
                 'data': video.substring(idx + 7),
               },
             });
-          } else {
-            parts.add({'text': '(video) $video'});
           }
         } else if (video.startsWith('http://') ||
             video.startsWith('https://')) {
           parts.add({'text': '(video) $video'});
         } else {
           try {
-            final mime = _mimeFromPath(video);
+            final mime = _normalizeGeminiVideoMime(_mimeFromPath(video));
             final b64 = await _encodeBase64File(video, withPrefix: false);
             parts.add({
               'inline_data': {'mime_type': mime, 'data': b64},
             });
           } catch (_) {
-            parts.add({'text': '[video: ${_visionBasename(video)}]'});
+            // The planner validated readability before we got here; a race
+            // must fail loudly instead of faking a text placeholder.
+            throw InlineMediaUnreadableException(_visionBasename(video));
           }
         }
       }

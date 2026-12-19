@@ -99,6 +99,18 @@ bool shouldExtractAttachmentText({
   required Set<String> nativePaths,
 }) => !nativePaths.contains(path) && attachmentHasExtractableText(mime, name);
 
+/// Whether [path] looks like a video attachment path/URI (video extension or
+/// `data:video/...`). Used to keep video paths out of the image planner when
+/// native video is not allowed for the selected model/provider.
+bool isVideoAttachmentPath(String path) {
+  final trimmed = path.trim();
+  if (trimmed.isEmpty) return false;
+  final lower = trimmed.toLowerCase();
+  if (lower.startsWith('data:video/')) return true;
+  if (lower.startsWith('data:')) return false;
+  return kVideoExtensions.contains(attachmentExtension(trimmed));
+}
+
 /// Map an attachment MIME (or extension when the MIME is generic) to the
 /// canonical MIME used on the wire.
 String attachmentMimeFor(String mime, String name) {

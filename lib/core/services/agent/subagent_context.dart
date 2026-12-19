@@ -7,6 +7,8 @@
 // 2. Parent context is projected strictly as bounded, untrusted plain-text
 //    envelopes (`<tool_evidence>` / `<parent_conversation>`) so cross-provider
 //    helpers never trip over protocol-specific wire blocks (`_native_input`,
+//    while `_native_media` is stripped so Responses hosted media never leaks
+//    into a subagent session;
 //    `reasoning_content`, `thoughtSignature`, or consecutive user turns).
 // 3. Assistant memories (A4) and log-only/delegation noise are excluded.
 // 4. Path-level staleness detection marks older reads as `[superseded]` when a
@@ -183,7 +185,7 @@ List<Map<String, dynamic>> _cloneMessageList(
   List<Map<String, dynamic>> source,
 ) {
   return <Map<String, dynamic>>[
-    for (final m in source) Map<String, dynamic>.of(m),
+    for (final m in source) Map<String, dynamic>.of(m)..remove('_native_media'),
   ];
 }
 

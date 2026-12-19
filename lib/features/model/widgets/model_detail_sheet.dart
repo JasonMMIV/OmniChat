@@ -145,12 +145,14 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
   AutoPriceLookup? _autoPrice;
   final Set<String> _pricingTouchedFields = <String>{};
 
-  // Native audio/PDF transport (multimodal plan B5). `null` = follow the
-  // host/provider default; a bool is an explicit per-model override.
+  // Native audio/video/PDF transport (multimodal plan B5). `null` = follow
+  // the host/provider default; a bool is an explicit per-model override.
   bool? _nativePdf;
   bool? _nativeAudio;
+  bool? _nativeVideo;
   late final bool _nativePdfAuto;
   late final bool _nativeAudioAuto;
+  late final bool _nativeVideoAuto;
 
   // Advanced (UI only)
   final List<_HeaderKV> _headers = [];
@@ -199,7 +201,8 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
       useResponseApi: modelCfg.useResponseApi == true,
     );
     _nativePdfAuto = nativePdfDefaultFor(modelCfg);
-    _nativeAudioAuto = nativeAudioDefaultFor(modelCfg);
+    _nativeAudioAuto = nativeAudioDefaultForConfig(modelCfg, widget.modelId);
+    _nativeVideoAuto = nativeVideoDefaultForConfig(modelCfg, widget.modelId);
     _showBuiltinToolsTab =
         _providerKind == ProviderKind.google ||
         _providerKind == ProviderKind.openai ||
@@ -341,6 +344,8 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
         _nativePdf = rawNativePdf is bool ? rawNativePdf : null;
         final rawNativeAudio = ov['nativeAudio'];
         _nativeAudio = rawNativeAudio is bool ? rawNativeAudio : null;
+        final rawNativeVideo = ov['nativeVideo'];
+        _nativeVideo = rawNativeVideo is bool ? rawNativeVideo : null;
         final imApi = ov['useImagesApi'];
         _useImagesApi = imApi is bool ? imApi : true;
         _useAspectRatioParam = (ov['useAspectRatioParam'] == true);
@@ -840,11 +845,25 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
     ];
   }
 
+  /// Whether a per-model `nativeVideo` override can take effect on this
+  /// provider/transport (the sheet hides the toggle where it cannot).
+  bool _isNativeVideoPossible() {
+    final cfg = context.read<SettingsProvider>().getProviderConfig(
+      widget.providerKey,
+    );
+    final id = widget.isNew ? _idCtrl.text.trim() : widget.modelId;
+    return nativeVideoPossibleForConfig(cfg, id);
+  }
+
   List<Widget> _buildAdvanced(BuildContext context, AppLocalizations l10n) {
     final cs = Theme.of(context).colorScheme;
+    final bool showNativeVideo =
+        _input.contains(Modality.video) && _isNativeVideoPossible();
     final showNativeInputs =
         _type == ModelType.chat &&
-        (_input.contains(Modality.pdf) || _input.contains(Modality.audio));
+        (_input.contains(Modality.pdf) ||
+            _input.contains(Modality.audio) ||
+            showNativeVideo);
     return [
       ..._buildReasoningOverrideSection(context, l10n),
       if (showNativeInputs) ...[
@@ -883,6 +902,16 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
               desc: l10n.modelDetailSheetNativeAudioToolDescription,
               value: _nativeAudio ?? _nativeAudioAuto,
               onChanged: (v) => setState(() => _nativeAudio = v),
+            ),
+          ),
+        if (showNativeVideo)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: _ToolTile(
+              title: l10n.modelDetailSheetNativeVideoTool,
+              desc: l10n.modelDetailSheetNativeVideoToolDescription,
+              value: _nativeVideo ?? _nativeVideoAuto,
+              onChanged: (v) => setState(() => _nativeVideo = v),
             ),
           ),
       ],
@@ -2101,6 +2130,9 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
       setState(() {});
       return;
     }
+    // Capture before any await so the override map never reads context after
+    // an async gap (the hidden toggle must not persist a dead override either).
+    final bool nativeVideoPossible = _isNativeVideoPossible();
 
     if (widget.isNew) {
       // The create flow types the id after the sheet opens; make sure the
@@ -2214,6 +2246,10 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
         'nativePdf': _nativePdf,
       if (_input.contains(Modality.audio) && _nativeAudio != null)
         'nativeAudio': _nativeAudio,
+      if (_input.contains(Modality.video) &&
+          nativeVideoPossible &&
+          _nativeVideo != null)
+        'nativeVideo': _nativeVideo,
       'headers': headers,
       'body': bodies,
       if (oauthProtocol is String && oauthProtocol.trim().isNotEmpty)

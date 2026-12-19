@@ -1135,6 +1135,18 @@ class HomePageController extends ChangeNotifier {
           message: l10n.subagentProfileModelUnavailable,
           type: NotificationType.warning,
         );
+      } else if (warning == 'unsupported_video_input') {
+        showAppSnackBar(
+          _context,
+          message: l10n.unsupportedVideoInputBlocked,
+          type: NotificationType.warning,
+        );
+      } else if (warning == 'inline_media_too_large') {
+        showAppSnackBar(
+          _context,
+          message: l10n.attachmentErrorInlineMediaTooLarge,
+          type: NotificationType.warning,
+        );
       }
     };
     _viewModel.onScrollToBottom = () => _scrollToBottomSoon();

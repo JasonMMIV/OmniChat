@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:OmniChat/core/services/api/inline_media_budget.dart';
 import 'package:OmniChat/core/services/api/native_input_parts.dart';
 import 'package:OmniChat/core/services/api/tool_result_images.dart';
 import 'package:OmniChat/core/services/api/vision_image_codec.dart';
@@ -107,6 +108,15 @@ void main() {
     final image = img.Image(width: width, height: height, numChannels: 3);
     img.fill(image, color: img.ColorRgb8(200, 30, 40));
     await File(path).writeAsBytes(img.encodePng(image));
+    return path;
+  }
+
+  /// Creates a sparse file of [size] bytes without allocating/writing them.
+  Future<String> writeSparse(String name, int size) async {
+    final path = p.join(workspace.path, name);
+    final raf = await File(path).open(mode: FileMode.write);
+    await raf.truncate(size);
+    await raf.close();
     return path;
   }
 
@@ -350,10 +360,10 @@ void main() {
     },
   );
 
-  test('userImagePaths separates videos from images', () async {
+  test('userImagePaths separates videos from images when allowed', () async {
     final imagePath = await writePng('shot.png');
-    final mp4 = p.join(workspace.path, 'clip.mp4');
-    final mov = p.join(workspace.path, 'clip.mov');
+    final mp4 = await writeSparse('clip.mp4', 1024);
+    final mov = await writeSparse('clip.mov', 1024);
     final plan = await VisionRequestImagePlanner.build(
       messages: <Map<String, dynamic>>[
         <String, dynamic>{'role': 'user', 'content': 'look'},
@@ -361,6 +371,7 @@ void main() {
       target: VisionImageTarget.openAiChat,
       profile: VisionImageProfile.user,
       canImageInput: true,
+      allowNativeVideo: true,
       userImagePaths: <String>[mp4, mov, imagePath],
     );
 
@@ -368,6 +379,231 @@ void main() {
     expect(entry.videos, <String>[mp4, mov]);
     expect(entry.images, hasLength(1));
     expect(entry.images.single.mime, 'image/png');
+  });
+
+  test('native video defaults off: no videos, video_unsupported issue, no placeholder', () async {
+    final mp4 = await writeSparse('clip.mp4', 1024);
+    final plan = await VisionRequestImagePlanner.build(
+      messages: <Map<String, dynamic>>[
+        <String, dynamic>{'role': 'user', 'content': 'describe this'},
+      ],
+      target: VisionImageTarget.openAiChat,
+      profile: VisionImageProfile.user,
+      canImageInput: true,
+      userImagePaths: <String>[mp4],
+    );
+    // No images/markup: no draft entry, but the video issue is still recorded
+    // and no `[video: name]` placeholder text is ever produced.
+    expect(plan.byMessageIndex[0], isNull);
+    expect(plan.totalImages, 0);
+    expect(plan.issues.map((e) => e.code), contains('video_unsupported'));
+  });
+
+  test(
+    'responses target never takes planner videos even when allowed',
+    () async {
+      final mp4 = await writeSparse('clip.mp4', 1024);
+      final plan = await VisionRequestImagePlanner.build(
+        messages: <Map<String, dynamic>>[
+          <String, dynamic>{'role': 'user', 'content': 'describe this'},
+        ],
+        target: VisionImageTarget.responses,
+        profile: VisionImageProfile.user,
+        canImageInput: true,
+        allowNativeVideo: true,
+        userImagePaths: <String>[mp4],
+      );
+      expect(plan.byMessageIndex[0], isNull);
+      expect(plan.totalImages, 0);
+      expect(plan.issues.map((e) => e.code), contains('video_unsupported'));
+    },
+  );
+
+  test(
+    '12 MiB video is charged first against the 24 MiB media budget',
+    () async {
+      final mp4 = await writeSparse('clip.mp4', 12 * 1024 * 1024);
+      final png1 = await writePng('one.png', width: 8, height: 8);
+      final png2 = await writePng('two.png', width: 9, height: 9);
+      final plan = await VisionRequestImagePlanner.build(
+        messages: <Map<String, dynamic>>[
+          <String, dynamic>{'role': 'user', 'content': 'look'},
+        ],
+        target: VisionImageTarget.openAiChat,
+        profile: VisionImageProfile.user,
+        canImageInput: true,
+        allowNativeVideo: true,
+        userImagePaths: <String>[mp4, png1, png2],
+        // 3_750_000 raw -> 5_000_000 base64 chars per image. Image budget =
+        // min(12 MiB spec, 24 MiB - 16 MiB video) = 8 MiB -> one image fits.
+        codec: _FixedSizeCodec(3750000),
+      );
+      final entry = plan.byMessageIndex[0]!;
+      expect(entry.videos, <String>[mp4]);
+      expect(plan.messageImageCount, 1);
+      expect(plan.messageImageBase64Bytes, 5000000);
+      expect(plan.omittedCount, 1);
+      expect(entry.cleanText, contains('earlier image omitted'));
+    },
+  );
+
+  test(
+    'single video over the 24 MiB encoded budget throws typed error',
+    () async {
+      final mp4 = await writeSparse('big.mp4', 19 * 1024 * 1024);
+      await expectLater(
+        VisionRequestImagePlanner.build(
+          messages: <Map<String, dynamic>>[
+            <String, dynamic>{'role': 'user', 'content': 'look'},
+          ],
+          target: VisionImageTarget.gemini,
+          profile: VisionImageProfile.user,
+          canImageInput: true,
+          allowNativeVideo: true,
+          userImagePaths: <String>[mp4],
+        ),
+        throwsA(
+          isA<InlineMediaBudgetExceededException>()
+              .having((e) => e.code, 'code', 'inline_media_too_large')
+              .having(
+                (e) => e.budgetBytes,
+                'budgetBytes',
+                inlineMediaBudgetBytes,
+              ),
+        ),
+      );
+    },
+  );
+
+  test('multiple videos share the same 24 MiB budget', () async {
+    final a = await writeSparse('a.mp4', 13 * 1024 * 1024);
+    final b = await writeSparse('b.mp4', 12 * 1024 * 1024);
+    await expectLater(
+      VisionRequestImagePlanner.build(
+        messages: <Map<String, dynamic>>[
+          <String, dynamic>{'role': 'user', 'content': 'look'},
+        ],
+        target: VisionImageTarget.gemini,
+        profile: VisionImageProfile.user,
+        canImageInput: true,
+        allowNativeVideo: true,
+        userImagePaths: <String>[a, b],
+      ),
+      throwsA(isA<InlineMediaBudgetExceededException>()),
+    );
+  });
+
+  test('data URI videos count by base64 length; remote URLs count 0', () async {
+    final dataVideo = 'data:video/mp4;base64,${'A' * 128}';
+    final plan = await VisionRequestImagePlanner.build(
+      messages: <Map<String, dynamic>>[
+        <String, dynamic>{'role': 'user', 'content': 'look'},
+      ],
+      target: VisionImageTarget.gemini,
+      profile: VisionImageProfile.user,
+      canImageInput: true,
+      allowNativeVideo: true,
+      userImagePaths: <String>[dataVideo, 'https://example.com/clip.mp4'],
+    );
+    final entry = plan.byMessageIndex[0]!;
+    expect(entry.videos, <String>[dataVideo, 'https://example.com/clip.mp4']);
+  });
+
+  test(
+    'native input plus video fills the shared budget; images get zero',
+    () async {
+      // 12 MiB raw -> 16 MiB base64; 8 MiB native + 16 MiB video = 24 MiB exactly.
+      final mp4 = await writeSparse('clip.mp4', 12 * 1024 * 1024);
+      final native = <String, dynamic>{
+        'protocol': NativeInputProtocol.gemini.name,
+        'parts': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'inline_data': <String, dynamic>{
+              'mime_type': 'application/pdf',
+              'data': 'A' * (8 * 1024 * 1024),
+            },
+          },
+        ],
+      };
+      final plan = await VisionRequestImagePlanner.build(
+        messages: <Map<String, dynamic>>[
+          <String, dynamic>{
+            'role': 'user',
+            'content': 'see [image:${dataUri('AAAA')}]',
+            '_native_input': native,
+          },
+        ],
+        target: VisionImageTarget.gemini,
+        profile: VisionImageProfile.user,
+        canImageInput: true,
+        allowNativeVideo: true,
+        nativeProtocol: NativeInputProtocol.gemini,
+        userImagePaths: <String>[mp4],
+        codec: _FixedSizeCodec(3750000),
+      );
+      // 8 MiB native + 16 MiB video = 24 MiB exactly -> zero image budget.
+      expect(plan.nativeUsedBase64Bytes, 8 * 1024 * 1024);
+      expect(plan.byMessageIndex[0]!.videos, <String>[mp4]);
+      expect(plan.messageImageCount, 0);
+      expect(plan.omittedCount, 1);
+    },
+  );
+
+  test('native input plus oversized video exceeds the shared budget', () async {
+    // 13 MiB raw -> ~17.3 MiB base64 > 16 MiB remaining after 8 MiB native.
+    final mp4 = await writeSparse('clip.mp4', 13 * 1024 * 1024);
+    final native = <String, dynamic>{
+      'protocol': NativeInputProtocol.gemini.name,
+      'parts': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'inline_data': <String, dynamic>{
+            'mime_type': 'application/pdf',
+            'data': 'A' * (8 * 1024 * 1024),
+          },
+        },
+      ],
+    };
+    await expectLater(
+      VisionRequestImagePlanner.build(
+        messages: <Map<String, dynamic>>[
+          <String, dynamic>{
+            'role': 'user',
+            'content': 'see',
+            '_native_input': native,
+          },
+        ],
+        target: VisionImageTarget.gemini,
+        profile: VisionImageProfile.user,
+        canImageInput: true,
+        allowNativeVideo: true,
+        nativeProtocol: NativeInputProtocol.gemini,
+        userImagePaths: <String>[mp4],
+      ),
+      throwsA(isA<InlineMediaBudgetExceededException>()),
+    );
+  });
+
+  test('unreadable video throws InlineMediaUnreadableException', () async {
+    final missing = p.join(workspace.path, 'missing.mp4');
+    await expectLater(
+      VisionRequestImagePlanner.build(
+        messages: <Map<String, dynamic>>[
+          <String, dynamic>{'role': 'user', 'content': 'look'},
+        ],
+        target: VisionImageTarget.gemini,
+        profile: VisionImageProfile.user,
+        canImageInput: true,
+        allowNativeVideo: true,
+        userImagePaths: <String>[missing],
+      ),
+      throwsA(
+        isA<InlineMediaUnreadableException>().having(
+          (e) => e.code,
+          'code',
+          'video_unreadable',
+        ),
+      ),
+    );
   });
 
   test(

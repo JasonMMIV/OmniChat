@@ -225,4 +225,85 @@ void main() {
     expect(result.errors.single.code, NativeInputError.tooLarge);
     expect(result.encodedBytes, oneEncoded);
   });
+
+  test('NativeAttachment.toMap marks video and build skips video', () async {
+    final video = NativeAttachment(
+      path: '${temp.path}/clip.mp4',
+      name: 'clip.mp4',
+      mime: 'video/mp4',
+      kind: AttachmentKind.video,
+    );
+    expect(video.isVideo, isTrue);
+    expect(video.toMap()['type'], 'video');
+    final result = await NativeInputParts.build(
+      protocol: NativeInputProtocol.gemini,
+      attachments: [video],
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    );
+    expect(result.parts, isEmpty);
+    expect(result.errors, isEmpty);
+  });
+
+  test(
+    'estimateEncodedBytes mirrors build host/format rules via stat only',
+    () async {
+      final wav16 = _attachment(wavPath, 'voice.wav', 'audio/wav');
+      final m4a16 = _attachment(m4aPath, 'voice.m4a', 'audio/mp4');
+      // 16 raw bytes -> 24 base64 chars.
+      expect(
+        await NativeInputParts.estimateEncodedBytes(
+          protocol: NativeInputProtocol.openAiChat,
+          attachments: [wav16],
+          baseUrl: 'https://api.openai.com/v1',
+        ),
+        24,
+      );
+      // Official OpenAI chat rejects m4a -> only wav counted.
+      expect(
+        await NativeInputParts.estimateEncodedBytes(
+          protocol: NativeInputProtocol.openAiChat,
+          attachments: [wav16, m4a16],
+          baseUrl: 'https://api.openai.com/v1',
+        ),
+        24,
+      );
+      // Relays accept both.
+      expect(
+        await NativeInputParts.estimateEncodedBytes(
+          protocol: NativeInputProtocol.openAiChat,
+          attachments: [wav16, m4a16],
+          baseUrl: 'https://relay.example/v1',
+        ),
+        48,
+      );
+      // Gemini rejects m4a.
+      expect(
+        await NativeInputParts.estimateEncodedBytes(
+          protocol: NativeInputProtocol.gemini,
+          attachments: [wav16, m4a16],
+          baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+        ),
+        24,
+      );
+      // Responses audio is rejected by this builder (Astra uses _native_media).
+      expect(
+        await NativeInputParts.estimateEncodedBytes(
+          protocol: NativeInputProtocol.responses,
+          attachments: [wav16],
+          baseUrl: 'https://api.openai.com/v1',
+        ),
+        0,
+      );
+      // Per-file raw ceiling skips oversized files.
+      expect(
+        await NativeInputParts.estimateEncodedBytes(
+          protocol: NativeInputProtocol.gemini,
+          attachments: [wav16],
+          baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+          maxFileBytes: 4,
+        ),
+        0,
+      );
+    },
+  );
 }

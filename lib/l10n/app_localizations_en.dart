@@ -1968,8 +1968,15 @@ class AppLocalizationsEn extends AppLocalizations {
       'Override the host gate to force native audio blocks. Requires a model with audio input and a provider that accepts the format.';
 
   @override
+  String get modelDetailSheetNativeVideoTool => 'Native video override';
+
+  @override
+  String get modelDetailSheetNativeVideoToolDescription =>
+      'Override the host gate to force native video blocks. Requires a model with video input and a provider that accepts the format.';
+
+  @override
   String get modelDetailSheetNativeAdvancedDescription =>
-      'Follows the provider host gate by default. Change this only to force native input on or off. When native PDF is off, extraction is still used automatically.';
+      'Audio, video and PDF follow the provider host gate by default. Change this only to force native input on or off. When native PDF is off, extraction is still used automatically.';
 
   @override
   String get modelDetailSheetOutputModesLabel => 'Output';
@@ -2364,7 +2371,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String unsupportedAttachmentStripped(int count) {
-    return 'This model has no audio input; $count audio attachment(s) will not be sent.';
+    return 'This model or provider cannot receive audio; $count audio attachment(s) will not be sent.';
   }
 
   @override
@@ -2390,10 +2397,56 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get attachmentNotSupportedByModel =>
-      'This model cannot receive audio attachments.';
+      'This model or provider cannot receive audio attachments.';
 
   @override
   String get attachmentAudioLabel => 'Audio';
+
+  @override
+  String get attachmentVideoNotSupportedByModel =>
+      'This model or provider cannot receive video attachments.';
+
+  @override
+  String get unsupportedVideoInputBlocked =>
+      'This model or provider cannot receive video attachments. Remove the video or switch to a model that supports video input.';
+
+  @override
+  String get attachmentErrorVideoTooLarge =>
+      'video exceeds the 512 MB hosted limit';
+
+  @override
+  String get attachmentErrorInlineMediaTooLarge =>
+      'video plus same-turn attachments exceed the 24 MB inline media limit. Shorten or remove the video, or use GPT-6.3 Astra hosted video.';
+
+  @override
+  String get attachmentErrorVideoUnsupportedFormat =>
+      'video file is missing or unreadable';
+
+  @override
+  String get attachmentErrorInlineAudioTooLarge =>
+      'inline audio exceeds the 24 MB limit. Shorten the audio or start a new chat.';
+
+  @override
+  String get attachmentErrorAudioTooLarge => 'audio exceeds the 100 MB limit';
+
+  @override
+  String get attachmentErrorUploadFailed =>
+      'could not upload the attachment to the provider. Try again.';
+
+  @override
+  String get videoRequiresOpenAiKeyNotice =>
+      'Video input requires an OpenAI API key (ChatGPT sign-in does not support hosted video).';
+
+  @override
+  String get videoToolsConflictNotice =>
+      'OpenAI hosted video cannot run with client tools. Disable tools or use a separate chat.';
+
+  @override
+  String get responsesMediaCustomOverrideConflict =>
+      'Remove the custom input or model override before sending audio or video.';
+
+  @override
+  String get videoAttachmentLabel => 'Video';
 
   @override
   String get attachmentUnavailable => 'Attachment unavailable';

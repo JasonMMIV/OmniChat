@@ -201,19 +201,25 @@ class ChatInputSection extends StatelessWidget {
     final aiTeamProvider = context.watch<AiTeamProvider>();
     final aiTeamEnabled = aiTeamProvider.enabled;
     // Policy resolution is not free (config lookup + catalog inference); only
-    // run it when an audio attachment is actually in the composer.
+    // run it when an audio or video attachment is actually in the composer.
     var audioInputSupported = true;
-    if (mediaController.hasAudioAttachments && pk != null && mid != null) {
+    var videoInputSupported = true;
+    final hasMediaAttachments =
+        mediaController.hasAudioAttachments ||
+        mediaController.hasVideoAttachments;
+    if (hasMediaAttachments && pk != null && mid != null) {
       try {
-        audioInputSupported =
-            resolveNativeInputPolicy(settings, pk, mid).nativeAudio &&
-            nativeInputsEnabledForAiTeam(
-              aiTeamEnabled: aiTeamEnabled,
-              hasProposers: aiTeamProvider.hasProposers,
-            );
+        final policy = resolveNativeInputPolicy(settings, pk, mid);
+        final enabledForTeam = nativeInputsEnabledForAiTeam(
+          aiTeamEnabled: aiTeamEnabled,
+          hasProposers: aiTeamProvider.hasProposers,
+        );
+        audioInputSupported = policy.nativeAudio && enabledForTeam;
+        videoInputSupported = policy.nativeVideo && enabledForTeam;
       } catch (_) {
-        // Unknown capability must not paint every audio chip as unsupported.
+        // Unknown capability must not paint every chip as unsupported.
         audioInputSupported = true;
+        videoInputSupported = true;
       }
     }
 
@@ -308,6 +314,7 @@ class ChatInputSection extends StatelessWidget {
       onToggleAiTeam: onToggleAiTeam,
       aiTeamActive: aiTeamEnabled,
       audioInputSupported: audioInputSupported,
+      videoInputSupported: videoInputSupported,
       showMoreButton: !isTablet,
       onClearContext: onClearContext,
       contextIsolated: contextIsolated,

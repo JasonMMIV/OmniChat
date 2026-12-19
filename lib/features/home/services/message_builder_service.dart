@@ -557,11 +557,23 @@ class MessageBuilderService {
       final rawUser = (apiMessages[i]['content'] ?? '').toString();
       final parsedUser = parseInputFromRaw(rawUser);
 
-      // Capture image paths from last user message
+      // Capture image paths from last user message. Video paths travel
+      // natively only when the resolved policy allows it: Responses hosted
+      // video goes through `_native_media`, unsupported models/providers must
+      // never hand a video path to the planner (no placeholder either).
       if (i == lastUserIdx &&
           lastUserImagePaths == null &&
           parsedUser.imagePaths.isNotEmpty) {
-        lastUserImagePaths = List<String>.of(parsedUser.imagePaths);
+        final paths = List<String>.of(parsedUser.imagePaths);
+        if (nativePolicy != null) {
+          final allowPlannerVideo =
+              nativePolicy.nativeVideo &&
+              nativePolicy.protocol != NativeInputProtocol.responses;
+          if (!allowPlannerVideo) {
+            paths.removeWhere(isVideoAttachmentPath);
+          }
+        }
+        lastUserImagePaths = paths;
       }
 
       final videoPaths = <String>{
@@ -582,23 +594,38 @@ class MessageBuilderService {
       // travels through `userImagePaths` and would otherwise be sent twice
       // (§7 F5).
       final nativeTargets = <NativeAttachment>[];
+      final nativeMediaTargets = <NativeAttachment>[];
       final nativePaths = <String>{};
       if (nativePolicy != null && nativePolicy.enabled && i == lastUserIdx) {
+        final isResponses =
+            nativePolicy.protocol == NativeInputProtocol.responses;
         for (final d in parsedUser.documents) {
           final kind = attachmentKindFor(d.mime, d.fileName);
+          // Responses audio/video travels via `_native_media` (Astra media
+          // pipeline), never the `_native_input` serializer which rejects
+          // Responses audio and never handles video.
           final wantsAudio =
-              kind == AttachmentKind.audio && nativePolicy.nativeAudio;
+              kind == AttachmentKind.audio &&
+              nativePolicy.nativeAudio &&
+              !isResponses;
           final wantsPdf = kind == AttachmentKind.pdf && nativePolicy.nativePdf;
-          if (!wantsAudio && !wantsPdf) continue;
+          final wantsMedia =
+              isResponses &&
+              ((kind == AttachmentKind.audio && nativePolicy.nativeAudio) ||
+                  (kind == AttachmentKind.video && nativePolicy.nativeVideo));
+          if (!wantsAudio && !wantsPdf && !wantsMedia) continue;
           nativePaths.add(d.path);
-          nativeTargets.add(
-            NativeAttachment(
-              path: d.path,
-              name: d.fileName,
-              mime: attachmentMimeFor(d.mime, d.fileName),
-              kind: kind,
-            ),
+          final attachment = NativeAttachment(
+            path: d.path,
+            name: d.fileName,
+            mime: attachmentMimeFor(d.mime, d.fileName),
+            kind: kind,
           );
+          if (wantsMedia) {
+            nativeMediaTargets.add(attachment);
+          } else {
+            nativeTargets.add(attachment);
+          }
         }
       }
 
@@ -649,7 +676,8 @@ class MessageBuilderService {
 
       apiMessages[i]['content'] = resolveUserMessageContent(
         content: merged.isEmpty ? cleanedUser : merged,
-        hasNativeParts: nativeTargets.isNotEmpty,
+        hasNativeParts:
+            nativeTargets.isNotEmpty || nativeMediaTargets.isNotEmpty,
         emptyPlaceholder: _emptyUserMessagePlaceholder(),
       );
 
@@ -660,7 +688,7 @@ class MessageBuilderService {
           baseUrl: nativePolicy.baseUrl,
           fixPath: SandboxPathResolver.fix,
         );
-        if (built.parts.isEmpty) {
+        if (built.parts.isEmpty && nativeMediaTargets.isEmpty) {
           // The only content was a native attachment that failed the guard
           // (too large / unreadable). Keep the turn non-empty so the request
           // stays valid on Gemini/Claude while the snackbar explains why.
@@ -701,6 +729,27 @@ class MessageBuilderService {
           }
         }
       }
+      if (nativeMediaTargets.isNotEmpty) {
+        // Responses Astra audio/video descriptors. Transport rebuilds the wire
+        // parts per attempt (Files API uploads are reused through the process
+        // cache); only the last user turn ever carries this internal key.
+        apiMessages[i]['_native_media'] = <Map<String, dynamic>>[
+          for (final d in nativeMediaTargets)
+            <String, dynamic>{
+              'path': d.path,
+              'name': d.name,
+              'mime': d.mime,
+              'kind': d.kind == AttachmentKind.video ? 'video' : 'audio',
+            },
+        ];
+        final existingAttachments = apiMessages[i]['_attachments'];
+        apiMessages[i]['_attachments'] = <Map<String, dynamic>>[
+          if (existingAttachments is List)
+            for (final entry in existingAttachments)
+              if (entry is Map) Map<String, dynamic>.from(entry),
+          for (final a in nativeMediaTargets) a.toMap(),
+        ];
+      }
     }
 
     // Apply message template to last user message. A native-only turn has an
@@ -712,7 +761,7 @@ class MessageBuilderService {
       final templ =
           (assistant?.messageTemplate ?? '{{ message }}').trim().isEmpty
           ? '{{ message }}'
-          : (assistant!.messageTemplate);
+          : (assistant?.messageTemplate ?? '{{ message }}');
       final templated = PromptTransformer.applyMessageTemplate(
         templ,
         role: 'user',

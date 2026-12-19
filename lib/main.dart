@@ -178,6 +178,17 @@ Future<void> main() async {
           'Public License v3 — see the LICENSE file at the repository root '
           'and THIRD_PARTY_NOTICES.md for the full attribution list.',
         );
+        yield const LicenseEntryWithLineBreaks(
+          <String>['OmniChat Responses media adapters'],
+          'Ported from Chevey339/kelivo (AGPL-3.0), '
+          'commit 47e09051c, modified for OmniChat on 2026-12-19.\n\n'
+          'Files: lib/core/services/api/responses_media*.dart, '
+          'lib/core/services/auth/codex_request.dart, '
+          'lib/core/services/auth/oauth_http_client.dart.\n\n'
+          'Derivative files are distributed under the GNU Affero General '
+          'Public License v3 — see the LICENSE file at the repository root '
+          'and THIRD_PARTY_NOTICES.md for the full attribution list.',
+        );
       });
       // Enable edge-to-edge to allow content under system bars (Android)
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);

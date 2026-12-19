@@ -11,6 +11,7 @@ import 'package:http/testing.dart';
 
 import 'package:OmniChat/core/models/provider_oauth.dart';
 import 'package:OmniChat/core/providers/settings_provider.dart';
+import 'package:OmniChat/core/services/auth/codex_request.dart';
 import 'package:OmniChat/core/services/auth/oauth_errors.dart';
 import 'package:OmniChat/core/services/auth/oauth_http_client.dart';
 import 'package:OmniChat/core/services/auth/provider_oauth_service.dart';
@@ -414,6 +415,98 @@ void main() {
     );
     expect(seen!.headers['authorization'], isNull);
     expect(jsonDecode(seen!.body), <String, dynamic>{'a': 1});
+  });
+
+  test(
+    'CodexMediaRequest payload is shaped directly without re-encoding',
+    () async {
+      final service = _FakeService();
+      final seen = <http.Request>[];
+      final inner = MockClient((request) async {
+        seen.add(request);
+        return http.Response('ok', 200);
+      });
+      final client = OAuthHttpClient(
+        inner: inner,
+        config: _codexConfig(service.credentials),
+        service: service,
+        sessionId: 'conv-1',
+        conversationId: 'conv-1',
+      );
+      const audioUrl = 'data:audio/wav;base64,QUJDREVGRw==';
+      final mediaRequest = CodexMediaRequest(
+        'POST',
+        Uri.parse('https://chatgpt.com/backend-api/codex/responses'),
+        payload: <String, dynamic>{
+          'model': 'gpt-6.3-astra',
+          'temperature': 0.5,
+          'input': <dynamic>[
+            <String, dynamic>{
+              'role': 'user',
+              'content': <dynamic>[
+                <String, dynamic>{'type': 'input_audio', 'audio_url': audioUrl},
+              ],
+            },
+          ],
+        },
+      );
+      final response = await client.send(mediaRequest);
+      expect(response.statusCode, 200);
+      expect(seen, hasLength(1));
+      final body = jsonDecode(seen.single.body) as Map<String, dynamic>;
+      expect(body['store'], isFalse);
+      expect(body['stream'], isTrue);
+      expect(body.containsKey('temperature'), isFalse);
+      expect(body['include'], contains(codexReasoningInclude));
+      final input = body['input'] as List;
+      final content = (input.first as Map)['content'] as List;
+      expect((content.first as Map)['audio_url'], audioUrl);
+      expect(seen.single.headers['authorization'], 'Bearer old-token');
+      // Payload survives for a possible 401 refresh re-shape.
+      expect(mediaRequest.payload, isNotNull);
+    },
+  );
+
+  test('CodexMediaRequest 401 refresh re-shapes the same payload', () async {
+    final service = _FakeService();
+    final seen = <http.Request>[];
+    var calls = 0;
+    final inner = MockClient((request) async {
+      seen.add(request);
+      calls++;
+      return http.Response('unauthorized', calls == 1 ? 401 : 200);
+    });
+    final client = OAuthHttpClient(
+      inner: inner,
+      config: _codexConfig(service.credentials),
+      service: service,
+      sessionId: 'conv-1',
+    );
+    final mediaRequest = CodexMediaRequest(
+      'POST',
+      Uri.parse('https://chatgpt.com/backend-api/codex/responses'),
+      payload: <String, dynamic>{
+        'model': 'gpt-6.3-astra',
+        'input': <dynamic>[
+          <String, dynamic>{
+            'type': 'input_audio',
+            'audio_url': 'data:audio/wav;base64,QUJD',
+          },
+        ],
+      },
+    );
+    final response = await client.send(mediaRequest);
+    expect(response.statusCode, 200);
+    expect(service.refreshCalls, 1);
+    expect(seen, hasLength(2));
+    expect(seen[0].headers['authorization'], 'Bearer old-token');
+    expect(seen[1].headers['authorization'], 'Bearer new-token');
+    for (final request in seen) {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      final input = body['input'] as List;
+      expect((input.first as Map)['audio_url'], 'data:audio/wav;base64,QUJD');
+    }
+    expect(mediaRequest.payload, isNotNull);
   });
 }
 

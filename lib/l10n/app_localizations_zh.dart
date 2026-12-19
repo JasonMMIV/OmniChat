@@ -1932,8 +1932,15 @@ class AppLocalizationsZh extends AppLocalizations {
       '覆盖 host gate，强制使用原生音频区块。需要模型具备音频输入能力，且供应商接受该格式。';
 
   @override
+  String get modelDetailSheetNativeVideoTool => '原生视频覆盖';
+
+  @override
+  String get modelDetailSheetNativeVideoToolDescription =>
+      '覆盖 host gate，强制使用原生视频区块。需要模型具备视频输入能力，且供应商接受该格式。';
+
+  @override
   String get modelDetailSheetNativeAdvancedDescription =>
-      '默认跟随供应商 host gate；只有需要强制开启或关闭时才调整。PDF 关闭后仍会自动改用文字提取。';
+      '音频、视频与 PDF 默认跟随供应商 host gate；只有需要强制开启或关闭时才调整。PDF 关闭后仍会自动改用文字提取。';
 
   @override
   String get modelDetailSheetOutputModesLabel => '输出模式';
@@ -2330,7 +2337,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String unsupportedAttachmentStripped(int count) {
-    return '此模型不支持音频输入，$count 个音频附件不会发送。';
+    return '此模型或供应商无法接收音频，$count 个音频附件不会发送。';
   }
 
   @override
@@ -2358,6 +2365,47 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get attachmentAudioLabel => '音频';
+
+  @override
+  String get attachmentVideoNotSupportedByModel => '当前模型或供应商不支持视频附件。';
+
+  @override
+  String get unsupportedVideoInputBlocked =>
+      '当前模型或供应商无法接收视频附件。请移除视频，或切换到支持视频输入的模型。';
+
+  @override
+  String get attachmentErrorVideoTooLarge => '视频超过 512 MB 托管上限';
+
+  @override
+  String get attachmentErrorInlineMediaTooLarge =>
+      '视频与同轮附件合计超过 24 MB inline 媒体上限。请缩短或移除视频，或改用 GPT-6.3 Astra 托管视频。';
+
+  @override
+  String get attachmentErrorVideoUnsupportedFormat => '视频文件不存在或无法读取';
+
+  @override
+  String get attachmentErrorInlineAudioTooLarge =>
+      'inline 音频超过 24 MB 上限。请缩短音频或开启新对话。';
+
+  @override
+  String get attachmentErrorAudioTooLarge => '音频超过 100 MB 上限';
+
+  @override
+  String get attachmentErrorUploadFailed => '无法将附件上传到供应商。请重试。';
+
+  @override
+  String get videoRequiresOpenAiKeyNotice =>
+      '视频输入需要 OpenAI API key（ChatGPT 登录不支持托管视频）。';
+
+  @override
+  String get videoToolsConflictNotice => 'OpenAI 托管视频无法与客户端工具同时使用。请关闭工具或另开对话。';
+
+  @override
+  String get responsesMediaCustomOverrideConflict =>
+      '发送音频或视频前，请先移除自定义 input 或 model 覆盖。';
+
+  @override
+  String get videoAttachmentLabel => '视频';
 
   @override
   String get attachmentUnavailable => '附件不可用';
@@ -10084,8 +10132,15 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
       '覆盖 host gate，强制使用原生音频区块。需要模型具备音频输入能力，且提供商接受该格式。';
 
   @override
+  String get modelDetailSheetNativeVideoTool => '原生视频覆盖';
+
+  @override
+  String get modelDetailSheetNativeVideoToolDescription =>
+      '覆盖 host gate，强制使用原生视频区块。需要模型具备视频输入能力，且提供商接受该格式。';
+
+  @override
   String get modelDetailSheetNativeAdvancedDescription =>
-      '默认跟随提供商 host gate；只有需要强制开启或关闭时才调整。PDF 关闭后仍会自动改用文字提取。';
+      '音频、视频与 PDF 默认跟随提供商 host gate；只有需要强制开启或关闭时才调整。PDF 关闭后仍会自动改用文字提取。';
 
   @override
   String get modelDetailSheetOutputModesLabel => '输出模式';
@@ -10482,7 +10537,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String unsupportedAttachmentStripped(int count) {
-    return '此模型不支持音频输入，$count 个音频附件不会发送。';
+    return '此模型或提供商无法接收音频，$count 个音频附件不会发送。';
   }
 
   @override
@@ -10506,10 +10561,51 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get attachmentOmittedPlaceholder => '（附件未发送）';
 
   @override
-  String get attachmentNotSupportedByModel => '当前模型不支持音频附件。';
+  String get attachmentNotSupportedByModel => '当前模型或提供商无法接收音频附件。';
 
   @override
   String get attachmentAudioLabel => '音频';
+
+  @override
+  String get attachmentVideoNotSupportedByModel => '当前模型或提供商不支持视频附件。';
+
+  @override
+  String get unsupportedVideoInputBlocked =>
+      '当前模型或提供商无法接收视频附件。请移除视频，或切换到支持视频输入的模型。';
+
+  @override
+  String get attachmentErrorVideoTooLarge => '视频超过 512 MB 托管上限';
+
+  @override
+  String get attachmentErrorInlineMediaTooLarge =>
+      '视频与同轮附件合计超过 24 MB inline 媒体上限。请缩短或移除视频，或改用 GPT-6.3 Astra 托管视频。';
+
+  @override
+  String get attachmentErrorVideoUnsupportedFormat => '视频文件不存在或无法读取';
+
+  @override
+  String get attachmentErrorInlineAudioTooLarge =>
+      'inline 音频超过 24 MB 上限。请缩短音频或开启新对话。';
+
+  @override
+  String get attachmentErrorAudioTooLarge => '音频超过 100 MB 上限';
+
+  @override
+  String get attachmentErrorUploadFailed => '无法将附件上传到提供商。请重试。';
+
+  @override
+  String get videoRequiresOpenAiKeyNotice =>
+      '视频输入需要 OpenAI API key（ChatGPT 登录不支持托管视频）。';
+
+  @override
+  String get videoToolsConflictNotice => 'OpenAI 托管视频无法与客户端工具同时使用。请关闭工具或另开对话。';
+
+  @override
+  String get responsesMediaCustomOverrideConflict =>
+      '发送音频或视频前，请先移除自定义 input 或 model 覆盖。';
+
+  @override
+  String get videoAttachmentLabel => '视频';
 
   @override
   String get attachmentUnavailable => '附件不可用';
@@ -18137,8 +18233,15 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       '覆寫 host gate，強制使用原生音訊區塊。需要模型具備音訊輸入能力，且供應商接受該格式。';
 
   @override
+  String get modelDetailSheetNativeVideoTool => '原生影片覆寫';
+
+  @override
+  String get modelDetailSheetNativeVideoToolDescription =>
+      '覆寫 host gate，強制使用原生影片區塊。需要模型具備影片輸入能力，且供應商接受該格式。';
+
+  @override
   String get modelDetailSheetNativeAdvancedDescription =>
-      '預設跟隨供應商 host gate；只有需要強制開啟或關閉時才調整。PDF 關閉後仍會自動改用文字擷取。';
+      '音訊、影片與 PDF 預設跟隨供應商 host gate；只有需要強制開啟或關閉時才調整。PDF 關閉後仍會自動改用文字擷取。';
 
   @override
   String get modelDetailSheetOutputModesLabel => '輸出模式';
@@ -18534,7 +18637,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String unsupportedAttachmentStripped(int count) {
-    return '此模型不支援音訊輸入，$count 個音訊附件不會送出。';
+    return '此模型或供應商無法接收音訊，$count 個音訊附件不會送出。';
   }
 
   @override
@@ -18558,10 +18661,51 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get attachmentOmittedPlaceholder => '（附件未送出）';
 
   @override
-  String get attachmentNotSupportedByModel => '目前模型不支援音訊附件。';
+  String get attachmentNotSupportedByModel => '目前模型或供應商無法接收音訊附件。';
 
   @override
   String get attachmentAudioLabel => '音訊';
+
+  @override
+  String get attachmentVideoNotSupportedByModel => '目前模型或供應商不支援影片附件。';
+
+  @override
+  String get unsupportedVideoInputBlocked =>
+      '目前模型或供應商無法接收影片附件。請移除影片，或切換至支援影片輸入的模型。';
+
+  @override
+  String get attachmentErrorVideoTooLarge => '影片超過 512 MB 託管上限';
+
+  @override
+  String get attachmentErrorInlineMediaTooLarge =>
+      '影片與同輪附件合計超過 24 MB inline 媒體上限。請縮短或移除影片，或改用 GPT-6.3 Astra 託管影片。';
+
+  @override
+  String get attachmentErrorVideoUnsupportedFormat => '影片檔案不存在或無法讀取';
+
+  @override
+  String get attachmentErrorInlineAudioTooLarge =>
+      'inline 音訊超過 24 MB 上限。請縮短音訊或開啟新對話。';
+
+  @override
+  String get attachmentErrorAudioTooLarge => '音訊超過 100 MB 上限';
+
+  @override
+  String get attachmentErrorUploadFailed => '無法將附件上傳至供應商。請再試一次。';
+
+  @override
+  String get videoRequiresOpenAiKeyNotice =>
+      '影片輸入需要 OpenAI API key（ChatGPT 登入不支援託管影片）。';
+
+  @override
+  String get videoToolsConflictNotice => 'OpenAI 託管影片無法與用戶端工具同時使用。請關閉工具或另開對話。';
+
+  @override
+  String get responsesMediaCustomOverrideConflict =>
+      '傳送音訊或影片前，請先移除自訂 input 或 model 覆寫。';
+
+  @override
+  String get videoAttachmentLabel => '影片';
 
   @override
   String get attachmentUnavailable => '附件不可用';

@@ -1202,10 +1202,14 @@ class SubagentRunner {
 
     final messages = <Map<String, dynamic>>[
       if (initialMessages != null) ...[
-        for (final m in initialMessages) Map<String, dynamic>.of(m),
+        // Subagents never inherit Responses hosted media (`_native_media`);
+        // the prebuilt `_native_input` verbatim contract is unchanged.
+        for (final m in initialMessages)
+          Map<String, dynamic>.of(m)..remove('_native_media'),
         <String, dynamic>{'role': 'user', 'content': followUpContent},
       ] else if (forkMessages != null && forkMessages.isNotEmpty)
-        for (final m in forkMessages) Map<String, dynamic>.of(m)
+        for (final m in forkMessages)
+          Map<String, dynamic>.of(m)..remove('_native_media')
       else ...[
         <String, dynamic>{
           'role': 'system',
