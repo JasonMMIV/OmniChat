@@ -652,9 +652,7 @@ class ContextUsageMenuHeader extends StatelessWidget {
                       vertical: 1.5,
                     ),
                     decoration: BoxDecoration(
-                      color: cs.primary.withValues(
-                        alpha: isDark ? 0.16 : 0.12,
-                      ),
+                      color: cs.primary.withValues(alpha: isDark ? 0.16 : 0.12),
                       borderRadius: BorderRadius.circular(999),
                       border: Border.all(
                         color: cs.primary.withValues(alpha: 0.28),

@@ -739,7 +739,7 @@ void main() {
   });
 
   testWidgets(
-    'pricing cache fields start collapsed when absent and expand on tap without tier notes',
+    'pricing always shows all four fields and hides unavailable source text when unpriced',
     (tester) async {
       tester.view.physicalSize = const Size(400, 3000);
       tester.view.devicePixelRatio = 1.0;
@@ -771,19 +771,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.byKey(const ValueKey('model-pricing-cache-toggle')),
+        find.byKey(const ValueKey('model-pricing-input-field')),
         findsOneWidget,
       );
       expect(
-        find.byKey(const ValueKey('model-pricing-cache-read-field')),
-        findsNothing,
+        find.byKey(const ValueKey('model-pricing-output-field')),
+        findsOneWidget,
       );
-      expect(find.text('Includes long-context tiers'), findsNothing);
-
-      await tester.tap(
-        find.byKey(const ValueKey('model-pricing-cache-toggle')),
-      );
-      await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('model-pricing-cache-read-field')),
         findsOneWidget,
@@ -792,6 +786,12 @@ void main() {
         find.byKey(const ValueKey('model-pricing-cache-write-field')),
         findsOneWidget,
       );
+      expect(
+        find.byKey(const ValueKey('model-pricing-source-text')),
+        findsNothing,
+      );
+      expect(find.text('No automatic price'), findsNothing);
+      expect(find.text('Includes long-context tiers'), findsNothing);
     },
   );
 }
