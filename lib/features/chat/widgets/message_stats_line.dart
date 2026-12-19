@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/models/chat_message.dart';
-import '../../../core/models/message_usage.dart';
 import '../../../icons/lucide_adapter.dart';
 import '../../../l10n/app_localizations.dart';
 import 'message_stats_text.dart';
@@ -11,7 +10,7 @@ import 'message_usage_sheet.dart';
 /// The compact stats line beside a message timestamp.
 ///
 /// Extracted from [ChatMessageWidget] so the cost summary, hover affordance,
-/// tooltip and usage-sheet entry can be tested without a full chat page fixture.
+/// and usage-sheet entry can be tested without a full chat page fixture.
 class MessageStatsLine extends StatefulWidget {
   const MessageStatsLine({super.key, required this.message});
 
@@ -51,88 +50,37 @@ class _MessageStatsLineState extends State<MessageStatsLine> {
       overflow: TextOverflow.ellipsis,
     );
 
-    return Tooltip(
-      message: _buildTooltip(usage, l10n),
-      waitDuration: const Duration(milliseconds: 350),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => showMessageUsageSheet(context, usage),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
-            decoration: BoxDecoration(
-              color: _hover
-                  ? cs.onSurface.withValues(alpha: isDark ? 0.08 : 0.06)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(child: labelWidget),
-                const SizedBox(width: 2),
-                Icon(
-                  Lucide.ChevronRight,
-                  size: 11,
-                  color: cs.onSurface.withValues(alpha: _hover ? 0.72 : 0.36),
-                ),
-              ],
-            ),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => showMessageUsageSheet(context, usage),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
+          decoration: BoxDecoration(
+            color: _hover
+                ? cs.onSurface.withValues(alpha: isDark ? 0.08 : 0.06)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: labelWidget),
+              const SizedBox(width: 2),
+              Icon(
+                Lucide.ChevronRight,
+                size: 11,
+                color: cs.onSurface.withValues(alpha: _hover ? 0.72 : 0.36),
+              ),
+            ],
           ),
         ),
       ),
     );
-  }
-
-  String _buildTooltip(MessageUsage usage, AppLocalizations? l10n) {
-    final hint =
-        l10n?.messageUsageStatsTooltipHint ?? 'Tap to view usage details';
-    final kind = usage.costKind;
-    final sourceName = _shortSourceName(usage.costSource, l10n);
-    final sourceSuffix = sourceName == null ? '' : ' ($sourceName)';
-    if (kind != null) {
-      switch (kind) {
-        case 'actual':
-          final label = l10n?.messageUsageCost ?? 'Charged';
-          return '$label$sourceSuffix · $hint';
-        case 'byokFee':
-          final label = l10n?.messageUsageByokFee ?? 'Service fee';
-          return '$label$sourceSuffix · $hint';
-        case 'customEstimate':
-        case 'providerEstimate':
-        case 'referenceEstimate':
-          final label = l10n?.messageUsageEstimated ?? 'Estimated';
-          return '$label$sourceSuffix · $hint';
-        case 'unknown':
-          final label = l10n?.messageUsageUnknown ?? 'Not available';
-          return '$label · $hint';
-      }
-    }
-    return hint;
-  }
-
-  static String? _shortSourceName(String? source, AppLocalizations? l10n) {
-    switch (source) {
-      case 'openrouterUsage':
-      case 'openrouterModels':
-        return 'OpenRouter';
-      case 'tokenrouterPricing':
-        return 'TokenRouter';
-      case 'modelsDev':
-        return 'models.dev';
-      case 'customOverride':
-        return l10n?.messageUsageCustomSource ?? 'Custom price';
-      case 'opencodeUsage':
-        return 'OpenCode';
-      case 'mixed':
-        return l10n?.messageUsageMixedSource ?? 'Mixed (actual + estimated)';
-      default:
-        return null;
-    }
   }
 }

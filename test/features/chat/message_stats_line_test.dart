@@ -71,25 +71,22 @@ void main() {
     );
   });
 
-  testWidgets(
-    'estimate uses tilde and renders a single tooltip without underline',
-    (tester) async {
-      await _pump(
-        tester,
-        _message(
-          usage: const MessageUsage(
-            costKind: 'providerEstimate',
-            costSource: 'tokenrouterPricing',
-            costUsd: 0.0041,
-            estimated: true,
-          ),
+  testWidgets('estimate uses tilde and renders no hover tooltip', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      _message(
+        usage: const MessageUsage(
+          costKind: 'providerEstimate',
+          costSource: 'tokenrouterPricing',
+          costUsd: 0.0041,
+          estimated: true,
         ),
-      );
+      ),
+    );
 
-      expect(find.text(r'23 tokens · 5 字 · ~$0.0041'), findsOneWidget);
-      expect(find.byType(Tooltip), findsOneWidget);
-      final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
-      expect(tooltip.message, contains('TokenRouter'));
-    },
-  );
+    expect(find.text(r'23 tokens · 5 字 · ~$0.0041'), findsOneWidget);
+    expect(find.byType(Tooltip), findsNothing);
+  });
 }
