@@ -402,8 +402,11 @@ class ModelListMetadataCache {
     }
   }
 
-  /// Scope key: provider id + normalized base URL hash + API-key fingerprint
-  /// hash + proxy settings hash. No plaintext credential is stored.
+  /// Scope key: provider id + normalized base URL + API-key fingerprint +
+  /// proxy settings, folded into a single SHA-256. No plaintext credential is
+  /// stored. The digest is only a cache-invalidation key, not credential
+  /// storage: it stays synchronous (config-only inputs) and deliberately
+  /// unsalted; the real secrets live in their dedicated stores.
   String scopeKeyFor(ProviderConfig cfg) {
     final normalizedBase = _normalizeBaseUrl(cfg.baseUrl);
     final apiKey = cfg.apiKey.trim();

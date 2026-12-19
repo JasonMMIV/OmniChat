@@ -5,6 +5,10 @@
 // is fetched at most every 6 hours (5-minute retry after a failure) and only
 // accepted when it is a strict `x.y.z` semver at or above the floor. Network
 // failures are silent and leave the previous snapshot (or the floor) in place.
+//
+// Only a successful check is persisted (`checkedAt`). The 6-hour throttle and
+// the 5-minute failure backoff are in-memory state, so a fresh app launch may
+// retry once immediately (bounded to one npm request per launch).
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
