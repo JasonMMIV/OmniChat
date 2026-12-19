@@ -4,6 +4,7 @@
 
 import '../../models/provider_oauth.dart';
 import '../../providers/settings_provider.dart';
+import 'command_code.dart';
 import 'opencode.dart';
 
 /// Session attribution headers shared by the chat wrapper and the non-chat
@@ -18,14 +19,25 @@ Map<String, String> providerSessionHeaders(
   final provider = config.oauthProvider;
   final session = (sessionId ?? '').trim();
   if (provider == null) {
-    if (!isOpenCodeBaseUrl(config.baseUrl)) return const <String, String>{};
-    return openCodeSessionHeaders(
-      providerId: config.id,
-      baseUrl: config.baseUrl,
-      conversationId: conversationId,
-      sessionId: sessionId,
-      requestId: requestId,
-    );
+    if (isOpenCodeBaseUrl(config.baseUrl)) {
+      return openCodeSessionHeaders(
+        providerId: config.id,
+        baseUrl: config.baseUrl,
+        conversationId: conversationId,
+        sessionId: sessionId,
+        requestId: requestId,
+      );
+    }
+    if (isCommandCodeBaseUrl(config.baseUrl)) {
+      return commandCodeSessionHeaders(
+        providerId: config.id,
+        baseUrl: config.baseUrl,
+        conversationId: conversationId,
+        sessionId: sessionId,
+        requestId: requestId,
+      );
+    }
+    return const <String, String>{};
   }
   switch (provider) {
     case OAuthProvider.chatgpt:

@@ -38,6 +38,7 @@ import '../../utils/sandbox_path_resolver.dart';
 import '../../utils/avatar_cache.dart';
 import '../utils/reasoning_capabilities.dart';
 import '../utils/reasoning_overrides.dart';
+import '../services/api/command_code.dart';
 import '../services/api/opencode.dart';
 import '../services/model_catalog/model_catalog.dart';
 import '../services/model_catalog/model_catalog_service.dart';
@@ -5413,10 +5414,24 @@ class ProviderConfig {
     ).hasMatch(key.trim());
   }
 
+  /// Exact preset keys only: `Command Code` and its space/hyphen/underscore
+  /// variants. A user-created provider that merely mentions Command Code must
+  /// not inherit the built-in gateway or lose its balance endpoint.
+  static bool _isCommandCodePresetKey(String key) {
+    return RegExp(
+      r'^command[\s_-]*code$',
+      caseSensitive: false,
+    ).hasMatch(key.trim());
+  }
+
+  static bool _hasNoBalanceEndpoint(String key) =>
+      _isOpenCodePresetKey(key) || _isCommandCodePresetKey(key);
+
   static String _defaultBase(String key) {
     final k = key.toLowerCase();
     if (k.contains('tensdaq')) return 'https://tensdaq-api.x-aio.com/v1';
     if (k.contains('neuralwatt')) return 'https://api.neuralwatt.com/v1';
+    if (_isCommandCodePresetKey(key)) return kCommandCodeBaseUrl;
     if (k.contains('openrouter')) return 'https://openrouter.ai/api/v1';
     if (_isOpenCodePresetKey(key)) {
       return RegExp(r'opencode[\s_-]*go').hasMatch(k)
@@ -5604,12 +5619,12 @@ class ProviderConfig {
           keyManagement: const KeyManagementConfig(),
           aihubmixAppCodeEnabled: lowerKey.contains('aihubmix'),
           balanceEnabled:
-              !_isOpenCodePresetKey(key) &&
+              !_hasNoBalanceEndpoint(key) &&
               (lowerKey.contains('aihubmix') ||
                   lowerKey.contains('deepseek') ||
                   lowerKey.contains('openrouter') ||
                   lowerKey.contains('moonshot')),
-          balanceApiPath: _isOpenCodePresetKey(key)
+          balanceApiPath: _hasNoBalanceEndpoint(key)
               ? ''
               : (lowerKey.contains('openrouter')
                     ? '/credits'
@@ -5618,7 +5633,7 @@ class ProviderConfig {
                           : (lowerKey.contains('deepseek')
                                 ? '/user/balance'
                                 : '/user/info'))),
-          balanceResultKey: _isOpenCodePresetKey(key)
+          balanceResultKey: _hasNoBalanceEndpoint(key)
               ? ''
               : (lowerKey.contains('openrouter')
                     ? 'data.total_credits - data.total_usage'

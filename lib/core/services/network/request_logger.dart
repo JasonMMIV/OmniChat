@@ -168,8 +168,10 @@ class RequestLogger {
       'x-msh-device-id',
       'x-msh-access-token',
       'x-msh-sign',
-      // OpenCode conversation identity. Opaque, but still a queryable id.
+      // OpenCode / Command Code conversation identity. Opaque, but still a
+      // queryable id.
       'x-opencode-session',
+      'commandcode-session-id',
     };
     return <String, String>{
       for (final entry in headers.entries)

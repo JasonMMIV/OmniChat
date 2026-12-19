@@ -2,6 +2,7 @@ import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:io' show HttpException;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 
 import 'settings_provider.dart';
@@ -12,8 +13,11 @@ import '../services/network/dio_http_client.dart';
 import '../services/api_key_manager.dart';
 import '../services/model_catalog/model_catalog.dart';
 import '../services/model_catalog/model_catalog_service.dart';
+import '../services/api/command_code.dart';
 import '../services/api/native_input_parts.dart';
 import '../services/api/opencode.dart';
+import '../services/api/provider_request_headers.dart';
+import '../services/api/provider_session_client.dart';
 import '../services/api/responses_media_support.dart';
 import '../services/model_list_metadata_cache.dart';
 
@@ -654,8 +658,35 @@ class _JsonUtils {
   }
 }
 
+String? _commandCodeEndpointForOpenAi(ProviderConfig cfg) {
+  if (cfg.useResponseApi == true) return '/responses';
+  final path = (cfg.chatPath ?? '/chat/completions').trim().toLowerCase();
+  if (path.isEmpty) return null;
+  if (path.endsWith('/responses') || path == 'responses') return '/responses';
+  if (path.endsWith('/messages') || path == 'messages') return '/messages';
+  if (path.endsWith('/chat/completions') || path == 'chat/completions') {
+    return '/chat/completions';
+  }
+  return null;
+}
+
+List<ModelListRow> _parseModelRows(List<dynamic> data, {String? endpoint}) {
+  final rows = <ModelListRow>[];
+  for (final e in data) {
+    if (e is! Map || e['id'] is! String) continue;
+    final raw = Map<String, dynamic>.from(e);
+    if (endpoint != null && !commandCodeModelSupportsEndpoint(raw, endpoint)) {
+      continue;
+    }
+    rows.add(ModelListRow(id: e['id'] as String, raw: raw));
+  }
+  return rows;
+}
+
 class _Http {
   static http.Client clientFor(ProviderConfig cfg) {
+    final override = ProviderManager.debugClientFactory;
+    if (override != null) return override(cfg);
     final enabled = cfg.proxyEnabled == true;
     final host = (cfg.proxyHost ?? '').trim();
     final portStr = (cfg.proxyPort ?? '').trim();
@@ -689,14 +720,10 @@ class OpenAIProvider extends BaseProvider {
       final res = await client.get(uri, headers: headers);
       if (res.statusCode >= 200 && res.statusCode < 300) {
         final data = (jsonDecode(res.body)['data'] as List?) ?? [];
-        return <ModelListRow>[
-          for (final e in data)
-            if (e is Map && e['id'] is String)
-              ModelListRow(
-                id: e['id'] as String,
-                raw: Map<String, dynamic>.from(e),
-              ),
-        ];
+        final endpoint = isCommandCodeBaseUrl(cfg.baseUrl)
+            ? _commandCodeEndpointForOpenAi(cfg)
+            : null;
+        return _parseModelRows(data, endpoint: endpoint);
       }
       return [];
     } finally {
@@ -779,14 +806,10 @@ class ClaudeProvider extends BaseProvider {
       if (res.statusCode >= 200 && res.statusCode < 300) {
         final obj = jsonDecode(res.body) as Map<String, dynamic>;
         final data = (obj['data'] as List?) ?? [];
-        return <ModelListRow>[
-          for (final e in data)
-            if (e is Map && e['id'] is String)
-              ModelListRow(
-                id: e['id'] as String,
-                raw: Map<String, dynamic>.from(e),
-              ),
-        ];
+        return _parseModelRows(
+          data,
+          endpoint: isCommandCodeBaseUrl(cfg.baseUrl) ? '/messages' : null,
+        );
       }
       return [];
     } finally {
@@ -1030,6 +1053,11 @@ class NeuralwattProvider extends BaseProvider {
 }
 
 class ProviderManager {
+  /// Test seam: when non-null, `_Http.clientFor` returns this client instead
+  /// of building the real Dio client. Tests only.
+  @visibleForTesting
+  static http.Client Function(ProviderConfig config)? debugClientFactory;
+
   static String _effectiveApiKey(ProviderConfig cfg) {
     try {
       if (cfg.multiKeyEnabled == true && (cfg.apiKeys?.isNotEmpty == true)) {
@@ -1215,15 +1243,22 @@ class ProviderManager {
     if (cfg.oauthProvider == OAuthProvider.chatgpt) useStream = true;
     final kind = _apiKind(cfg);
     final inner = _Http.clientFor(cfg);
+    final sessionId = oauthStableUuid('${cfg.id}:$modelId:connection');
     // Connection tests must go through the same auth/shaping wrapper as chat;
-    // otherwise every OAuth account is tested with empty API-key headers.
+    // otherwise every OAuth account is tested with empty API-key headers and
+    // provider session contracts (OpenCode / Command Code) are skipped.
+    final sessionHeaders = cfg.oauthProvider == null
+        ? providerSessionHeaders(
+            cfg,
+            sessionId: sessionId,
+            conversationId: sessionId,
+          )
+        : const <String, String>{};
     final client = cfg.oauthProvider == null
-        ? inner
-        : OAuthHttpClient(
-            inner: inner,
-            config: cfg,
-            sessionId: oauthStableUuid('${cfg.id}:$modelId:connection'),
-          );
+        ? (sessionHeaders.isEmpty
+              ? inner
+              : ProviderSessionClient(inner: inner, headers: sessionHeaders))
+        : OAuthHttpClient(inner: inner, config: cfg, sessionId: sessionId);
     try {
       if (kind == ProviderKind.openai) {
         final url = Uri.parse(
@@ -1459,7 +1494,16 @@ class ProviderManager {
     final url = Uri.parse('$base$path');
 
     final ownedClient = client == null;
-    final http.Client c = client ?? _Http.clientFor(cfg);
+    final baseClient = client ?? _Http.clientFor(cfg);
+    final sessionId = oauthStableUuid('${cfg.id}:$modelId:reasoning_probe');
+    final sessionHeaders = providerSessionHeaders(
+      cfg,
+      sessionId: sessionId,
+      conversationId: sessionId,
+    );
+    final http.Client c = sessionHeaders.isEmpty
+        ? baseClient
+        : ProviderSessionClient(inner: baseClient, headers: sessionHeaders);
     try {
       final summary = ReasoningProbeSummary();
       final ladder = (efforts == null || efforts.isEmpty)

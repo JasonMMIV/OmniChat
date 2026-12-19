@@ -294,6 +294,7 @@ class _ProvidersPageState extends State<ProvidersPage> {
     _p('OpenRouter', 'OpenRouter', enabled: true, models: 0),
     _p('OpenCode Zen', 'OpenCode Zen', enabled: false, models: 0),
     _p('OpenCode Go', 'OpenCode Go', enabled: false, models: 0),
+    _p('Command Code', 'Command Code', enabled: false, models: 0),
     _p('Tensdaq', 'Tensdaq', enabled: false, models: 0),
     _p('DeepSeek', 'DeepSeek', enabled: false, models: 0),
     _p('Neuralwatt', 'Neuralwatt', enabled: true, models: 0),
