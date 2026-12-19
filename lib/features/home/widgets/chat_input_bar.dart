@@ -1839,7 +1839,7 @@ class _ChatInputBarState extends State<ChatInputBar>
       // the menu content scrolls if the real header is taller.
       headerHeight: hasUsage
           ? (showCompressionSuggestion ? 124 : 84) +
-                (widget.conversationCost?.value != null ? 112 : 0)
+                (widget.conversationCost?.value != null ? 44 : 0)
           : 0,
       // Wide enough for the bar, `used / max` and the percentage pill
       // without ellipsizing the denominator.

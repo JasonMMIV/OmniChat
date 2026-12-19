@@ -737,4 +737,61 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(_savedOverrides(settings).containsKey('pricing'), isFalse);
   });
+
+  testWidgets(
+    'pricing cache fields start collapsed when absent and expand on tap without tier notes',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 3000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+      final settings = _FakeSettings(
+        ProviderConfig(
+          id: 'provider',
+          enabled: true,
+          name: 'Provider',
+          apiKey: 'k',
+          baseUrl: 'https://relay.example.com/v1',
+          providerType: ProviderKind.openai,
+          models: const <String>['model'],
+          modelOverrides: <String, dynamic>{
+            'model': <String, dynamic>{'apiModelId': 'model', 'name': 'Model'},
+          },
+        ),
+      );
+
+      await _pumpSheet(tester, settings);
+      await tester.dragUntilVisible(
+        find.byKey(const ValueKey('model-pricing-input-field')),
+        find.byType(ListView),
+        const Offset(0, -150),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('model-pricing-cache-toggle')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('model-pricing-cache-read-field')),
+        findsNothing,
+      );
+      expect(find.text('Includes long-context tiers'), findsNothing);
+
+      await tester.tap(
+        find.byKey(const ValueKey('model-pricing-cache-toggle')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('model-pricing-cache-read-field')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('model-pricing-cache-write-field')),
+        findsOneWidget,
+      );
+    },
+  );
 }

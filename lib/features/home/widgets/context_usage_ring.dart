@@ -583,82 +583,34 @@ class ContextUsageMenuHeader extends StatelessWidget {
   ) {
     if (cost == null) return null;
     final cs = Theme.of(context).colorScheme;
-    final muted = cs.onSurface.withValues(alpha: 0.55);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final hasUsdPriced = cost.hasUsdPricedMessages;
     final hasUnknown = cost.hasUnknown;
     final hasByok = cost.hasByok;
     final hasGo = cost.hasGo;
-    final unknownCount = cost.unknownCount + cost.unpricedCount;
-    final sublines = <String>[];
+
     String label;
     String value;
+    var showFreePill = false;
 
-    if (hasUnknown || hasByok) {
-      label = l10n.contextCostPartial;
-      if (hasUsdPriced) {
-        final amount =
-            '${cost.hasEstimate ? '≈' : ''}${formatUsd(cost.knownUsd) ?? r'$0'}';
-        value = l10n.contextCostPartialKnown(amount);
-      } else {
-        value = l10n.contextCostUnknown;
-      }
-      if (unknownCount > 0) {
-        sublines.add(l10n.contextCostUnknownCount(unknownCount));
-      }
-      if (hasByok) {
-        sublines.add(
-          l10n.contextCostByokFee(formatUsd(cost.byokFeeUsd) ?? r'$0'),
-        );
-      }
-      if (cost.hasEstimate && cost.actualCount > 0 && hasUsdPriced) {
-        sublines.add(
-          l10n.contextCostActualBreakdown(
-            formatUsd(cost.actualUsd) ?? r'$0',
-            formatUsd(cost.estimatedUsd) ?? r'$0',
-          ),
-        );
-      }
-      if (hasGo) {
-        sublines.add(
-          cost.goAllowanceCount > 0
-              ? l10n.contextCostGoAllowance(
-                  formatUsd(cost.goAllowanceUsd) ?? r'$0',
-                )
-              : '${l10n.messageUsageListCost} ${formatUsd(cost.goListUsd) ?? r'$0'}',
-        );
-      }
-    } else if (cost.hasEstimate) {
-      label = l10n.contextCostEstimated;
-      value = '≈${formatUsd(cost.knownUsd) ?? r'$0'}';
-      if (cost.actualCount > 0) {
-        sublines.add(
-          l10n.contextCostActualBreakdown(
-            formatUsd(cost.actualUsd) ?? r'$0',
-            formatUsd(cost.estimatedUsd) ?? r'$0',
-          ),
-        );
-      }
-      if (hasGo) {
-        sublines.add(
-          cost.goAllowanceCount > 0
-              ? l10n.contextCostGoAllowance(
-                  formatUsd(cost.goAllowanceUsd) ?? r'$0',
-                )
-              : '${l10n.messageUsageListCost} ${formatUsd(cost.goListUsd) ?? r'$0'}',
-        );
-      }
-    } else if (hasUsdPriced) {
+    if (hasUsdPriced) {
       label = l10n.contextCostTotal;
-      value = formatUsd(cost.knownUsd) ?? r'$0';
-      if (hasGo) {
-        sublines.add(
-          cost.goAllowanceCount > 0
-              ? l10n.contextCostGoAllowance(
-                  formatUsd(cost.goAllowanceUsd) ?? r'$0',
-                )
-              : '${l10n.messageUsageListCost} ${formatUsd(cost.goListUsd) ?? r'$0'}',
-        );
+      final formatted = formatUsd(cost.knownUsd) ?? r'$0';
+      final isExplicitFree =
+          cost.knownUsd == 0 &&
+          !cost.hasEstimate &&
+          !hasUnknown &&
+          !hasByok &&
+          !hasGo;
+      if (isExplicitFree) {
+        value = r'$0';
+        showFreePill = true;
+      } else {
+        value = cost.hasEstimate ? '~$formatted' : formatted;
       }
+    } else if (hasUnknown || hasByok) {
+      label = l10n.contextCostTotal;
+      value = '-';
     } else if (hasGo) {
       if (cost.goAllowanceCount > 0) {
         label = l10n.messageUsageAllowance;
@@ -673,52 +625,82 @@ class ContextUsageMenuHeader extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.only(top: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: AppFontWeights.semibold,
-                    color: cs.onSurface,
-                    decoration: TextDecoration.none,
-                  ),
-                ),
-              ),
-              if (value.isNotEmpty) ...[
-                const SizedBox(width: 10),
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: AppFontWeights.semibold,
-                    color: cs.onSurface,
-                    decoration: TextDecoration.none,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
-            ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.045)
+              : cs.onSurface.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: cs.onSurface.withValues(alpha: isDark ? 0.08 : 0.07),
           ),
-          for (final line in sublines)
-            Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: Text(
-                line,
-                style: TextStyle(
-                  fontSize: 11.5,
-                  color: muted,
-                  decoration: TextDecoration.none,
-                ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: AppFontWeights.semibold,
+                        color: cs.onSurface,
+                        decoration: TextDecoration.none,
+                      ),
+                    ),
+                  ),
+                  if (showFreePill) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 1.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: cs.primary.withValues(
+                          alpha: isDark ? 0.16 : 0.12,
+                        ),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: cs.primary.withValues(alpha: 0.28),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: Text(
+                        l10n.messageUsageFree,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: AppFontWeights.semibold,
+                          color: cs.primary,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-        ],
+            const SizedBox(width: 10),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w400,
+                color: value == '-'
+                    ? cs.onSurface.withValues(alpha: 0.52)
+                    : cs.onSurface,
+                decoration: TextDecoration.none,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

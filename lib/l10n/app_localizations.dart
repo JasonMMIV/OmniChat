@@ -13362,7 +13362,7 @@ abstract class AppLocalizations {
   /// No description provided for @messageUsageByokFee.
   ///
   /// In en, this message translates to:
-  /// **'OpenRouter fee (BYOK)'**
+  /// **'Service fee'**
   String get messageUsageByokFee;
 
   /// No description provided for @messageUsageByokUpstreamNote.
@@ -13424,6 +13424,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Price data date'**
   String get messageUsagePriceUpdated;
+
+  /// No description provided for @messageUsagePriceModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Pricing model'**
+  String get messageUsagePriceModel;
+
+  /// No description provided for @messageUsageTotalTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'Total'**
+  String get messageUsageTotalTokens;
+
+  /// No description provided for @messageUsageCacheHitRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache hit {percent}%'**
+  String messageUsageCacheHitRate(int percent);
+
+  /// No description provided for @messageUsageStatsTooltipHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap to view usage details'**
+  String get messageUsageStatsTooltipHint;
 
   /// No description provided for @messageUsageEstimateDisclaimer.
   ///
@@ -13488,13 +13512,13 @@ abstract class AppLocalizations {
   /// No description provided for @modelDetailSheetPricingUnit.
   ///
   /// In en, this message translates to:
-  /// **'USD / 1M tokens'**
+  /// **'USD / 1M'**
   String get modelDetailSheetPricingUnit;
 
   /// No description provided for @modelDetailSheetPricingInputLabel.
   ///
   /// In en, this message translates to:
-  /// **'Input (uncached)'**
+  /// **'Input'**
   String get modelDetailSheetPricingInputLabel;
 
   /// No description provided for @modelDetailSheetPricingOutputLabel.
@@ -13514,6 +13538,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cache write'**
   String get modelDetailSheetPricingCacheWriteLabel;
+
+  /// No description provided for @modelDetailSheetPricingCacheToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache read / write'**
+  String get modelDetailSheetPricingCacheToggle;
 
   /// No description provided for @modelDetailSheetPricingAuto.
   ///
@@ -13602,7 +13632,7 @@ abstract class AppLocalizations {
   /// No description provided for @contextCostActualBreakdown.
   ///
   /// In en, this message translates to:
-  /// **'Actual {actual} · Estimated ≈{estimated}'**
+  /// **'Actual {actual} · Estimated ~{estimated}'**
   String contextCostActualBreakdown(String actual, String estimated);
 
   /// No description provided for @contextCostByokFee.

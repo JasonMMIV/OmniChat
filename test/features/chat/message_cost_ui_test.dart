@@ -50,13 +50,13 @@ void main() {
       );
     });
 
-    test('all estimate kinds show the approximation prefix', () {
+    test('all estimate kinds show the tilde approximation prefix', () {
       for (final kind in const <String>[
         'customEstimate',
         'providerEstimate',
         'referenceEstimate',
       ]) {
-        expect(summary(MessageUsage(costKind: kind, costUsd: 0.01)), r'≈$0.01');
+        expect(summary(MessageUsage(costKind: kind, costUsd: 0.01)), r'~$0.01');
       }
     });
 
@@ -115,53 +115,66 @@ void main() {
     expect(resolveMessageUsage(noData), isNull);
   });
 
-  testWidgets('sheet renders provider estimate provenance and disclaimer', (
-    tester,
-  ) async {
-    await _pumpSheet(
-      tester,
-      const MessageUsage(
-        costKind: CostKind.providerEstimate,
-        costSource: CostSource.tokenrouterPricing,
-        costUsd: 0.00123,
-        estimated: true,
-        priceFetchedAt: '2026-12-18T04:20:35.000Z',
-        cacheWriteTokens: 7,
-      ),
-    );
-    expect(find.text('Provider price estimate'), findsOneWidget);
-    expect(find.text(r'≈$0.00123'), findsOneWidget);
-    expect(find.text('TokenRouter'), findsOneWidget);
-    expect(find.text('2026-12-18'), findsOneWidget);
-    expect(find.text('Cache write'), findsOneWidget);
-    expect(
-      find.text(
-        'Token estimate only; platform fees, per-request charges, tools, search and media are excluded.',
-      ),
-      findsOneWidget,
-    );
-  });
+  testWidgets(
+    'sheet renders estimate with tilde, provenance, cache hit rate and no disclaimer',
+    (tester) async {
+      await _pumpSheet(
+        tester,
+        const MessageUsage(
+          costKind: CostKind.providerEstimate,
+          costSource: CostSource.tokenrouterPricing,
+          costUsd: 0.00123,
+          estimated: true,
+          priceModelId: 'openai/gpt-6.1-sol',
+          priceFetchedAt: '2026-12-18T04:20:35.000Z',
+          inputTokens: 1000,
+          cacheReadTokens: 9000,
+          cacheWriteTokens: 7,
+          outputTokens: 500,
+        ),
+      );
+      expect(find.text(r'~$0.00123'), findsOneWidget);
+      expect(find.text('Estimated'), findsNothing);
+      expect(find.text('Provider price estimate'), findsNothing);
+      expect(find.text('openai/gpt-6.1-sol'), findsOneWidget);
+      expect(find.text('TokenRouter'), findsOneWidget);
+      expect(find.text('2026-12-18'), findsOneWidget);
+      expect(find.text('Cache write'), findsOneWidget);
+      expect(find.text('1,000'), findsOneWidget);
+      expect(find.text('9,000'), findsOneWidget);
+      expect(find.text('Cache hit 90%'), findsOneWidget);
+      expect(
+        find.text(
+          'Token estimate only; platform fees, per-request charges, tools, search and media are excluded.',
+        ),
+        findsNothing,
+      );
+    },
+  );
 
-  testWidgets('sheet renders BYOK fee note without treating it as total', (
-    tester,
-  ) async {
-    await _pumpSheet(
-      tester,
-      const MessageUsage(
-        costKind: CostKind.byokFee,
-        costSource: CostSource.openrouterUsage,
-        costUsd: 0.001,
-      ),
-    );
-    expect(find.text('OpenRouter fee (BYOK)'), findsOneWidget);
-    expect(find.text(r'$0.001'), findsOneWidget);
-    expect(
-      find.text('Upstream model usage is billed separately by your provider.'),
-      findsWidgets,
-    );
-  });
+  testWidgets(
+    'sheet renders BYOK service fee note once without duplicating it',
+    (tester) async {
+      await _pumpSheet(
+        tester,
+        const MessageUsage(
+          costKind: CostKind.byokFee,
+          costSource: CostSource.openrouterUsage,
+          costUsd: 0.001,
+        ),
+      );
+      expect(find.text('Service fee'), findsOneWidget);
+      expect(find.text(r'$0.001'), findsOneWidget);
+      expect(
+        find.text(
+          'Upstream model usage is billed separately by your provider.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 
-  testWidgets('sheet renders unknown reasons and legacy fallback', (
+  testWidgets('sheet renders unknown reasons without an empty Cost section', (
     tester,
   ) async {
     await _pumpSheet(
@@ -178,6 +191,7 @@ void main() {
       ),
       findsOneWidget,
     );
+    expect(find.text('Cost'), findsNothing);
     expect(find.textContaining(r'$0'), findsNothing);
   });
 

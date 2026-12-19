@@ -48,7 +48,7 @@ String? buildUsageSummary(
       case 'providerEstimate':
       case 'referenceEstimate':
         final formatted = formatUsd(usage.costUsd);
-        return formatted == null ? null : '≈$formatted';
+        return formatted == null ? null : '~$formatted';
       case 'unknown':
       default:
         return null;
@@ -74,11 +74,11 @@ String? buildUsageSummary(
     case 'byok':
       final formatted = formatUsd(usage.costUsd ?? usage.listCostUsd);
       if (formatted == null) return null;
-      return usage.estimated ? '≈$formatted' : formatted;
+      return usage.estimated ? '~$formatted' : formatted;
     case 'balance':
       final formatted = formatUsd(usage.costUsd ?? usage.listCostUsd);
       if (formatted == null) return null;
-      return usage.estimated ? '≈$formatted' : formatted;
+      return usage.estimated ? '~$formatted' : formatted;
     default:
       final allowance = formatUsd(usage.allowanceUsd);
       if (usage.allowanceUsd != null && usage.allowanceUsd! > 0) {
@@ -86,7 +86,7 @@ String? buildUsageSummary(
       }
       final formatted = formatUsd(usage.costUsd ?? usage.listCostUsd);
       if (formatted == null) return null;
-      return usage.estimated ? '≈$formatted' : formatted;
+      return usage.estimated ? '~$formatted' : formatted;
   }
 }
 

@@ -7238,7 +7238,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get messageUsageReferenceEstimate => 'models.dev reference estimate';
 
   @override
-  String get messageUsageByokFee => 'OpenRouter fee (BYOK)';
+  String get messageUsageByokFee => 'Service fee';
 
   @override
   String get messageUsageByokUpstreamNote =>
@@ -7275,6 +7275,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get messageUsagePriceUpdated => 'Price data date';
 
   @override
+  String get messageUsagePriceModel => 'Pricing model';
+
+  @override
+  String get messageUsageTotalTokens => 'Total';
+
+  @override
+  String messageUsageCacheHitRate(int percent) {
+    return 'Cache hit $percent%';
+  }
+
+  @override
+  String get messageUsageStatsTooltipHint => 'Tap to view usage details';
+
+  @override
   String get messageUsageEstimateDisclaimer =>
       'Token estimate only; platform fees, per-request charges, tools, search and media are excluded.';
 
@@ -7308,10 +7322,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get modelDetailSheetPricingLabel => 'Unit prices';
 
   @override
-  String get modelDetailSheetPricingUnit => 'USD / 1M tokens';
+  String get modelDetailSheetPricingUnit => 'USD / 1M';
 
   @override
-  String get modelDetailSheetPricingInputLabel => 'Input (uncached)';
+  String get modelDetailSheetPricingInputLabel => 'Input';
 
   @override
   String get modelDetailSheetPricingOutputLabel => 'Output';
@@ -7321,6 +7335,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get modelDetailSheetPricingCacheWriteLabel => 'Cache write';
+
+  @override
+  String get modelDetailSheetPricingCacheToggle => 'Cache read / write';
 
   @override
   String get modelDetailSheetPricingAuto => 'Auto';
@@ -7381,7 +7398,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String contextCostActualBreakdown(String actual, String estimated) {
-    return 'Actual $actual · Estimated ≈$estimated';
+    return 'Actual $actual · Estimated ~$estimated';
   }
 
   @override

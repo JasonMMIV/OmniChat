@@ -14,7 +14,6 @@ import '../../../core/services/pricing/cost_estimator.dart';
 import '../../../core/services/pricing/model_price_override.dart';
 import '../../../core/services/pricing/pricing_service.dart';
 import '../../../core/services/pricing/pricing_types.dart';
-import '../../../core/services/pricing/provider_identity.dart';
 import '../../../core/utils/reasoning_overrides.dart';
 import '../../../core/utils/token_format.dart';
 import '../../../utils/usd_format.dart';
@@ -144,6 +143,7 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
   late final TextEditingController _pricingCacheWriteCtrl;
   AutoPriceLookup? _autoPrice;
   final Set<String> _pricingTouchedFields = <String>{};
+  bool _pricingCacheExpanded = false;
 
   // Native audio/video/PDF transport (multimodal plan B5). `null` = follow
   // the host/provider default; a bool is an explicit per-model override.
@@ -1879,6 +1879,9 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
     _pricingOutputCtrl.text = formatPricePerMtok(base?.output);
     _pricingCacheReadCtrl.text = formatPricePerMtok(base?.cacheRead);
     _pricingCacheWriteCtrl.text = formatPricePerMtok(base?.cacheWrite);
+    if (base?.cacheRead == null && base?.cacheWrite == null) {
+      _pricingCacheExpanded = false;
+    }
   });
 
   Widget _buildPricingSection(
@@ -1887,17 +1890,9 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
     bool isDark,
   ) {
     if (_type != ModelType.chat) return const SizedBox.shrink();
+    final cs = Theme.of(context).colorScheme;
     final quote = _autoPrice?.hasAutoPrice == true ? _autoPrice!.quote : null;
-    final identity = _autoPrice?.identity;
-    final tiered = quote?.tiers.isNotEmpty == true;
-    String? providerNote;
-    if (identity?.excludedReason == CostUnavailableReason.oauthSubscription ||
-        identity?.excludedReason == CostUnavailableReason.vertexAI) {
-      providerNote = l10n.modelDetailSheetPricingOAuthNote;
-    } else if (identity?.kind == PricingProviderKind.openCode) {
-      providerNote = l10n.modelDetailSheetPricingOpenCodeNote;
-    }
-    String sourceText;
+    final String sourceText;
     if (quote != null) {
       final sourceName = switch (quote.source) {
         CostSource.tokenrouterPricing => 'TokenRouter',
@@ -1906,28 +1901,30 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
         _ => quote.source,
       };
       final date = _priceDateLabel(quote.fetchedAt);
-      sourceText =
-          '${l10n.modelDetailSheetPricingAuto}: $sourceName${date == null ? '' : ' ($date)'}';
+      sourceText = date == null ? sourceName : '$sourceName · $date';
     } else {
       sourceText = l10n.modelDetailSheetPricingUnavailable;
     }
     final rates = _autoRates;
-    final mutedStyle = TextStyle(
-      fontSize: 12,
-      color: Theme.of(context).colorScheme.onSurface.withOpacity(0.6),
-    );
+    final hasCacheData =
+        rates?.cacheRead != null ||
+        rates?.cacheWrite != null ||
+        _pricingCacheReadCtrl.text.trim().isNotEmpty ||
+        _pricingCacheWriteCtrl.text.trim().isNotEmpty;
+    final showCacheFields = hasCacheData || _pricingCacheExpanded;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _SpecSectionHeader(
           label: l10n.modelDetailSheetPricingLabel,
+          subtitle: l10n.modelDetailSheetPricingUnit,
           custom: _pricingCustom,
           onReset: _resetPricing,
         ),
-        const SizedBox(height: 4),
-        Text(l10n.modelDetailSheetPricingUnit, style: mutedStyle),
         const SizedBox(height: 8),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: _pricingTextField(
@@ -1957,60 +1954,84 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
           ],
         ),
         const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _pricingTextField(
-                context,
-                l10n,
-                isDark,
-                field: 'cacheRead',
-                fieldKey: 'model-pricing-cache-read-field',
-                controller: _pricingCacheReadCtrl,
-                label: l10n.modelDetailSheetPricingCacheReadLabel,
-                baseValue: rates?.cacheRead,
+        if (showCacheFields)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _pricingTextField(
+                  context,
+                  l10n,
+                  isDark,
+                  field: 'cacheRead',
+                  fieldKey: 'model-pricing-cache-read-field',
+                  controller: _pricingCacheReadCtrl,
+                  label: l10n.modelDetailSheetPricingCacheReadLabel,
+                  baseValue: rates?.cacheRead,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _pricingTextField(
+                  context,
+                  l10n,
+                  isDark,
+                  field: 'cacheWrite',
+                  fieldKey: 'model-pricing-cache-write-field',
+                  controller: _pricingCacheWriteCtrl,
+                  label: l10n.modelDetailSheetPricingCacheWriteLabel,
+                  baseValue: rates?.cacheWrite,
+                ),
+              ),
+            ],
+          )
+        else
+          InkWell(
+            key: const ValueKey('model-pricing-cache-toggle'),
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => _pricingCacheExpanded = true),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.05)
+                    : const Color(0xFFF2F3F5),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: cs.outlineVariant.withValues(
+                    alpha: isDark ? 0.2 : 0.35,
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.modelDetailSheetPricingCacheToggle,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: cs.onSurface.withValues(alpha: 0.68),
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    Lucide.ChevronRight,
+                    size: 15,
+                    color: cs.onSurface.withValues(alpha: 0.45),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _pricingTextField(
-                context,
-                l10n,
-                isDark,
-                field: 'cacheWrite',
-                fieldKey: 'model-pricing-cache-write-field',
-                controller: _pricingCacheWriteCtrl,
-                label: l10n.modelDetailSheetPricingCacheWriteLabel,
-                baseValue: rates?.cacheWrite,
-              ),
-            ),
-          ],
-        ),
+          ),
         const SizedBox(height: 8),
         Text(
           sourceText,
           key: const ValueKey('model-pricing-source-text'),
-          style: mutedStyle,
-        ),
-        if (tiered) ...[
-          const SizedBox(height: 4),
-          Text(l10n.modelDetailSheetPricingTieredHint, style: mutedStyle),
-        ],
-        if (tiered && _pricingCustom) ...[
-          const SizedBox(height: 4),
-          Text(
-            l10n.modelDetailSheetPricingTieredOverrideNote,
-            style: mutedStyle,
+          style: TextStyle(
+            fontSize: 12,
+            color: cs.onSurface.withValues(alpha: 0.52),
           ),
-        ],
-        if (providerNote != null) ...[
-          const SizedBox(height: 4),
-          Text(providerNote, style: mutedStyle),
-        ],
-        if (_pricingCustom) ...[
-          const SizedBox(height: 4),
-          Text(l10n.modelDetailSheetPricingOverrideNote, style: mutedStyle),
-        ],
+        ),
       ],
     );
   }
@@ -2025,46 +2046,109 @@ class _ModelDetailSheetState extends State<_ModelDetailSheet>
     required String label,
     required double? baseValue,
   }) {
-    final invalid = _parsePriceField(controller.text, baseValue).invalid;
-    return TextField(
-      key: ValueKey(fieldKey),
-      controller: controller,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-      decoration: InputDecoration(
-        filled: true,
-        fillColor: isDark ? Colors.white10 : Colors.white,
-        labelText: label,
-        hintText: baseValue == null
-            ? l10n.modelDetailSheetPricingUnavailable
-            : l10n.modelDetailSheetPricingAuto,
-        suffixText: r'$ / 1M',
-        errorText: invalid ? l10n.modelDetailSheetPricingInvalid : null,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(
-            color: Theme.of(context).colorScheme.outlineVariant
-                .withOpacity(0.4),
+    final cs = Theme.of(context).colorScheme;
+    final parsed = _parsePriceField(controller.text, baseValue);
+    final invalid = parsed.invalid;
+    final isCustom = !invalid && parsed.overrideValue != null;
+    final fillColor = invalid
+        ? cs.error.withValues(alpha: isDark ? 0.14 : 0.08)
+        : isCustom
+        ? cs.primary.withValues(alpha: isDark ? 0.14 : 0.07)
+        : (isDark ? Colors.white10 : Colors.white);
+    final borderColor = invalid
+        ? cs.error
+        : isCustom
+        ? cs.primary.withValues(alpha: 0.45)
+        : cs.outlineVariant.withValues(alpha: 0.4);
+    final baseHint = formatPricePerMtok(baseValue);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 2, right: 2, bottom: 5),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: isCustom ? FontWeight.w600 : FontWeight.w500,
+                    color: invalid
+                        ? cs.error
+                        : isCustom
+                        ? cs.primary
+                        : cs.onSurface.withValues(alpha: 0.72),
+                  ),
+                ),
+              ),
+              if (isCustom)
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: cs.primary,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+            ],
           ),
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(
-            color: Theme.of(context).colorScheme.outlineVariant
-                .withOpacity(0.4),
+        TextField(
+          key: ValueKey(fieldKey),
+          controller: controller,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+          ],
+          style: const TextStyle(
+            fontSize: 13.5,
+            fontFeatures: [FontFeature.tabularFigures()],
           ),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(
-            color: Theme.of(context).colorScheme.primary.withOpacity(0.5),
+          decoration: InputDecoration(
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 11,
+            ),
+            filled: true,
+            fillColor: fillColor,
+            prefixText: r'$ ',
+            prefixStyle: TextStyle(
+              fontSize: 13.5,
+              color: cs.onSurface.withValues(alpha: 0.5),
+            ),
+            hintText: baseHint.isEmpty ? '—' : baseHint,
+            hintStyle: TextStyle(
+              fontSize: 13.5,
+              color: cs.onSurface.withValues(alpha: 0.36),
+            ),
+            errorText: invalid ? l10n.modelDetailSheetPricingInvalid : null,
+            errorMaxLines: 2,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: borderColor),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: borderColor),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(
+                color: invalid ? cs.error : cs.primary.withValues(alpha: 0.6),
+              ),
+            ),
           ),
+          onChanged: (_) {
+            _pricingTouchedFields.add(field);
+            setState(() {});
+          },
         ),
-      ),
-      onChanged: (_) {
-        _pricingTouchedFields.add(field);
-        setState(() {});
-      },
+      ],
     );
   }
 
@@ -2396,11 +2480,13 @@ class _SpecSectionHeader extends StatelessWidget {
   const _SpecSectionHeader({
     required this.label,
     required this.custom,
+    this.subtitle,
     this.onReset,
   });
 
   final String label;
   final bool custom;
+  final String? subtitle;
   final VoidCallback? onReset;
 
   @override
@@ -2411,13 +2497,37 @@ class _SpecSectionHeader extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              color: cs.onSurface.withOpacity(0.8),
-            ),
-          ),
+          child: subtitle == null || subtitle!.isEmpty
+              ? Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: cs.onSurface.withOpacity(0.8),
+                  ),
+                )
+              : Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: label,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: cs.onSurface.withOpacity(0.8),
+                        ),
+                      ),
+                      const TextSpan(text: '  '),
+                      TextSpan(
+                        text: subtitle!,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: cs.onSurface.withValues(alpha: 0.48),
+                        ),
+                      ),
+                    ],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
         ),
         Container(
           key: const ValueKey('spec-source-capsule'),

@@ -5,6 +5,7 @@ import 'package:OmniChat/core/services/pricing/conversation_cost_summary.dart';
 import 'package:OmniChat/features/home/services/context_usage_service.dart';
 import 'package:OmniChat/features/home/widgets/context_usage_ring.dart';
 import 'package:OmniChat/l10n/app_localizations.dart';
+import 'package:OmniChat/theme/app_font_weights.dart';
 
 Widget _wrap(Widget child) {
   return MaterialApp(
@@ -40,10 +41,12 @@ void main() {
       ),
     );
     expect(find.text('Conversation cost'), findsNothing);
-    expect(find.text('Cost unavailable'), findsNothing);
+    expect(find.text('-'), findsNothing);
   });
 
-  testWidgets('renders total actual cost', (tester) async {
+  testWidgets('renders bold label and non-bold total actual cost', (
+    tester,
+  ) async {
     final cost = ValueNotifier<ConversationCostSummary?>(
       const ConversationCostSummary(actualUsd: 0.03, actualCount: 2),
     );
@@ -57,70 +60,72 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Conversation cost'), findsOneWidget);
-    expect(find.text(r'$0.03'), findsOneWidget);
+    final labelWidget = tester.widget<Text>(find.text('Conversation cost'));
+    final valueWidget = tester.widget<Text>(find.text(r'$0.03'));
+    expect(labelWidget.style?.fontWeight, AppFontWeights.semibold);
+    expect(valueWidget.style?.fontWeight, FontWeight.w400);
+    expect(find.text('Free'), findsNothing);
   });
 
-  testWidgets('renders estimate with approximate marker and breakdown', (
-    tester,
-  ) async {
-    final cost = ValueNotifier<ConversationCostSummary?>(
-      const ConversationCostSummary(
-        actualUsd: 0.01,
-        actualCount: 1,
-        providerEstimateUsd: 0.02,
-        providerEstimateCount: 1,
-      ),
-    );
-    addTearDown(cost.dispose);
-    await tester.pumpWidget(
-      _wrap(
-        ContextUsageMenuHeader(
-          listenable: usage,
-          conversationCost: cost,
-          padding: EdgeInsets.zero,
+  testWidgets(
+    'renders estimate with tilde and no breakdown or estimate badge',
+    (tester) async {
+      final cost = ValueNotifier<ConversationCostSummary?>(
+        const ConversationCostSummary(
+          actualUsd: 0.01,
+          actualCount: 1,
+          providerEstimateUsd: 0.02,
+          providerEstimateCount: 1,
         ),
-      ),
-    );
-    expect(find.text('Estimated conversation cost'), findsOneWidget);
-    expect(find.text(r'≈$0.03'), findsOneWidget);
-    expect(find.text(r'Actual $0.01 · Estimated ≈$0.02'), findsOneWidget);
-  });
-
-  testWidgets('renders incomplete cost with unknown count and BYOK note', (
-    tester,
-  ) async {
-    final cost = ValueNotifier<ConversationCostSummary?>(
-      const ConversationCostSummary(
-        actualUsd: 0.01,
-        actualCount: 1,
-        byokFeeUsd: 0.001,
-        byokFeeCount: 1,
-        unknownCount: 2,
-      ),
-    );
-    addTearDown(cost.dispose);
-    await tester.pumpWidget(
-      _wrap(
-        ContextUsageMenuHeader(
-          listenable: usage,
-          conversationCost: cost,
-          padding: EdgeInsets.zero,
+      );
+      addTearDown(cost.dispose);
+      await tester.pumpWidget(
+        _wrap(
+          ContextUsageMenuHeader(
+            listenable: usage,
+            conversationCost: cost,
+            padding: EdgeInsets.zero,
+          ),
         ),
-      ),
-    );
-    expect(find.text('Conversation cost (incomplete)'), findsOneWidget);
-    expect(find.text(r'Priced so far: $0.01'), findsOneWidget);
-    expect(find.text('2 messages could not be priced'), findsOneWidget);
-    expect(
-      find.text(r'OpenRouter BYOK fee $0.001 (upstream billed separately)'),
-      findsOneWidget,
-    );
-  });
+      );
+      expect(find.text('Conversation cost'), findsOneWidget);
+      expect(find.text(r'~$0.03'), findsOneWidget);
+      expect(find.text('Estimated'), findsNothing);
+      expect(find.textContaining('Actual'), findsNothing);
+    },
+  );
 
-  testWidgets('uses singular ICU plural for one unknown message', (
-    tester,
-  ) async {
+  testWidgets(
+    'renders partial cost concisely without incomplete badges or sublines',
+    (tester) async {
+      final cost = ValueNotifier<ConversationCostSummary?>(
+        const ConversationCostSummary(
+          actualUsd: 0.01,
+          actualCount: 1,
+          byokFeeUsd: 0.001,
+          byokFeeCount: 1,
+          unknownCount: 2,
+        ),
+      );
+      addTearDown(cost.dispose);
+      await tester.pumpWidget(
+        _wrap(
+          ContextUsageMenuHeader(
+            listenable: usage,
+            conversationCost: cost,
+            padding: EdgeInsets.zero,
+          ),
+        ),
+      );
+      expect(find.text('Conversation cost'), findsOneWidget);
+      expect(find.text(r'$0.01'), findsOneWidget);
+      expect(find.text('Conversation cost (incomplete)'), findsNothing);
+      expect(find.textContaining('could not be priced'), findsNothing);
+      expect(find.textContaining('BYOK'), findsNothing);
+    },
+  );
+
+  testWidgets('renders dash when no messages can be priced', (tester) async {
     final cost = ValueNotifier<ConversationCostSummary?>(
       const ConversationCostSummary(unknownCount: 1),
     );
@@ -134,14 +139,12 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Conversation cost (incomplete)'), findsOneWidget);
-    expect(find.text('Cost unavailable'), findsOneWidget);
-    expect(find.text('1 message could not be priced'), findsOneWidget);
+    expect(find.text('Conversation cost'), findsOneWidget);
+    expect(find.text('-'), findsOneWidget);
+    expect(find.text('Cost unavailable'), findsNothing);
   });
 
-  testWidgets('Go plus BYOK renders partial with both sublines', (
-    tester,
-  ) async {
+  testWidgets('Go plus BYOK without USD total renders dash', (tester) async {
     final cost = ValueNotifier<ConversationCostSummary?>(
       const ConversationCostSummary(
         goAllowanceUsd: 0.5,
@@ -160,13 +163,8 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Conversation cost (incomplete)'), findsOneWidget);
-    expect(find.text('Cost unavailable'), findsOneWidget);
-    expect(
-      find.text(r'OpenRouter BYOK fee $0.001 (upstream billed separately)'),
-      findsOneWidget,
-    );
-    expect(find.text(r'Go allowance $0.5'), findsOneWidget);
+    expect(find.text('Conversation cost'), findsOneWidget);
+    expect(find.text('-'), findsOneWidget);
   });
 
   testWidgets('renders Go allowance without treating it as USD total', (
@@ -187,6 +185,27 @@ void main() {
     );
     expect(find.text('Go allowance'), findsOneWidget);
     expect(find.text(r'$0.5'), findsOneWidget);
+  });
+
+  testWidgets('renders Free pill for explicit zero actual cost', (
+    tester,
+  ) async {
+    final cost = ValueNotifier<ConversationCostSummary?>(
+      const ConversationCostSummary(actualUsd: 0, actualCount: 2),
+    );
+    addTearDown(cost.dispose);
+    await tester.pumpWidget(
+      _wrap(
+        ContextUsageMenuHeader(
+          listenable: usage,
+          conversationCost: cost,
+          padding: EdgeInsets.zero,
+        ),
+      ),
+    );
+    expect(find.text('Conversation cost'), findsOneWidget);
+    expect(find.text('Free'), findsOneWidget);
+    expect(find.text(r'$0'), findsOneWidget);
   });
 
   testWidgets('live updates and hides with absent snapshot', (tester) async {

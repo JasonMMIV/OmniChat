@@ -7059,7 +7059,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get messageUsageReferenceEstimate => 'models.dev 参考估算';
 
   @override
-  String get messageUsageByokFee => 'OpenRouter 服务费（BYOK）';
+  String get messageUsageByokFee => '服务费';
 
   @override
   String get messageUsageByokUpstreamNote => '上游模型费用由你的供应商另行收取。';
@@ -7093,6 +7093,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get messageUsagePriceUpdated => '价格数据日期';
 
   @override
+  String get messageUsagePriceModel => '计价模型';
+
+  @override
+  String get messageUsageTotalTokens => '总计';
+
+  @override
+  String messageUsageCacheHitRate(int percent) {
+    return '缓存命中 $percent%';
+  }
+
+  @override
+  String get messageUsageStatsTooltipHint => '点击查看用量明细';
+
+  @override
   String get messageUsageEstimateDisclaimer =>
       '仅估算模型 token 费用，不含平台手续费、按次费、工具、搜索与媒体等费用。';
 
@@ -7124,10 +7138,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get modelDetailSheetPricingLabel => '模型单价';
 
   @override
-  String get modelDetailSheetPricingUnit => 'USD／1M tokens';
+  String get modelDetailSheetPricingUnit => 'USD / 1M';
 
   @override
-  String get modelDetailSheetPricingInputLabel => '输入（未缓存）';
+  String get modelDetailSheetPricingInputLabel => '输入';
 
   @override
   String get modelDetailSheetPricingOutputLabel => '输出';
@@ -7137,6 +7151,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get modelDetailSheetPricingCacheWriteLabel => '缓存写入';
+
+  @override
+  String get modelDetailSheetPricingCacheToggle => '缓存读取／写入单价';
 
   @override
   String get modelDetailSheetPricingAuto => '自动';
@@ -7166,7 +7183,7 @@ class AppLocalizationsZh extends AppLocalizations {
       'OpenCode 回报的实际扣款优先；自定义单价仅用于估算。';
 
   @override
-  String get contextCostTotal => '对话总费用';
+  String get contextCostTotal => '对话费用';
 
   @override
   String get contextCostEstimated => '对话费用估算';
@@ -7194,7 +7211,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String contextCostActualBreakdown(String actual, String estimated) {
-    return '实际 $actual・估算 ≈$estimated';
+    return '实际 $actual・估算 ~$estimated';
   }
 
   @override
@@ -15154,7 +15171,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get messageUsageReferenceEstimate => 'models.dev 参考估算';
 
   @override
-  String get messageUsageByokFee => 'OpenRouter 服务费（BYOK）';
+  String get messageUsageByokFee => '服务费';
 
   @override
   String get messageUsageByokUpstreamNote => '上游模型费用由你的供应商另行收取。';
@@ -15188,6 +15205,20 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get messageUsagePriceUpdated => '价格数据日期';
 
   @override
+  String get messageUsagePriceModel => '计价模型';
+
+  @override
+  String get messageUsageTotalTokens => '总计';
+
+  @override
+  String messageUsageCacheHitRate(int percent) {
+    return '缓存命中 $percent%';
+  }
+
+  @override
+  String get messageUsageStatsTooltipHint => '点击查看用量明细';
+
+  @override
   String get messageUsageEstimateDisclaimer =>
       '仅估算模型 token 费用，不含平台手续费、按次费、工具、搜索与媒体等费用。';
 
@@ -15219,10 +15250,10 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
   String get modelDetailSheetPricingLabel => '模型单价';
 
   @override
-  String get modelDetailSheetPricingUnit => 'USD／1M tokens';
+  String get modelDetailSheetPricingUnit => 'USD / 1M';
 
   @override
-  String get modelDetailSheetPricingInputLabel => '输入（未缓存）';
+  String get modelDetailSheetPricingInputLabel => '输入';
 
   @override
   String get modelDetailSheetPricingOutputLabel => '输出';
@@ -15232,6 +15263,9 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String get modelDetailSheetPricingCacheWriteLabel => '缓存写入';
+
+  @override
+  String get modelDetailSheetPricingCacheToggle => '缓存读取／写入单价';
 
   @override
   String get modelDetailSheetPricingAuto => '自动';
@@ -15261,7 +15295,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
       'OpenCode 回报的实际扣款优先；自定义单价仅用于估算。';
 
   @override
-  String get contextCostTotal => '对话总费用';
+  String get contextCostTotal => '对话费用';
 
   @override
   String get contextCostEstimated => '对话费用估算';
@@ -15289,7 +15323,7 @@ class AppLocalizationsZhHans extends AppLocalizationsZh {
 
   @override
   String contextCostActualBreakdown(String actual, String estimated) {
-    return '实际 $actual・估算 ≈$estimated';
+    return '实际 $actual・估算 ~$estimated';
   }
 
   @override
@@ -23349,7 +23383,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get messageUsageReferenceEstimate => 'models.dev 參考估算';
 
   @override
-  String get messageUsageByokFee => 'OpenRouter 服務費（BYOK）';
+  String get messageUsageByokFee => '服務費';
 
   @override
   String get messageUsageByokUpstreamNote => '上游模型費用由你的供應商另行收取。';
@@ -23383,6 +23417,20 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get messageUsagePriceUpdated => '價格資料日期';
 
   @override
+  String get messageUsagePriceModel => '計價模型';
+
+  @override
+  String get messageUsageTotalTokens => '總計';
+
+  @override
+  String messageUsageCacheHitRate(int percent) {
+    return '快取命中 $percent%';
+  }
+
+  @override
+  String get messageUsageStatsTooltipHint => '點擊檢視用量明細';
+
+  @override
   String get messageUsageEstimateDisclaimer =>
       '僅估算模型 token 費用，不含平台手續費、按次費、工具、搜尋與媒體等費用。';
 
@@ -23414,10 +23462,10 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get modelDetailSheetPricingLabel => '模型單價';
 
   @override
-  String get modelDetailSheetPricingUnit => 'USD／1M tokens';
+  String get modelDetailSheetPricingUnit => 'USD / 1M';
 
   @override
-  String get modelDetailSheetPricingInputLabel => '輸入（未快取）';
+  String get modelDetailSheetPricingInputLabel => '輸入';
 
   @override
   String get modelDetailSheetPricingOutputLabel => '輸出';
@@ -23427,6 +23475,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get modelDetailSheetPricingCacheWriteLabel => '快取寫入';
+
+  @override
+  String get modelDetailSheetPricingCacheToggle => '快取讀取／寫入單價';
 
   @override
   String get modelDetailSheetPricingAuto => '自動';
@@ -23456,7 +23507,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
       'OpenCode 回報的實際扣款優先；自訂單價僅用於估算。';
 
   @override
-  String get contextCostTotal => '對話總費用';
+  String get contextCostTotal => '對話費用';
 
   @override
   String get contextCostEstimated => '對話費用估算';
@@ -23484,7 +23535,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String contextCostActualBreakdown(String actual, String estimated) {
-    return '實際 $actual・估算 ≈$estimated';
+    return '實際 $actual・估算 ~$estimated';
   }
 
   @override
